@@ -21,6 +21,34 @@ type DiditSessionResponse = {
   status: string;
 };
 
+const DIDIT_INCOMPLETE_STATUSES = new Set([
+  'Not Started',
+  'In Progress',
+  'Awaiting User',
+  'Abandoned',
+]);
+
+/** Newest-first Didit list: skip incomplete retries when a decided session exists. */
+export function pickDiditSessionToReconcile(
+  storedSessionId: string | null | undefined,
+  sessions: Array<{ session_id?: string; status?: string }>,
+): { session_id?: string; status?: string } | undefined {
+  const normalized = sessions.map((s) => ({
+    session_id: s.session_id,
+    status: normalizeDiditStatus(s.status),
+  }));
+  const decided = normalized.find(
+    (s) => s.session_id && s.status && !DIDIT_INCOMPLETE_STATUSES.has(s.status),
+  );
+  if (decided) return decided;
+  if (storedSessionId) {
+    const stored = normalized.find((s) => s.session_id === storedSessionId);
+    if (stored) return stored;
+    return { session_id: storedSessionId };
+  }
+  return normalized.find((s) => s.session_id);
+}
+
 function normalizeDiditStatus(raw: string | undefined | null): string {
   const s = (raw || '').trim();
   if (!s) return '';
@@ -257,23 +285,19 @@ export class DiditService {
 
   /**
    * Sync our stored license flags with Didit's current decision for this user.
-   * Prefer the session id we last stored; otherwise the newest Didit session.
-   * Never prefer an older Approved over a newer Declined (that left users
-   * looking verified after Didit declined them).
+   * Prefer the newest terminal session (Approved / Declined / In Review / …).
+   * Never prefer an older Approved over a newer Declined, and never let a
+   * newer Not Started / In Progress retry hide a manual Approve sitting on
+   * an earlier session.
    */
   async reconcileUserLicense(userId: string): Promise<void> {
     const user = await this.users.findById(userId);
     if (!user) return;
 
-    let sessionId = user.diditSessionId || undefined;
-    let listStatus: string | undefined;
-
-    if (!sessionId) {
-      const sessions = await this.listSessionsForVendor(userId);
-      const newest = sessions[0];
-      sessionId = newest?.session_id;
-      listStatus = newest?.status;
-    }
+    const sessions = await this.listSessionsForVendor(userId);
+    const picked = pickDiditSessionToReconcile(user.diditSessionId, sessions);
+    const sessionId = picked?.session_id;
+    const listStatus = picked?.status;
 
     if (!sessionId) return;
 

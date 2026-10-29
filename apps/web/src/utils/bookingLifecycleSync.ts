@@ -1,4 +1,5 @@
 import {
+  addConditionPhotos,
   checkinStart,
   checkoutStart,
   completeBooking,
@@ -44,6 +45,12 @@ const LIFECYCLE_KEYS = new Set([
   'guestCheckoutRentalAgreementSignerName',
   'hostCheckoutRentalAgreementSignedAt',
   'hostCheckoutRentalAgreementSignerName',
+  'guestCheckInDamageNotes',
+  'hostCheckInDamageNotes',
+  'checkInConditionPhotos',
+  'guestCheckoutConditionPhotos',
+  'hostCheckInConditionPhotos',
+  'hostCheckoutConditionPhotos',
 ]);
 
 /**
@@ -73,6 +80,22 @@ export async function syncBookingPatchToApi(
     (patch.hostCheckedInAt && !patch.hostTripStartedAt)
   ) {
     await swallowInvalidTransition(() => checkinStart(id));
+  }
+
+  const photoUris =
+    patch.checkInConditionPhotos ||
+    patch.guestCheckoutConditionPhotos ||
+    patch.hostCheckInConditionPhotos ||
+    patch.hostCheckoutConditionPhotos;
+  if (Array.isArray(photoUris) && photoUris.length > 0) {
+    const phase =
+      patch.guestCheckoutConditionPhotos || patch.hostCheckoutConditionPhotos
+        ? 'post'
+        : 'pre';
+    const uris = photoUris
+      .map((p) => (typeof p === 'string' ? p : (p as { uri?: string })?.uri))
+      .filter((u): u is string => Boolean(u));
+    if (uris.length) await addConditionPhotos(id, { phase, uris });
   }
 
   if (

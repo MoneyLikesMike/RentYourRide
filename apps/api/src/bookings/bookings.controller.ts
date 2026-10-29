@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -7,16 +8,42 @@ import {
   Param,
   Post,
   Query,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ConfigService } from '@nestjs/config';
+import { diskStorage } from 'multer';
+import { mkdirSync, unlinkSync } from 'fs';
+import { uploadsSubdir } from '../common/uploads-path';
 import { ReqUser } from '../common/req-user.decorator';
 import { UserEntity } from '../entities/user.entity';
 import { BookingsService, QuoteInput } from './bookings.service';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ListingEntity } from '../entities/listing.entity';
+
+const CONDITION_IMAGE_MIME = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+]);
+const MAX_CONDITION_IMAGE_BYTES = 10 * 1024 * 1024;
+
+function unlinkQuiet(path: string | undefined) {
+  if (!path) return;
+  try {
+    unlinkSync(path);
+  } catch {
+    /* ignore */
+  }
+}
 
 @ApiTags('bookings')
 @Controller('bookings')
@@ -25,6 +52,7 @@ export class BookingsController {
     private readonly bookings: BookingsService,
     @InjectRepository(ListingEntity)
     private readonly listingsRepo: Repository<ListingEntity>,
+    private readonly config: ConfigService,
   ) {}
 
   /** Public: pricing math only needs listing + dates (no PII). */
@@ -151,6 +179,69 @@ export class BookingsController {
     @Body() body: { role: string; signature?: string },
   ) {
     return this.bookings.signAgreement(user.id, id, body);
+  }
+
+  @Post(':id/condition-photos/file')
+  @UseGuards(AuthGuard('jwt'))
+  @ApiBearerAuth()
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: diskStorage({
+        destination: (_req, _file, cb) => {
+          const dir = uploadsSubdir('condition');
+          mkdirSync(dir, { recursive: true });
+          cb(null, dir);
+        },
+        filename: (_req, file, cb) => {
+          const ext = file.originalname.includes('.')
+            ? file.originalname.split('.').pop()
+            : 'jpg';
+          cb(
+            null,
+            `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`,
+          );
+        },
+      }),
+      limits: { fileSize: MAX_CONDITION_IMAGE_BYTES },
+      fileFilter: (_req, file, cb) => {
+        const mime = String(file.mimetype || '').toLowerCase();
+        if (CONDITION_IMAGE_MIME.has(mime) || mime.startsWith('image/')) {
+          cb(null, true);
+          return;
+        }
+        cb(
+          new BadRequestException(
+            'Only JPEG, PNG, or WebP photos are allowed.',
+          ) as Error,
+          false,
+        );
+      },
+    }),
+  )
+  async conditionPhotoFile(
+    @ReqUser() user: UserEntity,
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    if (!file) {
+      throw new BadRequestException('Choose a photo to upload.');
+    }
+    if (file.size > MAX_CONDITION_IMAGE_BYTES) {
+      unlinkQuiet(file.path);
+      throw new BadRequestException('Photo must be under 10 MB.');
+    }
+    try {
+      await this.bookings.getOne(user.id, id);
+    } catch (err) {
+      unlinkQuiet(file.path);
+      throw err;
+    }
+    const base =
+      this.config.get<string>('PUBLIC_BASE_URL') ||
+      `http://127.0.0.1:${Number(process.env.PORT) || 8080}`;
+    return {
+      uri: `${base.replace(/\/$/, '')}/v1/uploads/condition/${file.filename}`,
+    };
   }
 
   @Post(':id/condition-photos')

@@ -324,6 +324,15 @@
   margin-bottom: 1.25rem;
 }
 
+.trips-wizard-step .trips-btn {
+  display: block;
+  width: 100%;
+  margin-top: 0.65rem;
+  padding: 0.95rem 1.1rem;
+  font-size: 1rem;
+  border-radius: 1.55rem;
+}
+
 .trips-wizard-copy {
   font-family: 'Nunito', sans-serif;
   font-size: 0.95rem;
@@ -375,6 +384,110 @@
 .trips-detail-total {
   color: #17252a !important;
   font-weight: 700 !important;
+}
+
+.trips-photo-title {
+  margin: 0 0 0.75rem;
+  font-family: 'Nunito', sans-serif;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #0e262b;
+  text-align: center;
+}
+
+.trips-photo-step-label {
+  margin: 0 0 0.35rem;
+  font-family: 'Nunito', sans-serif;
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #0e262b;
+  text-align: center;
+}
+
+.trips-photo-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin: 1rem 0 1.25rem;
+}
+
+.trips-photo-cell {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 0.5rem;
+  background: rgba(76, 182, 177, 0.15);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.trips-photo-placeholder {
+  width: 58%;
+  height: 58%;
+  object-fit: contain;
+  opacity: 0.35;
+}
+
+.trips-photo-placeholder--large {
+  width: 70%;
+  height: 70%;
+}
+
+.trips-photo-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.trips-photo-slot-name {
+  position: absolute;
+  left: 0.4rem;
+  right: 0.4rem;
+  bottom: 0.35rem;
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #0e262b;
+  text-align: center;
+}
+
+.trips-photo-cell--filled .trips-photo-slot-name {
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+.trips-photo-frame {
+  aspect-ratio: 3 / 4;
+  max-height: 22rem;
+  margin: 0.75rem auto 1.25rem;
+  border-radius: 1rem;
+  background: rgba(76, 182, 177, 0.15);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.trips-photo-capture .trips-btn {
+  margin-bottom: 0.65rem;
+}
+
+.trips-photo-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  width: 100%;
+  margin: 0 0 1rem;
+  padding: 0.85rem;
+  border: 0;
+  background: transparent;
+  font-family: 'Nunito', sans-serif;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #4cb6b1;
+  cursor: pointer;
 }
 
 .trips-guidelines {

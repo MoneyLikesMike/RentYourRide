@@ -601,7 +601,15 @@ export function statusesForPhase(phase: BookingPhase): string[] {
     case 'requests':
       return ['pending_host'];
     case 'active':
-      return ['confirmed', 'checkin_pending', 'active', 'checkout_pending'];
+      return [
+        'confirmed',
+        'checkin_pending',
+        'active',
+        'extended',
+        'extension_pending',
+        'extension_declined',
+        'checkout_pending',
+      ];
     case 'successfullyFinished':
       return ['completed'];
     case 'history':

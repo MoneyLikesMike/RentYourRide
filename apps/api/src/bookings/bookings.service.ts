@@ -95,7 +95,14 @@ function parsePercent(value: unknown): number {
 
 export interface QuoteInput {
   listingId: string;
-  bookingDates: { start?: number; end?: number; startTime?: string; endTime?: string };
+  bookingDates: {
+    start?: number;
+    end?: number;
+    startTime?: string;
+    endTime?: string;
+    startDate?: string;
+    endDate?: string;
+  };
   extraUnlimitedKm?: boolean;
   extraPrepaidFuel?: boolean;
   extraPrepaidClean?: boolean;
@@ -122,15 +129,19 @@ export class BookingsService {
   ) {}
 
   quote(listing: ListingEntity, input: QuoteInput) {
-    const start = input.bookingDates?.start;
-    const end = input.bookingDates?.end;
+    const bookingDates = normalizeBookingDates(
+      input.bookingDates as Record<string, unknown>,
+      listingTimeZone(listing),
+    );
+    const start = bookingDates?.start;
+    const end = bookingDates?.end;
     if (start == null || end == null) {
       throw new BadRequestException('bookingDates.start and end required');
     }
-    if (isTripStartInPast(Number(start))) {
+    if (isTripStartInPast(start)) {
       throw new BadRequestException('Trip start must be in the future');
     }
-    if (isTripEndOnOrBeforeStart(Number(end), Number(start))) {
+    if (isTripEndOnOrBeforeStart(end, start)) {
       throw new BadRequestException('Trip end must be after start');
     }
     const pricePerDay = Number(listing.pricePerDay) || 40;
@@ -352,7 +363,7 @@ export class BookingsService {
       const extras = (body.extras as { key?: string }[] | undefined) || [];
       const serverQuote = this.quote(listing, {
         listingId: listing.id,
-        bookingDates: clientDates as QuoteInput['bookingDates'],
+        bookingDates,
         extraUnlimitedKm:
           extras.some((e) => e?.key === 'kms') || Number(pricingIn.unlimitedKmFee) > 0,
         extraPrepaidFuel:

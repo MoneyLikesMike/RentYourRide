@@ -3,6 +3,9 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { getBooking, type BookingDto } from '../api/bookings';
 import { ApiError } from '../api/http';
 import { useAuth } from '../auth/AuthContext';
+import CheckInConditionPhotos, {
+  type ConditionPhoto,
+} from '../components/CheckInConditionPhotos';
 import ProfileLayout from '../components/ProfileLayout';
 import { syncBookingPatchToApi } from '../utils/bookingLifecycleSync';
 import {
@@ -45,6 +48,7 @@ function WizardBody({ mode }: { mode: Mode }) {
   const [error, setError] = useState<string | null>(null);
   const [agreed, setAgreed] = useState(false);
   const [signerName, setSignerName] = useState('');
+  const [conditionPhotos, setConditionPhotos] = useState<ConditionPhoto[]>([]);
 
   const load = useCallback(async () => {
     if (!bookingId) return;
@@ -73,15 +77,64 @@ function WizardBody({ mode }: { mode: Mode }) {
   const isHost = isHostForBooking(booking || ({} as BookingDto), user?.id);
   const isCheckout = mode === 'check-out';
   const guidelines = isHost ? HOST_GUIDELINES : GUEST_GUIDELINES;
-  const steps = ['intro', 'guidelines', 'sign', 'finish'] as const;
+  const steps = ['intro', 'guidelines', 'photos', 'sign', 'finish'] as const;
   const stepKey = steps[step] || 'intro';
+
+  const photoLifecycleKey = isCheckout
+    ? isHost
+      ? 'hostCheckoutConditionPhotos'
+      : 'guestCheckoutConditionPhotos'
+    : isHost
+      ? 'hostCheckInConditionPhotos'
+      : 'checkInConditionPhotos';
 
   const finishAndGo = () => {
     navigate(`/profile/trips/${bookingId}`);
   };
 
+  const persistPhotos = async (photos: ConditionPhoto[]) => {
+    if (!booking?.id || !photos.length) return;
+    const payload = photos.map((p) => ({
+      uri: p.uri,
+      label: p.label,
+      step: p.step,
+    }));
+    await syncBookingPatchToApi(booking.id, {
+      [photoLifecycleKey]: payload,
+    });
+  };
+
+  const onPhotosComplete = async (photos: ConditionPhoto[]) => {
+    if (photos.length < 8) {
+      setError('Take all required condition photos before continuing.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await persistPhotos(photos);
+      setConditionPhotos(photos);
+      setStep(3);
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : 'Could not save photos',
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const onSign = async () => {
     if (!booking?.id || !agreed || !signerName.trim()) return;
+    if (conditionPhotos.length < 8) {
+      setError('Take all required condition photos before signing.');
+      setStep(2);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -114,7 +167,7 @@ function WizardBody({ mode }: { mode: Mode }) {
             };
         await syncBookingPatchToApi(booking.id, patch);
       }
-      setStep(3);
+      setStep(4);
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -234,6 +287,15 @@ function WizardBody({ mode }: { mode: Mode }) {
         </div>
       ) : null}
 
+      {stepKey === 'photos' ? (
+        <CheckInConditionPhotos
+          bookingId={booking.id}
+          isCheckout={isCheckout}
+          onBack={() => setStep(1)}
+          onComplete={(photos) => void onPhotosComplete(photos)}
+        />
+      ) : null}
+
       {stepKey === 'sign' ? (
         <div className="trips-wizard-step">
           <p className="trips-wizard-copy">{TERMS_SNIPPET}</p>
@@ -262,7 +324,12 @@ function WizardBody({ mode }: { mode: Mode }) {
           <button
             type="button"
             className="trips-btn trips-btn--primary"
-            disabled={busy || !agreed || !signerName.trim()}
+            disabled={
+              busy ||
+              !agreed ||
+              !signerName.trim() ||
+              conditionPhotos.length < 8
+            }
             onClick={() => void onSign()}
           >
             {busy

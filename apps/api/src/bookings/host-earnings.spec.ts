@@ -42,6 +42,27 @@ function quote(days: number, extras: { clean?: boolean; fuel?: boolean; km?: boo
   });
 }
 
+describe('same-day quote past check', () => {
+  it('accepts a tonight pickup when the date stamp is local midnight', () => {
+    const realNow = Date.now;
+    Date.now = () => Date.parse('2026-10-28T22:15:00.000Z'); // 5:15 PM Winnipeg
+    try {
+      const q = BookingsService.prototype.quote.call({}, listing({ city: 'Winnipeg' }), {
+        listingId: 'listing-1',
+        bookingDates: {
+          start: Date.parse('2026-10-28T05:00:00.000Z'),
+          end: Date.parse('2026-10-31T05:00:00.000Z'),
+          startTime: '8:00 PM',
+          endTime: '2:00 PM',
+        },
+      });
+      assert.equal(q.tripDays, 3);
+    } finally {
+      Date.now = realNow;
+    }
+  });
+});
+
 function bookingFrom(pricing: Record<string, unknown>, extras: unknown[]): BookingEntity {
   return {
     id: 'booking-1',

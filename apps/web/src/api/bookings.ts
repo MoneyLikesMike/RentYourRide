@@ -227,6 +227,28 @@ export async function signAgreement(
   );
 }
 
+export async function addConditionPhotos(
+  id: string,
+  body: { phase?: 'pre' | 'post'; uris: string[] },
+): Promise<BookingDto> {
+  return apiFetch<BookingDto>(
+    `v1/bookings/${encodeURIComponent(id)}/condition-photos`,
+    { method: 'POST', json: body },
+  );
+}
+
+export async function uploadConditionPhoto(
+  id: string,
+  file: File,
+): Promise<{ uri: string }> {
+  const form = new FormData();
+  form.append('file', file);
+  return apiFetch<{ uri: string }>(
+    `v1/bookings/${encodeURIComponent(id)}/condition-photos/file`,
+    { method: 'POST', body: form },
+  );
+}
+
 export async function respondExtension(
   id: string,
   approved: boolean,

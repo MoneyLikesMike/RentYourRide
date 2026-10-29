@@ -56,6 +56,7 @@ import {
   TripCheckInPage,
   TripCheckOutPage,
 } from './pages/TripCheckInOutPage';
+import DevCheckInPhotosPreview from './pages/DevCheckInPhotosPreview';
 import { MessagingUnreadProvider } from './auth/MessagingUnreadContext';
 
 /** Synthetic home location so /login and /signup opened directly still have a backdrop. */
@@ -132,6 +133,12 @@ function AppRoutes() {
           element={<TripsAgreementsPage />}
         />
         <Route path="/profile/trips/payouts" element={<TripsPayoutsPage />} />
+        {import.meta.env.DEV ? (
+          <Route
+            path="/dev/check-in-photos"
+            element={<DevCheckInPhotosPreview />}
+          />
+        ) : null}
         <Route
           path="/profile/trips/:bookingId/check-in"
           element={<TripCheckInPage />}
