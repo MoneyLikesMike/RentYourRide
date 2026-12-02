@@ -4,6 +4,7 @@ import { View, Text, TouchableOpacity, Modal, Dimensions, StyleSheet, ActivityIn
 import MapView, { Marker } from 'react-native-maps';
 import { reverseGeocode } from '../services/geocodeApi';
 import { MAP_PROVIDER } from '../utils/mapProvider';
+import { formatAddressLine } from '../utils/formatAddress';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 const scale = uiScale;
@@ -96,7 +97,7 @@ const PinAccuracyModal = ({ visible, onClose, onNext, addressData, onAddressUpda
                 <Marker
                   coordinate={pinCoordinate}
                   title="Pickup Location"
-                  description={`${addressData?.address || ''}, ${addressData?.city || ''}, ${addressData?.country || ''}`}
+                  description={formatAddressLine(addressData)}
                   draggable
                   onDragEnd={handlePinDragEnd}
                 />

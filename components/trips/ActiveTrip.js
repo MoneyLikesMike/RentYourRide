@@ -22,6 +22,7 @@ import { openCrispChat } from '../../services/crispChat';
 import { openBookingChat } from '../../utils/openBookingChat';
 import { displayTitle, formatMoney, personName, tripEndMs, tripPhoto } from '../../utils/tripsList';
 import { backFromTrip } from '../../utils/tripNavigation';
+import { formatAddressLine } from '../../utils/formatAddress';
 import { formatReturnClock, rideTimeZone, tripWallDate } from '../../utils/tripLocalDate';
 const ACTIVE = new Set(['active', 'extended', 'extension_pending', 'extension_declined', 'checkout_pending']);
 const HEADER = 400;
@@ -72,8 +73,8 @@ export default function ActiveTrip({ booking, navigation, part }) {
 
   const title = displayTitle(booking);
   const host = personName(booking, 'host');
-  const pickup = booking.pickupAddress || booking.listingSnapshot?.pickupAddress || '';
-  const dropoff = booking.dropoffAddress || pickup;
+  const pickup = formatAddressLine(booking.pickupAddress || booking.listingSnapshot?.pickupAddress);
+  const dropoff = formatAddressLine(booking.dropoffAddress) || pickup;
   const sameSpot = !booking.dropoffAddress || booking.dropoffAddress === pickup;
   const readings = booking.guestCheckInReadings || booking.hostCheckInReadings || {};
   const photos = booking.guestCheckInPhotos || booking.conditionPhotosPre || [];

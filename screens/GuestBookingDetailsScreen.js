@@ -27,6 +27,8 @@ import { backFromTrip } from '../utils/tripNavigation';
 import UpcomingTrip from '../components/trips/UpcomingTrip';
 import ActiveTrip, { isTripInProgress } from '../components/trips/ActiveTrip';
 import PastTrip from '../components/trips/PastTrip';
+import ClosedTrip from '../components/trips/ClosedTrip';
+import { formatAddressLine } from '../utils/formatAddress';
 
 const { width: screenWidth } = Dimensions.get('window');
 const scale = uiScale;
@@ -93,6 +95,10 @@ export default function GuestBookingDetailsScreen({ navigation, route }) {
 
   if (booking.status === 'completed') {
     return <PastTrip booking={booking} navigation={navigation} part={route.params?.part} />;
+  }
+
+  if (['cancelled', 'declined'].includes(String(booking.status || '').toLowerCase())) {
+    return <ClosedTrip booking={booking} navigation={navigation} />;
   }
 
   const ls = booking.listingSnapshot || {};
@@ -201,11 +207,11 @@ export default function GuestBookingDetailsScreen({ navigation, route }) {
         <View style={styles.twoCol}>
           <View style={styles.colHalf}>
             <Text style={styles.sectionTitleDark}>PICK UP LOCATION</Text>
-            <Text style={styles.blockText}>{booking.pickupAddress || ls.pickupAddress || '—'}</Text>
+            <Text style={styles.blockText}>{formatAddressLine(booking.pickupAddress || ls.pickupAddress) || '—'}</Text>
           </View>
           <View style={styles.colHalf}>
             <Text style={styles.sectionTitleDark}>DROP OFF LOCATION</Text>
-            <Text style={styles.blockText}>{booking.dropoffAddress || booking.pickupAddress || '—'}</Text>
+            <Text style={styles.blockText}>{formatAddressLine(booking.dropoffAddress || booking.pickupAddress) || '—'}</Text>
           </View>
         </View>
         <View style={styles.hairline} />

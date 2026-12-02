@@ -9,6 +9,7 @@ import { useGuestBookings } from '../context/GuestBookingsContext';
 import { useBookingUpdate } from '../hooks/useBookingUpdate';
 import { useUserProfile } from '../context/UserProfileContext';
 import { formatCheckInTripEnd } from '../utils/guestBookingFormat';
+import { formatAddressLine } from '../utils/formatAddress';
 
 const { width: screenWidth } = Dimensions.get('window');
 const scale = uiScale;
@@ -34,8 +35,8 @@ export default function HostCheckoutScreen({ navigation, route }) {
   const vehicleTitle = ls.title || 'Vehicle';
   const tripEndLine = booking ? formatCheckInTripEnd(booking.bookingDates) : '';
   const isDelivery = booking?.deliveryEnabled === true;
-  const pickupAddress = booking?.pickupAddress || ls.pickupAddress || '—';
-  const dropoffAddress = booking?.dropoffAddress || pickupAddress;
+  const pickupAddress = formatAddressLine(booking?.pickupAddress || ls.pickupAddress) || '—';
+  const dropoffAddress = formatAddressLine(booking?.dropoffAddress) || pickupAddress;
 
   const onLetsGo = async () => {
     const ok = await applyBookingUpdate(

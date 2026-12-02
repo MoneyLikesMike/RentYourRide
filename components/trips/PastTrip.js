@@ -11,6 +11,7 @@ import { navigateToUserProfile, navigateToVehicleDetail } from '../../utils/navi
 import { rideTimeZone, tripWallDate } from '../../utils/tripLocalDate';
 import { displayTitle, modelName, personName, tripPhoto } from '../../utils/tripsList';
 import { backFromTrip } from '../../utils/tripNavigation';
+import { formatAddressLine } from '../../utils/formatAddress';
 import { listPaymentMethods } from '../../services/paymentsApi';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -189,7 +190,7 @@ export default function PastTrip({ booking, navigation, part }) {
 
           <Text style={[styles.section, { color: colors.text }]}>Trip summary</Text>
           <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
-            <IconRow icon="time-outline" title="Picked up" detail={clock(pickedAt, zone) || booked(booking, 'start')} sub={booking.pickupAddress} />
+            <IconRow icon="time-outline" title="Picked up" detail={clock(pickedAt, zone) || booked(booking, 'start')} sub={formatAddressLine(booking.pickupAddress)} />
             <IconRow
               icon="flag-outline"
               title="Returned"

@@ -7,6 +7,7 @@ import { GUEST_RENTAL_ACKNOWLEDGMENT_TERMS } from '../constants/guestRentalAckno
 import useTripBooking from '../components/trips/useTripBooking';
 import { displayTitle } from '../utils/tripsList';
 import { backFromTrip } from '../utils/tripNavigation';
+import { formatAddressLine } from '../utils/formatAddress';
 import { tripWallDate } from '../utils/tripLocalDate';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -98,8 +99,8 @@ export default function CompletedRentalAgreementScreen({ navigation, route }) {
   const guestIn = booking?.guestCheckInReadings;
   const fuel = guestIn?.fuel || booking?.hostCheckInReadings?.fuel || '';
   const shown = (guestPhotos.length ? guestPhotos : hostPhotos).slice(0, 10);
-  const place = booking?.pickupAddress || snap.pickupAddress || snap.city || '';
-  const returnPlace = booking?.dropoffAddress || place;
+  const place = formatAddressLine(booking?.pickupAddress || snap.pickupAddress || snap.city);
+  const returnPlace = formatAddressLine(booking?.dropoffAddress) || place;
 
   const guestCheck = booking?.guestAgreementSignedAt
     ? `Signed "${booking.guestAgreementSignerName || ''}", ${when(booking.guestAgreementSignedAt)} · ${guestPhotos.length || guestIn?.photoCount || 0} photos`

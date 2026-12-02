@@ -418,7 +418,7 @@ function GuestPast({ bookings, grouped, openGroups, setOpenGroups, onOpen, onRev
         </View>
       ) : null}
       {grouped.months.map((group) => (
-        <Section key={group.key} title={monthTitle(group)} count={`${group.trips.length} ${group.trips.length === 1 ? 'trip' : 'trips'}`}>
+        <Section key={group.key} title={monthTitle(group)} count={guestMonthCount(group.trips)}>
           {group.trips.map((booking) => (
             <PastRow key={booking.id} booking={booking} onOpen={onOpen} />
           ))}
@@ -427,7 +427,7 @@ function GuestPast({ bookings, grouped, openGroups, setOpenGroups, onOpen, onRev
       {grouped.earlierThisYear.length ? (
         <Fold
           title={earlierTitle(grouped.earlierThisYear, grouped.earlierYear)}
-          detail={`${grouped.earlierThisYear.length} trips · tap to show`}
+          detail={`${guestMonthCount(grouped.earlierThisYear)} · tap to show`}
           open={!!openGroups.earlier}
           onPress={() => setOpenGroups((prev) => ({ ...prev, earlier: !prev.earlier }))}
         >
@@ -440,7 +440,7 @@ function GuestPast({ bookings, grouped, openGroups, setOpenGroups, onOpen, onRev
         <Fold
           key={group.year}
           title={String(group.year)}
-          detail={`${group.trips.length} trips`}
+          detail={guestMonthCount(group.trips)}
           open={!!openGroups[group.year]}
           onPress={() => setOpenGroups((prev) => ({ ...prev, [group.year]: !prev[group.year] }))}
         >
@@ -849,6 +849,15 @@ function Fold({ title, detail, amount, open, onPress, children }) {
 function earnedTotal(trips) {
   const total = (trips || []).reduce((sum, booking) => sum + (hostEarnedDollars(booking) || 0), 0);
   return formatMoney(total) || '$0';
+}
+
+function guestMonthCount(trips) {
+  const rows = trips || [];
+  const closed = rows.filter((booking) => booking.status === 'cancelled' || booking.status === 'declined').length;
+  const kept = rows.length - closed;
+  if (!kept) return `${closed} cancelled`;
+  const label = `${kept} ${kept === 1 ? 'trip' : 'trips'}`;
+  return closed ? `${label} · ${closed} cancelled` : label;
 }
 
 function monthCountLabel(trips) {

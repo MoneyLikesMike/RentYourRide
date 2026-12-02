@@ -2,6 +2,7 @@ import { Alert } from 'react-native';
 import * as Location from 'expo-location';
 import { reverseGeocode } from '../services/geocodeApi';
 import { looksLikeCoordinates } from './searchLocation';
+import { formatAddressLine } from './formatAddress';
 
 function pickCityFromExpoResult(row) {
   if (!row || typeof row !== 'object') return '';
@@ -24,9 +25,7 @@ async function reverseGeocodeWithDevice(latitude, longitude) {
     const region = row.region || '';
     const country = row.country || '';
     const street = [row.streetNumber, row.street].filter(Boolean).join(' ').trim();
-    const formatted =
-      [street, city, region, country].filter(Boolean).join(', ') ||
-      [city, region, country].filter(Boolean).join(', ');
+    const formatted = formatAddressLine(street, city, region, country);
 
     if (!city && !formatted) return null;
 
@@ -85,8 +84,8 @@ export async function resolveCurrentLocationQuery() {
   }
 
   const query =
-    geo?.formatted ||
-    [geo?.street, geo?.city, geo?.region, geo?.country].filter(Boolean).join(', ') ||
+    formatAddressLine(geo?.formatted) ||
+    formatAddressLine(geo?.street, geo?.city, geo?.region, geo?.country) ||
     `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
 
   return {

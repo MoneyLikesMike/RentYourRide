@@ -9,6 +9,7 @@ import { fonts, palette, useThemeColors } from '../constants/theme';
 import useTripBooking from '../components/trips/useTripBooking';
 import { tripEndMs } from '../utils/tripsList';
 import { formatReturnClock } from '../utils/tripLocalDate';
+import { formatAddressLine } from '../utils/formatAddress';
 
 const RADIUS = 94;
 const CIRC = 2 * Math.PI * RADIUS;
@@ -21,7 +22,7 @@ export default function TripEndingSoonScreen({ navigation, route }) {
   const booking = useTripBooking(route.params?.bookingId);
   const [now, setNow] = useState(Date.now());
   const when = booking ? formatReturnClock(booking.bookingDates, booking.listingSnapshot) : 'the return time';
-  const where = booking?.dropoffAddress || booking?.pickupAddress || 'the return spot';
+  const where = formatAddressLine(booking?.dropoffAddress || booking?.pickupAddress) || 'the return spot';
   const left = Math.max(0, (tripEndMs(booking) || now) - now);
   const fill = Math.min(1, left / TWO_HOURS);
 

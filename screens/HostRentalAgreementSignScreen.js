@@ -18,6 +18,7 @@ import { FONTS } from '../constants/fonts';
 import { useGuestBookings } from '../context/GuestBookingsContext';
 import { useBookingUpdate } from '../hooks/useBookingUpdate';
 import { useListings } from '../context/ListingsContext';
+import { formatAddressLine } from '../utils/formatAddress';
 import { formatTripDateTime } from '../utils/guestBookingFormat';
 import { HOST_RENTAL_ACKNOWLEDGMENT_TERMS } from '../constants/hostRentalAcknowledgmentTerms';
 import PictureDocumentationPlaceholderGrid from '../components/PictureDocumentationPlaceholderGrid';
@@ -141,8 +142,8 @@ export default function HostRentalAgreementSignScreen({ navigation, route }) {
     [booking?.bookingDates?.end, booking?.bookingDates?.endTime]
   );
 
-  const pickupAddr = booking?.pickupAddress || ls.pickupAddress || '—';
-  const dropoffAddr = booking?.dropoffAddress || booking?.pickupAddress || ls.pickupAddress || '—';
+  const pickupAddr = formatAddressLine(booking?.pickupAddress || ls.pickupAddress) || '—';
+  const dropoffAddr = formatAddressLine(booking?.dropoffAddress || booking?.pickupAddress || ls.pickupAddress) || '—';
 
   const kmIncluded = p.kmIncludedLabel || '—';
   const pricePerDay = Number(p.pricePerDay ?? ls.pricePerDay ?? 0);

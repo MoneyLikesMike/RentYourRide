@@ -8,6 +8,7 @@ import { FONTS } from '../constants/fonts';
 import { useGuestBookings } from '../context/GuestBookingsContext';
 import { useUserProfile } from '../context/UserProfileContext';
 import { formatCheckInTripStart } from '../utils/guestBookingFormat';
+import { formatAddressLine } from '../utils/formatAddress';
 
 const { width: screenWidth } = Dimensions.get('window');
 const scale = uiScale;
@@ -30,7 +31,7 @@ export default function HostCheckInScreen({ navigation, route }) {
   const vehicleTitle = ls.title || 'Vehicle';
   const tripStartLine = booking ? formatCheckInTripStart(booking.bookingDates) : '';
   const isDelivery = booking?.deliveryEnabled === true;
-  const pickupAddress = booking?.pickupAddress || ls.pickupAddress || '—';
+  const pickupAddress = formatAddressLine(booking?.pickupAddress || ls.pickupAddress) || '—';
   const deliveryOrPickupAddress = isDelivery
     ? booking?.dropoffAddress || pickupAddress
     : pickupAddress;

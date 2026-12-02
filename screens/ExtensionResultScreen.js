@@ -8,6 +8,7 @@ import useTripBooking from '../components/trips/useTripBooking';
 import { openBookingChat } from '../utils/openBookingChat';
 import { formatMoney, personName } from '../utils/tripsList';
 import { formatReturnMoment, tripWallDate } from '../utils/tripLocalDate';
+import { formatAddressLine } from '../utils/formatAddress';
 import { Linking } from 'react-native';
 
 /** Extension requested, approved, or declined. Opened from the trip and from a push tap. */
@@ -65,7 +66,7 @@ export default function ExtensionResultScreen({ navigation, route }) {
   }
 
   if (outcome === 'declined') {
-    const address = booking?.pickupAddress || '';
+    const address = formatAddressLine(booking?.pickupAddress);
     return (
       <Celebration
         onClose={back}

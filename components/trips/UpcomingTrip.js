@@ -6,6 +6,7 @@ import { fonts, palette, radius, shadow, spacing, useThemeColors } from '../../c
 import { openBookingChat } from '../../utils/openBookingChat';
 import { tripPhoto } from '../../utils/tripsList';
 import { backFromTrip } from '../../utils/tripNavigation';
+import { formatAddressLine } from '../../utils/formatAddress';
 import { tripWallDate } from '../../utils/tripLocalDate';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -21,7 +22,7 @@ export default function UpcomingTrip({ booking, navigation }) {
   const insets = useSafeAreaInsets();
   const title = booking.listingSnapshot?.title || 'Your ride';
   const photo = tripPhoto(booking);
-  const address = booking.deliveryEnabled && booking.dropoffAddress ? booking.dropoffAddress : booking.pickupAddress;
+  const address = formatAddressLine(booking.deliveryEnabled && booking.dropoffAddress ? booking.dropoffAddress : booking.pickupAddress);
 
   const directions = () => {
     if (!address) return;

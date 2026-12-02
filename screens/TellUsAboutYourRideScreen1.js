@@ -13,6 +13,7 @@ import { COLORS } from '../constants/colors';
 import { FONTS } from '../constants/fonts';
 import { useListings } from '../context/ListingsContext';
 import { useSaveListingStep } from '../hooks/useSaveListingStep';
+import { formatAddressLine } from '../utils/formatAddress';
 import {
   applyVinVehicleFields,
   DEFAULT_FUEL_TYPE_OPTIONS,
@@ -304,9 +305,7 @@ const TellUsAboutYourRideScreen1 = ({ navigation, route }) => {
     const make = vehicleData?.make ? String(vehicleData.make).trim() : '';
     const model = vehicleData?.model ? String(vehicleData.model).trim() : '';
     const title = [year, make, model].filter(Boolean).join(' ').trim();
-    const pickupAddress = completedAddress
-      ? `${completedAddress.address || ''}${completedAddress.city ? `, ${completedAddress.city}` : ''}${completedAddress.country ? `, ${completedAddress.country}` : ''}`
-      : '';
+    const pickupAddress = formatAddressLine(completedAddress);
     const city = completedAddress?.city ?? draft.city;
 
     const patch = {
@@ -388,7 +387,7 @@ const TellUsAboutYourRideScreen1 = ({ navigation, route }) => {
       <TouchableOpacity style={styles.sectionButton} onPress={() => setAddressModalVisible(true)}>
         <Text style={styles.sectionHeader}>WHERE CAN GUESTS PICK UP YOUR RIDE?</Text>
         <Text style={styles.sectionText}>
-          {completedAddress ? `${completedAddress.address}, ${completedAddress.city}, ${completedAddress.country}` : 'Enter address'}
+          {completedAddress ? (formatAddressLine(completedAddress) || 'Enter address') : 'Enter address'}
         </Text>
         <Image
           source={require('../assets/icons/arrow-button.png')}

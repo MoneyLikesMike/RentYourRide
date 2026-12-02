@@ -8,6 +8,7 @@ import { FONTS } from '../constants/fonts';
 import { useAuth } from '../context/AuthContext';
 import { getMe } from '../services/usersApi';
 import { formatPhoneForDisplay } from '../utils/phoneFormat';
+import { formatAddressLine } from '../utils/formatAddress';
 import { startEmailVerification } from '../services/authApi';
 import * as tokens from '../services/authTokens';
 import ChangeEmailScreen from './ChangeEmailScreen';
@@ -96,7 +97,7 @@ export default function ContactInformationScreen({ navigation }) {
             email: me.email || authUser?.email || '',
             emailVerified: !!me.emailVerified,
             password: '••••••••',
-            address: addressParts.length ? addressParts.join(', ') : '—',
+            address: formatAddressLine(addressParts) || '—',
             mobile: phone ? formatPhoneForDisplay(phone) : '—',
             mobileVerified: !!me.phoneVerified,
             license: license || '—',

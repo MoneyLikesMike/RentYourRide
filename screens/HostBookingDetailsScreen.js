@@ -13,6 +13,8 @@ import { navigateToUserProfile } from '../utils/navigateRootStack';
 import { rideTimeZone, tripWallDate } from '../utils/tripLocalDate';
 import { displayTitle, formatReplyLeft, isPastTrip, modelName, personName, replyRemainingMs, tripPhoto } from '../utils/tripsList';
 import { backFromTrip } from '../utils/tripNavigation';
+import ClosedTrip from '../components/trips/ClosedTrip';
+import { formatAddressLine } from '../utils/formatAddress';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -110,6 +112,10 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
     );
   }
 
+  if (['cancelled', 'declined'].includes(String(booking.status || '').toLowerCase())) {
+    return <ClosedTrip booking={booking} navigation={navigation} viewer="host" />;
+  }
+
   const pending = booking.status === 'pending_host';
   const extension = booking.status === 'extension_pending';
 
@@ -170,8 +176,8 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
 
           <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
             <Text style={[styles.section, { color: colors.text }]}>Handover</Text>
-            <Row icon="key-outline" kicker="Pickup" title={when(booking, 'start')} detail={booking.pickupAddress || 'At your pickup spot'} />
-            <Row icon="location-outline" kicker="Return" title={when(booking, 'end')} detail={booking.dropoffAddress && booking.dropoffAddress !== booking.pickupAddress ? booking.dropoffAddress : 'Same spot'} />
+            <Row icon="key-outline" kicker="Pickup" title={when(booking, 'start')} detail={formatAddressLine(booking.pickupAddress) || 'At your pickup spot'} />
+            <Row icon="location-outline" kicker="Return" title={when(booking, 'end')} detail={booking.dropoffAddress && booking.dropoffAddress !== booking.pickupAddress ? (formatAddressLine(booking.dropoffAddress) || 'Same spot') : 'Same spot'} />
             {tripStarted(booking.status) || isPastTrip(booking) ? null : (
               <View style={[styles.note, { backgroundColor: colors.fill }]}>
                 <Text style={[styles.noteText, { color: colors.text }]}>{`On the day, you and ${guest} do check-in together: photos, agreement, keys. It takes about 5 minutes.`}</Text>
