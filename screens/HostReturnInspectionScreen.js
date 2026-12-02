@@ -34,12 +34,12 @@ function money(cents) {
   return `$${(Number(cents) / 100).toFixed(2)}`;
 }
 
-function lateText(minutes) {
-  if (!minutes || minutes < 30) return 'On time';
+function returnedSentence(minutes) {
+  if (!Number.isFinite(minutes) || minutes < 30) return 'Returned on time.';
   const hours = Math.floor(minutes / 60);
   const mins = minutes % 60;
-  if (!hours) return `${mins} min late`;
-  return mins ? `${hours} h ${mins} min late` : `${hours} h late`;
+  if (!hours) return `Returned ${mins} min late.`;
+  return mins ? `Returned ${hours} h ${mins} min late.` : `Returned ${hours} h late.`;
 }
 
 const CLOSED = ['none', 'charged', 'declined', 'support', 'refunded', 'partially_refunded'];
@@ -188,7 +188,7 @@ export default function HostReturnInspectionScreen({ navigation, route }) {
       <ScrollView contentContainerStyle={[styles.body, { paddingBottom: footerHeight + 24 }]}>
         <Text style={[styles.title, { color: colors.text }]}>Anything to charge?</Text>
         <Text style={[styles.lead, { color: colors.textSecondary }]}>
-          {`${guest} returned your ${ride}. Check the readings, then choose what to charge. It’s up to you. ${preview ? 'Returned Sat, Dec 6 at 12:12 PM, 2 h 12 min after the 10:00 AM return time.' : lateText(Math.round((Number(end.at || booking?.guestCheckedOutAt) - Number(booking?.bookingDates?.end)) / 60000))}`}
+          {`${guest} returned your ${ride}. Check the readings, then choose what to charge. It’s up to you. ${preview ? 'Returned Sat, Dec 6 at 12:12 PM, 2 h 12 min after the 10:00 AM return time.' : returnedSentence(Math.round((Number(end.at || booking?.guestCheckedOutAt) - Number(booking?.bookingDates?.end)) / 60000))}`}
         </Text>
 
         <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>

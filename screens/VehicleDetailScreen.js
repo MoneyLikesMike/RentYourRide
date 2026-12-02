@@ -205,6 +205,7 @@ export default function VehicleDetailScreen({ navigation, route }) {
   );
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
+  const [hostPhotoFailed, setHostPhotoFailed] = useState(false);
   const [videoProgress, setVideoProgress] = useState(0);
   const flatListRef = useRef(null);
 
@@ -252,6 +253,9 @@ export default function VehicleDetailScreen({ navigation, route }) {
     () => resolveMediaUrl(listing.hostPhotoUri),
     [listing.hostPhotoUri],
   );
+  useEffect(() => {
+    setHostPhotoFailed(false);
+  }, [hostPhotoUri]);
   const favorited =
     listing?.id != null && listing.id !== '' ? isFavorited(listing.id) : false;
 
@@ -725,8 +729,12 @@ export default function VehicleDetailScreen({ navigation, route }) {
             onPress={openHostProfile}
             style={[styles.hostCard, { borderColor: colors.separator }]}
           >
-            {hostPhotoUri ? (
-              <Image source={{ uri: hostPhotoUri }} style={styles.hostAvatar} />
+            {hostPhotoUri && !hostPhotoFailed ? (
+              <Image
+                source={{ uri: hostPhotoUri }}
+                style={styles.hostAvatar}
+                onError={() => setHostPhotoFailed(true)}
+              />
             ) : (
               <View style={[styles.hostAvatar, styles.hostInitial, { backgroundColor: palette.mint }]}>
                 <Text style={styles.hostInitialText}>{(hostName || 'H').trim().charAt(0).toUpperCase()}</Text>
@@ -987,7 +995,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 14,
   },
-  hostAvatar: { width: 52, height: 52, borderRadius: 26 },
+  hostAvatar: { width: 52, height: 52, borderRadius: 26, overflow: 'hidden' },
   hostInitial: { alignItems: 'center', justifyContent: 'center' },
   hostInitialText: { fontFamily: fonts.heavy, fontSize: 20, color: palette.teal },
   sectionTitle: { fontFamily: fonts.heavy, fontSize: 18, marginBottom: 12 },

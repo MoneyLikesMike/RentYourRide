@@ -42,6 +42,33 @@ function when(booking, which) {
   return `${day}, ${MONTHS[wall.m - 1]} ${wall.d}${time ? ` at ${time}` : ''}`;
 }
 
+function momentLine(ms, booking) {
+  const value = Number(ms);
+  if (!Number.isFinite(value) || value <= 0) return '';
+  const zone = rideTimeZone(booking?.bookingDates, booking?.listingSnapshot);
+  const formatted = new Intl.DateTimeFormat('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: zone,
+  }).format(new Date(value));
+  const comma = formatted.lastIndexOf(',');
+  if (comma < 0) return formatted;
+  return `${formatted.slice(0, comma)} at${formatted.slice(comma + 1)}`;
+}
+
+function handoverMoment(booking, which) {
+  const booked = when(booking, which);
+  const ms = which === 'end'
+    ? booking?.guestReturnReadings?.at || booking?.hostReturnReadings?.at || booking?.guestCheckedOutAt
+    : booking?.guestCheckInReadings?.at || booking?.hostCheckInReadings?.at || booking?.tripStartedAt || booking?.checkInCompletedAt;
+  const actual = momentLine(ms, booking);
+  if (!actual) return { title: booked, note: '' };
+  return { title: actual, note: booked ? `booked: ${booked}` : '' };
+}
+
 function range(booking) {
   const start = tripWallDate(booking?.bookingDates, 'start', booking?.listingSnapshot);
   const end = tripWallDate(booking?.bookingDates, 'end', booking?.listingSnapshot);
@@ -223,8 +250,8 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
 
           <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
             <Text style={[styles.section, { color: colors.text }]}>Handover</Text>
-            <Row icon="key-outline" kicker="Pickup" title={when(booking, 'start')} detail={formatAddressLine(booking.pickupAddress) || 'At your pickup spot'} />
-            <Row icon="location-outline" kicker="Return" title={when(booking, 'end')} detail={booking.dropoffAddress && booking.dropoffAddress !== booking.pickupAddress ? (formatAddressLine(booking.dropoffAddress) || 'Same spot') : 'Same spot'} />
+            <Row icon="key-outline" kicker="Pickup" title={handoverMoment(booking, 'start').title} note={handoverMoment(booking, 'start').note} detail={formatAddressLine(booking.pickupAddress) || 'At your pickup spot'} />
+            <Row icon="location-outline" kicker="Return" title={handoverMoment(booking, 'end').title} note={handoverMoment(booking, 'end').note} detail={booking.dropoffAddress && booking.dropoffAddress !== booking.pickupAddress ? (formatAddressLine(booking.dropoffAddress) || 'Same spot') : 'Same spot'} />
             {tripStarted(booking.status) || isPastTrip(booking) || overdue ? null : (
               <View style={[styles.note, { backgroundColor: colors.fill }]}>
                 <Text style={[styles.noteText, { color: colors.text }]}>{`On the day, you and ${guest} do check-in together: photos, agreement, keys. It takes about 5 minutes.`}</Text>
@@ -333,7 +360,7 @@ function previewBooking(loaded) {
   };
 }
 
-function Row({ icon, kicker, title, detail }) {
+function Row({ icon, kicker, title, detail, note }) {
   const colors = useThemeColors();
   return (
     <View style={styles.row}>
@@ -343,6 +370,7 @@ function Row({ icon, kicker, title, detail }) {
       <View style={{ flex: 1 }}>
         {kicker ? <Text style={[styles.kicker, { color: colors.textSecondary }]}>{kicker}</Text> : null}
         <Text style={[styles.rowTitle, { color: colors.text }]}>{title}</Text>
+        {note ? <Text style={[styles.detail, { color: colors.textSecondary }]}>{note}</Text> : null}
         {detail ? <Text style={[styles.detail, { color: colors.textSecondary }]}>{detail}</Text> : null}
       </View>
     </View>

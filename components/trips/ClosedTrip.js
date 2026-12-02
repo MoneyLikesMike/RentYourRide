@@ -31,6 +31,12 @@ function range(booking) {
   return `${MONTHS[start.m - 1]} ${start.d} – ${MONTHS[end.m - 1]} ${end.d}`;
 }
 
+function noShowChargeLine(booking, timeZone, cardName) {
+  const end = tripWallDate(booking.bookingDates, 'end', booking.listingSnapshot);
+  const day = end ? `${MONTHS[end.m - 1]} ${end.d}` : when(booking.noShow?.chargedAt, timeZone);
+  return [`Charged ${day}`.trim(), cardName && cardName !== 'Card' ? cardName : '', 'late cancellation'].filter(Boolean).join(' · ');
+}
+
 function when(ms, timeZone) {
   const value = typeof ms === 'string' && Number.isNaN(Number(ms)) ? Date.parse(ms) : Number(ms);
   if (!Number.isFinite(value) || value <= 0) return '';
@@ -230,12 +236,14 @@ export default function ClosedTrip({ booking, navigation, viewer = 'guest' }) {
                   </View>
                 ))}
                 <View style={styles.money}>
-                  <Text style={[styles.rowTitle, { color: colors.text, flex: 1 }]}>{noShow ? 'Charged' : declined ? 'Not charged' : 'Refund'}</Text>
+                  <Text style={[styles.rowTitle, { color: colors.text, flex: 1 }]}>
+                    {noShow ? noShowChargeLine(booking, zone, last4 ? cardName : '') : declined ? 'Not charged' : 'Refund'}
+                  </Text>
                   <Text style={[styles.rowTitle, { color: colors.text }]}>
                     {noShow ? cents(Number(booking.noShow?.guestCents) / 100) : declined ? '$0.00' : `−${cents(total)}`}
                   </Text>
                 </View>
-                {declined || !last4 ? null : <Text style={[styles.detail, { color: colors.textSecondary, marginTop: -6 }]}>{cardName}</Text>}
+                {declined || noShow || !last4 ? null : <Text style={[styles.detail, { color: colors.textSecondary, marginTop: -6 }]}>{cardName}</Text>}
               </>
             )}
           </View>
