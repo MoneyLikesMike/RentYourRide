@@ -21,6 +21,7 @@ import { fonts, palette, shadow, useThemeColors } from '../../constants/theme';
 import { openCrispChat } from '../../services/crispChat';
 import { openBookingChat } from '../../utils/openBookingChat';
 import { displayTitle, formatMoney, personName, tripEndMs, tripPhoto } from '../../utils/tripsList';
+import { backFromTrip } from '../../utils/tripNavigation';
 import { formatReturnClock, rideTimeZone, tripWallDate } from '../../utils/tripLocalDate';
 const ACTIVE = new Set(['active', 'extended', 'extension_pending', 'extension_declined', 'checkout_pending']);
 const HEADER = 400;
@@ -137,7 +138,7 @@ export default function ActiveTrip({ booking, navigation, part }) {
           </View>
           <Pressable
             accessibilityLabel="Back"
-            onPress={() => navigation.goBack()}
+            onPress={() => backFromTrip(navigation)}
             style={[styles.back, { top: insets.top + 8 }]}
           >
             <Ionicons name="chevron-back" size={22} color={palette.white} />

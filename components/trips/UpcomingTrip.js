@@ -5,6 +5,7 @@ import Button from '../ui/Button';
 import { fonts, palette, radius, shadow, spacing, useThemeColors } from '../../constants/theme';
 import { openBookingChat } from '../../utils/openBookingChat';
 import { tripPhoto } from '../../utils/tripsList';
+import { backFromTrip } from '../../utils/tripNavigation';
 import { tripWallDate } from '../../utils/tripLocalDate';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -32,7 +33,7 @@ export default function UpcomingTrip({ booking, navigation }) {
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}>
         <View style={styles.hero}>
           {photo ? <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} /> : <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.fill }]} />}
-          <Pressable onPress={() => navigation.goBack()} style={[styles.back, { top: insets.top + 8 }]}>
+          <Pressable onPress={() => backFromTrip(navigation)} style={[styles.back, { top: insets.top + 8 }]}>
             <Text style={{ color: colors.text, fontSize: 22 }}>‹</Text>
           </Pressable>
           <View style={styles.confirmed}><View style={styles.dot} /><Text style={styles.confirmedLabel}>Confirmed</Text></View>

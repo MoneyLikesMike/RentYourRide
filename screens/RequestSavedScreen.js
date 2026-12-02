@@ -22,7 +22,7 @@ function openTrip(navigation, bookingId) {
   }
   navigation.navigate('MainTabs', {
     screen: 'RentalManagerScreen',
-    params: { screen: 'GuestBookingDetailsScreen', params: { bookingId } },
+    params: { screen: 'GuestBookingDetailsScreen', params: { bookingId }, initial: false },
   });
 }
 

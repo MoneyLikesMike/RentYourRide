@@ -12,6 +12,7 @@ import { openBookingChat } from '../utils/openBookingChat';
 import { navigateToUserProfile } from '../utils/navigateRootStack';
 import { rideTimeZone, tripWallDate } from '../utils/tripLocalDate';
 import { displayTitle, formatReplyLeft, isPastTrip, modelName, personName, replyRemainingMs, tripPhoto } from '../utils/tripsList';
+import { backFromTrip } from '../utils/tripNavigation';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -127,7 +128,7 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
               <Ionicons name="car-sport" size={64} color={palette.teal} />
             </View>
           )}
-          <Pressable accessibilityLabel="Back" onPress={() => navigation.goBack()} style={[styles.back, { top: insets.top + 8 }]}>
+          <Pressable accessibilityLabel="Back" onPress={() => backFromTrip(navigation)} style={[styles.back, { top: insets.top + 8 }]}>
             <Ionicons name="chevron-back" size={22} color={palette.nightRoad} />
           </Pressable>
         </View>
@@ -216,15 +217,15 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
           {!pending && !extension && !(booking.hostCheckInPhotos || []).length && ['confirmed', 'checkin_pending', 'active', 'extended', 'extension_declined'].includes(booking.status) ? (
             <Button label="Start check-in" onPress={() => navigation.navigate('HostCheckInScreen', { bookingId: booking.id })} />
           ) : null}
-          {pending ? <Button label="Accept" onPress={async () => { await acceptGuestBooking(booking.id); navigation.goBack(); }} /> : null}
+          {pending ? <Button label="Accept" onPress={async () => { await acceptGuestBooking(booking.id); backFromTrip(navigation); }} /> : null}
           {pending ? <Button label="Decline" variant="danger" onPress={() => Alert.alert('Decline request', 'Turn down this booking request?', [
             { text: 'Keep', style: 'cancel' },
-            { text: 'Decline', style: 'destructive', onPress: async () => { await declineGuestBooking(booking.id); navigation.goBack(); } },
+            { text: 'Decline', style: 'destructive', onPress: async () => { await declineGuestBooking(booking.id); backFromTrip(navigation); } },
           ])} /> : null}
-          {extension ? <Button label="Approve extension" onPress={async () => { await respondExtension(booking.id, true); navigation.goBack(); }} /> : null}
+          {extension ? <Button label="Approve extension" onPress={async () => { await respondExtension(booking.id, true); backFromTrip(navigation); }} /> : null}
           {extension ? <Button label="Decline extension" variant="danger" onPress={() => Alert.alert('Decline extension', 'Turn down this trip extension?', [
             { text: 'Keep', style: 'cancel' },
-            { text: 'Decline', style: 'destructive', onPress: async () => { await respondExtension(booking.id, false); navigation.goBack(); } },
+            { text: 'Decline', style: 'destructive', onPress: async () => { await respondExtension(booking.id, false); backFromTrip(navigation); } },
           ])} /> : null}
           {pending || tripStarted(booking.status) ? null : (
             <Pressable onPress={() => navigation.navigate('CancelTripScreen', { bookingId: booking.id })}>

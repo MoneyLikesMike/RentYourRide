@@ -23,6 +23,7 @@ import useTripBooking from '../components/trips/useTripBooking';
 import { formatTripDateTime } from '../utils/guestBookingFormat';
 import { listingFromBookingSnapshot } from '../utils/bookingListing';
 import { navigateToUserProfile, navigateToVehicleDetail } from '../utils/navigateRootStack';
+import { backFromTrip } from '../utils/tripNavigation';
 import UpcomingTrip from '../components/trips/UpcomingTrip';
 import ActiveTrip, { isTripInProgress } from '../components/trips/ActiveTrip';
 import PastTrip from '../components/trips/PastTrip';
@@ -72,7 +73,7 @@ export default function GuestBookingDetailsScreen({ navigation, route }) {
   if (!booking) {
     return (
       <View style={[styles.container, { paddingTop: insets.top + 20 }]}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => backFromTrip(navigation)}>
           <Svg width={23 * scale} height={23 * scale} viewBox="0 0 48 48" fill="none">
             <Path d="M31 8L17 24L31 40" stroke={COLORS.MANGO_TWO} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
           </Svg>
@@ -145,13 +146,13 @@ export default function GuestBookingDetailsScreen({ navigation, route }) {
   const confirmCancelTrip = async () => {
     setCancelModalVisible(false);
     await cancelGuestBooking(booking.id);
-    navigation.goBack();
+    backFromTrip(navigation);
   };
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => backFromTrip(navigation)}>
           <Svg width={23 * scale} height={23 * scale} viewBox="0 0 48 48" fill="none">
             <Path d="M31 8L17 24L31 40" stroke={COLORS.MANGO_TWO} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
           </Svg>

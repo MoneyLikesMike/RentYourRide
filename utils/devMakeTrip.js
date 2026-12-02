@@ -78,6 +78,8 @@ export async function devMakeTrip(options = {}) {
         params: {
           screen: 'GuestBookingDetailsScreen',
           params: { bookingId },
+          initial: false,
+          initial: false,
         },
       });
     }

@@ -276,6 +276,7 @@ export default function AppNavigator() {
               screen: 'RentalManagerScreen',
               params: {
                 screen,
+                initial: false,
                 params: { bookingId, flow, preview: parsed.searchParams.get('preview') === '1', phase, step, fuel, odo, part, outcome },
               },
             });

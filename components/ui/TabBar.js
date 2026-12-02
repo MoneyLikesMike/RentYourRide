@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getFocusedRouteNameFromRoute } from '@react-navigation/native';
+import { getFocusedRouteNameFromRoute, StackActions } from '@react-navigation/native';
 import { Svg, Path, Rect, Circle } from 'react-native-svg';
 import { fonts, palette, shadow, useThemeColors } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
@@ -9,11 +9,37 @@ import { askForAccount } from '../../utils/guestIntent';
 import { SHARED_BROWSE_ROUTE_NAMES } from '../../navigation/SharedBrowseScreens';
 
 const TABS = {
-  HomeTab: { label: 'Explore', Icon: ExploreIcon },
-  RentalManagerScreen: { label: 'Trips', Icon: TripsIcon },
-  ChatScreen: { label: 'Messages', Icon: MessagesIcon },
-  ProfileScreen: { label: 'Profile', Icon: ProfileIcon },
+  HomeTab: { label: 'Explore', Icon: ExploreIcon, root: 'HomeScreen' },
+  RentalManagerScreen: { label: 'Trips', Icon: TripsIcon, root: 'RentalManagerScreen' },
+  ChatScreen: { label: 'Messages', Icon: MessagesIcon, root: 'MessagesScreen' },
+  ProfileScreen: { label: 'Profile', Icon: ProfileIcon, root: 'AccountManagementScreen' },
 };
+
+function nestedRouteName(route) {
+  const named = getFocusedRouteNameFromRoute(route);
+  if (named) return named;
+  const routes = route?.state?.routes;
+  if (!routes?.length) return undefined;
+  const index = route.state.index ?? routes.length - 1;
+  return routes[index]?.name;
+}
+
+function popSelectedTab(navigation, route, root) {
+  const child = route.state;
+  if (!child?.routes?.length || !root) return;
+  const atRoot = child.index === 0 && child.routes.length === 1 && child.routes[0].name === root;
+  if (atRoot) return;
+  if (child.routes[0].name === root && child.key) {
+    navigation.dispatch({
+      ...StackActions.popToTop(),
+      target: child.key,
+    });
+    return;
+  }
+  navigation.navigate(route.name, {
+    state: { index: 0, routes: [{ name: root }] },
+  });
+}
 
 const HIDDEN_ROUTES = new Set([
   ...SHARED_BROWSE_ROUTE_NAMES,
@@ -68,8 +94,10 @@ export default function TabBar({ state, navigation, preview = false }) {
 
   if (!preview) {
     const focused = state.routes[state.index];
-    const nested = getFocusedRouteNameFromRoute(focused) ?? focused?.name;
-    if (HIDDEN_ROUTES.has(nested)) return null;
+    const nested = nestedRouteName(focused);
+    const root = TABS[focused?.name]?.root;
+    const tripDetail = focused?.name === 'RentalManagerScreen' && nested && nested !== root;
+    if (tripDetail || HIDDEN_ROUTES.has(nested)) return null;
   }
 
   return (
@@ -94,9 +122,9 @@ export default function TabBar({ state, navigation, preview = false }) {
               target: route.key,
               canPreventDefault: true,
             });
-            if (!selected && !event.defaultPrevented) {
-              navigation.navigate(route.name);
-            }
+            if (event.defaultPrevented) return;
+            if (!selected) navigation.navigate(route.name);
+            else if (!preview) popSelectedTab(navigation, route, tab.root);
           };
           const iconColor = selected
             ? palette.deepTeal

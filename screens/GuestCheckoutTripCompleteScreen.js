@@ -5,6 +5,7 @@ import TripCompleteArt from '../components/illustrations/TripCompleteArt';
 import useTripBooking from '../components/trips/useTripBooking';
 import { palette } from '../constants/theme';
 import { personName } from '../utils/tripsList';
+import { backFromTrip } from '../utils/tripNavigation';
 
 const FUEL = { E: 'E', '1/4': '¼', '1/2': '½', '3/4': '¾', F: 'Full' };
 
@@ -24,7 +25,7 @@ export default function GuestCheckoutTripCompleteScreen({ navigation, route }) {
   const photos = preview
     ? 8
     : (Array.isArray(booking?.guestReturnPhotos) ? booking.guestReturnPhotos.length : Number(booking?.guestReturnReadings?.photoCount) || 0);
-  const back = () => navigation.navigate('GuestBookingDetailsScreen', { bookingId });
+  const back = () => backFromTrip(navigation);
 
   return (
     <Celebration

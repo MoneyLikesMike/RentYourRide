@@ -8,6 +8,7 @@ import { fonts, shadow, useThemeColors } from '../constants/theme';
 import { openCrispChat } from '../services/crispChat';
 import * as bookingsApi from '../services/bookingsApi';
 import { displayTitle, personName } from '../utils/tripsList';
+import { backFromTrip } from '../utils/tripNavigation';
 import { tripWallDate } from '../utils/tripLocalDate';
 import ServerPhoto from '../components/trips/ServerPhoto';
 import { resolveMediaUrl } from '../utils/mediaUrl';
@@ -82,7 +83,7 @@ export default function GuestAfterTripChargesScreen({ navigation, route }) {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <ScreenHeader title="After-trip charges" onBack={() => navigation.goBack()} />
+      <ScreenHeader title="After-trip charges" onBack={() => backFromTrip(navigation)} />
       <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + (helpOpen ? 200 : 28) }]}>
         <Text style={[styles.title, { color: colors.text }]}>
           {hadCharges ? `${money(charges.guestCents || 0)} after your trip` : 'No after-trip charges'}

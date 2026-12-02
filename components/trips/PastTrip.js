@@ -10,6 +10,7 @@ import { listingFromBookingSnapshot } from '../../utils/bookingListing';
 import { navigateToUserProfile, navigateToVehicleDetail } from '../../utils/navigateRootStack';
 import { rideTimeZone, tripWallDate } from '../../utils/tripLocalDate';
 import { displayTitle, modelName, personName, tripPhoto } from '../../utils/tripsList';
+import { backFromTrip } from '../../utils/tripNavigation';
 import { listPaymentMethods } from '../../services/paymentsApi';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -156,7 +157,7 @@ export default function PastTrip({ booking, navigation, part }) {
               <Ionicons name="car-sport" size={64} color={palette.teal} />
             </View>
           )}
-          <Pressable accessibilityLabel="Back" onPress={() => navigation.goBack()} style={[styles.back, { top: insets.top + 8 }]}>
+          <Pressable accessibilityLabel="Back" onPress={() => backFromTrip(navigation)} style={[styles.back, { top: insets.top + 8 }]}>
             <Ionicons name="chevron-back" size={22} color={palette.nightRoad} />
           </Pressable>
         </View>

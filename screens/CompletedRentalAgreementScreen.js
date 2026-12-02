@@ -6,6 +6,7 @@ import { fonts, palette, shadow, useThemeColors } from '../constants/theme';
 import { GUEST_RENTAL_ACKNOWLEDGMENT_TERMS } from '../constants/guestRentalAcknowledgmentTerms';
 import useTripBooking from '../components/trips/useTripBooking';
 import { displayTitle } from '../utils/tripsList';
+import { backFromTrip } from '../utils/tripNavigation';
 import { tripWallDate } from '../utils/tripLocalDate';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -109,7 +110,7 @@ export default function CompletedRentalAgreementScreen({ navigation, route }) {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <ScreenHeader title="Full agreement" onBack={() => navigation.goBack()} />
+      <ScreenHeader title="Full agreement" onBack={() => backFromTrip(navigation)} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 32, gap: 14 }}>
         <Text style={[styles.title, { color: colors.text }]}>Rental agreement</Text>
         {!booking ? <Text style={{ color: colors.textSecondary }}>This trip is not on this phone yet.</Text> : null}

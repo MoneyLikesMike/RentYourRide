@@ -157,9 +157,9 @@ export default function RentalManagerScreen({ navigation }) {
   const upcomingCount = role === 'guest' ? guestUpcoming.count : hostUpcoming.count;
   const pastCount = role === 'guest' ? guestPast.count : hostPast.count;
 
-  const openGuest = (booking) => navigation.navigate('GuestBookingDetailsScreen', { bookingId: booking.id });
-  const openHost = (booking) => navigation.navigate('HostBookingDetailsScreen', { bookingId: booking.id });
-  const startCheckIn = (booking) => navigation.navigate('GuestBookingDetailsScreen', { bookingId: booking.id });
+  const openGuest = (booking) => navigation.push('GuestBookingDetailsScreen', { bookingId: booking.id });
+  const openHost = (booking) => navigation.push('HostBookingDetailsScreen', { bookingId: booking.id });
+  const startCheckIn = (booking) => navigation.push('GuestBookingDetailsScreen', { bookingId: booking.id });
 
   const decide = async (booking, accepted) => {
     setBusyId(booking.id);
