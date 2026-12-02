@@ -1,5 +1,5 @@
 import { getListingTripCount, getListingDisplayRating, listingHasGuestReviews } from './listingRating';
-import { getTripBillingDays } from './rentalTripDays';
+import { selectionBillingDays } from './rentalTripDays';
 import { formatDistanceKm, distanceKm } from './homeDiscovery';
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -126,7 +126,12 @@ export function formatCadDollars(amount) {
  */
 export function getListingTripSubtotal(listing, bookingDates) {
   if (!bookingDates?.start || !bookingDates?.end) return null;
-  const days = getTripBillingDays(bookingDates.start, bookingDates.end);
+  const days = selectionBillingDays(
+    bookingDates.start,
+    bookingDates.end,
+    bookingDates.startTime,
+    bookingDates.endTime,
+  );
   if (!days) return null;
   const price = Number(listing?.pricePerDay);
   if (!Number.isFinite(price) || price < 0) return null;

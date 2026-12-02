@@ -100,6 +100,8 @@ export type PublicListingDto = {
   hostJoinedYear?: number;
   hostBio: string;
   vehicleData?: Record<string, unknown>;
+  /** "an hour", "3 hours". Omitted until the host has 3 answered requests. */
+  hostReplyTime?: string;
 };
 
 /**

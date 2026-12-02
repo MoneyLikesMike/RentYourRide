@@ -275,7 +275,9 @@ const AvailabilitySetupScreen = ({ navigation, route }) => {
           showAdvanceNoticePicker,
           setShowAdvanceNoticePicker,
           setAdvanceNotice,
-          "We will block trips that don't give you enough notice",
+          advanceNotice === 'Instant booking'
+            ? 'With instant book on, you agree to the rental agreement for every instant booking.'
+            : "We will block trips that don't give you enough notice",
           advanceRef,
           'advance',
           () => setHelpModalContent({

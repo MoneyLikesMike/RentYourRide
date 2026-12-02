@@ -32,13 +32,16 @@ export default function GuestBookingCard({ booking, onPress }) {
         : { uri: String(firstPhoto) };
 
   const status = useMemo(() => getTripCardStatus(booking), [booking]);
+  const showStatus = Boolean(status.label) && (
+    !isPendingHostApproval || booking?.status === 'awaiting_verification'
+  );
   const primaryAction = useMemo(
     () => getTripCardPrimaryAction(status.key, { isHost: false, booking }),
     [status.key, booking]
   );
 
   const onCheckIn = () => {
-    navigation.navigate('GuestCheckInScreen', { bookingId: booking.id });
+    navigation.navigate('GuestBookingDetailsScreen', { bookingId: booking.id });
   };
 
   const onCheckout = () => {
@@ -66,7 +69,7 @@ export default function GuestBookingCard({ booking, onPress }) {
 
   return (
     <View style={styles.card}>
-      {!isPendingHostApproval && status.label ? (
+      {showStatus ? (
         <View style={styles.statusBadge} pointerEvents="none">
           <Text style={styles.statusBadgeText}>{status.label}</Text>
         </View>
@@ -78,7 +81,7 @@ export default function GuestBookingCard({ booking, onPress }) {
             <Image source={photo} style={styles.avatar} resizeMode="cover" />
             <View style={styles.nameCol}>
               <View
-                style={[styles.hostNameFrame, isPendingHostApproval && styles.hostNameFrameNoStatusInset]}
+                style={[styles.hostNameFrame, !showStatus && styles.hostNameFrameNoStatusInset]}
               >
                 <Text style={styles.hostName} numberOfLines={1}>
                   {hostName}

@@ -599,7 +599,7 @@ export function toAdminRideDetail(listing: ListingEntity) {
 export function statusesForPhase(phase: BookingPhase): string[] {
   switch (phase) {
     case 'requests':
-      return ['pending_host'];
+      return ['pending_host', 'awaiting_verification'];
     case 'active':
       return [
         'confirmed',
