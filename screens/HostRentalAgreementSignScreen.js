@@ -204,7 +204,7 @@ export default function HostRentalAgreementSignScreen({ navigation, route }) {
         { errorTitle: 'Could not sign agreement' },
       );
       if (ok) {
-        navigation.navigate('HostCheckoutTripCompleteScreen', { bookingId: booking.id });
+        navigation.navigate('HostReturnInspectionScreen', { bookingId: booking.id });
       }
       return;
     }

@@ -1,0 +1,9 @@
+appId: com.rentyourride.ios
+---
+- swipe:
+    start: "50%,1%"
+    end: "50%,70%"
+    duration: 500
+- extendedWaitUntil:
+    visible: "Extension approved|Notification Center|Notifications"
+    timeout: 8000

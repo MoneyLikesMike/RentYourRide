@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Svg, Path } from 'react-native-svg';
+import CheckInCamera from './CheckInCamera';
 import { COLORS } from '../constants/colors';
 import { FONTS } from '../constants/fonts';
 
@@ -97,6 +98,10 @@ const PhotoShootScreen = ({ navigation, route }) => {
     flow === FLOW_HOST_CHECK_IN ||
     flow === FLOW_GUEST_CHECKOUT ||
     flow === FLOW_HOST_CHECKOUT;
+
+  if (isCheckInPhotoFlow) {
+    return <CheckInCamera navigation={navigation} route={route} />;
+  }
 
   const stencilHintText =
     isCheckInPhotoFlow

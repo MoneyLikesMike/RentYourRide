@@ -41,6 +41,9 @@ function hasEnteredTripLifecycle(booking) {
  * @returns {{ key: string, label: string }}
  */
 export function getTripCardStatus(booking, nowMs = Date.now()) {
+  if (booking?.status === 'awaiting_verification') {
+    return { key: 'awaiting_verification', label: 'Checking your licence' };
+  }
   const bounds = getTripBoundsMs(booking);
   if (!bounds) {
     return { key: 'unknown', label: '' };

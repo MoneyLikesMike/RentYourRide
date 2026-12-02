@@ -14,6 +14,17 @@ import {
   hostBreakdownVars,
   listingVehicleVars,
 } from './booking-context';
+import {
+  afterTripChargesBody,
+  moneyLabel,
+  extensionApprovedBody,
+  extensionDeclinedBody,
+  hostCancelledBody,
+  inspectionReadyBody,
+  payoutSetupBody,
+  pushWhen,
+  returnSoonBody,
+} from './trip-push-copy';
 import { PinpointService } from './pinpoint.service';
 import { TemplateName } from './template-names';
 import { TemplateVariablesBuilder } from './template-variables.builder';
@@ -335,7 +346,10 @@ export class NotificationsService {
             template: TemplateName.GuestCheckedOutOfYourRide,
             vars: ctx.checkOutHostVars(),
           },
-          push: {},
+          push: {
+            body: inspectionReadyBody(ctx.guest.firstName ?? 'Your guest', ctx.vehicleLabel()),
+            data: { type: 'inspection_ready', bookingId, role: 'host' },
+          },
         });
       })(),
     );
@@ -437,7 +451,10 @@ export class NotificationsService {
             template: TemplateName.YourTripIsEndingSoonGuest,
             vars: ctx.tripEndingGuestVars(),
           },
-          push: {},
+          push: {
+            body: returnSoonBody(Number((ctx.booking.bookingDates as { end?: number })?.end), ctx.tz),
+            data: { type: 'return_soon', bookingId },
+          },
         });
         await this.notifyUser(ctx.host, {
           sms: hostSms,
@@ -445,7 +462,7 @@ export class NotificationsService {
             template: TemplateName.YourTripIsEndingSoonHost,
             vars: ctx.tripEndingHostVars(),
           },
-          push: {},
+          push: { body: hostSms },
         });
       })(),
     );
@@ -505,6 +522,39 @@ export class NotificationsService {
           push: {},
           transactional: true,
         });
+      })(),
+    );
+  }
+
+  /**
+   * Guest only. A request saved during licence review was cancelled
+   * before the host was told.
+   */
+  savedRequestCancelled(bookingId: string, reason: 'licence' | 'payment'): void {
+    this.run(
+      (async () => {
+        const ctx = await this.loadBooking(bookingId);
+        if (!ctx) return;
+        const sms =
+          reason === 'payment'
+            ? SmsCopy.savedRequestCancelledPayment()
+            : SmsCopy.savedRequestCancelledLicence();
+        const subject =
+          reason === 'payment'
+            ? "Your saved request was cancelled"
+            : "Your saved request was cancelled";
+        const body =
+          reason === 'payment'
+            ? "We couldn't take payment for the trip you saved, so it was cancelled. The host was not notified. You can request the ride again once your card works."
+            : "Your licence wasn't approved, so the trip you saved was cancelled. The host was not notified.";
+        await this.notifyUser(ctx.guest, {
+          sms,
+          push: { body: sms, data: { type: 'saved_request_cancelled', bookingId } },
+          transactional: true,
+        });
+        if (ctx.guest.email?.trim()) {
+          await this.pinpoint.sendSimpleEmail(ctx.guest.email, subject, body);
+        }
       })(),
     );
   }
@@ -769,6 +819,76 @@ export class NotificationsService {
     );
   }
 
+  /** Host: push and email when the guest was charged but the payout could not be sent. */
+  payoutSetupNeeded(bookingId: string, hostCents: number): void {
+    this.run(
+      (async () => {
+        const ctx = await this.loadBooking(bookingId);
+        if (!ctx) return;
+        const body = payoutSetupBody(ctx.guest.firstName ?? 'your guest', hostCents);
+        await this.notifyUser(ctx.host, {
+          transactional: true,
+          push: { body, data: { type: 'payout_setup', bookingId, role: 'host' } },
+        });
+        await this.pinpoint.sendSimpleEmail(ctx.host.email, 'Finish payout setup', body);
+      })(),
+    );
+  }
+
+  /** Guest: push when the host cancels. */
+  bookingCancelledByHost(bookingId: string): void {
+    this.run(
+      (async () => {
+        const ctx = await this.loadBooking(bookingId);
+        if (!ctx) return;
+        const body = hostCancelledBody(ctx.host.firstName ?? 'Your host', ctx.vehicleLabel());
+        await this.notifyUser(ctx.guest, {
+          transactional: true,
+          push: { body, data: { type: 'booking_cancelled_by_host', bookingId } },
+        });
+        await this.pinpoint.sendSimpleEmail(ctx.guest.email, 'Trip cancelled', body);
+      })(),
+    );
+  }
+
+  /** Guest: push, in-app, and email after the host sends charges or a card is declined. */
+  afterTripCharges(bookingId: string, guestCents: number, declined: boolean): void {
+    this.run(
+      (async () => {
+        const ctx = await this.loadBooking(bookingId);
+        if (!ctx) return;
+        const host = ctx.host.firstName || 'Your host';
+        const body = declined
+          ? `We couldn’t charge your card ${moneyLabel(guestCents)} for after-trip charges. Update your card and we’ll try again.`
+          : afterTripChargesBody(host, guestCents);
+        await this.notifyUser(ctx.guest, {
+          transactional: true,
+          email: undefined,
+          push: { body, data: { type: 'after_trip_charges', bookingId } },
+        });
+        await this.pinpoint.sendSimpleEmail(
+          ctx.guest.email,
+          declined ? 'Update your card' : 'After-trip charges',
+          body,
+        );
+        try {
+          await this.inApp.insert({
+            userId: ctx.guest.id,
+            type: 'after_trip_charges',
+            title: declined ? 'Card declined' : 'After-trip charges',
+            body,
+            bookingId,
+            listingId: ctx.booking.listingId,
+            dedupeKey: `after-trip-${bookingId}-${declined ? 'declined' : 'charged'}-${Date.now()}`,
+            readAt: null,
+          });
+        } catch (err) {
+          this.log.warn('After-trip in-app insert failed', err instanceof Error ? err.message : err);
+        }
+      })(),
+    );
+  }
+
   /** Guest + host: email+sms+push. */
   extensionCreated(extensionId: string): void {
     this.run(
@@ -834,11 +954,16 @@ export class NotificationsService {
           .setVariable('Extension.StartDate', ctx.dateTimeLabel(Number(ext.previousEndMs)))
           .setVariable('Extension.EndDate', ctx.dateTimeLabel(Number(ext.newEndMs)))
           .build();
+        const returnWhen = pushWhen(Number(ext.newEndMs), ctx.tz);
         await this.notifyUser(ctx.guest, {
           sms: guestSms,
           email: {
             template: TemplateName.YourTripExtensionIsConfirmedGuest,
             vars: { ...vars, ...guestBreakdownVars(extPricing, extDays) },
+          },
+          push: {
+            body: extensionApprovedBody(ctx.host.firstName ?? 'Your host', returnWhen),
+            data: { type: 'extension_approved', bookingId: ext.bookingId },
           },
         });
         await this.notifyUser(ctx.host, {
@@ -878,6 +1003,13 @@ export class NotificationsService {
           email: {
             template: TemplateName.YourTripExtensionRequestWasDenied,
             vars: guestVars,
+          },
+          push: {
+            body: extensionDeclinedBody(
+              ctx.host.firstName ?? 'Your host',
+              pushWhen(Number(ext.previousEndMs), ctx.tz),
+            ),
+            data: { type: 'extension_declined', bookingId: ext.bookingId },
           },
         });
         await this.notifyUser(ctx.host, {

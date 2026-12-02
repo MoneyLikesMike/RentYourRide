@@ -1,0 +1,97 @@
+import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Button from '../ui/Button';
+import { fonts, palette, radius, shadow, spacing, useThemeColors } from '../../constants/theme';
+import { openBookingChat } from '../../utils/openBookingChat';
+import { tripPhoto } from '../../utils/tripsList';
+import { tripWallDate } from '../../utils/tripLocalDate';
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function startHeadline(booking) {
+  const wall = tripWallDate(booking.bookingDates, 'start', booking.listingSnapshot);
+  if (!wall) return 'Your trip is confirmed';
+  return `Your trip starts ${MONTHS[wall.m - 1]} ${wall.d}`;
+}
+
+export default function UpcomingTrip({ booking, navigation }) {
+  const colors = useThemeColors();
+  const insets = useSafeAreaInsets();
+  const title = booking.listingSnapshot?.title || 'Your ride';
+  const photo = tripPhoto(booking);
+  const address = booking.deliveryEnabled && booking.dropoffAddress ? booking.dropoffAddress : booking.pickupAddress;
+
+  const directions = () => {
+    if (!address) return;
+    Linking.openURL(`http://maps.apple.com/?q=${encodeURIComponent(address)}`);
+  };
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}>
+        <View style={styles.hero}>
+          {photo ? <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} /> : <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.fill }]} />}
+          <Pressable onPress={() => navigation.goBack()} style={[styles.back, { top: insets.top + 8 }]}>
+            <Text style={{ color: colors.text, fontSize: 22 }}>‹</Text>
+          </Pressable>
+          <View style={styles.confirmed}><View style={styles.dot} /><Text style={styles.confirmedLabel}>Confirmed</Text></View>
+        </View>
+        <View style={{ padding: spacing.screen, gap: 16 }}>
+          <Text style={[styles.headline, { color: colors.text }]}>{startHeadline(booking)}</Text>
+          <Text style={[styles.sub, { color: colors.textSecondary }]}>{title}</Text>
+          <View style={styles.actions}>
+            {[
+              ['chatbubble-outline', 'Message', () => openBookingChat(navigation, booking.id)],
+              ['navigate-outline', 'Directions', directions],
+              ['document-text-outline', 'Agreement', () => navigation.navigate('CompletedRentalAgreementScreen', { bookingId: booking.id })],
+              ['time-outline', 'Extend', () => navigation.navigate('ExtendTripScreen', { bookingId: booking.id })],
+            ].map(([icon, label, onPress]) => (
+              <Pressable key={label} onPress={onPress} style={[styles.action, { backgroundColor: colors.fill }]}>
+                <Ionicons name={icon} size={18} color={palette.deepTeal} />
+                <Text style={[styles.actionLabel, { color: colors.text }]}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
+            <Text style={[styles.cardTitle, { color: colors.text }]}>Check-in takes about 5 minutes</Text>
+            {[
+              ['camera-outline', 'Walk around the car'],
+              ['create-outline', 'Type your name to sign'],
+              ['key-outline', 'Get the keys'],
+            ].map(([icon, line]) => (
+              <View key={line} style={styles.stepRow}>
+                <Ionicons name={icon} size={18} color={palette.teal} />
+                <Text style={[styles.step, { color: colors.textSecondary }]}>{line}</Text>
+              </View>
+            ))}
+          </View>
+          <Button label="Start check-in" onPress={() => navigation.navigate('PhotoShootScreen', { bookingId: booking.id, flow: 'guestCheckIn' })} />
+          <Text style={[styles.note, { color: colors.textSecondary }]}>Do it with your host at pickup.</Text>
+          <Pressable onPress={() => navigation.navigate('CancelTripScreen', { bookingId: booking.id })}>
+            <Text style={styles.cancel}>Cancel trip</Text>
+          </Pressable>
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  hero: { height: 240 },
+  back: { position: 'absolute', left: 16, width: 36, height: 36, borderRadius: 18, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  confirmed: { position: 'absolute', left: 16, bottom: 16, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#fff', borderRadius: radius.button, paddingHorizontal: 12, paddingVertical: 6 },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: palette.teal },
+  confirmedLabel: { fontFamily: fonts.heavy, color: '#5C6B73' },
+  headline: { fontFamily: fonts.display, fontSize: 32, lineHeight: 36 },
+  sub: { fontFamily: fonts.semibold, fontSize: 16 },
+  actions: { flexDirection: 'row', gap: 8 },
+  action: { flex: 1, borderRadius: 16, paddingVertical: 12, alignItems: 'center', gap: 6 },
+  actionLabel: { fontFamily: fonts.heavy, fontSize: 12 },
+  card: { borderRadius: 20, padding: 16, gap: 10 },
+  cardTitle: { fontFamily: fonts.heavy, fontSize: 16, marginBottom: 4 },
+  stepRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  step: { fontFamily: fonts.semibold, fontSize: 15 },
+  note: { fontFamily: fonts.semibold, fontSize: 14, textAlign: 'center' },
+  cancel: { fontFamily: fonts.heavy, fontSize: 15, color: palette.deepTeal, textAlign: 'center', paddingVertical: 6 },
+});

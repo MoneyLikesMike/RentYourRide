@@ -1,0 +1,15 @@
+appId: com.rentyourride.ios
+---
+- swipe:
+    start: "50%, 55%"
+    end: "50%, 25%"
+- swipe:
+    start: "50%, 55%"
+    end: "50%, 25%"
+- tapOn: "Full name, as on your licence"
+- inputText: "Michael Okoye"
+- tapOn: ".*I agree to it.*"
+- tapOn: "Sign and start my trip"
+- extendedWaitUntil:
+    visible: "You're on your way!|Try again|Could not start"
+    timeout: 40000

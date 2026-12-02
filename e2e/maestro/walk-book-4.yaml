@@ -1,0 +1,12 @@
+appId: com.rentyourride.ios
+---
+- tapOn:
+    point: "19%,67%"
+- tapOn:
+    point: "9%,86%"
+- takeScreenshot: walk-01-request
+- tapOn: "Request to book"
+- extendedWaitUntil:
+    visible: "Request sent.*"
+    timeout: 45000
+- takeScreenshot: walk-01b-requested

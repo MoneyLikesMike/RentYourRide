@@ -1,0 +1,8 @@
+appId: com.rentyourride.ios
+---
+- swipe:
+    direction: UP
+- swipe:
+    direction: UP
+- swipe:
+    direction: UP

@@ -1,0 +1,16 @@
+appId: com.rentyourride.ios
+---
+- scrollUntilVisible:
+    element: "Full name, as on your licence"
+    direction: DOWN
+- tapOn: "Full name, as on your licence"
+- inputText: "Michael Okoye"
+- hideKeyboard
+- scrollUntilVisible:
+    element: ".*I agree to it.*"
+    direction: DOWN
+- tapOn: ".*I agree to it.*"
+- tapOn: "Sign and start my trip"
+- extendedWaitUntil:
+    visible: "Trip started|You're on the road|On the road|Try again|did not start"
+    timeout: 40000

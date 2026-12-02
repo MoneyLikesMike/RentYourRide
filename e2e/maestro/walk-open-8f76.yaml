@@ -1,0 +1,6 @@
+appId: com.rentyourride.ios
+---
+- tapOn: ".*Dec 2.*Dec 5.*"
+- extendedWaitUntil:
+    visible: ".*8F76.*|See the after-trip charges|Paid"
+    timeout: 20000

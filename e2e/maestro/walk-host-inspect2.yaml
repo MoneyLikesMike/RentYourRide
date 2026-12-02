@@ -1,0 +1,20 @@
+appId: com.rentyourride.ios
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Trips"
+    timeout: 90000
+- tapOn: "Trips"
+- tapOn: "Host"
+- extendedWaitUntil:
+    visible: ".*Pickup at 2:00 AM.*"
+    timeout: 30000
+- tapOn: ".*Pickup at 2:00 AM.*"
+- scrollUntilVisible:
+    element: "Inspect the return"
+    direction: DOWN
+    timeout: 25000
+- tapOn: "Inspect the return"
+- extendedWaitUntil:
+    visible: "Anything to charge.*|No charges, close trip"
+    timeout: 20000

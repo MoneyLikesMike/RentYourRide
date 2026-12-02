@@ -1,0 +1,18 @@
+appId: com.rentyourride.ios
+---
+- tapOn: "Trips"
+- extendedWaitUntil:
+    visible: "Host"
+    timeout: 20000
+- tapOn: "Host"
+- extendedWaitUntil:
+    visible: ".*wants your.*|Needs your reply|Section 3 QA Ride.*"
+    timeout: 20000
+- tapOn: ".*wants your.*"
+- extendedWaitUntil:
+    visible: "Accept"
+    timeout: 20000
+- tapOn: "Accept"
+- extendedWaitUntil:
+    visible: "Accepted|Confirmed|You're booked|Start check-in"
+    timeout: 20000

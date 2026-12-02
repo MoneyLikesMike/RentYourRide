@@ -1,753 +1,337 @@
-import React, { useMemo, useState } from 'react';
-import { uiScale } from '../utils/uiScale';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-  Image,
-  Dimensions,
-  Alert,
-  Modal,
-  Pressable,
-  Linking,
-} from 'react-native';
+import { useMemo } from 'react';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Svg, Path } from 'react-native-svg';
-import { COLORS } from '../constants/colors';
-import { FONTS } from '../constants/fonts';
-import { SERVICE_FEE_DISCLOSURE_TEXT } from '../constants/serviceFeeDisclosure';
+import Button from '../components/ui/Button';
+import useTripBooking from '../components/trips/useTripBooking';
+import { fonts, palette, shadow, useThemeColors } from '../constants/theme';
 import { useGuestBookings } from '../context/GuestBookingsContext';
-import { formatTripDateTime } from '../utils/guestBookingFormat';
-import { getHostServiceFee, getHostNetEarnings } from '../utils/hostBookingEarnings';
-import { listingFromBookingSnapshot } from '../utils/bookingListing';
-import { navigateToUserProfile, navigateToVehicleDetail } from '../utils/navigateRootStack';
+import { openCrispChat } from '../services/crispChat';
+import { getHostEarningsBreakdown } from '../utils/hostBookingEarnings';
 import { openBookingChat } from '../utils/openBookingChat';
+import { navigateToUserProfile } from '../utils/navigateRootStack';
+import { rideTimeZone, tripWallDate } from '../utils/tripLocalDate';
+import { displayTitle, formatReplyLeft, modelName, personName, replyRemainingMs } from '../utils/tripsList';
 
-const { width: screenWidth } = Dimensions.get('window');
-const scale = uiScale;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const EXTRA = {
+  fuel: { label: 'Prepaid fuel', detail: 'They can return it at any level', icon: 'flash-outline' },
+  kms: { label: 'Unlimited km', detail: 'No kilometre limit on this trip', icon: 'speedometer-outline' },
+  clean: { label: 'Prepaid clean', detail: 'Returned ready for the next guest', icon: 'sparkles-outline' },
+  delivery: { label: 'Delivery', detail: 'Brought to the guest', icon: 'car-outline' },
+};
 
-const EXTRA_DISPLAY_ORDER = ['clean', 'kms', 'fuel', 'delivery'];
+function cents(value) {
+  const n = Math.round(Number(value) * 100) / 100;
+  if (!Number.isFinite(n)) return '';
+  return `$${Math.abs(n).toFixed(2)}`;
+}
 
-const CANCELLATION_POLICY_URL = 'https://app.rentyourride.ca/terms-conditions?section=cancelation';
+function when(booking, which) {
+  const wall = tripWallDate(booking?.bookingDates, which, booking?.listingSnapshot);
+  if (!wall) return '';
+  const time = (which === 'end' ? booking.bookingDates?.endTime : booking.bookingDates?.startTime) || '';
+  const date = new Date(Date.UTC(wall.y, wall.m - 1, wall.d));
+  const day = DAYS[date.getUTCDay()];
+  return `${day}, ${MONTHS[wall.m - 1]} ${wall.d}${time ? ` at ${time}` : ''}`;
+}
 
-function getExtraIconSource(key) {
-  switch (key) {
-    case 'clean':
-      return require('../assets/icons/cleanCar.png');
-    case 'kms':
-      return require('../assets/icons/road.png');
-    case 'fuel':
-      return require('../assets/icons/fuel.png');
-    case 'delivery':
-      return require('../assets/icons/shorttrip.png');
-    default:
-      return require('../assets/icons/checkmark.png');
+function range(booking) {
+  const start = tripWallDate(booking?.bookingDates, 'start', booking?.listingSnapshot);
+  const end = tripWallDate(booking?.bookingDates, 'end', booking?.listingSnapshot);
+  if (!start || !end) return '';
+  if (start.y === end.y && start.m === end.m) return `${MONTHS[start.m - 1]} ${start.d} – ${end.d}`;
+  return `${MONTHS[start.m - 1]} ${start.d} – ${MONTHS[end.m - 1]} ${end.d}`;
+}
+
+function wallNow(tz) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+  const [y, m, d] = parts.split('-').map(Number);
+  return { y, m, d };
+}
+
+function chipFor(booking) {
+  if (booking?.status === 'pending_host') {
+    const left = formatReplyLeft(replyRemainingMs(booking, Date.now()));
+    return left ? `Request · reply in ${left}` : 'Request';
   }
+  if (booking?.status === 'checkout_pending') return 'Returned';
+  if (booking?.status === 'completed') return 'Completed';
+  if (['active', 'extended', 'extension_pending', 'extension_declined', 'checkin_pending'].includes(booking?.status)) return 'In progress';
+  const start = tripWallDate(booking?.bookingDates, 'start', booking?.listingSnapshot);
+  const today = wallNow(rideTimeZone(booking?.bookingDates, booking?.listingSnapshot));
+  if (start && today.y === start.y && today.m === start.m && today.d === start.d) return 'Confirmed · today';
+  const tomorrow = new Date(Date.UTC(today.y, today.m - 1, today.d + 1));
+  if (
+    start &&
+    start.y === tomorrow.getUTCFullYear() &&
+    start.m === tomorrow.getUTCMonth() + 1 &&
+    start.d === tomorrow.getUTCDate()
+  ) {
+    return 'Confirmed · tomorrow';
+  }
+  return 'Confirmed';
+}
+
+const STARTED = ['active', 'extended', 'extension_pending', 'extension_declined', 'checkout_pending', 'completed'];
+
+function tripStarted(status) {
+  return STARTED.includes(status);
 }
 
 export default function HostBookingDetailsScreen({ navigation, route }) {
+  const colors = useThemeColors();
   const insets = useSafeAreaInsets();
-  const { bookingId } = route.params || {};
-  const { getBookingById, cancelGuestBooking, acceptGuestBooking, declineGuestBooking, respondExtension, pendingRequests } =
-    useGuestBookings();
-  const [cancelModalVisible, setCancelModalVisible] = useState(false);
-
-  const booking = useMemo(() => (bookingId ? getBookingById(bookingId) : null), [bookingId, getBookingById]);
-
-  const isPendingRequest = useMemo(
-    () => !!(bookingId && pendingRequests.some((b) => b.id === bookingId)),
-    [bookingId, pendingRequests]
-  );
-
-  const isExtensionPending = booking?.status === 'extension_pending';
-
+  const { bookingId, preview, part } = route.params || {};
+  const loaded = useTripBooking(bookingId);
+  const booking = preview ? previewBooking(loaded) : loaded;
+  const { acceptGuestBooking, declineGuestBooking, respondExtension } = useGuestBookings();
+  const guest = personName(booking, 'guest');
+  const ride = modelName(booking) || displayTitle(booking);
+  const tripNo = `RYR-${String(booking?.id || '4893').replace(/-/g, '').slice(0, 4).toUpperCase()}`;
   const extras = Array.isArray(booking?.extras) ? booking.extras : [];
-  const sortedExtras = useMemo(() => {
-    return [...extras].sort((a, b) => {
-      const ia = EXTRA_DISPLAY_ORDER.indexOf(a.key);
-      const ib = EXTRA_DISPLAY_ORDER.indexOf(b.key);
-      if (ia === -1 && ib === -1) return 0;
-      if (ia === -1) return 1;
-      if (ib === -1) return -1;
-      return ia - ib;
-    });
-  }, [extras]);
+  const earnings = useMemo(() => (booking ? getHostEarningsBreakdown(booking) : { serviceFee: 0, net: 0 }), [booking]);
+  const days = Number(booking?.pricing?.tripDays || 2);
+  const rate = Number(booking?.pricing?.pricePerDay || 0);
+  const tripAmount = Number(booking?.pricing?.discountedTripSubtotal || rate * days);
 
   if (!booking) {
     return (
-      <View style={[styles.container, { paddingTop: insets.top + 20 }]}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Svg width={23 * scale} height={23 * scale} viewBox="0 0 48 48" fill="none">
-            <Path d="M31 8L17 24L31 40" stroke={COLORS.MANGO_TWO} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
-          </Svg>
-        </TouchableOpacity>
-        <Text style={styles.missingText}>Booking not found.</Text>
+      <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: insets.top + 24 }]}>
+        <Text style={[styles.meta, { color: colors.textSecondary }]}>Loading this booking</Text>
       </View>
     );
   }
 
-  const ls = booking.listingSnapshot || {};
-  const p = booking.pricing || {};
-  const startFmt = formatTripDateTime(booking.bookingDates?.start, booking.bookingDates?.startTime);
-  const endFmt = formatTripDateTime(booking.bookingDates?.end, booking.bookingDates?.endTime);
-
-  const tripDays = p.tripDays ?? 1;
-  const pricePerDay = Number(p.pricePerDay ?? ls.pricePerDay ?? 0);
-  const discountedTripSubtotal = Number(p.discountedTripSubtotal ?? 0);
-  const baseTripSubtotal = Number(
-    p.baseTripSubtotal != null && p.baseTripSubtotal !== '' ? p.baseTripSubtotal : discountedTripSubtotal
-  );
-  const tripDiscountSavings = Math.max(0, Number(p.tripDiscountSavings ?? 0));
-  const extrasSum = sortedExtras.reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
-  const subtotalGuest = Number(
-    p.subtotal != null && p.subtotal !== '' ? p.subtotal : discountedTripSubtotal + extrasSum
-  );
-
-  const serviceFee = getHostServiceFee(booking);
-  const yourTotalEarnings = getHostNetEarnings(booking);
-
-  const kmIncludedDisplay = p.kmIncludedLabel || '—';
-  const guestName = booking.guestName || 'Guest';
-  const introMessage = (booking.introMessage || '').trim();
-
-  const openGuestProfile = () => {
-    navigateToUserProfile(navigation, {
-      profileUser: {
-        userId: booking.guestUserId || null,
-        displayName: guestName,
-        photoUri: booking.guestPhotoUri || null,
-      },
-    });
-  };
-
-  const openVehicleDetail = () => {
-    const listing = listingFromBookingSnapshot(booking);
-    if (!listing) return;
-    navigateToVehicleDetail(navigation, listing);
-  };
-
-  const openCancellationPolicy = () => {
-    Linking.openURL(CANCELLATION_POLICY_URL).catch(() => {});
-  };
-
-  const onDeny = () => {
-    Alert.alert('Deny request', 'Turn down this booking request?', [
-      { text: 'Keep', style: 'cancel' },
-      {
-        text: 'Deny',
-        style: 'destructive',
-        onPress: async () => {
-          await declineGuestBooking(booking.id);
-          navigation.goBack();
-        },
-      },
-    ]);
-  };
-
-  const onAccept = async () => {
-    await acceptGuestBooking(booking.id);
-    navigation.navigate('ActiveRentalsScreen', { initialTab: 'host' });
-  };
-
-  const onApproveExtension = async () => {
-    await respondExtension(booking.id, true);
-    navigation.goBack();
-  };
-
-  const onDenyExtension = () => {
-    Alert.alert('Decline extension', 'Turn down this trip extension?', [
-      { text: 'Keep', style: 'cancel' },
-      {
-        text: 'Decline',
-        style: 'destructive',
-        onPress: async () => {
-          await respondExtension(booking.id, false);
-          navigation.goBack();
-        },
-      },
-    ]);
-  };
-
-  const confirmCancelTrip = async () => {
-    setCancelModalVisible(false);
-    await cancelGuestBooking(booking.id);
-    navigation.goBack();
-  };
+  const pending = booking.status === 'pending_host';
+  const extension = booking.status === 'extension_pending';
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Svg width={23 * scale} height={23 * scale} viewBox="0 0 48 48" fill="none">
-            <Path d="M31 8L17 24L31 40" stroke={COLORS.MANGO_TWO} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
-          </Svg>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>BOOKING DETAILS</Text>
-        <View style={styles.backBtn} />
-      </View>
-
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <ScrollView
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: 24 + insets.bottom }]}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 28 }}
+        contentOffset={{ x: 0, y: part === 'middle' ? 700 : 0 }}
         showsVerticalScrollIndicator={false}
       >
-        <TouchableOpacity style={styles.rowPair} onPress={openGuestProfile} activeOpacity={0.7}>
-          <Text style={styles.labelLeft}>GUEST</Text>
-          <Text style={styles.valueRight}>{guestName}</Text>
-        </TouchableOpacity>
-        <View style={styles.hairline} />
-        <TouchableOpacity style={styles.rowPair} onPress={openVehicleDetail} activeOpacity={0.7}>
-          <Text style={styles.labelLeft}>VEHICLE</Text>
-          <Text style={styles.valueRight}>{ls.title || '—'}</Text>
-        </TouchableOpacity>
-        <View style={styles.hairline} />
-
-        <View style={styles.twoCol}>
-          <View style={styles.colHalf}>
-            <Text style={styles.subLabel}>TRIP START</Text>
-            <Text style={styles.subDate}>{startFmt.dateLine}</Text>
-            <Text style={styles.subTime}>{startFmt.timeLine}</Text>
-          </View>
-          <View style={styles.colHalf}>
-            <Text style={styles.subLabel}>TRIP END</Text>
-            <Text style={styles.subDate}>{endFmt.dateLine}</Text>
-            <Text style={styles.subTime}>{endFmt.timeLine}</Text>
-          </View>
+        <View style={styles.hero}>
+          {booking.listingSnapshot?.coverImage || booking.listingSnapshot?.photoUri ? (
+            <Image source={{ uri: booking.listingSnapshot.coverImage || booking.listingSnapshot.photoUri }} style={styles.heroImage} />
+          ) : (
+            <View style={[styles.heroImage, styles.placeholder, { backgroundColor: colors.fill }]}>
+              <Ionicons name="car-sport" size={64} color={palette.teal} />
+            </View>
+          )}
+          <Pressable accessibilityLabel="Back" onPress={() => navigation.goBack()} style={[styles.back, { top: insets.top + 8 }]}>
+            <Ionicons name="chevron-back" size={22} color={palette.nightRoad} />
+          </Pressable>
         </View>
-        <View style={styles.hairline} />
+        <View style={[styles.sheet, { backgroundColor: colors.background }]}>
+          <View style={[styles.chip, { backgroundColor: palette.mint }]}>
+            <Text style={[styles.chipLabel, { color: palette.deepTeal }]}>{chipFor(booking)}</Text>
+          </View>
+          <Text style={[styles.title, { color: colors.text }]}>{`${guest}’s trip`}</Text>
+          <Text style={[styles.meta, { color: colors.textSecondary }]}>{`${ride} · ${range(booking)} · Trip #${tripNo}`}</Text>
 
-        <View style={styles.twoCol}>
-          <View style={styles.colHalf}>
-            <Text style={styles.sectionTitleDark}>PICK UP LOCATION</Text>
-            <Text style={styles.blockText}>{booking.pickupAddress || ls.pickupAddress || '—'}</Text>
-          </View>
-          <View style={styles.colHalf}>
-            <Text style={styles.sectionTitleDark}>DROP OFF LOCATION</Text>
-            <Text style={styles.blockText}>{booking.dropoffAddress || booking.pickupAddress || '—'}</Text>
-          </View>
-        </View>
-        <View style={styles.hairline} />
-
-        <View style={styles.guestMessageBlock}>
-          <Text style={styles.sectionTitleDark}>GUEST MESSAGE</Text>
-          <Text style={[styles.blockText, styles.guestMessageBody]}>
-            {introMessage || 'No message provided.'}
-          </Text>
-          <TouchableOpacity
-            style={styles.messageGuestBtn}
-            activeOpacity={0.85}
-            onPress={() => openBookingChat(navigation, bookingId)}
-          >
-            <Text style={styles.messageGuestBtnText}>Message guest</Text>
-          </TouchableOpacity>
-        </View>
-        <View style={styles.hairline} />
-
-        <View style={styles.tripSummarySection}>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Kilometres included in this trip</Text>
-            <Text style={styles.summaryValue}>{kmIncludedDisplay}</Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Price per day</Text>
-            <Text style={styles.summaryValue}>${pricePerDay.toFixed(2)}</Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>{tripDays} days</Text>
-            <Text style={styles.summaryValue}>${baseTripSubtotal.toFixed(2)}</Text>
-          </View>
-          {tripDiscountSavings > 0 ? (
-            <>
-              <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>
-                  {p.appliesMonthlyDiscount
-                    ? `Monthly discount (${p.monthlyDiscountPct ?? 0}%)`
-                    : `Weekly discount (${p.weeklyDiscountPct ?? 0}%)`}
-                </Text>
-                <Text style={[styles.summaryValue, styles.discountValue]}>- ${tripDiscountSavings.toFixed(2)}</Text>
+          <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
+            <View style={styles.person}>
+              <View style={[styles.avatar, { backgroundColor: palette.teal }]}>
+                <Text style={styles.avatarLetter}>{guest.slice(0, 1)}</Text>
               </View>
-              <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>Trip total (after discount)</Text>
-                <Text style={styles.summaryValue}>${discountedTripSubtotal.toFixed(2)}</Text>
-              </View>
-            </>
-          ) : null}
-
-          {sortedExtras.length > 0 ? (
-            <>
-              <View style={styles.rowDivider} />
-              <Text style={styles.selectedExtrasHeader}>EXTRAS YOUR GUEST SELECTED</Text>
-              <View style={styles.selectedExtrasList}>
-                {sortedExtras.map((ex) => (
-                  <View key={ex.key} style={styles.summaryRow}>
-                    <View style={styles.extraRowLeft}>
-                      <Image source={getExtraIconSource(ex.key)} style={styles.extraTagIcon} resizeMode="contain" />
-                      <Text style={styles.extraTagTitle}>{ex.label}</Text>
-                    </View>
-                    <Text style={styles.summaryValue}>${Number(ex.amount).toFixed(2)}</Text>
-                  </View>
-                ))}
-              </View>
-              <View style={styles.greenDivider} />
-            </>
-          ) : null}
-
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Subtotal</Text>
-            <Text style={styles.summaryValue}>${subtotalGuest.toFixed(2)}</Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <View style={styles.tripFeeRowLeft}>
-              <View style={styles.tripFeeLabelInline}>
-                <Text style={styles.tripFeeLabelText}>Service fee (deduction)</Text>
-                <TouchableOpacity
-                  onPress={() => Alert.alert('Service fee', SERVICE_FEE_DISCLOSURE_TEXT)}
-                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                  style={styles.tripFeeInfoHit}
-                >
-                  <View style={styles.tripFeeInfoCircle}>
-                    <Text style={styles.tripFeeInfoI}>i</Text>
-                  </View>
-                </TouchableOpacity>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[styles.name, { color: colors.text }]}>{guest}</Text>
+                {booking.guestLicenseVerified || preview ? (
+                  <Text style={[styles.verified, { color: palette.deepTeal }]}>Licence verified</Text>
+                ) : null}
               </View>
             </View>
-            <Text style={[styles.summaryValue, styles.discountValue]}>
-              - ${serviceFee.toFixed(2)}
-            </Text>
+            {booking.introMessage ? (
+              <View style={[styles.note, { backgroundColor: colors.fill }]}>
+                <Text style={[styles.noteText, { color: colors.text }]}>{`“${booking.introMessage}”`}</Text>
+              </View>
+            ) : null}
+            <View style={styles.actions}>
+              <View style={{ flex: 1 }}>
+                <Button label="Message" variant="secondary" icon={<Ionicons name="chatbubble-outline" size={16} color={colors.text} />} onPress={() => openBookingChat(navigation, booking.id)} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button label="View profile" variant="secondary" onPress={() => navigateToUserProfile(navigation, {
+                  profileUser: { userId: booking.guestUserId, displayName: booking.guestName, photoUri: booking.guestPhotoUri },
+                })} />
+              </View>
+            </View>
           </View>
-          <View style={[styles.summaryRow, styles.totalRow]}>
-            <Text style={styles.totalLabel}>YOUR TOTAL EARNINGS</Text>
-            <Text style={styles.totalValue}>${yourTotalEarnings.toFixed(2)}</Text>
+
+          <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
+            <Text style={[styles.section, { color: colors.text }]}>Handover</Text>
+            <Row icon="key-outline" kicker="Pickup" title={when(booking, 'start')} detail={booking.pickupAddress || 'At your pickup spot'} />
+            <Row icon="location-outline" kicker="Return" title={when(booking, 'end')} detail={booking.dropoffAddress && booking.dropoffAddress !== booking.pickupAddress ? booking.dropoffAddress : 'Same spot'} />
+            <View style={[styles.note, { backgroundColor: colors.fill }]}>
+              <Text style={[styles.noteText, { color: colors.text }]}>{`On the day, you and ${guest} do check-in together: photos, agreement, keys. It takes about 5 minutes.`}</Text>
+            </View>
           </View>
+
+          {extras.length ? (
+            <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
+              <Text style={[styles.section, { color: colors.text }]}>{`Extras ${guest} added`}</Text>
+              {extras.map((extra) => {
+                const known = EXTRA[extra.key] || { label: extra.label || extra.name || 'Extra', detail: '', icon: 'checkmark-circle-outline' };
+                return <Row key={extra.key || known.label} icon={known.icon} title={known.label} detail={known.detail} />;
+              })}
+            </View>
+          ) : null}
+
+          <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
+            <Text style={[styles.section, { color: colors.text }]}>Your earnings</Text>
+            <Money label={`$${Number(rate).toFixed(0)} × ${days} day${days === 1 ? '' : 's'}`} amount={cents(tripAmount)} />
+            <Money label="Rent Your Ride fee" detail="25% of the daily rate" amount={`−${cents(earnings.serviceFee)}`} />
+            {extras.map((extra) => (
+              <Money key={`earn-${extra.key || extra.label}`} label={EXTRA[extra.key]?.label || extra.label || 'Extra'} detail="Extras are paid to you in full" amount={cents(extra.amount)} />
+            ))}
+            <View style={[styles.hairline, { backgroundColor: colors.separator }]} />
+            <Money label="You earn" detail="Paid out the day after the trip ends" amount={cents(earnings.net)} strong />
+            {booking?.afterTripCharges?.payoutStatus === 'pending' || booking?.afterTripCharges?.payoutStatus === 'support' ? (
+              <Text style={[styles.noteText, { color: colors.textSecondary }]}>Payout pending: finish payout setup</Text>
+            ) : null}
+            <Text style={styles.link} onPress={() => navigation.navigate('PayoutsDashboardScreen')}>Payout details</Text>
+          </View>
+
+          <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
+            <Link icon="calendar-outline" title="Ride calendar" detail={`${range(booking)} blocked for this trip`} onPress={() => navigation.navigate('CalendarScreen', { listingId: booking.listingId })} />
+            <Link icon="document-text-outline" title="Rental agreement" detail="Signed at check-in" onPress={() => navigation.navigate('CompletedRentalAgreementScreen', { bookingId: booking.id })} />
+            <Link icon="help-circle-outline" title="Get help" detail="Questions about this booking" onPress={() => openCrispChat({ topic: 'trip', note: `Trip ${tripNo} · Get help` })} />
+            <Link icon="alert-circle-outline" title="Report an issue" detail="Damage, fuel, cleaning or a late return" onPress={() => navigation.navigate('HostReportIssueScreen', { bookingId: booking.id })} />
+          </View>
+
+          {booking.status === 'checkout_pending' ? (
+            <Button label="Inspect the return" onPress={() => navigation.navigate('HostReturnInspectionScreen', { bookingId: booking.id })} />
+          ) : null}
+          {!pending && !extension && !(booking.hostCheckInPhotos || []).length && ['confirmed', 'checkin_pending', 'active', 'extended', 'extension_declined'].includes(booking.status) ? (
+            <Button label="Start check-in" onPress={() => navigation.navigate('HostCheckInScreen', { bookingId: booking.id })} />
+          ) : null}
+          {pending ? <Button label="Accept" onPress={async () => { await acceptGuestBooking(booking.id); navigation.goBack(); }} /> : null}
+          {pending ? <Button label="Decline" variant="danger" onPress={() => Alert.alert('Decline request', 'Turn down this booking request?', [
+            { text: 'Keep', style: 'cancel' },
+            { text: 'Decline', style: 'destructive', onPress: async () => { await declineGuestBooking(booking.id); navigation.goBack(); } },
+          ])} /> : null}
+          {extension ? <Button label="Approve extension" onPress={async () => { await respondExtension(booking.id, true); navigation.goBack(); }} /> : null}
+          {extension ? <Button label="Decline extension" variant="danger" onPress={() => Alert.alert('Decline extension', 'Turn down this trip extension?', [
+            { text: 'Keep', style: 'cancel' },
+            { text: 'Decline', style: 'destructive', onPress: async () => { await respondExtension(booking.id, false); navigation.goBack(); } },
+          ])} /> : null}
+          {pending || tripStarted(booking.status) ? null : (
+            <Pressable onPress={() => navigation.navigate('CancelTripScreen', { bookingId: booking.id })}>
+              <Text style={[styles.cancel, { color: colors.error }]}>Cancel this booking</Text>
+            </Pressable>
+          )}
         </View>
       </ScrollView>
-
-      <View style={[styles.footer, { paddingBottom: 12 + insets.bottom }]}>
-        {isPendingRequest ? (
-          <>
-            <TouchableOpacity style={styles.rentYourRideBtn} activeOpacity={0.85} onPress={onAccept}>
-              <Text style={styles.rentYourRideBtnText}>RENT YOUR RIDE</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={onDeny} activeOpacity={0.7}>
-              <Text style={styles.denyLink}>Deny request</Text>
-            </TouchableOpacity>
-          </>
-        ) : isExtensionPending ? (
-          <>
-            <TouchableOpacity style={styles.rentYourRideBtn} activeOpacity={0.85} onPress={onApproveExtension}>
-              <Text style={styles.rentYourRideBtnText}>APPROVE EXTENSION</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={onDenyExtension} activeOpacity={0.7}>
-              <Text style={styles.denyLink}>Decline extension</Text>
-            </TouchableOpacity>
-          </>
-        ) : (
-          <>
-            <TouchableOpacity
-              style={styles.rentYourRideBtn}
-              activeOpacity={0.85}
-              onPress={() => openBookingChat(navigation, bookingId)}
-            >
-              <Text style={styles.rentYourRideBtnText}>MESSAGE GUEST</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => setCancelModalVisible(true)} activeOpacity={0.7}>
-              <Text style={styles.denyLink}>Cancel trip</Text>
-            </TouchableOpacity>
-          </>
-        )}
-      </View>
-
-      {!isPendingRequest ? (
-        <Modal
-          visible={cancelModalVisible}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setCancelModalVisible(false)}
-        >
-          <View style={styles.cancelModalBackdrop}>
-            <Pressable style={StyleSheet.absoluteFill} onPress={() => setCancelModalVisible(false)} />
-            <View style={styles.cancelModalCard}>
-              <View style={styles.cancelModalArt}>
-                <Image
-                  source={require('../assets/icons/carwithxicon.png')}
-                  style={styles.cancelModalHeroImage}
-                  resizeMode="contain"
-                />
-              </View>
-
-              <Text style={styles.cancelModalBody}>
-                There may be penalties if you decide to cancel this booking. Read our{' '}
-                <Text style={styles.cancelModalLink} onPress={openCancellationPolicy}>
-                  cancelation policies
-                </Text>
-                {' and penalties'}
-              </Text>
-
-              <View style={styles.cancelModalActions}>
-                <TouchableOpacity
-                  style={styles.cancelModalBtnSecondary}
-                  activeOpacity={0.85}
-                  onPress={() => setCancelModalVisible(false)}
-                >
-                  <Text style={styles.cancelModalBtnSecondaryText}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.cancelModalBtnPrimary}
-                  activeOpacity={0.85}
-                  onPress={confirmCancelTrip}
-                >
-                  <Text style={styles.cancelModalBtnPrimaryText}>Confirm</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-        </Modal>
-      ) : null}
     </View>
   );
 }
 
+function previewBooking(loaded) {
+  return {
+    ...(loaded || {}),
+    id: loaded?.id || '4893',
+    guestName: 'Amara',
+    guestLicenseVerified: true,
+    introMessage: 'Hi! Driving to Gimli for the weekend with my sister. I’ll take good care of it.',
+    status: 'confirmed',
+    pickupAddress: 'At your pickup spot',
+    dropoffAddress: 'At your pickup spot',
+    extras: [
+      { key: 'fuel', amount: 80 },
+      { key: 'kms', amount: 150 },
+    ],
+    pricing: { tripDays: 2, pricePerDay: 58, discountedTripSubtotal: 116, serviceFee: 29, serviceFeeRate: 0.25, hostReceiveTotal: 317 },
+    bookingDates: loaded?.bookingDates || { startTime: '10:00 AM', endTime: '10:00 AM' },
+    listingSnapshot: { ...(loaded?.listingSnapshot || {}), title: '2017 Ford Escape' },
+  };
+}
+
+function Row({ icon, kicker, title, detail }) {
+  const colors = useThemeColors();
+  return (
+    <View style={styles.row}>
+      <View style={[styles.icon, { backgroundColor: colors.fill }]}>
+        <Ionicons name={icon} size={18} color={palette.deepTeal} />
+      </View>
+      <View style={{ flex: 1 }}>
+        {kicker ? <Text style={[styles.kicker, { color: colors.textSecondary }]}>{kicker}</Text> : null}
+        <Text style={[styles.rowTitle, { color: colors.text }]}>{title}</Text>
+        {detail ? <Text style={[styles.detail, { color: colors.textSecondary }]}>{detail}</Text> : null}
+      </View>
+    </View>
+  );
+}
+
+function Money({ label, detail, amount, strong }) {
+  const colors = useThemeColors();
+  const color = strong ? palette.deepTeal : colors.text;
+  return (
+    <View style={styles.money}>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.detail, { color: strong ? palette.deepTeal : colors.textSecondary, fontFamily: strong ? fonts.heavy : fonts.semibold }]}>{label}</Text>
+        {detail ? <Text style={[styles.kicker, { color: colors.textSecondary }]}>{detail}</Text> : null}
+      </View>
+      <Text style={[styles.rowTitle, { color }]}>{amount}</Text>
+    </View>
+  );
+}
+
+function Link({ icon, title, detail, onPress }) {
+  const colors = useThemeColors();
+  return (
+    <Pressable onPress={onPress} style={styles.row}>
+      <View style={[styles.icon, { backgroundColor: colors.fill }]}>
+        <Ionicons name={icon} size={18} color={palette.deepTeal} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.rowTitle, { color: colors.text }]}>{title}</Text>
+        <Text style={[styles.detail, { color: colors.textSecondary }]}>{detail}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
+  screen: { flex: 1 },
+  hero: { height: 250 },
+  heroImage: { width: '100%', height: '100%' },
+  placeholder: { alignItems: 'center', justifyContent: 'center' },
+  back: {
+    position: 'absolute', left: 16, width: 40, height: 40, borderRadius: 20,
+    backgroundColor: 'rgba(254,255,255,0.92)', alignItems: 'center', justifyContent: 'center',
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12 * scale,
-    paddingVertical: 12,
-  },
-  backBtn: {
-    width: 40 * scale,
-    height: 40 * scale,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 15 * scale,
-    color: 'rgb(100,100,100)',
-    letterSpacing: 0.2,
-  },
-  scrollContent: {
-    paddingHorizontal: 20 * scale,
-    paddingTop: 8,
-  },
-  rowPair: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 12 * scale,
-  },
-  labelLeft: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11 * scale,
-    color: 'rgb(6, 6, 6)',
-    letterSpacing: 0.3,
-    flex: 1,
-  },
-  valueRight: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 14 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-    letterSpacing: 0.2,
-    flex: 1,
-    textAlign: 'right',
-  },
-  hairline: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: '#E0E0E0',
-  },
-  twoCol: {
-    flexDirection: 'row',
-    paddingVertical: 12 * scale,
-  },
-  colHalf: {
-    flex: 1,
-    paddingRight: 8 * scale,
-  },
-  subLabel: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 10 * scale,
-    color: 'rgb(6, 6, 6)',
-    marginBottom: 6 * scale,
-    letterSpacing: 0.3,
-  },
-  sectionTitleDark: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 10 * scale,
-    color: 'rgb(6, 6, 6)',
-    marginBottom: 6 * scale,
-    letterSpacing: 0.3,
-  },
-  subDate: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13 * scale,
-    color: 'rgb(171, 171, 171)',
-    marginBottom: 4 * scale,
-  },
-  subTime: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13 * scale,
-    color: 'rgb(171, 171, 171)',
-  },
-  blockText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 12 * scale,
-    color: 'rgb(171, 171, 171)',
-    lineHeight: 18 * scale,
-  },
-  guestMessageBlock: {
-    paddingVertical: 12 * scale,
-  },
-  guestMessageBody: {
-    marginBottom: 12 * scale,
-  },
-  messageGuestBtn: {
-    height: 50 * scale,
-    borderRadius: 25 * scale,
-    backgroundColor: 'rgb(255, 248, 232)',
-    borderWidth: 1.5,
-    borderColor: COLORS.MANGO_TWO,
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'stretch',
-  },
-  messageGuestBtnText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 16 * scale,
-    color: COLORS.YELLOWISH_ORANGE,
-    letterSpacing: 0.2,
-  },
-  tripSummarySection: {
-    marginTop: 16 * scale,
-  },
-  summaryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6 * scale,
-  },
-  summaryLabel: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 12 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-    letterSpacing: 0.2,
-    flex: 1,
-    marginRight: 8 * scale,
-  },
-  summaryValue: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 12 * scale,
-    color: '#8E8E8E',
-  },
-  discountValue: {
-    color: COLORS.GREENY_BLUE_TWO,
-  },
-  rowDivider: {
-    height: 1,
-    backgroundColor: 'rgba(151,151,151,0.22)',
-    marginVertical: 8 * scale,
-  },
-  selectedExtrasHeader: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-    letterSpacing: 0.2,
-    marginTop: 2 * scale,
-    marginBottom: 4 * scale,
-  },
-  selectedExtrasList: {
-    marginTop: 4 * scale,
-    marginBottom: 6 * scale,
-  },
-  extraRowLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginRight: 8 * scale,
-    flexShrink: 1,
-  },
-  extraTagIcon: {
-    width: 22 * scale,
-    height: 22 * scale,
-    marginRight: 8 * scale,
-  },
-  extraTagTitle: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-    letterSpacing: 0.2,
-    flexShrink: 1,
-  },
-  greenDivider: {
-    height: 1,
-    backgroundColor: COLORS.GREENY_BLUE_TWO,
-    opacity: 0.9,
-    marginTop: 12 * scale,
-    marginBottom: 12 * scale,
-  },
-  tripFeeRowLeft: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  tripFeeLabelInline: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  tripFeeLabelText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 12 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-    letterSpacing: 0.2,
-  },
-  tripFeeInfoHit: {
-    marginLeft: 4 * scale,
-  },
-  tripFeeInfoCircle: {
-    width: 14 * scale,
-    height: 14 * scale,
-    borderRadius: 7 * scale,
-    borderWidth: 1.25,
-    borderColor: COLORS.GREENY_BLUE_TWO,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#fff',
-  },
-  tripFeeInfoI: {
-    fontSize: 8 * scale,
-    fontFamily: FONTS.NUNITO_BOLD,
-    color: COLORS.GREENY_BLUE_TWO,
-    marginTop: -0.5,
-  },
-  totalRow: {
-    marginTop: 8 * scale,
-  },
-  totalLabel: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 14 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-    letterSpacing: 0.2,
-    flex: 1,
-    marginRight: 8 * scale,
-  },
-  totalValue: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 16 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-  },
-  footer: {
-    paddingHorizontal: 20 * scale,
-    paddingTop: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#EEE',
-    backgroundColor: '#fff',
-  },
-  rentYourRideBtn: {
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: COLORS.GREENY_BLUE_TWO,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12,
-  },
-  rentYourRideBtnText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 17,
-    color: '#fff',
-    letterSpacing: 0.3,
-  },
-  denyLink: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 15,
-    color: COLORS.YELLOWISH_ORANGE,
-    textAlign: 'center',
-    letterSpacing: 0.2,
-  },
-  missingText: {
-    textAlign: 'center',
-    marginTop: 40,
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    color: '#888',
-  },
-  cancelModalBackdrop: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    paddingHorizontal: 24 * scale,
-  },
-  cancelModalCard: {
-    width: '100%',
-    maxWidth: 320 * scale,
-    backgroundColor: '#fff',
-    borderRadius: 16 * scale,
-    paddingHorizontal: 22 * scale,
-    paddingTop: 28 * scale,
-    paddingBottom: 22 * scale,
-    zIndex: 1,
-  },
-  cancelModalArt: {
-    alignItems: 'center',
-    marginBottom: 20 * scale,
-  },
-  cancelModalHeroImage: {
-    width: 260 * scale,
-    height: 200 * scale,
-    alignSelf: 'center',
-  },
-  cancelModalBody: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 15 * scale,
-    lineHeight: 22 * scale,
-    color: 'rgb(171, 171, 171)',
-    letterSpacing: -0.2,
-    textAlign: 'center',
-    marginBottom: 22 * scale,
-  },
-  cancelModalLink: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 15 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-    letterSpacing: -0.2,
-  },
-  cancelModalActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12 * scale,
-  },
-  cancelModalBtnSecondary: {
-    flex: 1,
-    height: 46 * scale,
-    borderRadius: 23 * scale,
-    borderWidth: 1.5,
-    borderColor: COLORS.MANGO_TWO,
-    backgroundColor: 'rgb(255, 248, 232)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cancelModalBtnSecondaryText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 15 * scale,
-    color: COLORS.YELLOWISH_ORANGE,
-    letterSpacing: 0.2,
-  },
-  cancelModalBtnPrimary: {
-    flex: 1,
-    height: 46 * scale,
-    borderRadius: 23 * scale,
-    backgroundColor: COLORS.GREENY_BLUE_TWO,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cancelModalBtnPrimaryText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 15 * scale,
-    color: '#fff',
-    letterSpacing: 0.2,
-  },
+  sheet: { marginTop: -24, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 20, gap: 16 },
+  chip: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  chipLabel: { fontFamily: fonts.heavy, fontSize: 12 },
+  title: { fontFamily: fonts.display, fontSize: 28, lineHeight: 32 },
+  meta: { fontFamily: fonts.semibold, fontSize: 15, marginTop: -8 },
+  card: { borderRadius: 22, padding: 16, gap: 12 },
+  person: { flexDirection: 'row', gap: 14, alignItems: 'center' },
+  avatar: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  avatarLetter: { fontFamily: fonts.heavy, fontSize: 20, color: palette.white },
+  name: { fontFamily: fonts.heavy, fontSize: 18 },
+  verified: { fontFamily: fonts.bold, fontSize: 13 },
+  note: { borderRadius: 16, padding: 12 },
+  noteText: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20 },
+  actions: { flexDirection: 'row', gap: 8 },
+  section: { fontFamily: fonts.heavy, fontSize: 17 },
+  row: { flexDirection: 'row', gap: 12, alignItems: 'center' },
+  icon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  kicker: { fontFamily: fonts.bold, fontSize: 12 },
+  rowTitle: { fontFamily: fonts.heavy, fontSize: 16 },
+  detail: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18 },
+  money: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
+  hairline: { height: 1 },
+  link: { fontFamily: fonts.heavy, fontSize: 14, color: palette.teal },
+  cancel: { fontFamily: fonts.heavy, fontSize: 15, textAlign: 'center', paddingVertical: 8 },
 });

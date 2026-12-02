@@ -1,0 +1,11 @@
+appId: com.rentyourride.ios
+---
+- tapOn: "Rate your trip"
+- extendedWaitUntil:
+    visible: "How was your trip\\?"
+    timeout: 20000
+- tapOn: "5 stars"
+- tapOn: "Submit review"
+- extendedWaitUntil:
+    visible: ".*review.*|Done"
+    timeout: 20000

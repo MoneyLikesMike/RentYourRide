@@ -1,0 +1,6 @@
+appId: com.rentyourride.ios
+---
+- tapOn: ".*Pickup at 2:00 AM.*"
+- extendedWaitUntil:
+    visible: "Inspect the return|.*trip.*"
+    timeout: 20000

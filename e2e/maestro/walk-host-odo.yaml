@@ -1,0 +1,13 @@
+appId: com.rentyourride.ios
+---
+- tapOn: "482,100"
+- eraseText: 12
+- inputText: "48210"
+- tapOn: "Next"
+- extendedWaitUntil:
+    visible: "Save photos"
+    timeout: 20000
+- tapOn: "Save photos"
+- extendedWaitUntil:
+    visible: "Michael's trip|In progress|Check-in"
+    timeout: 40000

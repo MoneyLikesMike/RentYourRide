@@ -1,0 +1,14 @@
+appId: com.rentyourride.ios
+---
+- tapOn: "Go to my trip"
+- extendedWaitUntil:
+    visible: "Extend"
+    timeout: 20000
+- tapOn: "Extend"
+- extendedWaitUntil:
+    visible: "Request extension"
+    timeout: 20000
+- tapOn: "Request extension"
+- extendedWaitUntil:
+    visible: "Extension requested|Request sent|Could not"
+    timeout: 30000

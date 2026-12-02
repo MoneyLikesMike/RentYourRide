@@ -17,7 +17,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
 import { diskStorage } from 'multer';
-import { mkdirSync, unlinkSync } from 'fs';
+import { mkdirSync, statSync, unlinkSync } from 'fs';
 import { uploadsSubdir } from '../common/uploads-path';
 import { ReqUser } from '../common/req-user.decorator';
 import { UserEntity } from '../entities/user.entity';
@@ -42,6 +42,14 @@ function unlinkQuiet(path: string | undefined) {
     unlinkSync(path);
   } catch {
     /* ignore */
+  }
+}
+
+function statSize(path: string) {
+  try {
+    return statSync(path).size;
+  } catch {
+    return 0;
   }
 }
 
@@ -101,8 +109,12 @@ export class BookingsController {
   @Post(':id/cancel')
   @UseGuards(AuthGuard('jwt'))
   @ApiBearerAuth()
-  async cancel(@ReqUser() user: UserEntity, @Param('id') id: string) {
-    return this.bookings.cancel(user.id, id);
+  async cancel(
+    @ReqUser() user: UserEntity,
+    @Param('id') id: string,
+    @Body() body: { cancelReason?: string },
+  ) {
+    return this.bookings.cancel(user.id, id, body?.cancelReason);
   }
 
   @Post(':id/accept')
@@ -137,12 +149,51 @@ export class BookingsController {
     ]);
   }
 
+  @Get(':id/after-trip-charges/preview')
+  @UseGuards(AuthGuard('jwt'))
+  @ApiBearerAuth()
+  previewAfterTripCharges(@ReqUser() user: UserEntity, @Param('id') id: string) {
+    return this.bookings.previewAfterTripCharges(user.id, id);
+  }
+
+  @Post(':id/after-trip-charges')
+  @UseGuards(AuthGuard('jwt'))
+  @ApiBearerAuth()
+  submitAfterTripCharges(
+    @ReqUser() user: UserEntity,
+    @Param('id') id: string,
+    @Body() body: { items?: Array<{ type: 'extra_km' | 'fuel' | 'cleaning' | 'smoking' | 'late' | 'improper_return'; photoUris?: string[]; amountCents?: number; note?: string }> },
+  ) {
+    return this.bookings.submitAfterTripCharges(user.id, id, body.items ?? []);
+  }
+
+  @Post(':id/reports')
+  @UseGuards(AuthGuard('jwt'))
+  @ApiBearerAuth()
+  submitReport(
+    @ReqUser() user: UserEntity,
+    @Param('id') id: string,
+    @Body() body: { issues?: string[]; note?: string; photoUris?: string[] },
+  ) {
+    return this.bookings.submitReport(user.id, id, body);
+  }
+
+  @Post(':id/after-trip-charges/help')
+  @UseGuards(AuthGuard('jwt'))
+  @ApiBearerAuth()
+  afterTripHelp(@ReqUser() user: UserEntity, @Param('id') id: string) {
+    return this.bookings.requestAfterTripHelp(user.id, id);
+  }
+
   @Post(':id/checkout/start')
   @UseGuards(AuthGuard('jwt'))
   @ApiBearerAuth()
   async checkoutStart(@ReqUser() user: UserEntity, @Param('id') id: string) {
     return this.bookings.transitionStatus(user.id, id, 'checkout_pending', [
       'active',
+      'extended',
+      'extension_declined',
+      'extension_pending',
     ]);
   }
 
@@ -176,9 +227,20 @@ export class BookingsController {
   async agreementSign(
     @ReqUser() user: UserEntity,
     @Param('id') id: string,
-    @Body() body: { role: string; signature?: string },
+    @Body() body: { name?: string; signature?: string },
   ) {
-    return this.bookings.signAgreement(user.id, id, body);
+    return this.bookings.signAgreement(user.id, id, body ?? {});
+  }
+
+  @Post(':id/readings')
+  @UseGuards(AuthGuard('jwt'))
+  @ApiBearerAuth()
+  async readings(
+    @ReqUser() user: UserEntity,
+    @Param('id') id: string,
+    @Body() body: { phase?: string; odometerKm?: number; fuel?: string; photoCount?: number },
+  ) {
+    return this.bookings.saveReadings(user.id, id, body ?? {});
   }
 
   @Post(':id/condition-photos/file')
@@ -226,7 +288,12 @@ export class BookingsController {
     if (!file) {
       throw new BadRequestException('Choose a photo to upload.');
     }
-    if (file.size > MAX_CONDITION_IMAGE_BYTES) {
+    const onDisk = file.path ? statSize(file.path) : 0;
+    if (!file.size || onDisk < 32) {
+      unlinkQuiet(file.path);
+      throw new BadRequestException('The photo did not save. Take it again.');
+    }
+    if (file.size > MAX_CONDITION_IMAGE_BYTES || onDisk > MAX_CONDITION_IMAGE_BYTES) {
       unlinkQuiet(file.path);
       throw new BadRequestException('Photo must be under 10 MB.');
     }
@@ -266,7 +333,7 @@ export class BookingsController {
   async reviews(
     @ReqUser() user: UserEntity,
     @Param('id') id: string,
-    @Body() body: { rating: number; text?: string; role: 'guest' | 'host' },
+    @Body() body: { rating: number; text?: string; role: 'guest' | 'host'; compliments?: string[]; privateNote?: string },
   ) {
     return this.bookings.submitReview(user.id, id, body);
   }

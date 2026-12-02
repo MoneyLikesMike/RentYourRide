@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { View, StyleSheet } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, useColorScheme, View, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StripeProvider } from '@stripe/stripe-react-native';
 import * as SplashScreen from 'expo-splash-screen';
@@ -22,9 +22,22 @@ import {
   Nunito_400Regular,
   Nunito_600SemiBold,
   Nunito_700Bold,
+  Nunito_800ExtraBold,
 } from '@expo-google-fonts/nunito';
+import { CarterOne_400Regular } from '@expo-google-fonts/carter-one';
+import { useReduceMotion } from './components/ui/useRiseIn';
+import { subscribeFirstScreenReady } from './utils/launchReady';
+import { startHomeDiscovery } from './utils/homeDiscoveryLoad';
+import { dark } from './constants/theme';
 
 const SPLASH_BG = '#DFF2F1';
+const HOME_RISE = 8;
+const EXIT_MS = 300;
+const REDUCE_EXIT_MS = 200;
+const EXIT_CAP_MS = 3000;
+
+/** Cold start only. A return from the background does not replay the intro. */
+let coldStartSplashDone = false;
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -40,7 +53,7 @@ function PushRegistration() {
       sub = push.addNotificationResponseListener((response) => {
         const data = response?.notification?.request?.content?.data || {};
         if (data.bookingId) {
-          // Navigation is handled when user opens the app from a notification tap.
+          import('./navigation/navigationRef').then(({ openBookingPush }) => openBookingPush(data));
         }
       });
     })();
@@ -71,6 +84,7 @@ function AppProviders() {
 }
 
 function MainApp() {
+  startHomeDiscovery();
   const stripeKey = getStripePublishableKey();
   const merchantIdentifier = getStripeMerchantIdentifier();
   const tree = (
@@ -100,18 +114,27 @@ function MainApp() {
 }
 
 export default function App() {
-  const [showLaunchVideo, setShowLaunchVideo] = useState(true);
+  const scheme = useColorScheme();
+  const reduceMotion = useReduceMotion();
+  const [splashPhase, setSplashPhase] = useState(coldStartSplashDone ? 'done' : 'playing');
+  const [videoEnded, setVideoEnded] = useState(false);
+  const [screenReady, setScreenReady] = useState(false);
   const [fontsLoaded] = useFonts({
     Nunito_300Light,
     Nunito_400Regular,
     Nunito_600SemiBold,
     Nunito_700Bold,
+    Nunito_800ExtraBold,
+    CarterOne_400Regular,
   });
   const [fontsTimedOut, setFontsTimedOut] = useState(false);
-  const appReady = fontsLoaded || fontsTimedOut;
+  const fontsReady = fontsLoaded || fontsTimedOut;
+  const homeOpacity = useRef(new Animated.Value(coldStartSplashDone ? 1 : 0)).current;
+  const homeShift = useRef(new Animated.Value(coldStartSplashDone ? 0 : HOME_RISE)).current;
+  const exitStarted = useRef(coldStartSplashDone);
 
   useEffect(() => {
-    SplashScreen.setOptions?.({ fade: true, duration: 120 });
+    SplashScreen.setOptions?.({ fade: false, duration: 0 });
   }, []);
 
   useEffect(() => {
@@ -119,21 +142,65 @@ export default function App() {
     return () => clearTimeout(timer);
   }, []);
 
-  const handleLaunchFinish = useCallback(() => {
-    setShowLaunchVideo(false);
-  }, []);
+  useEffect(() => subscribeFirstScreenReady(() => setScreenReady(true)), []);
 
-  if (showLaunchVideo) {
-    return (
-      <View style={styles.splashRoot}>
-        <LaunchSplashVideo appReady={appReady} onFinish={handleLaunchFinish} />
-      </View>
-    );
-  }
+  const homeReady = fontsReady && screenReady;
+
+  useEffect(() => {
+    if (splashPhase !== 'playing' || !videoEnded) return undefined;
+    if (homeReady) {
+      setSplashPhase('exiting');
+      return undefined;
+    }
+    const cap = setTimeout(() => setSplashPhase('exiting'), EXIT_CAP_MS);
+    return () => clearTimeout(cap);
+  }, [homeReady, splashPhase, videoEnded]);
+
+  useEffect(() => {
+    if (splashPhase !== 'exiting' || exitStarted.current) return undefined;
+    exitStarted.current = true;
+    const duration = reduceMotion ? REDUCE_EXIT_MS : EXIT_MS;
+    if (reduceMotion) homeShift.setValue(0);
+    const rise = Animated.timing(homeShift, {
+      toValue: 0,
+      duration: reduceMotion ? 0 : duration,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    const fade = Animated.timing(homeOpacity, {
+      toValue: 1,
+      duration,
+      easing: reduceMotion ? Easing.linear : Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    Animated.parallel([fade, rise]).start();
+    return undefined;
+  }, [homeOpacity, homeShift, reduceMotion, splashPhase]);
+
+  const pageColor = scheme === 'dark' ? dark.background : SPLASH_BG;
 
   return (
-    <View style={styles.root}>
-      <MainApp />
+    <View style={[styles.root, { backgroundColor: pageColor }]}>
+      <Animated.View
+        pointerEvents={splashPhase === 'done' ? 'auto' : 'none'}
+        style={[
+          styles.app,
+          { opacity: homeOpacity, transform: [{ translateY: homeShift }] },
+        ]}
+      >
+        <MainApp />
+      </Animated.View>
+      {splashPhase === 'done' ? null : (
+        <LaunchSplashVideo
+          exiting={splashPhase === 'exiting'}
+          reduceMotion={reduceMotion}
+          onVideoEnded={() => setVideoEnded(true)}
+          onExitDone={() => {
+            coldStartSplashDone = true;
+            setSplashPhase('done');
+          }}
+        />
+      )}
     </View>
   );
 }
@@ -141,10 +208,8 @@ export default function App() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#ffffff',
   },
-  splashRoot: {
+  app: {
     flex: 1,
-    backgroundColor: SPLASH_BG,
   },
 });

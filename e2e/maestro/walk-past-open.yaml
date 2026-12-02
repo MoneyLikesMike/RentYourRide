@@ -1,0 +1,6 @@
+appId: com.rentyourride.ios
+---
+- tapOn: ".*Dec 1.*Completed.*"
+- extendedWaitUntil:
+    visible: ".*RYR-55A9.*"
+    timeout: 15000

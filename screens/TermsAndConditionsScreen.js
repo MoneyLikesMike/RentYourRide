@@ -3,13 +3,11 @@ import { uiScale } from '../utils/uiScale';
 import { View, Text, StyleSheet, TouchableOpacity, Image, Dimensions, Linking } from 'react-native';
 import { COLORS } from '../constants/colors';
 import { FONTS } from '../constants/fonts';
+import { PRIVACY_URL, TERMS_URL } from '../constants/legalLinks';
 
 const BASE_WIDTH = 375;
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const scale = uiScale;
-
-const TERMS_URL = 'https://app.rentyourride.ca/terms-conditions?section=terms-of-service';
-const PRIVACY_URL = 'https://app.rentyourride.ca/terms-conditions?section=privacy';
 
 function openUrl(url) {
   Linking.openURL(url).catch(() => {});
@@ -70,7 +68,7 @@ export default function TermsAndConditionsScreen({ navigation }) {
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.cancelBtn}>
           <Text style={styles.cancelText}>Cancel sign up</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.acceptBtn} onPress={() => navigation.navigate('NotificationOnboardingScreen')}>
+        <TouchableOpacity style={styles.acceptBtn} onPress={() => navigation.reset({ index: 0, routes: [{ name: 'MainTabs' }] })}>
           <Text style={styles.acceptText}>Accept</Text>
         </TouchableOpacity>
       </View>

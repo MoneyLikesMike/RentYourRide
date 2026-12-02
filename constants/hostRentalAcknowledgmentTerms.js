@@ -11,6 +11,6 @@ export const HOST_RENTAL_ACKNOWLEDGMENT_TERMS = `I acknowledge that I am the hos
 
 4. I will cooperate with documentation of the vehicle’s condition at check-in and check-out, including photos where applicable.
 
-5. I understand that traffic fines or violations during the guest’s possession are generally the guest’s responsibility as described in the renter acknowledgment.
+5. I understand that traffic fines or violations during the guest’s possession are generally the guest’s responsibility as described in the guest acknowledgment.
 
 6. I confirm that insurance and deductible responsibilities are understood by both parties as outlined in the rental agreement.`;

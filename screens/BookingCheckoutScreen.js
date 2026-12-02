@@ -5,23 +5,31 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
+  Pressable,
   ScrollView,
   TextInput,
   Image,
   Modal,
   Alert,
-  Platform,
-  ActivityIndicator,
+  Animated,
   Linking,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Svg, Path } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
+import { fonts, palette, shadow, useThemeColors } from '../constants/theme';
+import Button from '../components/ui/Button';
+import BottomActions from '../components/ui/BottomActions';
+import IconButton from '../components/ui/IconButton';
+import TermsCheckbox from '../components/ui/TermsCheckbox';
+import { useReduceMotion } from '../components/ui/useRiseIn';
+import { getListingDisplayRating } from '../utils/listingRating';
 import MapView, { Marker } from 'react-native-maps';
 import { COLORS } from '../constants/colors';
 import { FONTS } from '../constants/fonts';
-import { getTripBillingDays } from '../utils/rentalTripDays';
+import { selectionBillingDays } from '../utils/rentalTripDays';
 import {
-  formatVehicleDetailDateLine,
+  formatSearchDateRangeShort,
   getTimeToMinutes,
   resolveBookingDates,
   timeStringFromMinutes,
@@ -41,7 +49,10 @@ import { reverseGeocode } from '../services/geocodeApi';
 import { MAP_PROVIDER } from '../utils/mapProvider';
 import { isApplePayConfigured } from '../constants/stripe';
 import { useApplePayCheckout } from '../hooks/useApplePayCheckout';
-import { ensureIdentityVerified } from '../utils/verificationGates';
+import { ensureIdentityVerified, registerVerifySheet } from '../utils/verificationGates';
+import { getDevVerificationMode } from '../utils/devVerification';
+import { hostReplyPhrase } from '../utils/hostReplyTime';
+import VerifyBeforeBookingSheet from '../components/verify/VerifyBeforeBookingSheet';
 import { bookingOverlapsListingBlocks, resolveListingCalendarData } from '../utils/listingAvailability';
 import { getListing } from '../services/listingsApi';
 import { listingPhotoUrls } from '../utils/listingPhotos';
@@ -52,8 +63,6 @@ import { carTimeNote } from '../utils/carTime';
 
 const scale = uiScale;
 // Match listing detail CTA: content band + flush yellow/teal into the home-indicator.
-const BOTTOM_BAR_HEIGHT = 56;
-
 const TERMS_URL = 'https://app.rentyourride.ca/terms-conditions?section=terms-of-service';
 const PRIVACY_URL = 'https://app.rentyourride.ca/terms-conditions?section=privacy';
 const CANCELLATION_POLICY_URL = 'https://app.rentyourride.ca/terms-conditions?section=cancelation';
@@ -77,14 +86,187 @@ function resolveTripStartDate(bookingDates) {
  * Free-cancel deadline = trip start − 24 hours (guest cancellation policy).
  * Shown as the same date/time style as Start / End on checkout.
  */
-function formatFreeCancelUntilLabel(bookingDates) {
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatFreeCancelParts(bookingDates) {
   const start = resolveTripStartDate(bookingDates);
   if (!start) return null;
   const until = new Date(start.getTime() - FREE_CANCEL_WINDOW_MS);
-  const untilMins = until.getHours() * 60 + until.getMinutes();
-  // Match Start/End date+time wording, but without the " - " separator.
-  const line = formatVehicleDetailDateLine(until.getTime(), timeStringFromMinutes(untilMins));
-  return line ? line.replace(' - ', ', ') : null;
+  return {
+    date: `${SHORT_MONTHS[until.getMonth()]} ${until.getDate()}`,
+    time: timeStringFromMinutes(until.getHours() * 60 + until.getMinutes()),
+  };
+}
+
+function formatMoney(value) {
+  const amount = Math.round((Number(value) || 0) * 100) / 100;
+  const body = Number.isInteger(amount) ? String(amount) : amount.toFixed(2);
+  return `$${body}`;
+}
+
+function TealIcon({ children }) {
+  return (
+    <View style={iconStyles.slot}>
+      <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+        {children}
+      </Svg>
+    </View>
+  );
+}
+
+function CalendarIcon() {
+  return (
+    <TealIcon>
+      <Path d="M4 8a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8z" stroke={palette.teal} strokeWidth={2} />
+      <Path d="M4 10h16M9 3v4M15 3v4" stroke={palette.teal} strokeWidth={2} strokeLinecap="round" />
+    </TealIcon>
+  );
+}
+
+function ShieldIcon() {
+  return (
+    <TealIcon>
+      <Path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z" stroke={palette.teal} strokeWidth={2} strokeLinejoin="round" />
+      <Path d="M9 12l2 2 4-4" stroke={palette.teal} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </TealIcon>
+  );
+}
+
+function PinIcon({ size = 20 }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z" stroke={palette.teal} strokeWidth={2} strokeLinejoin="round" />
+      <Circle cx="12" cy="9.5" r="2.5" stroke={palette.teal} strokeWidth={2} />
+    </Svg>
+  );
+}
+
+function GaugeIcon() {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Path d="M4.2 17.5a8.5 8.5 0 1 1 15.6 0" stroke={palette.teal} strokeWidth={2} strokeLinecap="round" />
+      <Path d="M12 13.2l4-4" stroke={palette.teal} strokeWidth={2} strokeLinecap="round" />
+      <Circle cx="12" cy="13.6" r="1.4" fill={palette.teal} />
+      <Path d="M7 17.5h10" stroke={palette.teal} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function CardIcon() {
+  return (
+    <TealIcon>
+      <Path d="M3 6h18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" stroke={palette.teal} strokeWidth={2} />
+      <Path d="M1 10h22M7 15h4" stroke={palette.teal} strokeWidth={2} strokeLinecap="round" />
+    </TealIcon>
+  );
+}
+
+function LocateIcon() {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+      <Circle cx="12" cy="12" r="7" stroke={palette.teal} strokeWidth={2} />
+      <Circle cx="12" cy="12" r="2.6" fill={palette.teal} />
+      <Path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" stroke={palette.teal} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function SearchIcon({ color = '#969D9F' }) {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+      <Circle cx="11" cy="11" r="7" stroke={color} strokeWidth={2} />
+      <Path d="M20 20l-3.5-3.5" stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function ExtraCheck({ on }) {
+  const colors = useThemeColors();
+  const reduce = useReduceMotion();
+  const scale = useRef(new Animated.Value(on ? 1 : 0.85)).current;
+  useEffect(() => {
+    if (reduce) {
+      scale.setValue(on ? 1 : 0.85);
+      return undefined;
+    }
+    Animated.spring(scale, { toValue: on ? 1 : 0.85, speed: 20, bounciness: 6, useNativeDriver: true }).start();
+    return undefined;
+  }, [on, reduce, scale]);
+  return (
+    <Animated.View
+      style={[
+        iconStyles.check,
+        {
+          borderColor: on ? colors.primary : colors.checkboxBorder,
+          backgroundColor: on ? colors.primary : 'transparent',
+          transform: [{ scale }],
+        },
+      ]}
+    >
+      {on ? (
+        <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
+          <Path d="M5 12.5l4.5 4.5L19 7.5" stroke={colors.onPrimary} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+        </Svg>
+      ) : null}
+    </Animated.View>
+  );
+}
+
+function PriceLine({ label, amount, emphasis }) {
+  const colors = useThemeColors();
+  const reduce = useReduceMotion();
+  const rise = useRef(new Animated.Value(reduce ? 1 : 0)).current;
+  useEffect(() => {
+    if (reduce) {
+      rise.setValue(1);
+      return undefined;
+    }
+    rise.setValue(0);
+    Animated.timing(rise, { toValue: 1, duration: 280, useNativeDriver: true }).start();
+    return undefined;
+  }, [label, amount, reduce, rise]);
+  const color = emphasis ? colors.success : colors.textSecondary;
+  return (
+    <Animated.View
+      style={[
+        iconStyles.priceLine,
+        {
+          opacity: rise,
+          transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [-6, 0] }) }],
+        },
+      ]}
+    >
+      <Text style={[iconStyles.priceLabel, { color, fontFamily: emphasis ? fonts.heavy : fonts.semibold }]}>{label}</Text>
+      <Text style={[iconStyles.priceLabel, { color: emphasis ? colors.success : colors.text, fontFamily: emphasis ? fonts.heavy : fonts.semibold }]}>{amount}</Text>
+    </Animated.View>
+  );
+}
+
+const iconStyles = StyleSheet.create({
+  slot: { width: 24, alignItems: 'center' },
+  check: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  priceLine: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
+  priceLabel: { fontSize: 15, lineHeight: 20 },
+});
+
+
+function paymentMethodName(method) {
+  if (!method) return 'Add a payment method';
+  if (method.type === 'paypal' || method.brand === 'paypal') return 'PayPal';
+  if (method.type === 'apple_pay' || method.brand === 'apple_pay') return 'Apple Pay';
+  const brand = String(method.brand || 'Card');
+  const titled = brand.charAt(0).toUpperCase() + brand.slice(1);
+  return method.last4 ? `${titled} ending ${method.last4}` : titled;
 }
 
 function hostFirstNameFrom(hostName) {
@@ -176,7 +358,8 @@ const checkoutChipStyles = StyleSheet.create({
 
 export default function BookingCheckoutScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
-  const checkoutBarHeight = BOTTOM_BAR_HEIGHT + insets.bottom;
+  const colors = useThemeColors();
+  const reduceMotion = useReduceMotion();
   const { listing = {}, bookingDates: routeBookingDates } = route.params || {};
   const bookingDates = useMemo(() => resolveBookingDates(routeBookingDates), [routeBookingDates]);
   const { methods, defaultMethodId, refreshFromApi } = usePaymentMethods();
@@ -187,6 +370,23 @@ export default function BookingCheckoutScreen({ navigation, route }) {
   const [quotePricing, setQuotePricing] = useState(null);
   const [selectedMethodId, setSelectedMethodId] = useState(null);
   const [paymentPickerVisible, setPaymentPickerVisible] = useState(false);
+  const [verifyVisible, setVerifyVisible] = useState(false);
+  const verifyResolveRef = useRef(null);
+  const finishVerify = useCallback((ok) => {
+    setVerifyVisible(false);
+    const resolve = verifyResolveRef.current;
+    verifyResolveRef.current = null;
+    resolve?.(ok);
+  }, []);
+  const openVerifySheet = useCallback(
+    () =>
+      new Promise((resolve) => {
+        verifyResolveRef.current = resolve;
+        setVerifyVisible(true);
+      }),
+    [],
+  );
+  useFocusEffect(useCallback(() => registerVerifySheet(openVerifySheet), [openVerifySheet]));
   const [applePayLoading, setApplePayLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmedPaymentIntentId, setConfirmedPaymentIntentId] = useState(null);
@@ -215,7 +415,7 @@ export default function BookingCheckoutScreen({ navigation, route }) {
   const [extraPrepaidFuel, setExtraPrepaidFuel] = useState(false);
   const [extraPrepaidClean, setExtraPrepaidClean] = useState(false);
   const [introMessage, setIntroMessage] = useState('');
-  const [noteExpanded, setNoteExpanded] = useState(false);
+  const [addressFocused, setAddressFocused] = useState(false);
   const [paymentMode, setPaymentMode] = useState('card');
   const [agreedToTerms, setAgreedToTerms] = useState(false);
 
@@ -239,7 +439,6 @@ export default function BookingCheckoutScreen({ navigation, route }) {
     setExtraPrepaidFuel(false);
     setExtraPrepaidClean(false);
     setIntroMessage('');
-    setNoteExpanded(false);
     setAgreedToTerms(false);
     setPaymentMode(
       Platform.OS === 'ios' && isApplePayConfigured() && applePaySupported && isAuthenticated && isReady
@@ -294,6 +493,8 @@ export default function BookingCheckoutScreen({ navigation, route }) {
   const deliveryFee = Number(listing.deliveryPrice) || 0;
   const kmPerDayRaw = listing.dailyKm || '200 km/day';
   const kmPerDayNumber = Number(String(kmPerDayRaw).replace(/[^\d]/g, '')) || 200;
+  const overageRaw = Number(listing?.extras?.kmOverageFee ?? listing?.kmOverageFee);
+  const overageFee = Number.isFinite(overageRaw) && overageRaw > 0 ? overageRaw : 0.25;
   const canDeliver = deliveryFee > 0;
   const pickupAddress = listing.pickupAddress || 'Winnipeg, MB R3N1P1';
   const vehicleTitle = listing.title || 'Vehicle';
@@ -312,14 +513,17 @@ export default function BookingCheckoutScreen({ navigation, route }) {
     pickupAddress: listing.pickupAddress,
     province: listing.province,
   });
-  const freeCancelUntilLabel = useMemo(
-    () => formatFreeCancelUntilLabel(bookingDates),
+  const freeCancelParts = useMemo(
+    () => formatFreeCancelParts(bookingDates),
     [bookingDates],
   );
   const isInstantBooking = listing.instantBooking === true;
 
-  const startDateTimeText = formatVehicleDetailDateLine(bookingDates.start, bookingDates.startTime);
-  const endDateTimeText = formatVehicleDetailDateLine(bookingDates.end, bookingDates.endTime);
+  const dateRangeText = formatSearchDateRangeShort(bookingDates).replace(' - ', ' – ');
+  const pickupTime = bookingDates.startTime || '10:00 AM';
+  const displayRating = getListingDisplayRating(listing);
+  const hostReplyTime = hostReplyPhrase(listing);
+  const segmentX = useRef(new Animated.Value(0)).current;
 
   const openHostProfile = useCallback(() => {
     if (!listing.hostUserId && !hostName) return;
@@ -337,8 +541,13 @@ export default function BookingCheckoutScreen({ navigation, route }) {
 
   const tripDays = useMemo(() => {
     if (bookingDates?.start == null || bookingDates?.end == null) return 1;
-    return getTripBillingDays(bookingDates.start, bookingDates.end);
-  }, [bookingDates?.start, bookingDates?.end]);
+    return selectionBillingDays(
+      bookingDates.start,
+      bookingDates.end,
+      bookingDates.startTime,
+      bookingDates.endTime,
+    );
+  }, [bookingDates?.start, bookingDates?.end, bookingDates?.startTime, bookingDates?.endTime]);
 
   useEffect(() => {
     let cancelled = false;
@@ -458,7 +667,12 @@ export default function BookingCheckoutScreen({ navigation, route }) {
       setSubmitting(true);
       let succeeded = false;
       try {
-        if (!(await ensureIdentityVerified(navigation, { alertTitle: 'Verify your account to book' }))) {
+        if (!(await ensureIdentityVerified(navigation, {
+          alertTitle: 'Verify your account to book',
+          sheet: true,
+          continueIfLicencePending: true,
+        }))) {
+          Alert.alert('Could not send your request', 'Verify your licence, then try again.');
           return null;
         }
         if (!normalizeCheckoutPaymentMethod(paymentMethod) && !paymentIntentId) {
@@ -492,75 +706,135 @@ export default function BookingCheckoutScreen({ navigation, route }) {
           deliveryEnabled && canDeliver && deliveryLocation?.trim()
             ? deliveryLocation.trim()
             : pickupAddress;
-        let bookingId;
-        try {
-          bookingId = await addGuestBooking({
-            idempotencyKey: idempotencyKeyRef.current,
-            instantBooking: listing.instantBooking === true,
-            guestName,
-            guestPhotoUri: profilePhotoUri || null,
-            listingSnapshot: {
-              id: listing.id,
-              title: listing.title,
-              photos: listing.photos,
-              pickupAddress: listing.pickupAddress,
-              hostName: listing.hostName,
-              hostPhotoUri: listing.hostPhotoUri,
-              // Contact / VIN / plate come from the booking API after confirm
-              // (server listingSnapshot) — public listing no longer returns them.
-              hostEmail: listing.hostEmail,
-              hostPhone: listing.hostPhone,
-              year: listing.year ?? listing.vehicleData?.year,
-              make: listing.make ?? listing.vehicleData?.make,
-              model: listing.model ?? listing.vehicleData?.model,
-              vin: listing.vin ?? listing.vehicleData?.vin,
-              licensePlate: listing.licensePlate,
-              licenseProvince: listing.licenseProvince,
-              vehicleData: listing.vehicleData ? { ...listing.vehicleData } : undefined,
-            },
-            bookingDates: { ...(bookingDates || {}) },
+        const bookingPayload = {
+          idempotencyKey: idempotencyKeyRef.current,
+          instantBooking: listing.instantBooking === true,
+          guestName,
+          guestPhotoUri: profilePhotoUri || null,
+          listingSnapshot: {
+            id: listing.id,
+            title: listing.title,
+            photos: listing.photos,
+            pickupAddress: listing.pickupAddress,
+            hostName: listing.hostName,
+            hostPhotoUri: listing.hostPhotoUri,
+            // Contact / VIN / plate come from the booking API after confirm
+            // (server listingSnapshot) — public listing no longer returns them.
+            hostEmail: listing.hostEmail,
+            hostPhone: listing.hostPhone,
+            year: listing.year ?? listing.vehicleData?.year,
+            make: listing.make ?? listing.vehicleData?.make,
+            model: listing.model ?? listing.vehicleData?.model,
+            vin: listing.vin ?? listing.vehicleData?.vin,
+            licensePlate: listing.licensePlate,
+            licenseProvince: listing.licenseProvince,
+            vehicleData: listing.vehicleData ? { ...listing.vehicleData } : undefined,
+          },
+          bookingDates: { ...(bookingDates || {}) },
+          pickupAddress,
+          dropoffAddress: dropAddr,
+          deliveryEnabled: !!(deliveryEnabled && canDeliver),
+          extras: selectedExtras.map((e) => ({ key: e.key, label: e.label, amount: e.amount })),
+          introMessage: introMessage.trim(),
+          pricing: {
+            tripDays: effectiveTripDays,
+            pricePerDay,
+            baseTripSubtotal: effectiveBaseTripSubtotal,
+            discountedTripSubtotal: effectiveDiscountedTripSubtotal,
+            tripDiscountSavings: effectiveTripDiscountSavings,
+            appliesWeeklyDiscount,
+            appliesMonthlyDiscount,
+            weeklyDiscountPct,
+            monthlyDiscountPct,
+            unlimitedKmFee,
+            prepaidFuelFee,
+            prepaidCleanFee,
+            selectedDeliveryFee,
+            subtotal: effectiveSubtotal,
+            tripFee: effectiveTripFee,
+            grandTotal: effectiveGrandTotal,
+            hostReceiveTotal: Math.max(0, Number(effectiveSubtotal) || 0),
+            kmIncludedLabel: effectiveKmLabel,
+          },
+          selectedPaymentMethod: normalizedPaymentMethod,
+          stripePaymentIntentId: paymentIntentId || null,
+        };
+        const verificationBlocked = (error) =>
+          error?.cause?.body?.code === 'VERIFICATION_INCOMPLETE' ||
+          String(error?.message || '').includes('license verification');
+        const previewSavedRequest = () => {
+          succeeded = true;
+          navigation.navigate('RequestSavedScreen', {
+            listing,
+            bookingDates,
+            bookingId: null,
             pickupAddress,
-            dropoffAddress: dropAddr,
-            deliveryEnabled: !!(deliveryEnabled && canDeliver),
-            extras: selectedExtras.map((e) => ({ key: e.key, label: e.label, amount: e.amount })),
-            introMessage: introMessage.trim(),
-            pricing: {
-              tripDays: effectiveTripDays,
-              pricePerDay,
-              baseTripSubtotal: effectiveBaseTripSubtotal,
-              discountedTripSubtotal: effectiveDiscountedTripSubtotal,
-              tripDiscountSavings: effectiveTripDiscountSavings,
-              appliesWeeklyDiscount,
-              appliesMonthlyDiscount,
-              weeklyDiscountPct,
-              monthlyDiscountPct,
-              unlimitedKmFee,
-              prepaidFuelFee,
-              prepaidCleanFee,
-              selectedDeliveryFee,
-              subtotal: effectiveSubtotal,
-              tripFee: effectiveTripFee,
-              grandTotal: effectiveGrandTotal,
-              hostReceiveTotal: Math.max(0, Number(effectiveSubtotal) || 0),
-              kmIncludedLabel: effectiveKmLabel,
-            },
-            selectedPaymentMethod: normalizedPaymentMethod,
-            stripePaymentIntentId: paymentIntentId || null,
           });
+          return 'preview';
+        };
+        let saved;
+        try {
+          saved = await addGuestBooking(bookingPayload);
         } catch (e) {
-          Alert.alert(
-            'Booking not saved',
-            e?.message ||
-              'This trip could not be saved to the server. Messaging and trip updates require a synced booking.',
-          );
-          return null;
+          if (
+            typeof __DEV__ !== 'undefined' &&
+            __DEV__ &&
+            getDevVerificationMode() === 'pending' &&
+            verificationBlocked(e)
+          ) {
+            return previewSavedRequest();
+          }
+          if (!verificationBlocked(e)) {
+            Alert.alert(
+              'Booking not saved',
+              e?.message ||
+                'This trip could not be saved to the server. Messaging and trip updates require a synced booking.',
+            );
+            return null;
+          }
+          const ok = await ensureIdentityVerified(navigation, {
+            alertTitle: 'Verify your account to book',
+            sheet: true,
+            forceSheet: true,
+            continueIfLicencePending: true,
+          });
+          if (!ok) {
+            Alert.alert('Could not send your request', e?.message || 'Verify your licence, then try again.');
+            return null;
+          }
+          try {
+            saved = await addGuestBooking(bookingPayload);
+          } catch (retryError) {
+            Alert.alert(
+              'Could not send your request',
+              retryError?.message || 'This trip could not be saved. Try again.',
+            );
+            return null;
+          }
         }
         succeeded = true;
-        navigation.navigate('BookingRequestConfirmationScreen', {
+        const bookingId = saved?.id ?? saved;
+        const savedStatus = saved?.status;
+        const screen =
+          savedStatus === 'awaiting_verification'
+            ? 'RequestSavedScreen'
+            : listing.instantBooking === true
+              ? 'YoureBookedScreen'
+              : 'RequestSentScreen';
+        const tripAddress =
+          savedStatus === 'confirmed' ||
+          savedStatus === 'checkin_pending' ||
+          savedStatus === 'active'
+            ? saved?.deliveryEnabled && saved?.dropoffAddress
+              ? saved.dropoffAddress
+              : saved?.pickupAddress || ''
+            : '';
+        navigation.navigate(screen, {
           listing,
-          bookingDates,
+          bookingDates: saved?.bookingDates || bookingDates,
           selectedPaymentMethod: normalizedPaymentMethod,
           bookingId,
+          pickupAddress: tripAddress,
         });
         return bookingId;
       } finally {
@@ -717,385 +991,353 @@ export default function BookingCheckoutScreen({ navigation, route }) {
     }
   };
 
+  const [segTrack, setSegTrack] = useState(0);
+  useEffect(() => {
+    const to = deliveryEnabled ? 1 : 0;
+    if (reduceMotion) {
+      segmentX.setValue(to);
+      return undefined;
+    }
+    Animated.timing(segmentX, { toValue: to, duration: 300, useNativeDriver: true }).start();
+    return undefined;
+  }, [deliveryEnabled, reduceMotion, segmentX]);
+
+  const deliveryAddress = deliveryLocation.trim();
+  const requestReady = agreedToTerms && !(canDeliver && deliveryEnabled && !deliveryAddress);
+  const cityLabel = locationDisplay || listing.city || 'your city';
+  const discountName = appliesMonthlyDiscount ? 'Monthly' : 'Weekly';
+  const discountPct = appliesMonthlyDiscount ? monthlyDiscountPct : weeklyDiscountPct;
+  const priceLines = [
+    {
+      key: 'rental',
+      label: `${formatMoney(pricePerDay)} × ${effectiveTripDays} day${effectiveTripDays === 1 ? '' : 's'}`,
+      amount: formatMoney(effectiveTripDiscountSavings > 0 ? effectiveBaseTripSubtotal : effectiveDiscountedTripSubtotal),
+    },
+  ];
+  if (effectiveTripDiscountSavings > 0) {
+    priceLines.push({
+      key: 'discount',
+      label: `${discountName} discount (${discountPct}%)`,
+      amount: `−${formatMoney(effectiveTripDiscountSavings)}`,
+      emphasis: true,
+    });
+  }
+  if (extraUnlimitedKm) priceLines.push({ key: 'km', label: 'Unlimited km', amount: formatMoney(unlimitedKmFee) });
+  if (extraPrepaidFuel) priceLines.push({ key: 'fuel', label: 'Prepaid fuel', amount: formatMoney(prepaidFuelFee) });
+  if (extraPrepaidClean) priceLines.push({ key: 'clean', label: 'Prepaid clean', amount: formatMoney(prepaidCleanFee) });
+  if (selectedDeliveryFee > 0) priceLines.push({ key: 'delivery', label: 'Delivery', amount: formatMoney(selectedDeliveryFee) });
+  priceLines.push({ key: 'fee', label: 'Trip fee', amount: formatMoney(effectiveTripFee) });
+  const kmTotalLabel = extraUnlimitedKm
+    ? 'Unlimited'
+    : `${(kmPerDayNumber * effectiveTripDays).toLocaleString('en-CA')} km`;
+  const kmSub = extraUnlimitedKm
+    ? 'Unlimited km added. No overage fees.'
+    : `${kmPerDayNumber.toLocaleString('en-CA')} km a day × ${effectiveTripDays} day${effectiveTripDays === 1 ? '' : 's'}. Then $${Number(overageFee.toFixed(2))} for each extra km.`;
+  const paymentLabel =
+    paymentMode === 'apple_pay' && showApplePayButton
+      ? 'Apple Pay'
+      : selectedPaymentMethod
+        ? paymentMethodName(selectedPaymentMethod)
+        : 'Add a payment method';
+  const extras = [
+    { key: 'km', on: extraUnlimitedKm, toggle: () => setExtraUnlimitedKm((v) => !v), name: 'Unlimited km', sub: 'No overage fees', price: 150, icon: require('../assets/icons/road.png') },
+    { key: 'fuel', on: extraPrepaidFuel, toggle: () => setExtraPrepaidFuel((v) => !v), name: 'Prepaid fuel', sub: 'Any fuel level', price: 80, icon: require('../assets/icons/fuel.png') },
+    { key: 'clean', on: extraPrepaidClean, toggle: () => setExtraPrepaidClean((v) => !v), name: 'Prepaid clean', sub: 'Skip cleaning', price: 50, icon: require('../assets/icons/cleanCar.png') },
+  ];
+  const linkStyle = [styles.legalLink, { color: colors.link }];
+  const toggleAgree = () => setAgreedToTerms((value) => !value);
+
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-          <Svg width={24} height={24} viewBox="0 0 48 48" fill="none">
-            <Path d="M31 8L17 24L31 40" stroke={COLORS.YELLOWISH_ORANGE} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
-          </Svg>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Checkout</Text>
-        <View style={styles.backBtn} />
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <View style={[styles.header, { paddingTop: insets.top }]}>
+        <View style={styles.headerRow}>
+          <IconButton icon="back" onPress={() => navigation.goBack()} accessibilityLabel="Back" />
+          <Text style={[styles.headerTitle, { color: colors.text }]} pointerEvents="none">Review and request</Text>
+        </View>
       </View>
 
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: checkoutBarHeight + 28 * scale }]}
+        keyboardShouldPersistTaps="always"
         showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.content}
       >
-        <View style={styles.carHostRow}>
+        <View style={styles.rideRow}>
           {listingThumbUri ? (
-            <Image source={{ uri: listingThumbUri }} style={styles.carThumb} />
+            <Image source={{ uri: listingThumbUri }} style={styles.ridePhoto} />
           ) : (
-            <View style={[styles.carThumb, styles.carThumbPlaceholder]} />
+            <View style={[styles.ridePhoto, { backgroundColor: colors.fill }]} />
           )}
-          <View style={styles.carHostTextCol}>
-            <Text style={styles.carTitle} numberOfLines={1}>{vehicleTitle}</Text>
-            <TouchableOpacity
-              style={styles.hostTapRow}
-              onPress={openHostProfile}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel={`View ${hostName}'s profile`}
-            >
-              {hostPhotoUri ? (
-                <Image source={{ uri: hostPhotoUri }} style={styles.hostAvatar} resizeMode="cover" />
-              ) : (
-                <View style={[styles.hostAvatar, styles.hostAvatarPlaceholder]} />
-              )}
-              <Text style={styles.hostUnderTitle} numberOfLines={1}>{hostName}</Text>
-            </TouchableOpacity>
+          <View style={styles.rideCopy}>
+            <Text style={[styles.rideName, { color: colors.text }]} numberOfLines={2}>{vehicleTitle}</Text>
+            <Text style={styles.rideHost} numberOfLines={1}>
+              {displayRating != null ? <Text style={{ color: palette.yellow }}>★ </Text> : null}
+              {displayRating != null ? (
+                <Text style={{ color: colors.text, fontFamily: fonts.bold }}>{Number(displayRating).toFixed(1)} </Text>
+              ) : null}
+              <Text style={{ color: colors.textSecondary, fontFamily: fonts.semibold }}>
+                {displayRating != null ? '· ' : ''}Hosted by {hostName}
+              </Text>
+            </Text>
           </View>
         </View>
 
-        <TouchableOpacity style={styles.tripMetaCard} activeOpacity={0.85} onPress={openCheckoutCalendar}>
-          <View style={styles.tripMetaTop}>
-            <Image source={require('../assets/icons/currentLocationPin.png')} style={styles.tripMetaPin} resizeMode="contain" />
-            <Text style={styles.tripMetaLocation} numberOfLines={1}>{locationDisplay}</Text>
-          </View>
-          <View style={styles.tripMetaDateRow}>
-            <Text style={styles.tripMetaDateLabel}>Start</Text>
-            <Text style={styles.tripMetaDateValue} numberOfLines={1}>{startDateTimeText}</Text>
-          </View>
-          <View style={styles.tripMetaDateRow}>
-            <Text style={styles.tripMetaDateLabel}>End</Text>
-            <Text style={styles.tripMetaDateValue} numberOfLines={1}>{endDateTimeText}</Text>
-          </View>
-          <Text style={styles.tripMetaTimeNote}>{carTimeNote(listing?.timeZone)}</Text>
-        </TouchableOpacity>
-
-        {canDeliver ? (
-          <View style={styles.sectionBlock}>
-            <Text style={styles.sectionTitleQuiet}>Delivery</Text>
-            <View style={styles.extraAddRow}>
-              <View style={styles.extraAddCopy}>
-                <Text style={styles.extraAddTitle}>
-                  Have the vehicle dropped off to you · ${deliveryFee.toFixed(2)}
+        <View style={styles.group}>
+          <Text style={[styles.groupLabel, { color: colors.textSecondary }]}>Your trip</Text>
+          <View style={[styles.card, { backgroundColor: colors.surface }, shadow.card]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Edit dates"
+              onPress={openCheckoutCalendar}
+              style={styles.listRow}
+            >
+              <CalendarIcon />
+              <View style={styles.listCopy}>
+                <Text style={[styles.listTitle, { color: colors.text }]}>{dateRangeText}</Text>
+                <Text style={[styles.listSub, { color: colors.textSecondary }]}>
+                  {`${pickupTime} pickup · ${effectiveTripDays} day${effectiveTripDays === 1 ? '' : 's'}`}
                 </Text>
               </View>
-              <TouchableOpacity
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
-                activeOpacity={0.7}
-                onPress={() => setDeliveryEnabled((v) => !v)}
-              >
-                <Text style={[styles.extraAddText, deliveryEnabled && styles.extraAddTextOn]}>
-                  {deliveryEnabled ? 'Added' : 'Add'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-            {deliveryEnabled ? (
+              <Text style={[styles.edit, { color: colors.textSecondary }]}>Edit</Text>
+            </Pressable>
+            {freeCancelParts ? (
               <>
-                <Text style={styles.softFieldLabel}>Delivery address</Text>
+                <View style={[styles.hairline, { backgroundColor: colors.separator }]} />
+                <View style={styles.listRow}>
+                  <ShieldIcon />
+                  <View style={styles.listCopy}>
+                    <Text style={[styles.listTitle, { color: colors.text }]}>Free cancellation until {freeCancelParts.date}</Text>
+                    <Text style={[styles.listSub, { color: colors.textSecondary }]}>
+                      {`${freeCancelParts.time} · 24 hours before pickup`}
+                    </Text>
+                  </View>
+                </View>
+              </>
+            ) : null}
+          </View>
+        </View>
+
+        <View style={[styles.group, styles.deliveryGroup]}>
+          <Text style={[styles.groupLabel, { color: colors.textSecondary }]}>How you'll get it</Text>
+          <View style={[styles.card, styles.deliveryCard, { backgroundColor: colors.surface }, shadow.card]}>
+            {canDeliver ? (
+              <View
+                accessibilityRole="tablist"
+                style={[styles.segment, { backgroundColor: colors.fill }]}
+                onLayout={(event) => setSegTrack(event.nativeEvent.layout.width)}
+              >
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    styles.segmentPill,
+                    {
+                      width: Math.max((segTrack - 8) / 2, 0),
+                      backgroundColor: colors.surface,
+                      transform: [{
+                        translateX: segmentX.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [0, Math.max(segTrack / 2 - 4, 0)],
+                        }),
+                      }],
+                    },
+                  ]}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: !deliveryEnabled }}
+                  onPress={() => setDeliveryEnabled(false)}
+                  style={styles.segmentBtn}
+                >
+                  <Text style={[styles.segmentLabel, { color: colors.text }]}>Pick up</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: deliveryEnabled }}
+                  onPress={() => setDeliveryEnabled(true)}
+                  style={styles.segmentBtn}
+                >
+                  <Text maxFontSizeMultiplier={1.15} numberOfLines={1} style={[styles.segmentLabel, { color: colors.text }]}>Delivery · {formatMoney(deliveryFee)}</Text>
+                </Pressable>
+              </View>
+            ) : null}
+            {canDeliver && deliveryEnabled ? (
+              <View>
+                <Text style={[styles.messageLabel, { color: colors.textSecondary, marginBottom: 6, marginLeft: 4 }]}>Delivery address</Text>
                 <GooglePlacesAutocompleteField
-                  placeholder="Enter delivery address"
+                  plainRows
+                  placeholder="Search for an address"
                   types="address"
                   initialValue={deliveryLocation}
                   onChangeText={setDeliveryLocation}
                   onManualSubmit={setDeliveryLocation}
-                  onPlaceSelected={({ selection }) => {
-                    setDeliveryLocation(selection.query || '');
+                  onFocus={() => setAddressFocused(true)}
+                  onBlur={() => setAddressFocused(false)}
+                  onPlaceSelected={({ selection }) => setDeliveryLocation(selection.query || '')}
+                  enablePoweredByContainer
+                  placeholderTextColor={colors.textTertiary}
+                  containerStyle={[
+                    styles.addressBox,
+                    { backgroundColor: colors.fill, borderColor: addressFocused ? colors.primary : 'transparent' },
+                  ]}
+                  inputStyle={[styles.addressInput, { color: colors.text }]}
+                  listViewStyle={[styles.suggestList, { backgroundColor: colors.surface, borderColor: colors.separator }]}
+                  rowStyle={{ backgroundColor: colors.surface }}
+                  renderLeftButton={() => <PinIcon />}
+                  renderRightButton={() => <SearchIcon color={colors.textTertiary} />}
+                  renderHeaderComponent={() => (
+                    <Pressable accessibilityRole="button" onPress={openCurrentLocationPicker} style={styles.suggestRow}>
+                      <LocateIcon />
+                      <Text style={[styles.suggestCurrent, { color: colors.primary }]}>Use current location</Text>
+                    </Pressable>
+                  )}
+                  renderRow={(data) => {
+                    const parts = String(data?.description || '').split(',');
+                    const street = (parts[0] || '').trim();
+                    const rest = parts.slice(1).join(',').trim();
+                    return (
+                      <View style={styles.suggestCopy}>
+                        <Text style={[styles.suggestStreet, { color: colors.text }]}>{street}</Text>
+                        {rest ? <Text style={[styles.suggestRest, { color: colors.textSecondary }]}>{rest}</Text> : null}
+                      </View>
+                    );
                   }}
-                  containerStyle={styles.deliveryPlacesField}
-                  inputStyle={styles.input}
                 />
-                <TouchableOpacity style={styles.currentLocationBtn} activeOpacity={0.85} onPress={openCurrentLocationPicker}>
-                  <Image source={require('../assets/icons/currentLocationPin.png')} style={styles.currentLocationIcon} resizeMode="contain" />
-                  <Text style={styles.currentLocationText}>Current location</Text>
-                </TouchableOpacity>
-              </>
-            ) : null}
-          </View>
-        ) : null}
-
-        <View style={styles.sectionBlock}>
-          <Text style={styles.sectionTitleQuiet}>Extras</Text>
-
-          <View style={styles.extraAddRow}>
-            <View style={styles.extraAddCopy}>
-              <Text style={styles.extraAddTitle}>Unlimited kilometres · $150</Text>
-              <Text style={styles.extraAddSubtitle}>Includes {kmPerDayNumber} km/day</Text>
-            </View>
-            <TouchableOpacity
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
-              activeOpacity={0.7}
-              onPress={() => setExtraUnlimitedKm((v) => !v)}
-            >
-              <Text style={[styles.extraAddText, extraUnlimitedKm && styles.extraAddTextOn]}>
-                {extraUnlimitedKm ? 'Added' : 'Add'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.extraAddRow}>
-            <View style={styles.extraAddCopy}>
-              <Text style={styles.extraAddTitle}>Prepaid fuel · $80</Text>
-              <Text style={styles.extraAddSubtitle} numberOfLines={1}>
-                Return with a full tank, no refuel needed
-              </Text>
-            </View>
-            <TouchableOpacity
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
-              activeOpacity={0.7}
-              onPress={() => setExtraPrepaidFuel((v) => !v)}
-            >
-              <Text style={[styles.extraAddText, extraPrepaidFuel && styles.extraAddTextOn]}>
-                {extraPrepaidFuel ? 'Added' : 'Add'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={[styles.extraAddRow, styles.extraAddRowLast]}>
-            <View style={styles.extraAddCopy}>
-              <Text style={styles.extraAddTitle}>Prepaid clean · $50</Text>
-              <Text style={styles.extraAddSubtitle} numberOfLines={1}>
-                Skip the end of trip clean, return as is
-              </Text>
-            </View>
-            <TouchableOpacity
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
-              activeOpacity={0.7}
-              onPress={() => setExtraPrepaidClean((v) => !v)}
-            >
-              <Text style={[styles.extraAddText, extraPrepaidClean && styles.extraAddTextOn]}>
-                {extraPrepaidClean ? 'Added' : 'Add'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        <View style={styles.sectionBlock}>
-          <Text style={styles.sectionTitleGreen}>Price details</Text>
-
-          <View style={styles.receiptRow}>
-            <Text style={styles.receiptLabel}>
-              ${pricePerDay.toFixed(2)} × {effectiveTripDays} {effectiveTripDays === 1 ? 'day' : 'days'}
-            </Text>
-            <Text style={styles.receiptValue}>
-              $
-              {(effectiveTripDiscountSavings > 0
-                ? effectiveBaseTripSubtotal
-                : effectiveDiscountedTripSubtotal
-              ).toFixed(2)}
-            </Text>
-          </View>
-
-          {effectiveTripDiscountSavings > 0 ? (
-            <View style={styles.receiptRow}>
-              <Text style={styles.receiptLabel}>
-                {appliesMonthlyDiscount
-                  ? `Monthly discount (${listing.monthlyDiscount || `${monthlyDiscountPct}%`})`
-                  : `Weekly discount (${listing.weeklyDiscount || `${weeklyDiscountPct}%`})`}
-              </Text>
-              <Text style={[styles.receiptValue, styles.receiptSavings]}>
-                −${effectiveTripDiscountSavings.toFixed(2)}
-              </Text>
-            </View>
-          ) : null}
-
-          <View style={styles.receiptRow}>
-            <View style={styles.tripFeeLabelInline}>
-              <Text style={styles.receiptLabel}>Trip fee</Text>
-              <TouchableOpacity
-                onPress={() => Alert.alert('Trip fee', TRIP_FEE_DISCLOSURE_TEXT)}
-                hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                style={styles.tripFeeInfoHit}
-              >
-                <View style={styles.tripFeeInfoCircle}>
-                  <Text style={styles.tripFeeInfoI}>i</Text>
-                </View>
-              </TouchableOpacity>
-            </View>
-            <Text style={styles.receiptValue}>${effectiveTripFee.toFixed(2)}</Text>
-          </View>
-
-          {extraUnlimitedKm ? (
-            <View style={styles.receiptRow}>
-              <Text style={styles.receiptLabel}>Unlimited km</Text>
-              <Text style={styles.receiptValue}>${unlimitedKmFee.toFixed(2)}</Text>
-            </View>
-          ) : null}
-          {extraPrepaidFuel ? (
-            <View style={styles.receiptRow}>
-              <Text style={styles.receiptLabel}>Prepaid fuel</Text>
-              <Text style={styles.receiptValue}>${prepaidFuelFee.toFixed(2)}</Text>
-            </View>
-          ) : null}
-          {extraPrepaidClean ? (
-            <View style={styles.receiptRow}>
-              <Text style={styles.receiptLabel}>Prepaid clean</Text>
-              <Text style={styles.receiptValue}>${prepaidCleanFee.toFixed(2)}</Text>
-            </View>
-          ) : null}
-          {deliveryEnabled && canDeliver ? (
-            <View style={styles.receiptRow}>
-              <Text style={styles.receiptLabel}>Delivery</Text>
-              <Text style={styles.receiptValue}>${selectedDeliveryFee.toFixed(2)}</Text>
-            </View>
-          ) : null}
-
-          <View style={styles.receiptDivider} />
-
-          <View style={styles.receiptRow}>
-            <Text style={styles.receiptTotalLabel}>Total</Text>
-            <Text style={styles.receiptTotalValue}>${effectiveGrandTotal.toFixed(2)} CAD</Text>
-          </View>
-          <Text style={styles.receiptCaption}>
-            {extraUnlimitedKm
-              ? 'Unlimited kilometres included'
-              : `${effectiveKmLabel} included in this trip`}
-          </Text>
-        </View>
-
-        {freeCancelUntilLabel ? (
-          <Text style={styles.cancelLine}>Cancellation: Free until {freeCancelUntilLabel}</Text>
-        ) : null}
-
-        <Text style={styles.chargeTiming}>
-          {isInstantBooking
-            ? 'You’ll be charged now for the trip total.'
-            : 'A hold for the trip total is placed on your card when you send the request. You’re charged once the host accepts.'}
-        </Text>
-
-        <View style={styles.sectionBlock}>
-          <View style={styles.paymentHeaderRow}>
-            <Text style={[styles.sectionTitleQuiet, styles.paymentHeaderTitle]}>Payment</Text>
-            <PaymentMethodIcons />
-          </View>
-
-          <TouchableOpacity
-            activeOpacity={0.85}
-            style={styles.paymentSelectBtn}
-            onPress={() => setPaymentPickerVisible(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Choose payment method"
-          >
-            {paymentMode === 'apple_pay' && showApplePayButton ? (
-              <View style={styles.paymentSelectInner}>
-                <View style={[checkoutChipStyles.chip, { backgroundColor: '#000000' }]}>
-                  <Text style={checkoutChipStyles.chipText}>APPLE PAY</Text>
-                </View>
-                <Text style={styles.paymentSelectLabel}>Apple Pay</Text>
-              </View>
-            ) : selectedPaymentMethod && paymentMode === 'card' ? (
-              <View style={styles.paymentSelectInner}>
-                <CheckoutBrandChip method={selectedPaymentMethod} />
-                <Text style={styles.paymentSelectLabel} numberOfLines={1}>
-                  {checkoutMethodSubtitle(selectedPaymentMethod)}
-                </Text>
+                {deliveryAddress && !addressFocused ? (
+                  <Text style={[styles.dropNote, { color: colors.textSecondary }]}>
+                    {`Dropped off here at ${pickupTime}. The host picks it up here after.`}
+                  </Text>
+                ) : null}
+                {!deliveryAddress && !addressFocused ? (
+                  <Pressable accessibilityRole="button" onPress={openCurrentLocationPicker} style={styles.currentLink}>
+                    <LocateIcon />
+                    <Text style={[styles.suggestCurrent, { color: colors.primary }]}>Use current location</Text>
+                  </Pressable>
+                ) : null}
               </View>
             ) : (
-              <Text style={styles.paymentSelectPlaceholder}>Choose payment method</Text>
+              <View style={styles.pickupLine}>
+                <PinIcon />
+                <Text style={[styles.pickupText, { color: colors.textSecondary }]}>
+                  {`From the host in ${cityLabel}. Exact spot shared after they accept.`}
+                </Text>
+              </View>
             )}
-            <Text style={styles.paymentSelectChevron}>›</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.85}
-            style={styles.addCardLink}
-            onPress={() =>
-              navigateToAddCard(navigation, { returnAfterPayment: true })
-            }
-          >
-            <Text style={styles.addPaymentText}>Add card</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={[styles.sectionBlock, styles.noteSection]}>
-          <TouchableOpacity
-            activeOpacity={0.85}
-            style={styles.noteToggle}
-            onPress={() => setNoteExpanded((v) => !v)}
-          >
-            <Text style={styles.noteToggleText}>Add a note to {hostFirst}</Text>
-            <Text style={styles.noteChevron}>{noteExpanded ? '−' : '+'}</Text>
-          </TouchableOpacity>
-          {noteExpanded ? (
-            <TextInput
-              multiline
-              placeholder="Share your plans for the trip"
-              placeholderTextColor="#B3B3B3"
-              value={introMessage}
-              onChangeText={setIntroMessage}
-              style={styles.introInput}
-              textAlignVertical="top"
-            />
-          ) : null}
-        </View>
-
-        <TouchableOpacity
-          style={styles.agreeRow}
-          activeOpacity={0.85}
-          onPress={() => setAgreedToTerms((v) => !v)}
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: agreedToTerms }}
-        >
-          <View style={[styles.agreeCheckbox, agreedToTerms && styles.agreeCheckboxOn]}>
-            {agreedToTerms ? <Text style={styles.agreeCheckMark}>✓</Text> : null}
           </View>
-          <Text style={styles.agreeText}>
-            I agree to pay the total shown and to the Rent Your Ride{' '}
-            <Text style={styles.agreeLink} onPress={() => openLegalUrl(TERMS_URL)}>
-              terms of service
-            </Text>
-            ,{' '}
-            <Text style={styles.agreeLink} onPress={() => openLegalUrl(CANCELLATION_POLICY_URL)}>
-              cancellation policy
-            </Text>
-            {' '}and I acknowledge the{' '}
-            <Text style={styles.agreeLink} onPress={() => openLegalUrl(PRIVACY_URL)}>
-              privacy policy
-            </Text>
-            .
-          </Text>
-        </TouchableOpacity>
-      </ScrollView>
+        </View>
 
-      <TouchableOpacity
-        style={[
-          styles.checkoutStickyBar,
-          { height: checkoutBarHeight },
-          (!agreedToTerms || submitting || applePayLoading) && styles.checkoutStickyDisabled,
-        ]}
-        activeOpacity={0.85}
-        disabled={submitting || applePayLoading}
-        onPress={onStickyCtaPress}
-        accessibilityRole="button"
-        accessibilityLabel={isInstantBooking ? 'Book trip' : 'Request trip'}
-      >
-        <View style={[styles.checkoutPricePane, { height: checkoutBarHeight }]}>
-          <Text style={styles.checkoutPriceMain} numberOfLines={1}>
-            CAD ${Number(effectiveGrandTotal).toFixed(2)}
-          </Text>
-          <View
-            style={[
-              styles.checkoutArrowTip,
-              {
-                borderTopWidth: checkoutBarHeight / 2,
-                borderBottomWidth: checkoutBarHeight / 2,
-              },
-            ]}
+        <View style={styles.group}>
+          <View style={styles.groupHead}>
+            <Text style={[styles.groupLabel, { color: colors.textSecondary }]}>Add extras</Text>
+            <Text style={[styles.optional, { color: colors.textTertiary }]}>Optional</Text>
+          </View>
+          <View style={styles.extraRow}>
+            {extras.map((extra) => (
+              <Pressable
+                key={extra.key}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: extra.on }}
+                onPress={extra.toggle}
+                style={[
+                  styles.extraTile,
+                  {
+                    borderColor: extra.on ? colors.primary : colors.separator,
+                    backgroundColor: extra.on ? colors.fill : colors.surface,
+                  },
+                ]}
+              >
+                <ExtraCheck on={extra.on} />
+                <Image source={extra.icon} style={styles.extraIcon} resizeMode="contain" />
+                <Text
+                  maxFontSizeMultiplier={1.15}
+                  numberOfLines={3}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                  style={[styles.extraName, { color: colors.text }]}
+                >
+                  {extra.name}
+                </Text>
+                <Text style={[styles.extraSub, { color: colors.textSecondary }]}>{extra.sub}</Text>
+                <Text style={[styles.extraPrice, { color: extra.on ? colors.success : colors.text }]}>+{formatMoney(extra.price)}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+
+        <View style={[styles.message, { backgroundColor: colors.fill }]}>
+          <Text style={[styles.messageLabel, { color: colors.textSecondary }]}>Say hi to {hostName} (optional)</Text>
+          <TextInput
+            value={introMessage}
+            onChangeText={setIntroMessage}
+            placeholder="What's the trip for?"
+            placeholderTextColor={colors.textTertiary}
+            style={[styles.messageInput, { color: colors.text }]}
           />
         </View>
-        <View style={[styles.checkoutBookPane, { height: checkoutBarHeight }]}>
-          {submitting || applePayLoading ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.checkoutBookText}>
-              {isInstantBooking ? 'BOOK TRIP' : 'REQUEST TRIP'}
-            </Text>
-          )}
+
+        <View style={[styles.summary, { backgroundColor: colors.fill }]}>
+          {priceLines.map((line) => (
+            <PriceLine key={line.key} label={line.label} amount={line.amount} emphasis={line.emphasis} />
+          ))}
+          <View style={[styles.summaryRule, { backgroundColor: colors.separator }]} />
+          <View style={styles.totalRow}>
+            <Text style={[styles.totalLabel, { color: colors.text }]}>Total (CAD)</Text>
+            <Text style={[styles.totalLabel, { color: colors.text }]}>{formatMoney(effectiveGrandTotal)}</Text>
+          </View>
+          <View style={[styles.summaryRule, { backgroundColor: colors.separator }]} />
+          <View style={styles.kmRow}>
+            <GaugeIcon />
+            <View style={styles.listCopy}>
+              <Text style={[styles.kmTitle, { color: colors.text }]}>Kilometres included</Text>
+              <Text style={[styles.kmSub, { color: colors.textSecondary }]}>{kmSub}</Text>
+            </View>
+            <Text style={[styles.kmValue, { color: colors.success }]}>{kmTotalLabel}</Text>
+          </View>
         </View>
-      </TouchableOpacity>
+
+        <View style={styles.group}>
+          <Text style={[styles.groupLabel, { color: colors.textSecondary }]}>Pay with</Text>
+          <View style={[styles.card, { backgroundColor: colors.surface }, shadow.card]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Change payment method"
+              onPress={() => setPaymentPickerVisible(true)}
+              style={styles.listRow}
+            >
+              <CardIcon />
+              <Text style={[styles.listTitle, styles.listCopy, { color: colors.text }]} numberOfLines={1}>{paymentLabel}</Text>
+              <Text style={[styles.edit, { color: colors.textSecondary }]}>Change</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        <Text style={[styles.replyNote, { color: colors.textSecondary }]}>
+          {!isInstantBooking && hostReplyTime ? `${hostName} usually replies within ${hostReplyTime}. ` : ''}
+          {!isInstantBooking ? 'Hosts have up to 8 hours to reply, or the request is cancelled. ' : ''}
+          First trip? We'll do a quick licence check first.
+        </Text>
+      </ScrollView>
+
+      <BottomActions>
+        <TermsCheckbox
+          checked={agreedToTerms}
+          onChange={setAgreedToTerms}
+          accessibilityLabel="I agree to the cancellation policy, the rental agreement and the terms"
+        >
+          <Text onPress={toggleAgree}>I agree to the </Text>
+          <Text accessibilityRole="link" onPress={() => openLegalUrl(CANCELLATION_POLICY_URL)} style={linkStyle}>cancellation policy</Text>
+          <Text onPress={toggleAgree}>, the </Text>
+          <Text accessibilityRole="link" onPress={() => navigation.navigate('RentalManagerScreen', { screen: 'GuestRentalAgreementScreen', params: { preview: true } })} style={linkStyle}>rental agreement</Text>
+          <Text onPress={toggleAgree}> and the </Text>
+          <Text accessibilityRole="link" onPress={() => openLegalUrl(TERMS_URL)} style={linkStyle}>terms</Text>
+          <Text onPress={toggleAgree}>.</Text>
+        </TermsCheckbox>
+        <Button
+          testID="request-to-book"
+          label={isInstantBooking ? 'Book now' : 'Request to book'}
+          disabled={!requestReady}
+          loading={submitting || applePayLoading}
+          onPress={onStickyCtaPress}
+        />
+      </BottomActions>
 
       <Modal
         visible={paymentPickerVisible}
@@ -1203,524 +1445,83 @@ export default function BookingCheckoutScreen({ navigation, route }) {
           </View>
         </View>
       </Modal>
+      <VerifyBeforeBookingSheet
+        visible={verifyVisible}
+        navigation={navigation}
+        onClose={() => finishVerify(false)}
+        onComplete={() => finishVerify(true)}
+        onPending={() => finishVerify(true)}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16 * scale,
-    paddingVertical: 12 * scale,
-  },
-  backBtn: {
-    width: 32 * scale,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  container: { flex: 1 },
+  header: { paddingHorizontal: 16 },
+  headerRow: { height: 44, justifyContent: 'center' },
   headerTitle: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 17 * scale,
-    color: 'rgb(100,100,100)',
-    letterSpacing: 0.2,
-  },
-  content: {
-    paddingHorizontal: 20 * scale,
-  },
-  carHostRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: 56 * scale,
-    marginTop: 4 * scale,
-    marginBottom: 14 * scale,
-  },
-  carThumb: {
-    width: 56 * scale,
-    height: 56 * scale,
-    borderRadius: 8 * scale,
-    backgroundColor: '#EFEFEF',
-  },
-  carThumbPlaceholder: {
-    backgroundColor: '#E8E8E8',
-  },
-  carHostTextCol: {
-    flex: 1,
-    marginLeft: 12 * scale,
-    justifyContent: 'center',
-  },
-  carTitle: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 15 * scale,
-    color: '#2F2F2F',
-  },
-  hostUnderTitle: {
-    flex: 1,
-    marginLeft: 8 * scale,
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13 * scale,
-    color: '#8A8A8A',
-  },
-  hostTapRow: {
-    marginTop: 4 * scale,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  hostAvatar: {
-    width: 22 * scale,
-    height: 22 * scale,
-    borderRadius: 11 * scale,
-    backgroundColor: '#E8E8E8',
-  },
-  hostAvatarPlaceholder: {
-    backgroundColor: '#D8D8D8',
-  },
-  tripMetaCard: {
-    borderWidth: 1,
-    borderColor: '#E6E6E6',
-    borderRadius: 12 * scale,
-    paddingHorizontal: 14 * scale,
-    paddingVertical: 12 * scale,
-    backgroundColor: '#FAFAFA',
-    marginBottom: 8 * scale,
-  },
-  tripMetaTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8 * scale,
-  },
-  tripMetaPin: {
-    width: 14 * scale,
-    height: 14 * scale,
-    marginRight: 6 * scale,
-    tintColor: COLORS.YELLOWISH_ORANGE,
-  },
-  tripMetaLocation: {
-    flex: 1,
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13 * scale,
-    color: '#4A4A4A',
-  },
-  tripMetaDateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 2 * scale,
-  },
-  tripMetaDateLabel: {
-    width: 42 * scale,
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 12 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-  },
-  tripMetaDateValue: {
-    flex: 1,
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 12 * scale,
-    color: '#6A6A6A',
-  },
-  tripMetaTimeNote: {
-    marginTop: 6 * scale,
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-  },
-  sectionBlock: {
-    marginTop: 18 * scale,
-    paddingBottom: 14 * scale,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(151,151,151,0.28)',
-  },
-  sectionTitleQuiet: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 12 * scale,
-    color: '#9A9A9A',
-    marginBottom: 10 * scale,
-    letterSpacing: 0.2,
-  },
-  sectionTitleGreen: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-    marginBottom: 10 * scale,
-    letterSpacing: 0.2,
-  },
-  softFieldLabel: {
-    marginTop: 12 * scale,
-    marginBottom: 6 * scale,
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 12 * scale,
-    color: '#6A6A6A',
-  },
-  input: {
-    height: 42 * scale,
-    borderWidth: 1,
-    borderColor: '#E2E2E2',
-    borderRadius: 8 * scale,
-    paddingHorizontal: 12 * scale,
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 12 * scale,
-    color: '#4A4A4A',
-  },
-  deliveryPlacesField: {
-    marginBottom: 8 * scale,
-    zIndex: 20,
-  },
-  currentLocationBtn: {
-    marginTop: 4 * scale,
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-  },
-  currentLocationIcon: {
-    width: 20 * scale,
-    height: 20 * scale,
-    tintColor: COLORS.YELLOWISH_ORANGE,
-    marginRight: 6 * scale,
-  },
-  currentLocationText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 12 * scale,
-    color: COLORS.YELLOWISH_ORANGE,
-  },
-  extraAddRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 10 * scale,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(151,151,151,0.2)',
-  },
-  extraAddRowLast: {
-    borderBottomWidth: 0,
-    paddingBottom: 2 * scale,
-  },
-  extraAddCopy: {
-    flex: 1,
-    marginRight: 12 * scale,
-  },
-  extraAddTitle: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 14 * scale,
-    color: '#3A3A3A',
-  },
-  extraAddSubtitle: {
-    marginTop: 2 * scale,
-    fontFamily: FONTS.NUNITO,
-    fontSize: 12 * scale,
-    color: '#8E8E8E',
-    flexShrink: 1,
-  },
-  extraAddText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 14 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-  },
-  extraAddTextOn: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    color: COLORS.GREENY_BLUE_TWO,
-  },
-  receiptRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 8 * scale,
-  },
-  receiptLabel: {
-    flex: 1,
-    fontFamily: FONTS.NUNITO,
-    fontSize: 14 * scale,
-    color: '#4A4A4A',
-    paddingRight: 12 * scale,
-  },
-  receiptValue: {
-    fontFamily: FONTS.NUNITO,
-    fontSize: 14 * scale,
-    color: '#4A4A4A',
-  },
-  receiptSavings: {
-    color: COLORS.GREENY_BLUE_TWO,
-  },
-  receiptDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(151,151,151,0.35)',
-    marginTop: 4 * scale,
-    marginBottom: 10 * scale,
-  },
-  receiptTotalLabel: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 15 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-  },
-  receiptTotalValue: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 15 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-  },
-  receiptCaption: {
-    marginTop: 2 * scale,
-    fontFamily: FONTS.NUNITO,
-    fontSize: 11 * scale,
-    color: '#9B9B9B',
-  },
-  tripFeeLabelInline: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingRight: 12 * scale,
-  },
-  tripFeeInfoHit: {
-    marginLeft: 4 * scale,
-  },
-  tripFeeInfoCircle: {
-    width: 14 * scale,
-    height: 14 * scale,
-    borderRadius: 7 * scale,
-    borderWidth: 1.25,
-    borderColor: '#8A8A8A',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#fff',
-  },
-  tripFeeInfoI: {
-    fontSize: 8 * scale,
-    fontFamily: FONTS.NUNITO_BOLD,
-    color: '#8A8A8A',
-    marginTop: -0.5,
-  },
-  cancelLine: {
-    marginTop: 14 * scale,
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13 * scale,
-    color: '#4A4A4A',
-  },
-  chargeTiming: {
-    marginTop: 8 * scale,
-    fontFamily: FONTS.NUNITO,
-    fontSize: 12 * scale,
-    color: '#8A8A8A',
-    lineHeight: 18 * scale,
-  },
-  paymentHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 10 * scale,
-  },
-  paymentHeaderTitle: {
-    marginBottom: 0,
-  },
-  paymentHeaderIcons: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6 * scale,
-  },
-  paymentHeaderIconBox: {
-    borderRadius: 4 * scale,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#D0D0D0',
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  paymentHeaderIconAppleInner: {
-    width: '100%',
-    height: '100%',
-    backgroundColor: '#111',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  paymentHeaderIconAppleText: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 8 * scale,
-    color: '#fff',
-    letterSpacing: 0.2,
-  },
-  paymentSelectBtn: {
-    minHeight: 52 * scale,
-    borderWidth: 1,
-    borderColor: '#E0E0E0',
-    borderRadius: 12 * scale,
-    paddingVertical: 10 * scale,
-    paddingHorizontal: 14 * scale,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#fff',
-  },
-  paymentSelectInner: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginRight: 8 * scale,
-  },
-  paymentSelectLabel: {
-    flex: 1,
-    marginLeft: 10 * scale,
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 14 * scale,
-    color: '#2F2F2F',
-  },
-  paymentSelectPlaceholder: {
-    flex: 1,
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 14 * scale,
-    color: '#8E8E8E',
-  },
-  paymentSelectChevron: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 22 * scale,
-    color: '#A0A0A0',
-    marginTop: -2 * scale,
-  },
-  addCardLink: {
-    marginTop: 10 * scale,
-    alignSelf: 'flex-start',
-  },
-  addPaymentText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 14 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-  },
-  savedMethodTextCol: {
-    justifyContent: 'center',
-    marginLeft: 12 * scale,
-    flexShrink: 1,
-  },
-  agreeRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    marginTop: 16 * scale,
-    marginBottom: 4 * scale,
-    paddingRight: 4 * scale,
-  },
-  agreeCheckbox: {
-    width: 22 * scale,
-    height: 22 * scale,
-    borderRadius: 4 * scale,
-    borderWidth: 1.5,
-    borderColor: '#B0B0B0',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 10 * scale,
-    marginTop: 1 * scale,
-    backgroundColor: '#fff',
-  },
-  agreeCheckboxOn: {
-    borderColor: COLORS.GREENY_BLUE_TWO,
-    backgroundColor: COLORS.GREENY_BLUE_TWO,
-  },
-  agreeCheckMark: {
-    color: '#fff',
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 13 * scale,
-    marginTop: -1,
-  },
-  agreeText: {
-    flex: 1,
-    fontFamily: FONTS.NUNITO,
-    fontSize: 12 * scale,
-    color: '#4A4A4A',
-    lineHeight: 18 * scale,
-  },
-  agreeLink: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    color: COLORS.GREENY_BLUE_TWO,
-  },
-  noteSection: {
-    borderBottomWidth: 0,
-    marginBottom: 8 * scale,
-  },
-  noteToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 4 * scale,
-  },
-  noteToggleText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 14 * scale,
-    color: '#4A4A4A',
-  },
-  noteChevron: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 18 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-  },
-  introInput: {
-    marginTop: 10 * scale,
-    borderWidth: 1,
-    borderColor: '#E2E2E2',
-    borderRadius: 8 * scale,
-    minHeight: 90 * scale,
-    paddingHorizontal: 12 * scale,
-    paddingVertical: 10 * scale,
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 12 * scale,
-    color: '#4A4A4A',
-  },
-  checkoutStickyBar: {
     position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    flexDirection: 'row',
-    zIndex: 50,
-    elevation: 50,
-    shadowColor: '#000',
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: -2 },
-  },
-  checkoutStickyDisabled: {
-    opacity: 0.55,
-  },
-  checkoutPricePane: {
-    width: 168,
-    backgroundColor: COLORS.YELLOWISH_ORANGE,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingRight: 22,
-    position: 'relative',
-    zIndex: 2,
-  },
-  checkoutPriceMain: {
-    fontFamily: 'GothamRounded-Book',
-    fontSize: 17,
-    color: '#fff',
-    letterSpacing: 0.3,
+    left: 64,
+    right: 64,
     textAlign: 'center',
-    lineHeight: 20,
+    fontFamily: fonts.heavy,
+    fontSize: 16,
   },
-  checkoutArrowTip: {
-    position: 'absolute',
-    right: -30,
-    top: 0,
-    width: 0,
-    height: 0,
-    borderLeftWidth: 30,
-    borderTopColor: 'transparent',
-    borderBottomColor: 'transparent',
-    borderLeftColor: COLORS.YELLOWISH_ORANGE,
-  },
-  checkoutBookPane: {
-    flex: 1,
-    backgroundColor: COLORS.GREENY_BLUE_TWO,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkoutBookText: {
-    fontFamily: 'GothamRounded-Book',
-    fontSize: 17,
-    color: '#fff',
-    letterSpacing: 0.8,
-    lineHeight: 20,
-  },
+  content: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 200, gap: 22 },
+  rideRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  ridePhoto: { width: 96, height: 72, borderRadius: 14 },
+  rideCopy: { flex: 1, gap: 3 },
+  rideName: { fontFamily: fonts.heavy, fontSize: 17, lineHeight: 22 },
+  rideHost: { fontSize: 13, lineHeight: 18 },
+  group: { gap: 8 },
+  groupHead: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4 },
+  groupLabel: { fontFamily: fonts.heavy, fontSize: 13, paddingHorizontal: 4 },
+  optional: { fontFamily: fonts.semibold, fontSize: 13 },
+  card: { borderRadius: 20, overflow: 'visible' },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 10, paddingHorizontal: 16 },
+  listCopy: { flex: 1, gap: 2 },
+  listTitle: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 21 },
+  listSub: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18 },
+  edit: { fontFamily: fonts.semibold, fontSize: 15 },
+  hairline: { height: 1, marginLeft: 52 },
+  deliveryGroup: { zIndex: 20 },
+  deliveryCard: { overflow: 'visible', padding: 14, gap: 12 },
+  segment: { flexDirection: 'row', borderRadius: 999, padding: 4 },
+  segmentPill: { position: 'absolute', top: 4, left: 4, bottom: 4, borderRadius: 999, ...shadow.card },
+  segmentBtn: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center' },
+  segmentLabel: { fontFamily: fonts.heavy, fontSize: 15 },
+  pickupLine: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  pickupText: { flex: 1, fontFamily: fonts.semibold, fontSize: 14, lineHeight: 19 },
+  addressBox: { borderRadius: 18, borderWidth: 2, paddingHorizontal: 12, zIndex: 30 },
+  addressInput: { backgroundColor: 'transparent', borderWidth: 0, fontSize: 16, height: 52, paddingHorizontal: 8 },
+  dropNote: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18, paddingHorizontal: 6, marginTop: 8 },
+  currentLink: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', marginTop: 8, minHeight: 44 },
+  suggestList: { borderRadius: 18, borderWidth: 1, overflow: 'hidden' },
+  suggestRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 10 },
+  suggestCopy: { flex: 1 },
+  suggestStreet: { fontFamily: fonts.heavy, fontSize: 15 },
+  suggestRest: { fontFamily: fonts.semibold, fontSize: 13 },
+  suggestCurrent: { fontFamily: fonts.heavy, fontSize: 15 },
+  extraRow: { flexDirection: 'row', gap: 10 },
+  extraTile: { flex: 1, alignItems: 'center', gap: 4, borderWidth: 2, borderRadius: 20, paddingTop: 16, paddingBottom: 12, paddingHorizontal: 6 },
+  extraIcon: { height: 44, width: 62, marginBottom: 4 },
+  extraName: { fontFamily: fonts.heavy, fontSize: 14, lineHeight: 17, textAlign: 'center' },
+  extraSub: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 15, textAlign: 'center' },
+  extraPrice: { fontFamily: fonts.heavy, fontSize: 14, marginTop: 6 },
+  message: { borderRadius: 18, minHeight: 62, paddingHorizontal: 16, paddingVertical: 8, justifyContent: 'center' },
+  messageLabel: { fontFamily: fonts.bold, fontSize: 12, lineHeight: 16 },
+  messageInput: { fontFamily: fonts.semibold, fontSize: 17, padding: 0, margin: 0 },
+  summary: { borderRadius: 20, padding: 18, gap: 10 },
+  summaryRule: { height: 1 },
+  totalRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  totalLabel: { fontFamily: fonts.heavy, fontSize: 17 },
+  kmRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  kmTitle: { fontFamily: fonts.heavy, fontSize: 15 },
+  kmSub: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18 },
+  kmValue: { fontFamily: fonts.heavy, fontSize: 15 },
+  replyNote: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 19, paddingHorizontal: 4, marginTop: -10 },
+  legalLink: { fontFamily: fonts.heavy, fontSize: 14 },
   paymentPickerBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.45)',

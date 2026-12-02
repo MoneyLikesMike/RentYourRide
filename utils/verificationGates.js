@@ -1,11 +1,41 @@
 import { Alert } from 'react-native';
+import { getAccessToken } from '../services/authTokens';
 import { getMe } from '../services/usersApi';
 import { buildAccountSetupSteps } from './accountSetupSteps';
+import { askForAccount } from './guestIntent';
+import { getDevVerificationMode } from './devVerification';
 import { navigateRootStack, navigateInNearestStack } from './navigateRootStack';
 
 /** @param {object | null | undefined} me */
 export function isIdentityVerificationComplete(me) {
   return buildAccountSetupSteps(me).allDone;
+}
+
+/** Email, phone and licence only. Sign up is not one of these steps. */
+export function guestVerificationSteps(me) {
+  return buildAccountSetupSteps(me).steps.filter((step) => step.id !== 'signup');
+}
+
+let openVerifySheet = null;
+
+/** The focused screen registers the sheet. Returns an unregister function. */
+export function registerVerifySheet(opener) {
+  openVerifySheet = opener;
+  return () => {
+    if (openVerifySheet === opener) openVerifySheet = null;
+  };
+}
+
+function requestVerifySheet() {
+  if (typeof openVerifySheet !== 'function') return Promise.resolve(false);
+  return Promise.resolve(openVerifySheet());
+}
+
+function licencePendingOnly(me) {
+  const steps = guestVerificationSteps(me);
+  const licence = steps.find((step) => step.id === 'license');
+  const othersOpen = steps.some((step) => step.id !== 'license' && step.status !== 'verified');
+  return licence?.status === 'pending' && !othersOpen;
 }
 
 function getRootNavigator(navigation) {
@@ -73,12 +103,38 @@ export function navigateToEditProfile(navigation) {
  * @returns {Promise<boolean>} true if allowed to continue
  */
 export async function ensureIdentityVerified(navigation, options = {}) {
-  // Simulator/dev: Didit + phone OTP block listing/booking work; skip gates locally.
-  if (typeof __DEV__ !== 'undefined' && __DEV__) return true;
+  const { alertTitle = 'Verification required', sheet = false, deferToCheckout = false, forceSheet = false, continueIfLicencePending = false } = options;
+  // Simulator/dev skips Didit unless the dev switch is on.
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    const preview = getDevVerificationMode();
+    // Skip means the simulator treats the guest as verified, including on Request to book.
+    if (preview === 'skip') return true;
+    if (preview === 'pending') {
+      // A pending licence can still reach checkout. The request is saved there.
+      if (options.continueIfLicencePending || deferToCheckout) return true;
+      navigation.navigate?.('LicenseVerificationPendingScreen');
+      return false;
+    }
+    if (sheet) return requestVerifySheet();
+    // The sheet opens on Request to book / Book now. Let the guest reach that button.
+    if (deferToCheckout) return true;
+    Alert.alert(
+      alertTitle,
+      'Complete email, phone, and license verification before you can book or list a ride.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Verify now',
+          onPress: () => navigateToVerificationSteps(navigation),
+        },
+      ],
+    );
+    return false;
+  }
 
-  const { alertTitle = 'Verification required' } = options;
+  let me = null;
   try {
-    const me = await getMe();
+    me = await getMe();
     if (isIdentityVerificationComplete(me)) return true;
   } catch (_) {
     Alert.alert(
@@ -86,6 +142,17 @@ export async function ensureIdentityVerified(navigation, options = {}) {
       'Sign in and complete email, phone, and license verification before continuing.',
     );
     return false;
+  }
+
+  if (licencePendingOnly(me)) {
+    // A pending licence can still reach checkout. The request is saved there.
+    if (continueIfLicencePending || deferToCheckout) return true;
+    navigation.navigate?.('LicenseVerificationPendingScreen');
+    return false;
+  }
+
+  if (sheet) {
+    return requestVerifySheet();
   }
 
   Alert.alert(
@@ -134,6 +201,11 @@ export async function ensureHostProfilePhoto(navigation, options = {}) {
 
 /** Identity first, then profile photo, then Get Paid (if needed), then list wizard. */
 export async function startListRideFlow(navigation, { canUseListingsHub } = {}) {
+  const token = await getAccessToken();
+  if (!token) {
+    askForAccount('list', { kind: 'list' });
+    return false;
+  }
   const ok = await ensureIdentityVerified(navigation, {
     alertTitle: 'Verify your account to list',
   });

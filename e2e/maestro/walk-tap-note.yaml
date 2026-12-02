@@ -1,0 +1,6 @@
+appId: com.rentyourride.ios
+---
+- tapOn: ${TITLE}
+- extendedWaitUntil:
+    visible: ".*"
+    timeout: 10000

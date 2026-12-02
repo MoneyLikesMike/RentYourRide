@@ -342,6 +342,83 @@ export class PaymentsService {
   }
 
   /**
+   * Extension request: hold the full extra amount. Captured only if the host approves.
+   */
+  async createExtensionHold(opts: {
+    guestUserId: string;
+    paymentMethodId: string;
+    amountCents: number;
+    description: string;
+    metadata?: Record<string, string>;
+  }): Promise<BookingPaymentResult> {
+    if (!this.stripe) {
+      throw new BadRequestException('Stripe is not configured');
+    }
+    const amountCents = Math.round(Number(opts.amountCents));
+    if (!Number.isFinite(amountCents) || amountCents < 50) {
+      throw new BadRequestException('Invalid extension amount');
+    }
+    const { customerId } = await this.ensureStripeCustomer(opts.guestUserId);
+    const pi = await this.stripe.paymentIntents.create({
+      amount: amountCents,
+      currency: 'cad',
+      customer: customerId,
+      payment_method: opts.paymentMethodId,
+      capture_method: 'manual',
+      confirm: true,
+      off_session: true,
+      description: opts.description,
+      metadata: {
+        guestId: opts.guestUserId,
+        purpose: 'extension_hold',
+        ...(opts.metadata || {}),
+      },
+    });
+    if (pi.status !== 'requires_capture' && pi.status !== 'succeeded') {
+      this.log.error(`Extension hold unexpected status=${pi.status} pi=${pi.id}`);
+      throw new BadRequestException('Could not hold the card for this extension');
+    }
+    return {
+      paymentIntentId: pi.id,
+      chargeId: this.chargeIdFromPi(pi),
+      amountCents,
+      funding: null,
+    };
+  }
+
+  /** Capture an extension hold. A hold that already settled is left as-is. */
+  async captureManualHold(
+    paymentIntentId: string,
+    description?: string,
+  ): Promise<BookingPaymentResult> {
+    if (!this.stripe) {
+      throw new BadRequestException('Stripe is not configured');
+    }
+    const pi = await this.stripe.paymentIntents.retrieve(paymentIntentId);
+    if (description?.trim() && pi.status === 'requires_capture') {
+      await this.stripe.paymentIntents.update(pi.id, { description: description.trim() });
+    }
+    if (pi.status === 'requires_capture') {
+      const captured = await this.stripe.paymentIntents.capture(pi.id);
+      return {
+        paymentIntentId: captured.id,
+        chargeId: this.chargeIdFromPi(captured),
+        amountCents: captured.amount_received || captured.amount,
+        funding: null,
+      };
+    }
+    if (pi.status === 'succeeded') {
+      return {
+        paymentIntentId: pi.id,
+        chargeId: this.chargeIdFromPi(pi),
+        amountCents: pi.amount_received || pi.amount,
+        funding: null,
+      };
+    }
+    throw new BadRequestException(`Cannot capture payment in status ${pi.status}`);
+  }
+
+  /**
    * Legacy parity on host approve:
    * - credit: refund/cancel $1 hold, then charge full amount
    * - debit: capture the existing hold
@@ -454,6 +531,7 @@ export class PaymentsService {
   async refundBookingPayment(
     paymentIntentId: string,
     description?: string,
+    amountCents?: number,
   ): Promise<{ refundId: string | null }> {
     if (!this.stripe || !paymentIntentId) return { refundId: null };
     try {
@@ -466,7 +544,10 @@ export class PaymentsService {
         return { refundId: null };
       }
       if (pi.status === 'succeeded') {
-        const refund = await this.stripe.refunds.create({ payment_intent: paymentIntentId });
+        const refund = await this.stripe.refunds.create({
+          payment_intent: paymentIntentId,
+          ...(amountCents && amountCents > 0 ? { amount: Math.round(amountCents) } : {}),
+        });
         return { refundId: refund.id ?? null };
       }
       return { refundId: null };
@@ -509,6 +590,60 @@ export class PaymentsService {
       destination: opts.connectAccountId.trim(),
       source_transaction: opts.sourceChargeId.trim(),
       description: opts.description,
+    });
+  }
+
+  /** Immediate off-session charge, used for after-trip charges. */
+  async chargeOffSession(opts: {
+    guestUserId: string;
+    paymentMethodId: string;
+    amountCents: number;
+    description: string;
+    metadata?: Record<string, string>;
+  }): Promise<BookingPaymentResult> {
+    if (!this.stripe) throw new BadRequestException('Stripe is not configured');
+    const amountCents = Math.round(Number(opts.amountCents));
+    if (!Number.isFinite(amountCents) || amountCents < 50) {
+      throw new BadRequestException('Invalid charge amount');
+    }
+    const { customerId } = await this.ensureStripeCustomer(opts.guestUserId);
+    try {
+      const pi = await this.stripe.paymentIntents.create({
+        amount: amountCents,
+        currency: 'cad',
+        customer: customerId,
+        payment_method: opts.paymentMethodId,
+        confirm: true,
+        off_session: true,
+        description: opts.description,
+        metadata: { guestId: opts.guestUserId, ...(opts.metadata || {}) },
+      });
+      if (pi.status !== 'succeeded') {
+        throw new BadRequestException('Could not charge the saved card');
+      }
+      return {
+        paymentIntentId: pi.id,
+        chargeId: this.chargeIdFromPi(pi),
+        amountCents,
+        funding: null,
+      };
+    } catch (err) {
+      const code = (err as { code?: string; raw?: { code?: string }; type?: string })?.code
+        || (err as { raw?: { code?: string } })?.raw?.code;
+      const type = (err as { type?: string })?.type;
+      if (code === 'card_declined' || type === 'StripeCardError') {
+        const declined = new BadRequestException('The guest’s card was declined');
+        (declined as { cardDeclined?: boolean }).cardDeclined = true;
+        throw declined;
+      }
+      throw err;
+    }
+  }
+
+  async reverseTransfer(transferId: string, amountCents?: number): Promise<void> {
+    if (!this.stripe || !transferId) return;
+    await this.stripe.transfers.createReversal(transferId, {
+      ...(amountCents && amountCents > 0 ? { amount: Math.round(amountCents) } : {}),
     });
   }
 }

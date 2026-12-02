@@ -9,7 +9,7 @@ import {
 } from 'typeorm';
 import { BookingEntity } from './booking.entity';
 
-export type ExtensionStatus = 'pending' | 'approved' | 'declined';
+export type ExtensionStatus = 'pending' | 'approved' | 'declined' | 'withdrawn';
 
 @Entity('booking_extensions')
 export class BookingExtensionEntity {

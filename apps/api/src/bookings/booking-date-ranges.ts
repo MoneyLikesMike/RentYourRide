@@ -2,6 +2,7 @@ import type { BookingStatus } from '../entities/booking.entity';
 
 /** Statuses that reserve listing dates for other guests. */
 export const DATE_BLOCKING_BOOKING_STATUSES: BookingStatus[] = [
+  'awaiting_verification',
   'pending_host',
   'confirmed',
   'checkin_pending',

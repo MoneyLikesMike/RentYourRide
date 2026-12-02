@@ -1,0 +1,7 @@
+appId: com.rentyourride.ios
+---
+- tapOn:
+    point: "62%,58%"
+- extendedWaitUntil:
+    visible: "Need it longer?"
+    timeout: 20000

@@ -1,5 +1,7 @@
 import { Alert } from 'react-native';
+import { getAccessToken } from '../services/authTokens';
 import { isRemoteBookingId } from './bookingId';
+import { askForAccount } from './guestIntent';
 import { navigateInNearestStack } from './navigateRootStack';
 
 /**
@@ -8,6 +10,15 @@ import { navigateInNearestStack } from './navigateRootStack';
  * (e.g. booking details) instead of jumping to the Chat tab.
  */
 export function openBookingChat(navigation, bookingId) {
+  void openBookingChatWhenSignedIn(navigation, bookingId);
+}
+
+async function openBookingChatWhenSignedIn(navigation, bookingId) {
+  const token = await getAccessToken();
+  if (!token) {
+    askForAccount('message', { kind: 'tab', tab: 'ChatScreen' });
+    return;
+  }
   if (!bookingId) {
     Alert.alert(
       'Messaging unavailable',

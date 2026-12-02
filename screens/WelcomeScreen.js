@@ -1,252 +1,221 @@
-import React from 'react';
-import { uiScale } from '../utils/uiScale';
-import { View, Text, StyleSheet, TouchableOpacity, Image, Dimensions } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { COLORS } from '../constants/colors';
-import { FONTS } from '../constants/fonts';
-import SocialAuthButtons from '../components/SocialAuthButtons';
+import { useEffect, useState } from 'react';
+import {
+  Animated,
+  Image,
+  Pressable,
+  StatusBar,
+  StyleSheet,
+  Text,
+  useColorScheme,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AgreeTermsSheet from '../components/AgreeTermsSheet';
+import { useSocialAuth } from '../components/useSocialAuth';
+import { AppleMark, GoogleMark } from '../components/ui/BrandMarks';
+import Button from '../components/ui/Button';
+import RoadScene from '../components/RoadScene';
+import { useRiseIn } from '../components/ui/useRiseIn';
+import { useAuth } from '../context/AuthContext';
+import { signupRoute } from '../navigation/signupRoute';
+import { navigationRef } from '../navigation/navigationRef';
+import { fonts, radius, shadow, spacing, type, useThemeColors } from '../constants/theme';
+import { markFirstScreenReady } from '../utils/launchReady';
 
-const BASE_WIDTH = 375;
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const scale = uiScale;
+const SCENE_HEIGHT = 614;
+const LOGO = require('../design/redesign/01-get-started/assets/logo-white.png');
 
 export default function WelcomeScreen({ navigation }) {
+  const colors = useThemeColors();
+  const night = useColorScheme() === 'dark';
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const { signOut, user, acceptTerms } = useAuth();
+  const [termsProvider, setTermsProvider] = useState(null);
+  const [agreed, setAgreed] = useState(false);
+  const [savingTerms, setSavingTerms] = useState(false);
+  const { busy, showApple, onApple, onGoogle } = useSocialAuth(setTermsProvider);
+
+  useEffect(() => {
+    if (signupRoute(user) !== 'terms') return;
+    setTermsProvider((current) => current || (user?.appleConnected ? 'apple' : 'google'));
+  }, [user]);
+
   return (
-    <SafeAreaView style={[styles.container, { paddingTop: insets.top || 8 * scale, paddingBottom: insets.bottom || 0 }]}> 
-      <View style={{ flex: 1, width: '100%', alignItems: 'center', justifyContent: 'flex-start' }}>
-        {/* Welcome Text */}
-        <Text style={styles.welcomeText}>Welcome to Rent Your Ride</Text>
-
-        {/* Icon ZStack with illustration */}
-        <View style={styles.iconStack}>
-          <Image
-            source={require('../assets/icons/group5.png')}
-            style={styles.illustration}
-            resizeMode="contain"
-          />
-        </View>
-
-        {/* Experience more together with highlight under 'Exp' */}
-        <View style={[styles.experienceRow, { position: 'relative' }]}> 
-          {/* Highlight rectangle behind 'Exp' */}
-          <View style={styles.expHighlight} />
-          {/* Highlight rectangle behind 'together' */}
-          <View style={styles.togetherHighlight} />
-          <Text style={styles.experienceText}>
-            <Text style={styles.expWord}>Experience</Text>
-            <Text> more </Text>
-            <Text style={styles.togetherWord}>together</Text>
+    <View
+      style={[styles.screen, { backgroundColor: colors.heroBackground }]}
+      onLayout={markFirstScreenReady}
+    >
+      <StatusBar barStyle="light-content" />
+      <RoadScene
+        key={night ? 'night' : 'day'}
+        width={width}
+        height={SCENE_HEIGHT}
+        top={0.5127}
+        carSize={64}
+        sunX={0.86}
+        sunY={0.28}
+        clear={[0.1, 0.9]}
+        night={night}
+      />
+      <View pointerEvents="box-none" style={styles.copy}>
+        <Rise index={0}>
+          <Image source={LOGO} style={styles.logo} resizeMode="contain" accessibilityLabel="Rent Your Ride" />
+        </Rise>
+        <Rise index={1}>
+          <Text style={[type.heroTitle, styles.title, { color: colors.heroText }]}>
+            Welcome to{'\n'}Rent Your Ride
           </Text>
-        </View>
-
-        {/* Continue with email button */}
-        <TouchableOpacity
-          style={[styles.emailButton, { marginBottom: 40 * scale }]}
-          onPress={() => navigation.navigate('AuthScreen', { tab: 'signup' })}
-          activeOpacity={0.8}
-        >
-          <Image
-            source={require('../assets/icons/group4.png')}
-            style={styles.emailIcon}
+        </Rise>
+        <Rise index={2}>
+          <Text style={[type.body, styles.subtitle, { color: colors.heroTextSecondary }]}>
+            Rent a diverse selection of vehicles from local hosts, or earn with your own.
+          </Text>
+        </Rise>
+      </View>
+      <View
+        style={[
+          styles.panel,
+          shadow.panel,
+          {
+            backgroundColor: colors.background,
+            paddingBottom: Math.max(30, insets.bottom),
+          },
+        ]}
+      >
+        {showApple ? (
+          <Rise index={3}>
+            <Button
+              label="Continue with Apple"
+              variant="dark"
+              icon={<AppleMark color={colors.onDark} />}
+              loading={busy === 'apple'}
+              disabled={busy != null && busy !== 'apple'}
+              onPress={onApple}
+            />
+          </Rise>
+        ) : null}
+        <Rise index={showApple ? 4 : 3}>
+          <Button
+            label="Continue with Google"
+            variant="outline"
+            icon={<GoogleMark />}
+            loading={busy === 'google'}
+            disabled={busy != null && busy !== 'google'}
+            onPress={onGoogle}
           />
-          <Text style={styles.emailButtonText}>Continue with email</Text>
-        </TouchableOpacity>
-
-        {/* Or continue with */}
-        <Text style={[styles.orContinueText, { marginBottom: 25 * scale }]}>Or continue with</Text>
-
-        {/* Social login icons */}
-        <SocialAuthButtons isSignUp style={{ marginBottom: 88 * scale }} />
+        </Rise>
+        <Rise index={showApple ? 5 : 4}>
+          <Button
+            label="Continue with email"
+            variant="primary"
+            onPress={() => navigation.navigate('AuthScreen', { tab: 'signup' })}
+          />
+        </Rise>
+        <Text style={[styles.login, { color: colors.textMuted }]}>
+          Already have an account?{' '}
+          <Text
+            accessibilityRole="link"
+            onPress={() => navigation.navigate('AuthScreen', { tab: 'login' })}
+            style={{ color: colors.link, fontFamily: fonts.heavy }}
+          >
+            Log in
+          </Text>
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Just looking? Explore rides first"
+          onPress={() => {
+            if (navigationRef.isReady()) {
+              navigationRef.reset({ index: 0, routes: [{ name: 'MainTabs' }] });
+            }
+          }}
+        >
+          <Text style={[styles.explore, { color: colors.textSecondary }]}>Just looking? Explore rides first</Text>
+        </Pressable>
       </View>
-      {/* Already have an account? Login */}
-      <View style={styles.loginRow}>
-        <Text style={styles.loginGray}>Already have an account? </Text>
-        <TouchableOpacity onPress={() => navigation.navigate('AuthScreen', { tab: 'login' })}>
-          <Text style={styles.loginGreen}>Login</Text>
-        </TouchableOpacity>
-      </View>
-    </SafeAreaView>
+      <AgreeTermsSheet
+        visible={termsProvider != null}
+        provider={termsProvider}
+        email={user?.email}
+        checked={agreed}
+        onChange={setAgreed}
+        agreeing={savingTerms}
+        onAgree={async () => {
+          setSavingTerms(true);
+          try {
+            await acceptTerms();
+            setTermsProvider(null);
+            setAgreed(false);
+            navigation.reset({
+              index: 0,
+              routes: [{ name: 'VerifyPhone', params: { resume: true } }],
+            });
+          } catch (err) {
+            setSavingTerms(false);
+          }
+        }}
+        onCancel={() => {
+          setTermsProvider(null);
+          setAgreed(false);
+          signOut();
+        }}
+      />
+    </View>
   );
 }
 
+function Rise({ index, children }) {
+  const style = useRiseIn(index);
+  return <Animated.View style={style}>{children}</Animated.View>;
+}
+
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', backgroundColor: '#fff' },
-  welcomeText: {
-    fontFamily: 'Nunito_600SemiBold',
-    fontSize: 22 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-    textAlign: 'center',
-    width: 334 * scale,
-    height: 30 * scale,
-    marginTop: 16 * scale,
-    marginBottom: 24 * scale,
+  screen: {
+    flex: 1,
   },
-  iconStack: {
-    width: 196 * scale,
-    height: 196 * scale,
-    marginBottom: 16 * scale,
-    position: 'relative',
-  },
-  rect: {
+  copy: {
     position: 'absolute',
-    borderWidth: 1.6,
-    borderColor: 'rgb(222,242,241)',
-    backgroundColor: 'transparent',
-    opacity: 0.5,
-  },
-  rect196: { width: 196 * scale, height: 196 * scale, left: 0, top: 0, borderRadius: 98 * scale },
-  rect156: { width: 156 * scale, height: 156 * scale, borderRadius: 78 * scale },
-  rect46: { width: 46 * scale, height: 46 * scale, borderRadius: 23 * scale },
-  rect37: { width: 37 * scale, height: 37 * scale, borderRadius: 18.5 * scale },
-  experienceRow: { marginBottom: 24 * scale, alignItems: 'center', position: 'relative' },
-  highlightExp: {
-    position: 'absolute',
+    top: 70,
     left: 0,
-    top: 8 * scale,
-    width: 53 * scale,
-    height: 13 * scale,
-    backgroundColor: 'rgba(255,177,49,0.3)',
-    borderRadius: 5 * scale,
-    zIndex: -1,
-  },
-  highlightTogether: {
-    position: 'absolute',
     right: 0,
-    top: 8 * scale,
-    width: 56 * scale,
-    height: 14 * scale,
-    backgroundColor: 'rgba(255,177,49,0.3)',
-    borderRadius: 5 * scale,
-    zIndex: -1,
-  },
-  experienceText: {
-    fontFamily: 'Nunito_600SemiBold',
-    fontSize: 22 * scale,
-    color: 'rgb(14,38,43)',
-    textAlign: 'center',
-    width: 240 * scale,
-    height: 60 * scale,
-  },
-  expWord: { fontWeight: 'bold' },
-  togetherWord: { fontWeight: 'bold' },
-  emailButton: {
-    width: 273 * scale,
-    height: 50 * scale,
-    backgroundColor: COLORS.GREENY_BLUE_TWO,
-    borderRadius: 25 * scale,
-    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16 * scale,
+    paddingHorizontal: 28,
+    gap: 18,
   },
-  emailIcon: { width: 15 * scale, height: 12 * scale, marginRight: 12 * scale },
-  emailButtonText: {
-    fontFamily: 'Nunito_600SemiBold',
-    fontSize: 16 * scale,
-    color: 'rgb(247,247,247)',
-    letterSpacing: 0.2,
-    width: 150 * scale,
-    height: 22 * scale,
+  logo: {
+    width: 125,
+    height: 44,
+  },
+  title: {
     textAlign: 'center',
   },
-  orContinueText: {
-    fontFamily: 'Nunito_600SemiBold',
-    fontSize: 16 * scale,
-    color: 'rgb(142,142,142)',
+  subtitle: {
     textAlign: 'center',
-    width: 126 * scale,
-    height: 22 * scale,
-    marginBottom: 16 * scale,
-    letterSpacing: 0.2,
   },
-  socialRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 88 * scale,
-  },
-  socialBtn: {
-    width: 50 * scale,
-    height: 50 * scale,
-    borderRadius: 25 * scale,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: 'rgb(227,227,227)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginHorizontal: 11.5 * scale, // 23pt total between icons
-  },
-  socialIcon: { width: 50 * scale, height: 50 * scale, resizeMode: 'contain' },
-  loginRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    alignSelf: 'center',
-    marginBottom: 24 * scale,
-  },
-  loginGray: {
-    fontFamily: 'Nunito_600SemiBold',
-    fontSize: 12 * scale,
-    color: 'rgb(142,142,142)',
-    letterSpacing: 0.2,
-  },
-  loginGreen: {
-    fontFamily: 'Nunito_600SemiBold',
-    fontSize: 12 * scale,
-    color: COLORS.GREENY_BLUE,
-    letterSpacing: 0.2,
-  },
-  illustration: {
-    width: 196 * scale,
-    height: 196 * scale,
+  panel: {
     position: 'absolute',
-    top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    alignSelf: 'center',
-    zIndex: 1,
+    paddingTop: 22,
+    paddingHorizontal: spacing.welcomePanel,
+    gap: spacing.buttonGap,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
   },
-  highlightBarExp: {
-    width: 90 * scale,
-    height: 10 * scale,
-    backgroundColor: 'rgba(255,177,49,0.3)',
-    borderRadius: 5 * scale,
-    position: 'absolute',
-    left: 0,
-    top: 32 * scale,
-    zIndex: 0,
+  login: {
+    marginTop: 6,
+    textAlign: 'center',
+    fontFamily: fonts.regular,
+    fontSize: 15,
+    lineHeight: 20,
   },
-  highlightBarTogether: {
-    width: 90 * scale,
-    height: 10 * scale,
-    backgroundColor: 'rgba(255,177,49,0.3)',
-    borderRadius: 5 * scale,
-    position: 'absolute',
-    right: 0,
-    top: 32 * scale,
-    zIndex: 0,
-  },
-  expHighlight: {
-    position: 'absolute',
-    left: 20 * scale,
-    top: 15 * scale, // moved up by 5pt
-    width: 53 * scale,
-    height: 13 * scale,
-    backgroundColor: 'rgba(255,177,49,0.3)',
-    borderRadius: 5 * scale,
-    zIndex: -1,
-  },
-  togetherHighlight: {
-    position: 'absolute',
-    right: 20 * scale,
-    top: 15 * scale, // moved up by 5pt
-    width: 56 * scale,
-    height: 14 * scale,
-    backgroundColor: 'rgba(255,177,49,0.3)',
-    borderRadius: 5 * scale,
-    zIndex: -1,
+  explore: {
+    textAlign: 'center',
+    fontFamily: fonts.bold,
+    fontSize: 14,
+    lineHeight: 20,
   },
 });
- 

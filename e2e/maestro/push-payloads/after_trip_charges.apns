@@ -1,0 +1,8 @@
+{
+  "aps": {
+    "alert": { "title": "After-trip charges", "body": "Section added $33.00 in after-trip charges" },
+    "sound": "default"
+  },
+  "type": "after_trip_charges",
+  "bookingId": "BOOKING_ID"
+}

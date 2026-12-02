@@ -1,0 +1,11 @@
+appId: com.rentyourride.ios
+---
+- hideKeyboard
+- tapOn: "Next"
+- extendedWaitUntil:
+    visible: "Save photos|Photos done"
+    timeout: 15000
+- tapOn: "Save photos"
+- extendedWaitUntil:
+    visible: "Michael's trip|In progress"
+    timeout: 40000

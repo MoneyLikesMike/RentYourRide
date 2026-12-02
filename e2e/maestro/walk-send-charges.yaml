@@ -1,0 +1,6 @@
+appId: com.rentyourride.ios
+---
+- tapOn: "Send \\$30\\.00 in charges"
+- extendedWaitUntil:
+    visible: "Trip closed|Could not|declined|Try again"
+    timeout: 30000

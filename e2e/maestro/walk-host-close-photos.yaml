@@ -1,0 +1,6 @@
+appId: com.rentyourride.ios
+---
+- tapOn: "Close"
+- extendedWaitUntil:
+    visible: "Michael's trip|Trips|In progress"
+    timeout: 15000

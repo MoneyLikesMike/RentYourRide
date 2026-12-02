@@ -1,0 +1,22 @@
+appId: com.rentyourride.ios
+---
+- tapOn: "Trips"
+- extendedWaitUntil:
+    visible: "Host"
+    timeout: 15000
+- tapOn: "Host"
+- extendedWaitUntil:
+    visible: ".*QA Ride.*"
+    timeout: 20000
+- tapOn: ".*QA Ride.*"
+- extendedWaitUntil:
+    visible: ".*RYR-8F76.*|Inspect the return|In progress|Returned"
+    timeout: 20000
+- scrollUntilVisible:
+    element: "Inspect the return"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Inspect the return"
+- extendedWaitUntil:
+    visible: "Anything to charge\\?"
+    timeout: 20000

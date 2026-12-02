@@ -1,0 +1,54 @@
+appId: com.rentyourride.ios
+---
+- tapOn: "View my trip"
+- extendedWaitUntil:
+    visible: "Start check-in"
+    timeout: 25000
+- tapOn: "Start check-in"
+- runFlow:
+    when:
+      visible: "Allow camera"
+    commands:
+      - tapOn: "Allow camera"
+- extendedWaitUntil:
+    visible: "Take photo"
+    timeout: 20000
+- repeat:
+    times: 6
+    commands:
+      - tapOn:
+          id: "checkin-shutter"
+      - extendedWaitUntil:
+          visible: "PHOTO .*"
+          timeout: 20000
+- tapOn:
+    id: "checkin-shutter"
+- extendedWaitUntil:
+    visible: "¾"
+    timeout: 15000
+- tapOn: "¾"
+- tapOn: "Next"
+- tapOn:
+    id: "checkin-shutter"
+- extendedWaitUntil:
+    visible: "Reading.*"
+    timeout: 15000
+- tapOn: "Reading.*"
+- eraseText
+- inputText: "48210"
+- tapOn: "Next"
+- repeat:
+    times: 2
+    commands:
+      - tapOn:
+          id: "checkin-shutter"
+      - extendedWaitUntil:
+          visible: "PHOTO .*"
+          timeout: 20000
+- extendedWaitUntil:
+    visible: "Photos done"
+    timeout: 20000
+- tapOn: "Next: sign the agreement"
+- extendedWaitUntil:
+    visible: "Sign and start my trip|Could not save photos|Check-in photos"
+    timeout: 90000

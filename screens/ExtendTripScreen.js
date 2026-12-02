@@ -1,176 +1,247 @@
-import React, { useMemo, useState } from 'react';
-import { uiScale } from '../utils/uiScale';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ActivityIndicator,
-  Alert,
-  Dimensions,
-} from 'react-native';
-import { COLORS } from '../constants/colors';
-import { FONTS } from '../constants/fonts';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Button from '../components/ui/Button';
+import ReceiptLines from '../components/ui/ReceiptLines';
+import useTripBooking from '../components/trips/useTripBooking';
+import { fonts, palette, useThemeColors } from '../constants/theme';
 import { useGuestBookings } from '../context/GuestBookingsContext';
 import * as bookingsApi from '../services/bookingsApi';
-import { formatTripDateTime } from '../utils/guestBookingFormat';
-import { useApplePayCheckout } from '../hooks/useApplePayCheckout';
+import { formatMoney, personName } from '../utils/tripsList';
+import { formatReturnClock } from '../utils/tripLocalDate';
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
-const { width: screenWidth } = Dimensions.get('window');
-const scale = uiScale;
+const DAY = 24 * 60 * 60 * 1000;
 
-const EXTEND_OPTIONS = [1, 2, 3, 5, 7];
-
+/** Extend sheet. Same quote and request calls as before. */
 export default function ExtendTripScreen({ navigation, route }) {
-  const { bookingId } = route.params || {};
-  const { getBookingById, refreshBookingsFromApi } = useGuestBookings();
-  const { payForBooking } = useApplePayCheckout();
-  const booking = useMemo(() => (bookingId ? getBookingById(bookingId) : null), [bookingId, getBookingById]);
-  const [selectedDays, setSelectedDays] = useState(1);
+  const colors = useThemeColors();
+  const insets = useSafeAreaInsets();
+  const { bookingId, preview } = route.params || {};
+  const booking = useTripBooking(bookingId);
+  const { refreshBookingsFromApi } = useGuestBookings();
+  const [days, setDays] = useState(() => Math.max(1, Number(route.params?.days) || 1));
   const [quote, setQuote] = useState(null);
-  const [loadingQuote, setLoadingQuote] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
 
-  const currentEndMs = Number(booking?.bookingDates?.end ?? 0);
-  const newEndMs = currentEndMs + selectedDays * MS_PER_DAY;
+  const currentEnd = Number(booking?.bookingDates?.end || 0);
+  const newEnd = currentEnd + days * DAY;
+  const previewDates = booking
+    ? { ...booking.bookingDates, end: newEnd, endDate: undefined }
+    : null;
 
-  const newEndFmt = formatTripDateTime(newEndMs);
-
-  const loadQuote = async (days) => {
-    if (!bookingId || !currentEndMs) return;
-    const end = currentEndMs + days * MS_PER_DAY;
-    setLoadingQuote(true);
-    try {
-      const q = await bookingsApi.quoteExtension(bookingId, end);
-      setQuote(q);
-    } catch (e) {
-      setQuote(null);
-      Alert.alert('Quote unavailable', e?.message || 'Could not price this extension.');
-    } finally {
-      setLoadingQuote(false);
+  useEffect(() => {
+    if (!bookingId || !currentEnd || preview || days < 1) {
+      if (preview) setQuote(exampleQuote(days));
+      setLoading(false);
+      return undefined;
     }
-  };
+    let live = true;
+    setLoading(true);
+    setError('');
+    bookingsApi.quoteExtension(bookingId, currentEnd + days * DAY)
+      .then((next) => {
+        if (!live) return;
+        setQuote(next);
+        const max = Number(next?.maxExtraDays);
+        if (Number.isFinite(max) && max < 1) setDays(0);
+        else if (Number.isFinite(max) && days > max) setDays(max);
+      })
+      .catch((err) => { if (live) setError(err?.message || 'Could not price this extension.'); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [bookingId, currentEnd, days, preview]);
 
-  const onSelectDays = (days) => {
-    setSelectedDays(days);
-    loadQuote(days);
-  };
-
-  React.useEffect(() => {
-    if (bookingId && currentEndMs) {
-      loadQuote(1);
+  const submit = async () => {
+    if (noRoom || days < 1) return;
+    const total = Number(quote?.grandTotal ?? 0);
+    if (preview) {
+      navigation.replace('ExtensionResultScreen', {
+        bookingId, outcome: 'requested', days, amount: total, newEndMs: newEnd,
+      });
+      return;
     }
-  }, [bookingId, currentEndMs]);
-
-  const onSubmit = async () => {
-    if (!bookingId) return;
     setSubmitting(true);
     try {
-      let stripePaymentIntentId;
-      const total = Number(quote?.grandTotal ?? 0);
-      if (total >= 0.5) {
-        const paid = await payForBooking({
-          amountDollars: total,
-          description: 'Trip extension',
-          metadata: { bookingId, purpose: 'extension' },
-        });
-        stripePaymentIntentId = paid.paymentIntentId;
-      }
-      await bookingsApi.requestExtension(bookingId, { newEndMs, stripePaymentIntentId });
-      await refreshBookingsFromApi();
-      Alert.alert(
-        'Extension requested',
-        'Your host will review your trip extension request. You will be notified when they respond.',
-        [{ text: 'OK', onPress: () => navigation.goBack() }],
-      );
-    } catch (e) {
-      Alert.alert('Request failed', e?.message || 'Could not request extension.');
+      await bookingsApi.requestExtension(bookingId, { newEndMs: newEnd });
+      await refreshBookingsFromApi?.();
+      navigation.replace('ExtensionResultScreen', {
+        bookingId,
+        outcome: 'requested',
+        days,
+        amount: total,
+        newEndMs: newEnd,
+      });
+    } catch (err) {
+      setError(err?.message || 'Could not request the extension.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  if (!booking) {
-    return (
-      <View style={styles.container}>
-        <Text style={styles.missing}>Booking not found.</Text>
-      </View>
-    );
-  }
+  const until = previewDates
+    ? formatReturnClock(previewDates, booking.listingSnapshot)
+    : 'the new return time';
+  const shortUntil = until.replace(':00', '');
+  const maxDays = Number(quote?.maxExtraDays);
+  const noRoom = quote?.available === false || (Number.isFinite(maxDays) && maxDays < 1);
+  const atMax = noRoom || (Number.isFinite(maxDays) && days >= maxDays);
+  const shownDays = noRoom ? 0 : days;
+  const priced = !noRoom && Number(quote?.baseTripSubtotal) > 0;
+  const host = personName(booking, 'host');
+  const card = booking?.selectedPaymentMethod || {};
+  const last4 = card.last4 || card.card?.last4;
+  const brand = String(card.brand || card.card?.brand || 'card');
+  const cardName = last4 ? `${brand.charAt(0).toUpperCase()}${brand.slice(1)} ending ${last4}` : 'your card';
+  const total = Number(quote?.grandTotal);
+  const lines = receiptLines(quote);
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>EXTEND TRIP</Text>
-      <Text style={styles.sub}>
-        Current end: {formatTripDateTime(currentEndMs).dateLine} {formatTripDateTime(currentEndMs).timeLine}
-      </Text>
-      <Text style={styles.sub}>New end: {newEndFmt.dateLine} {newEndFmt.timeLine}</Text>
-
-      <Text style={styles.label}>Add days</Text>
-      <View style={styles.chips}>
-        {EXTEND_OPTIONS.map((d) => (
-          <TouchableOpacity
-            key={d}
-            style={[styles.chip, selectedDays === d && styles.chipActive]}
-            onPress={() => onSelectDays(d)}
-          >
-            <Text style={[styles.chipText, selectedDays === d && styles.chipTextActive]}>+{d}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      {loadingQuote ? (
-        <ActivityIndicator style={{ marginTop: 24 }} color={COLORS.GREENY_BLUE_TWO} />
-      ) : quote ? (
-        <View style={styles.quoteBox}>
-          <Text style={styles.quoteLine}>Extension cost: ${Number(quote.grandTotal ?? 0).toFixed(2)} CAD</Text>
-          <Text style={styles.quoteHint}>Payment will be collected when your host approves.</Text>
+    <View style={styles.screen}>
+      <Pressable style={styles.dim} onPress={() => navigation.goBack()} />
+      <View style={[styles.sheet, { backgroundColor: colors.surface, paddingBottom: insets.bottom + 16 }]}>
+        <View style={[styles.grabber, { backgroundColor: colors.separator }]} />
+        <View style={styles.titleRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, { color: colors.text }]}>Need it longer?</Text>
+            <Text style={[styles.body, { color: colors.textSecondary }]}>
+              Your host gets a request and can approve it in one tap.
+            </Text>
+          </View>
+          <Pressable accessibilityLabel="Close" onPress={() => navigation.goBack()} style={[styles.close, { backgroundColor: colors.fill }]}>
+            <Ionicons name="close" size={20} color={colors.text} />
+          </Pressable>
         </View>
-      ) : null}
-
-      <TouchableOpacity style={styles.primaryBtn} onPress={onSubmit} disabled={submitting || loadingQuote}>
-        {submitting ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.primaryText}>Request extension</Text>
+        <View style={[styles.stepper, { backgroundColor: colors.fill }]}>
+          <Pressable
+            accessibilityLabel="One day less"
+            accessibilityState={{ disabled: noRoom || shownDays <= 1 }}
+            disabled={noRoom || shownDays <= 1}
+            onPress={() => setDays((n) => Math.max(1, n - 1))}
+            style={[styles.minus, { borderColor: colors.separator, backgroundColor: colors.surface }, (noRoom || shownDays <= 1) && styles.dimmed]}
+          >
+            <Ionicons name="remove" size={20} color={colors.text} />
+          </Pressable>
+          <View style={styles.dayCopy}>
+            <Text style={[styles.days, { color: colors.text }]}>{shownDays === 0 ? '0 days' : `+${shownDays} ${shownDays === 1 ? 'day' : 'days'}`}</Text>
+            {noRoom ? null : <Text style={[styles.until, { color: colors.textSecondary }]}>New return: {shortUntil}</Text>}
+          </View>
+          <Pressable
+            accessibilityLabel="One day more"
+            accessibilityState={{ disabled: atMax }}
+            disabled={atMax}
+            onPress={() => setDays((n) => (atMax ? n : n + 1))}
+            style={[styles.plus, atMax && styles.dimmed]}
+          >
+            <Ionicons name="add" size={20} color={palette.white} />
+          </Pressable>
+        </View>
+        {quote?.limitLabel ? (
+          <Text style={[styles.limit, { color: colors.textSecondary }]}>{quote.limitLabel}</Text>
+        ) : null}
+        {loading && !noRoom ? <ActivityIndicator color={palette.teal} /> : (
+          <>
+            {priced ? (
+              <ReceiptLines
+                lines={lines}
+                total={Number.isFinite(total) ? { label: 'Total', amount: formatMoney(total) } : null}
+              />
+            ) : null}
+            {priced ? (
+              <View style={styles.cost}>
+                <Text style={[styles.extraLabel, { color: colors.text }]}>Kilometres added</Text>
+                <Text style={[styles.extraLabel, { color: colors.text }]}>{quote?.kmAddedLabel || 'Unlimited'}</Text>
+              </View>
+            ) : null}
+            {priced ? (
+              <View style={styles.cost}>
+                <Text style={[styles.extraLabel, { color: colors.text }]}>New return</Text>
+                <Text style={[styles.extraLabel, { color: colors.text }]}>{until}</Text>
+              </View>
+            ) : null}
+          </>
         )}
-      </TouchableOpacity>
-      <TouchableOpacity onPress={() => navigation.goBack()}>
-        <Text style={styles.cancel}>Cancel</Text>
-      </TouchableOpacity>
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        <Button
+          label="Request extension"
+          onPress={submit}
+          loading={submitting}
+          disabled={noRoom || (loading && !preview) || (Number.isFinite(maxDays) && days > maxDays)}
+        />
+        {Number.isFinite(total) ? (
+          <Text style={[styles.hold, { color: colors.textSecondary }]}>
+            {`We'll hold ${formatMoney(total)} on ${cardName}. You're only charged if ${host} approves.`}
+          </Text>
+        ) : null}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff', padding: 24 * scale, paddingTop: 56 * scale },
-  title: { fontFamily: FONTS.NUNITO_LIGHT, fontSize: 20 * scale, color: '#7a7979', marginBottom: 12 },
-  sub: { fontFamily: FONTS.NUNITO_REGULAR, fontSize: 14, color: '#666', marginBottom: 6 },
-  label: { marginTop: 20, marginBottom: 10, fontFamily: FONTS.NUNITO_SEMIBOLD, color: '#444' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    borderWidth: 1,
-    borderColor: COLORS.GREENY_BLUE_TWO,
-    borderRadius: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  chipActive: { backgroundColor: COLORS.GREENY_BLUE_TWO },
-  chipText: { fontFamily: FONTS.NUNITO_SEMIBOLD, color: COLORS.GREENY_BLUE_TWO },
-  chipTextActive: { color: '#fff' },
-  quoteBox: { marginTop: 24, padding: 16, backgroundColor: '#f5fafa', borderRadius: 12 },
-  quoteLine: { fontFamily: FONTS.NUNITO_SEMIBOLD, fontSize: 16, color: '#333' },
-  quoteHint: { marginTop: 6, fontFamily: FONTS.NUNITO_REGULAR, fontSize: 13, color: '#777' },
-  primaryBtn: {
-    marginTop: 32,
-    backgroundColor: COLORS.GREENY_BLUE_TWO,
-    borderRadius: 25,
-    height: 50,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  primaryText: { color: '#fff', fontFamily: FONTS.NUNITO_SEMIBOLD, fontSize: 16 },
-  cancel: { textAlign: 'center', marginTop: 16, color: '#888' },
-  missing: { padding: 24, textAlign: 'center' },
+  screen: { flex: 1, justifyContent: 'flex-end' },
+  dim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(23,37,42,0.45)' },
+  sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 20, paddingTop: 8, gap: 20 },
+  grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3 },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginTop: -6 },
+  title: { fontFamily: fonts.display, fontSize: 26, lineHeight: 29 },
+  body: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 23, marginTop: 8 },
+  close: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 18, borderRadius: 20 },
+  minus: { width: 48, height: 48, borderRadius: 24, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  plus: { width: 48, height: 48, borderRadius: 24, backgroundColor: palette.teal, alignItems: 'center', justifyContent: 'center' },
+  dimmed: { opacity: 0.35 },
+  dayCopy: { alignItems: 'center', flex: 1, paddingHorizontal: 8 },
+  days: { fontFamily: fonts.display, fontSize: 30, lineHeight: 34 },
+  until: { fontFamily: fonts.bold, fontSize: 14, textAlign: 'center' },
+  cost: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  costLabel: { fontFamily: fonts.heavy, fontSize: 17 },
+  extraLabel: { fontFamily: fonts.semibold, fontSize: 15 },
+  limit: { fontFamily: fonts.semibold, fontSize: 13, marginTop: -8 },
+  hold: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18, textAlign: 'center' },
+  error: { fontFamily: fonts.semibold, fontSize: 14, color: palette.error },
 });
+
+function receiptLines(quote) {
+  if (!quote) return [];
+  const days = Number(quote.tripDays) || 1;
+  const lines = [{
+    label: `${formatMoney(Number(quote.pricePerDay))} × ${days} ${days === 1 ? 'day' : 'days'}`,
+    amount: formatMoney(Number(quote.baseTripSubtotal)),
+  }];
+  if (Number(quote.tripDiscountSavings) > 0) {
+    const kind = quote.appliesMonthlyDiscount ? 'Monthly' : 'Weekly';
+    const pct = quote.appliesMonthlyDiscount ? quote.monthlyDiscountPct : quote.weeklyDiscountPct;
+    lines.push({
+      label: `${kind} discount (${quote.totalTripDays}-day trip, ${pct}%)`,
+      amount: `−${formatMoney(Number(quote.tripDiscountSavings))}`,
+    });
+  }
+  lines.push({ label: 'Trip fee (10%)', amount: formatMoney(Number(quote.tripFee)) });
+  return lines;
+}
+
+/** The worked example: a 5-day trip extended at $58 with a 10% weekly discount. */
+function exampleQuote(days) {
+  const totalDays = 5 + days;
+  const weekly = totalDays >= 7;
+  const baseCents = 5800 * days;
+  const discountCents = weekly ? Math.round(baseCents * 0.1) : 0;
+  const discounted = baseCents - discountCents;
+  const fee = Math.round(discounted * 0.1);
+  return {
+    pricePerDay: 58,
+    tripDays: days,
+    totalTripDays: totalDays,
+    baseTripSubtotal: baseCents / 100,
+    tripDiscountSavings: discountCents / 100,
+    appliesWeeklyDiscount: weekly,
+    weeklyDiscountPct: 10,
+    tripFee: fee / 100,
+    grandTotal: (discounted + fee) / 100,
+    kmAddedLabel: `${200 * days} km`,
+    limitLabel: null,
+  };
+}

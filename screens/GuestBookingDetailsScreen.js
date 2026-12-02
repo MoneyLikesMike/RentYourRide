@@ -19,10 +19,13 @@ import { COLORS } from '../constants/colors';
 import { FONTS } from '../constants/fonts';
 import { TRIP_FEE_DISCLOSURE_TEXT } from '../constants/tripFeeDisclosure';
 import { useGuestBookings } from '../context/GuestBookingsContext';
+import useTripBooking from '../components/trips/useTripBooking';
 import { formatTripDateTime } from '../utils/guestBookingFormat';
 import { listingFromBookingSnapshot } from '../utils/bookingListing';
 import { navigateToUserProfile, navigateToVehicleDetail } from '../utils/navigateRootStack';
-import { openBookingChat } from '../utils/openBookingChat';
+import UpcomingTrip from '../components/trips/UpcomingTrip';
+import ActiveTrip, { isTripInProgress } from '../components/trips/ActiveTrip';
+import PastTrip from '../components/trips/PastTrip';
 
 const { width: screenWidth } = Dimensions.get('window');
 const scale = uiScale;
@@ -52,7 +55,7 @@ export default function GuestBookingDetailsScreen({ navigation, route }) {
   const { getBookingById, cancelGuestBooking } = useGuestBookings();
   const [cancelModalVisible, setCancelModalVisible] = useState(false);
 
-  const booking = useMemo(() => (bookingId ? getBookingById(bookingId) : null), [bookingId, getBookingById]);
+  const booking = useTripBooking(bookingId) || (bookingId ? getBookingById(bookingId) : null);
 
   const extras = Array.isArray(booking?.extras) ? booking.extras : [];
   const sortedExtras = useMemo(() => {
@@ -74,9 +77,21 @@ export default function GuestBookingDetailsScreen({ navigation, route }) {
             <Path d="M31 8L17 24L31 40" stroke={COLORS.MANGO_TWO} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
           </Svg>
         </TouchableOpacity>
-        <Text style={styles.missingText}>Booking not found.</Text>
+        <Text style={styles.missingText}>{bookingId ? 'Loading your trip' : 'Booking not found.'}</Text>
       </View>
     );
+  }
+
+  if (booking.status === 'confirmed' || booking.status === 'checkin_pending') {
+    return <UpcomingTrip booking={booking} navigation={navigation} />;
+  }
+
+  if (isTripInProgress(booking.status)) {
+    return <ActiveTrip booking={booking} navigation={navigation} part={route.params?.part} />;
+  }
+
+  if (booking.status === 'completed') {
+    return <PastTrip booking={booking} navigation={navigation} part={route.params?.part} />;
   }
 
   const ls = booking.listingSnapshot || {};
@@ -149,6 +164,14 @@ export default function GuestBookingDetailsScreen({ navigation, route }) {
         contentContainerStyle={[styles.scrollContent, { paddingBottom: 24 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
       >
+        {booking.status === 'awaiting_verification' ? (
+          <View style={styles.licenceHold}>
+            <Text style={styles.licenceHoldTitle}>Checking your licence</Text>
+            <Text style={styles.licenceHoldBody}>
+              Your request goes to {hostName} as soon as your licence is approved.
+            </Text>
+          </View>
+        ) : null}
         <TouchableOpacity style={styles.rowPair} onPress={openHostProfile} activeOpacity={0.7}>
           <Text style={styles.labelLeft}>HOST</Text>
           <Text style={styles.valueRight}>{hostName}</Text>
@@ -351,6 +374,25 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 20 * scale,
     paddingTop: 8,
+  },
+  licenceHold: {
+    backgroundColor: 'rgb(238, 248, 248)',
+    borderRadius: 12,
+    paddingHorizontal: 14 * scale,
+    paddingVertical: 12 * scale,
+    marginBottom: 8,
+  },
+  licenceHoldTitle: {
+    fontFamily: FONTS.NUNITO_BOLD,
+    fontSize: 16 * scale,
+    color: 'rgb(23, 37, 42)',
+    marginBottom: 4,
+  },
+  licenceHoldBody: {
+    fontFamily: FONTS.NUNITO_SEMIBOLD,
+    fontSize: 14 * scale,
+    color: 'rgb(43, 122, 120)',
+    lineHeight: 20 * scale,
   },
   rowPair: {
     flexDirection: 'row',

@@ -1,0 +1,8 @@
+{
+  "aps": {
+    "alert": { "title": "Extension declined", "body": "Section can't extend this time. Return by Sat, Dec 5, 10:30 PM" },
+    "sound": "default"
+  },
+  "type": "extension_declined",
+  "bookingId": "BOOKING_ID"
+}

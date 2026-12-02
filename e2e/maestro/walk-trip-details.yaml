@@ -1,0 +1,6 @@
+appId: com.rentyourride.ios
+---
+- tapOn: "Trip details"
+- extendedWaitUntil:
+    visible: "Return by"
+    timeout: 20000

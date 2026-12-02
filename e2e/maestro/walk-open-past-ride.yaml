@@ -1,0 +1,10 @@
+appId: com.rentyourride.ios
+---
+- scrollUntilVisible:
+    element: ".*Section 3 QA Ride.*"
+    direction: DOWN
+    timeout: 30000
+- tapOn: ".*Section 3 QA Ride.*"
+- extendedWaitUntil:
+    visible: ".*RYR-8F76.*|Receipt|Paid"
+    timeout: 20000

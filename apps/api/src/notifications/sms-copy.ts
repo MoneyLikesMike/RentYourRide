@@ -92,6 +92,12 @@ export const SmsCopy = {
       'We have declined your license. Please make sure your license is valid and the image is clear before you upload it.',
     ),
 
+  savedRequestCancelledLicence: () =>
+    withPrefix("Your saved request was cancelled because your licence wasn't approved."),
+
+  savedRequestCancelledPayment: () =>
+    withPrefix("Your saved request was cancelled because the payment didn't go through."),
+
   listingApproved: () =>
     withPrefix(
       'We approved your listing. You can now start earning extra cash from your ride.',

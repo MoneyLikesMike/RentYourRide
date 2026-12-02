@@ -1,0 +1,16 @@
+appId: com.rentyourride.ios
+---
+- swipe:
+    direction: DOWN
+- swipe:
+    direction: DOWN
+- tapOn:
+    point: "10%,12%"
+- extendedWaitUntil:
+    visible: ".*Section 3 QA Ride.*"
+    timeout: 15000
+- tapOn: ".*Michael has your.*"
+- scrollUntilVisible:
+    element: "Approve extension"
+    direction: DOWN
+- tapOn: "Approve extension"

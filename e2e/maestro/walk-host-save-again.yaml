@@ -1,0 +1,6 @@
+appId: com.rentyourride.ios
+---
+- tapOn: "Save photos"
+- extendedWaitUntil:
+    visible: "Trips|Michael's trip|In progress"
+    timeout: 30000

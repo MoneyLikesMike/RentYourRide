@@ -1,0 +1,12 @@
+appId: com.rentyourride.ios
+# Guest half of the Section 3 walk. Pass EMAIL, PASSWORD, and LISTING.
+# Screenshots land next to this file; copy them to design/redesign/03-trips/build-shots/walk/.
+---
+- launchApp
+- runFlow:
+    when:
+      visible: "Continue with email"
+    file: login.yaml
+- takeScreenshot: 01-guest-home
+- tapOn: "Trips"
+- takeScreenshot: 02-guest-trips

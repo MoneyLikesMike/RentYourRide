@@ -1,0 +1,46 @@
+appId: com.rentyourride.ios
+---
+- scrollUntilVisible:
+    element: "Start check-in"
+    direction: DOWN
+- tapOn: "Start check-in"
+- extendedWaitUntil:
+    visible: "Let's go"
+    timeout: 15000
+- tapOn: "Let's go"
+- runFlow:
+    when:
+      visible: "Allow camera"
+    commands:
+      - tapOn: "Allow camera"
+- extendedWaitUntil:
+    visible: "Take photo"
+    timeout: 20000
+- repeat:
+    times: 6
+    commands:
+      - tapOn:
+          id: "checkin-shutter"
+- tapOn:
+    id: "checkin-shutter"
+- extendedWaitUntil:
+    visible: "¾"
+    timeout: 15000
+- tapOn: "¾"
+- tapOn: "Next"
+- tapOn:
+    id: "checkin-shutter"
+- extendedWaitUntil:
+    visible: "Reading.*"
+    timeout: 15000
+- tapOn: "Reading.*"
+- eraseText
+- inputText: "48210"
+- tapOn: "Next"
+- extendedWaitUntil:
+    visible: "Save photos"
+    timeout: 20000
+- tapOn: "Save photos"
+- extendedWaitUntil:
+    visible: "Michael's trip|Photos saved|Check-in"
+    timeout: 40000

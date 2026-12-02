@@ -11,6 +11,7 @@ import { UserEntity } from './user.entity';
 import { ListingEntity } from './listing.entity';
 
 export type BookingStatus =
+  | 'awaiting_verification'
   | 'pending_host'
   | 'confirmed'
   | 'checkin_pending'
@@ -110,6 +111,7 @@ export class BookingEntity {
       instantBooking: this.instantBooking,
       guestName: guestName || 'Guest',
       guestPhotoUri: guest?.avatarUrl ?? null,
+      guestLicenseVerified: !!guest?.licenseVerified,
       listingSnapshot: snap,
       bookingDates: this.bookingDates,
       pickupAddress: this.pickupAddress,

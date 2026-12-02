@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { postJson } from '../services/authApi';
+import { apiFetch } from '../services/apiClient';
 import * as tokens from '../services/authTokens';
 import {
   configureGoogleSignIn,
@@ -9,6 +10,7 @@ import {
 } from '../services/socialAuthNative';
 import { PROFILE_STORAGE_KEYS, STORAGE_AUTH_USER } from '../constants/storageKeys';
 import { resetToWelcome } from '../navigation/navigationRef';
+import { clearGuestIntent } from '../utils/guestIntent';
 
 const AuthContext = createContext(null);
 
@@ -21,6 +23,15 @@ function compactUser(apiUser) {
     lastName: apiUser.lastName ?? '',
     fullName: apiUser.fullName ?? '',
     role: apiUser.role,
+    termsAcceptedAt: Object.prototype.hasOwnProperty.call(apiUser, 'termsAcceptedAt')
+      ? apiUser.termsAcceptedAt
+      : undefined,
+    onboardingCompletedAt: Object.prototype.hasOwnProperty.call(apiUser, 'onboardingCompletedAt')
+      ? apiUser.onboardingCompletedAt
+      : undefined,
+    voiceAvailable: !!apiUser.voiceAvailable,
+    appleConnected: !!apiUser.appleConnected,
+    googleConnected: !!apiUser.googleConnected,
   };
 }
 
@@ -52,13 +63,24 @@ export function AuthProvider({ children }) {
         const raw = await AsyncStorage.getItem(STORAGE_AUTH_USER);
         if (cancelled) return;
         if (access && refresh) {
+          let stored = null;
           if (raw) {
             try {
-              setUser(JSON.parse(raw));
+              stored = JSON.parse(raw);
             } catch {
-              setUser(null);
+              stored = null;
             }
           }
+          try {
+            const me = await apiFetch('/v1/users/me');
+            stored = compactUser(me);
+            if (stored) {
+              await AsyncStorage.setItem(STORAGE_AUTH_USER, JSON.stringify(stored));
+            }
+          } catch {
+            // Keep the saved account if the server cannot be reached.
+          }
+          if (!cancelled) setUser(stored);
         } else {
           setUser(null);
           await AsyncStorage.removeItem(STORAGE_AUTH_USER).catch(() => {});
@@ -87,6 +109,7 @@ export function AuthProvider({ children }) {
       firstName: firstName.trim(),
       lastName: lastName.trim(),
       password,
+      acceptedTerms: true,
     });
     const c = await persistSession(data);
     setUser(c);
@@ -124,6 +147,7 @@ export function AuthProvider({ children }) {
     // Also drop legacy device-wide payment cache (pre user-scoped keys).
     await AsyncStorage.removeItem('@ryr_payment_methods_v1').catch(() => {});
     setUser(null);
+    clearGuestIntent();
     resetToWelcome();
   }, []);
 
@@ -139,6 +163,11 @@ export function AuthProvider({ children }) {
     return c;
   }, []);
 
+  const acceptTerms = useCallback(async () => {
+    const data = await apiFetch('/v1/auth/accept-terms', { method: 'POST', json: {} });
+    return applyUser(data?.user);
+  }, [applyUser]);
+
   const value = useMemo(
     () => ({
       isReady: ready,
@@ -150,8 +179,9 @@ export function AuthProvider({ children }) {
       signInWithApple,
       signOut,
       applyUser,
+      acceptTerms,
     }),
-    [ready, user, signIn, signUp, signInWithGoogle, signInWithApple, signOut, applyUser],
+    [ready, user, signIn, signUp, signInWithGoogle, signInWithApple, signOut, applyUser, acceptTerms],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

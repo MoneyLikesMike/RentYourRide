@@ -1,0 +1,6 @@
+appId: com.rentyourride.ios
+---
+- tapOn: "One day more"
+- extendedWaitUntil:
+    visible: "0 days"
+    timeout: 8000

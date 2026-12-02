@@ -1,0 +1,14 @@
+appId: com.rentyourride.ios
+---
+- tapOn: "Host"
+- extendedWaitUntil:
+    visible: "Needs your reply|wants your.*|Section 3 QA Ride.*"
+    timeout: 20000
+- takeScreenshot: walk-02-needs-reply
+- tapOn: ".*wants your.*"
+- extendedWaitUntil:
+    visible: "Accept"
+    timeout: 20000
+- takeScreenshot: walk-03-host-booking
+- tapOn: "Accept"
+- takeScreenshot: walk-03b-accepted

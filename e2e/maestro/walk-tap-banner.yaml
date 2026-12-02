@@ -1,0 +1,4 @@
+appId: com.rentyourride.ios
+---
+- tapOn:
+    point: "50%,92%"

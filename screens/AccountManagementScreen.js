@@ -30,7 +30,7 @@ const PROFILE_OPTIONS = [
 
 export default function AccountManagementScreen({ navigation }) {
   const [selectedTab, setSelectedTab] = React.useState('profile');
-  const { signOut } = useAuth();
+  const { user, signOut } = useAuth();
   const { firstName, lastName, photoUri } = useUserProfile();
   const { canUseListingsHub } = useListings();
   const { stepsLeft, progress, allDone } = useAccountSetupSteps();
@@ -74,7 +74,7 @@ export default function AccountManagementScreen({ navigation }) {
             <Image source={require('../assets/icons/arrow-button.png')} style={styles.arrowIcon} />
           </View>
         </TouchableOpacity>
-        {!allDone ? (
+        {user && !allDone ? (
           <AccountSetupProgressCard
             stepsLeft={stepsLeft}
             progress={progress}

@@ -1,0 +1,10 @@
+appId: com.rentyourride.ios
+---
+- tapOn: "Close"
+- extendedWaitUntil:
+    visible: "End trip"
+    timeout: 15000
+- tapOn: "End trip"
+- extendedWaitUntil:
+    visible: "Almost done|Hold to end trip|PHOTO .* OF"
+    timeout: 20000

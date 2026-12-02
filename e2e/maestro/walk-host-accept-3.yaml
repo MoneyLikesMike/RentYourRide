@@ -1,0 +1,10 @@
+appId: com.rentyourride.ios
+---
+- scrollUntilVisible:
+    element: "Accept"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Accept"
+- extendedWaitUntil:
+    visible: "Accepted|Confirmed|Start check-in|You're booked"
+    timeout: 20000

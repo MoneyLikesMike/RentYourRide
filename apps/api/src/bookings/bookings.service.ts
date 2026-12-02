@@ -17,11 +17,27 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { isConfirmedTripStatus } from '../notifications/host-cancel-notify';
 import { PaymentsService } from '../payments/payments.service';
 import { assertIdentityVerified } from '../common/user-verification';
+import { hostReplyClock, savedRequestGate } from './saved-request';
+import {
+  RENTAL_TERMS_VERSION,
+  normalizeFuel,
+  photoListKey,
+  readingsKey,
+  readingsLocked,
+  stripServerWrittenKeys,
+  termsOnAccept,
+  termsOnCreate,
+  wordCount,
+  type ReadingPhase,
+  type TripPerson,
+} from './agreement-record';
 import {
   formatRentalStripeDescription,
   formatRentalStripeDescriptionFromBooking,
   formatTripOutcomeStripeDescription,
 } from './booking-stripe-description';
+import { chargeWindowStartMs, quoteCharges, type ChargeFacts, type ChargeSelection } from './after-trip-charges';
+import { applyPayoutAttempt, payoutRetryDue, type PayoutState } from './after-trip-payout';
 import {
   DATE_BLOCKING_BOOKING_STATUSES,
   bookingDatesToDayRange,
@@ -32,13 +48,21 @@ import {
 import {
   bookingSnapshotAccess,
   redactListingSnapshotForViewer,
+  redactTripAddressForGuest,
 } from './booking-snapshot-access';
 import { getTripBillingDays } from './trip-billing-days';
+import {
+  extensionDayCounts,
+  extensionLimit,
+  quoteExtensionStay,
+  type ExtensionObstacle,
+} from './extension-quote';
 import {
   isTripEndOnOrBeforeStart,
   isTripStartInPast,
   listingTimeZone,
   normalizeBookingDates,
+  ymdInZone,
 } from './booking-time';
 import {
   hostEarningsPricingFields,
@@ -68,6 +92,15 @@ function statusLabel(status: BookingStatus): string | null {
 /** Present a booking to an API viewer with listingSnapshot redacted as needed. */
 function presentBooking(booking: BookingEntity, viewerUserId: string) {
   const base = booking.toMobileDto();
+  const snap = {
+    ...((base.listingSnapshot as Record<string, unknown>) || {}),
+  };
+  const stored = typeof snap.hostName === 'string' ? snap.hostName.trim() : '';
+  const first = booking.host?.firstName?.trim();
+  if (first && (!stored || /^host$/i.test(stored))) {
+    snap.hostName = [first, booking.host?.lastName?.trim()].filter(Boolean).join(' ');
+  }
+  base.listingSnapshot = snap;
   const viewerIsHost = booking.hostUserId === viewerUserId;
   const startMs = Number(
     (booking.bookingDates as { start?: number } | null)?.start,
@@ -77,13 +110,17 @@ function presentBooking(booking: BookingEntity, viewerUserId: string) {
     status: booking.status,
     tripStartMs: Number.isFinite(startMs) ? startMs : null,
   });
-  return {
-    ...base,
-    listingSnapshot: redactListingSnapshotForViewer(
-      base.listingSnapshot as Record<string, unknown>,
-      access,
-    ),
-  };
+  return redactTripAddressForGuest(
+    {
+      ...base,
+      listingSnapshot: redactListingSnapshotForViewer(
+        base.listingSnapshot as Record<string, unknown>,
+        access,
+      ),
+    },
+    booking.status,
+    viewerIsHost,
+  );
 }
 
 function parsePercent(value: unknown): number {
@@ -254,7 +291,9 @@ export class BookingsService {
   async createBooking(guestId: string, body: Record<string, unknown>, idempotencyKey?: string) {
     const guest = await this.usersRepo.findOne({ where: { id: guestId } });
     if (!guest) throw new NotFoundException('User not found');
-    assertIdentityVerified(guest);
+    const gate = savedRequestGate(guest);
+    if (gate === 'blocked') assertIdentityVerified(guest);
+    const holdForLicence = gate === 'awaiting';
 
     const snap = body.listingSnapshot as Record<string, unknown> | undefined;
     const listingId =
@@ -357,7 +396,11 @@ export class BookingsService {
           ? body.instantBooking
           : listing.instantBooking,
       );
-      const status: BookingStatus = instantBooking ? 'confirmed' : 'pending_host';
+      const status: BookingStatus = holdForLicence
+        ? 'awaiting_verification'
+        : instantBooking
+          ? 'confirmed'
+          : 'pending_host';
 
       const pricingIn = (body.pricing as Record<string, unknown>) || {};
       const extras = (body.extras as { key?: string }[] | undefined) || [];
@@ -406,7 +449,9 @@ export class BookingsService {
           ? body.stripePaymentIntentId.trim()
           : '';
 
-      if (providedPiId) {
+      if (holdForLicence) {
+        lifecycle = { awaitingVerificationSince: Date.now() };
+      } else if (providedPiId) {
         // Apple Pay / client-confirmed PI (full amount already captured).
         stripePaymentIntentId = await this.assertSucceededPaymentIntent(
           providedPiId,
@@ -445,7 +490,7 @@ export class BookingsService {
           preauthAmountCents: preauth.amountCents,
         };
 
-        if (instantBooking) {
+        if (instantBooking && !holdForLicence) {
           const captured = await this.payments.captureOrChargeBooking({
             paymentIntentId: preauth.paymentIntentId,
             fullAmountCents,
@@ -461,6 +506,12 @@ export class BookingsService {
         }
       } else {
         throw new BadRequestException('Payments are not configured on this server');
+      }
+
+      const bookedAt = Date.now();
+      lifecycle = { ...lifecycle, ...termsOnCreate(bookedAt, instantBooking && !holdForLicence) };
+      if (status === 'pending_host') {
+        lifecycle = { ...lifecycle, ...hostReplyClock(bookedAt) };
       }
 
       const row = manager.create(BookingEntity, {
@@ -483,8 +534,12 @@ export class BookingsService {
             : {}),
         },
         bookingDates: { ...bookingDates },
-        pickupAddress: (body.pickupAddress as string) || listing.pickupAddress,
-        dropoffAddress: (body.dropoffAddress as string) || null,
+        // Exact listing pickup. The public listing only has the city label, so the
+        // client's address must not overwrite the street stored on the booking.
+        pickupAddress: listing.pickupAddress,
+        dropoffAddress: body.deliveryEnabled
+          ? ((body.dropoffAddress as string) || null)
+          : null,
         deliveryEnabled: Boolean(body.deliveryEnabled),
         extras: (body.extras as unknown[]) ?? [],
         introMessage: (body.introMessage as string) ?? '',
@@ -501,6 +556,9 @@ export class BookingsService {
       return { kind: 'created' as const, row, status };
     }).then(async (result) => {
       if (result.kind === 'existing') return result.dto;
+      if (result.status === 'awaiting_verification') {
+        return presentBooking(result.row, guestId);
+      }
       try {
         await this.messaging.findOrCreateForBooking(guestId, result.row.id);
       } catch {
@@ -526,6 +584,7 @@ export class BookingsService {
       qb.where('b.guest_user_id = :userId', { userId });
     } else {
       qb.where('b.host_user_id = :userId', { userId });
+      qb.andWhere('b.status != :hiddenFromHost', { hiddenFromHost: 'awaiting_verification' });
     }
 
     if (status?.trim()) {
@@ -546,10 +605,23 @@ export class BookingsService {
     if (b.guestUserId !== userId && b.hostUserId !== userId) {
       throw new ForbiddenException();
     }
-    return presentBooking(b, userId);
+    const dto = presentBooking(b, userId);
+    const ext = await this.extensionsRepo.findOne({
+      where: { bookingId: b.id },
+      order: { createdAt: 'DESC' },
+    });
+    if (!ext) return dto;
+    return {
+      ...dto,
+      extension: {
+        status: ext.status,
+        previousEndMs: Number(ext.previousEndMs),
+        newEndMs: Number(ext.newEndMs),
+      },
+    };
   }
 
-  async cancel(userId: string, id: string) {
+  async cancel(userId: string, id: string, cancelReason?: string) {
     const b = await this.bookingsRepo.findOne({
       where: { id },
       relations: ['host'],
@@ -577,9 +649,12 @@ export class BookingsService {
       stripeRefundId = refund.refundId;
     }
     b.status = 'cancelled';
+    const reason = typeof cancelReason === 'string' ? cancelReason.trim() : '';
     b.lifecycle = {
       ...(b.lifecycle ?? {}),
       paymentRefundedAt: Date.now(),
+      cancelledBy,
+      ...(reason ? { cancelReason: reason } : {}),
       ...(stripeRefundId ? { stripeRefundId } : {}),
     };
     await this.bookingsRepo.save(b);
@@ -592,6 +667,7 @@ export class BookingsService {
     );
     // Confirmed-trip cancel must tell the host. Pending-request withdraw does not.
     // `cancelled` is not a date-blocking status, so the listing calendar reopens on save.
+    if (cancelledBy === 'host') this.notifications.bookingCancelledByHost(b.id);
     if (isConfirmedTripStatus(previousStatus)) {
       try {
         await this.notifications.notifyHostConfirmedTripCancelled(b.id, {
@@ -638,7 +714,7 @@ export class BookingsService {
     }
 
     b.status = 'confirmed';
-    b.lifecycle = { ...(b.lifecycle ?? {}), acceptedAt: Date.now() };
+    b.lifecycle = { ...(b.lifecycle ?? {}), acceptedAt: Date.now(), ...termsOnAccept(Date.now()) };
     await this.bookingsRepo.save(b);
     await this.messaging.postBookingSystemMessage(
       b.id,
@@ -671,7 +747,7 @@ export class BookingsService {
       );
     }
     b.status = 'declined';
-    b.lifecycle = { ...(b.lifecycle ?? {}), paymentRefundedAt: Date.now() };
+    b.lifecycle = { ...(b.lifecycle ?? {}), declinedAt: Date.now(), paymentRefundedAt: Date.now() };
     await this.bookingsRepo.save(b);
     await this.messaging.postBookingSystemMessage(
       b.id,
@@ -682,6 +758,121 @@ export class BookingsService {
     return presentBooking(b, userId);
   }
 
+  /** Didit approved: send each saved request into the normal flow. */
+  async releaseAwaitingVerification(guestUserId: string): Promise<void> {
+    const rows = await this.bookingsRepo.find({
+      where: { guestUserId, status: 'awaiting_verification' },
+      relations: ['listing', 'listing.host', 'host'],
+    });
+    for (const row of rows) {
+      try {
+        await this.releaseSavedRequest(row);
+      } catch (err) {
+        this.log.error(
+          `Saved request release failed id=${row.id}`,
+          err instanceof Error ? err.message : err,
+        );
+      }
+    }
+  }
+
+  /** Didit declined: cancel saved requests. The host is not told. */
+  async cancelAwaitingVerification(guestUserId: string): Promise<void> {
+    const rows = await this.bookingsRepo.find({
+      where: { guestUserId, status: 'awaiting_verification' },
+    });
+    for (const row of rows) {
+      row.status = 'cancelled';
+      row.lifecycle = {
+        ...(row.lifecycle ?? {}),
+        cancelledAt: Date.now(),
+        cancelReason: 'license_declined',
+      };
+      await this.bookingsRepo.save(row);
+      this.notifications.savedRequestCancelled(row.id, 'licence');
+    }
+  }
+
+  private async releaseSavedRequest(row: BookingEntity): Promise<void> {
+    const fresh = await this.bookingsRepo.findOne({ where: { id: row.id } });
+    if (!fresh || fresh.status !== 'awaiting_verification') return;
+    const listing = row.listing;
+    const paymentMethodId = this.paymentMethodIdFromBooking(fresh) || '';
+    const description = formatRentalStripeDescriptionFromBooking(fresh, listing?.host || row.host);
+    const fullAmountCents = this.guestPayCents(fresh);
+    let lifecycle = { ...(fresh.lifecycle ?? {}) } as Record<string, unknown>;
+    let stripePaymentIntentId: string | null = null;
+
+    try {
+      if (!this.payments.isConfigured()) {
+        throw new BadRequestException('Payments are not configured on this server');
+      }
+      if (!paymentMethodId.startsWith('pm_')) {
+        throw new BadRequestException('A valid card payment method is required');
+      }
+      const preauth = await this.payments.createBookingPreauth({
+        guestUserId: fresh.guestUserId,
+        paymentMethodId,
+        fullAmountCents,
+        description,
+        metadata: { listingId: fresh.listingId, bookingId: fresh.id },
+      });
+      stripePaymentIntentId = preauth.paymentIntentId;
+      lifecycle = {
+        ...lifecycle,
+        stripeChargeId: preauth.chargeId,
+        paymentFunding: preauth.funding,
+        preauthAmountCents: preauth.amountCents,
+      };
+      if (fresh.instantBooking) {
+        const captured = await this.payments.captureOrChargeBooking({
+          paymentIntentId: preauth.paymentIntentId,
+          fullAmountCents,
+          description,
+          paymentMethodId,
+        });
+        stripePaymentIntentId = captured.paymentIntentId;
+        lifecycle = {
+          ...lifecycle,
+          stripeChargeId: captured.chargeId,
+          paymentCapturedAt: Date.now(),
+        };
+      }
+    } catch (err) {
+      fresh.status = 'cancelled';
+      fresh.lifecycle = { ...lifecycle, cancelledAt: Date.now(), cancelReason: 'payment_failed' };
+      await this.bookingsRepo.save(fresh);
+      this.notifications.savedRequestCancelled(fresh.id, 'payment');
+      this.log.warn(
+        `Saved request payment failed id=${fresh.id}`,
+        err instanceof Error ? err.message : err,
+      );
+      return;
+    }
+
+    fresh.stripePaymentIntentId = stripePaymentIntentId;
+    const releasedAt = Date.now();
+    lifecycle = {
+      ...lifecycle,
+      ...termsOnCreate(Number(lifecycle.guestTermsAcceptedAt) || releasedAt, fresh.instantBooking),
+    };
+    if (fresh.instantBooking) {
+      fresh.status = 'confirmed';
+      fresh.lifecycle = lifecycle;
+    } else {
+      fresh.status = 'pending_host';
+      fresh.lifecycle = { ...lifecycle, ...hostReplyClock(releasedAt) };
+    }
+    await this.bookingsRepo.save(fresh);
+    try {
+      await this.messaging.findOrCreateForBooking(fresh.guestUserId, fresh.id);
+    } catch {
+      // The trip is saved. Chat can be opened from the trip.
+    }
+    if (fresh.instantBooking) this.notifications.bookingApproved(fresh.id);
+    else this.notifications.bookingCreated(fresh.id);
+  }
+
   async patchLifecycle(userId: string, id: string, patch: Record<string, unknown>) {
     const b = await this.bookingsRepo.findOne({ where: { id } });
     if (!b) throw new NotFoundException('Booking not found');
@@ -689,9 +880,10 @@ export class BookingsService {
       throw new ForbiddenException();
     }
     const before = (b.lifecycle ?? {}) as Record<string, unknown>;
-    const justCheckedIn = before.guestCheckedInAt == null && patch.guestCheckedInAt != null;
-    const justCheckedOut = before.guestCheckedOutAt == null && patch.guestCheckedOutAt != null;
-    b.lifecycle = { ...before, ...patch };
+    const safePatch = stripServerWrittenKeys(patch);
+    const justCheckedIn = before.guestCheckedInAt == null && safePatch.guestCheckedInAt != null;
+    const justCheckedOut = before.guestCheckedOutAt == null && safePatch.guestCheckedOutAt != null;
+    b.lifecycle = { ...before, ...safePatch };
     await this.bookingsRepo.save(b);
     // Check-in/out emails follow the guest finishing their own flow, not the
     // status change that waits on the host.
@@ -715,6 +907,34 @@ export class BookingsService {
       throw new BadRequestException('Invalid transition');
     }
     const prev = b.status;
+    if (next === 'checkout_pending' && prev === 'extension_pending') {
+      const pending = await this.extensionsRepo.find({
+        where: { bookingId: b.id, status: 'pending' },
+      });
+      for (const ext of pending) {
+        if (ext.stripePaymentIntentId && this.payments.isConfigured()) {
+          try {
+            await this.payments.refundBookingPayment(
+              ext.stripePaymentIntentId,
+              'Extension request withdrawn',
+            );
+          } catch {
+            // Releasing the hold should not block the guest from ending the trip.
+          }
+        }
+      }
+      await this.extensionsRepo.update(
+        { bookingId: b.id, status: 'pending' },
+        { status: 'withdrawn' },
+      );
+      const guest = await this.usersRepo.findOne({ where: { id: b.guestUserId } });
+      const guestName = guest?.firstName?.trim() || 'The guest';
+      await this.messaging.postBookingSystemMessage(
+        b.id,
+        `${guestName} ended the trip, so the extension request was withdrawn.`,
+        { event: 'extension_withdrawn' },
+      );
+    }
     b.status = next;
     await this.bookingsRepo.save(b);
     const label = statusLabel(next);
@@ -770,12 +990,74 @@ export class BookingsService {
     }
   }
 
-  async signAgreement(userId: string, id: string, payload: { role: string; signature?: string }) {
-    return this.patchLifecycle(userId, id, {
-      agreementSignedAt: Date.now(),
-      agreementSignerRole: payload.role,
-      agreementSignature: payload.signature ?? '',
-    });
+  async signAgreement(userId: string, id: string, payload: { name?: string; signature?: string }) {
+    const b = await this.bookingsRepo.findOne({ where: { id } });
+    if (!b) throw new NotFoundException('Booking not found');
+    if (b.guestUserId !== userId && b.hostUserId !== userId) {
+      throw new ForbiddenException();
+    }
+    const person: TripPerson = b.guestUserId === userId ? 'guest' : 'host';
+    const name = String(payload.name ?? payload.signature ?? '').trim();
+    if (payload.name != null && wordCount(name) < 2) {
+      throw new BadRequestException('Type your full name, first and last');
+    }
+    if (!name) throw new BadRequestException('Type your full name');
+    const signedKey = person === 'guest' ? 'guestAgreementSignedAt' : 'hostAgreementSignedAt';
+    const nameKey = person === 'guest' ? 'guestAgreementSignerName' : 'hostAgreementSignerName';
+    const life = (b.lifecycle ?? {}) as Record<string, unknown>;
+    if (life[signedKey] != null) return presentBooking(b, userId);
+    const now = Date.now();
+    const legacySigned = person === 'guest' ? 'guestRentalAgreementSignedAt' : 'hostRentalAgreementSignedAt';
+    const legacyName = person === 'guest' ? 'guestRentalAgreementSignerName' : 'hostRentalAgreementSignerName';
+    b.lifecycle = {
+      ...life,
+      [signedKey]: now,
+      [nameKey]: name,
+      [`${person}AgreementTermsVersion`]: RENTAL_TERMS_VERSION,
+      rentalTermsVersion: RENTAL_TERMS_VERSION,
+      [legacySigned]: now,
+      [legacyName]: name,
+      agreementSignedAt: now,
+      agreementSignerRole: person,
+      agreementSignature: name,
+    };
+    await this.bookingsRepo.save(b);
+    return presentBooking(b, userId);
+  }
+
+  async saveReadings(
+    userId: string,
+    id: string,
+    body: { phase?: string; odometerKm?: number; fuel?: string; photoCount?: number },
+  ) {
+    const b = await this.bookingsRepo.findOne({ where: { id } });
+    if (!b) throw new NotFoundException('Booking not found');
+    if (b.guestUserId !== userId && b.hostUserId !== userId) {
+      throw new ForbiddenException();
+    }
+    const person: TripPerson = b.guestUserId === userId ? 'guest' : 'host';
+    const phase: ReadingPhase = body.phase === 'return' ? 'return' : 'check-in';
+    const life = (b.lifecycle ?? {}) as Record<string, unknown>;
+    if (readingsLocked(life, person, phase)) {
+      throw new BadRequestException('These readings are already locked');
+    }
+    const fuel = normalizeFuel(body.fuel);
+    const km = Number(body.odometerKm);
+    if (!fuel || !Number.isFinite(km) || km < 0) {
+      throw new BadRequestException('Fuel level and odometer are required');
+    }
+    const key = readingsKey(person, phase);
+    b.lifecycle = {
+      ...life,
+      [key]: {
+        odometerKm: Math.round(km),
+        fuel,
+        photoCount: Number(body.photoCount) || 0,
+        at: Date.now(),
+      },
+    };
+    await this.bookingsRepo.save(b);
+    return presentBooking(b, userId);
   }
 
   async addConditionPhotos(userId: string, id: string, phase: string, uris: string[]) {
@@ -784,9 +1066,21 @@ export class BookingsService {
     if (b.guestUserId !== userId && b.hostUserId !== userId) {
       throw new ForbiddenException();
     }
-    const key = phase === 'post' ? 'conditionPhotosPost' : 'conditionPhotosPre';
-    const prev = (b.lifecycle?.[key] as string[]) ?? [];
-    b.lifecycle = { ...(b.lifecycle ?? {}), [key]: [...prev, ...uris] };
+    const person: TripPerson = b.guestUserId === userId ? 'guest' : 'host';
+    const photoPhase = phase === 'post' ? 'post' : 'pre';
+    const readingPhase: ReadingPhase = photoPhase === 'post' ? 'return' : 'check-in';
+    const life = (b.lifecycle ?? {}) as Record<string, unknown>;
+    if (readingsLocked(life, person, readingPhase)) {
+      throw new BadRequestException('These photos are already locked');
+    }
+    const sharedKey = photoPhase === 'post' ? 'conditionPhotosPost' : 'conditionPhotosPre';
+    const personKey = photoListKey(person, photoPhase);
+    const add = (current: unknown) => [...((current as string[]) ?? []), ...uris];
+    b.lifecycle = {
+      ...life,
+      [sharedKey]: add(life[sharedKey]),
+      [personKey]: add(life[personKey]),
+    };
     await this.bookingsRepo.save(b);
     return presentBooking(b, userId);
   }
@@ -794,7 +1088,7 @@ export class BookingsService {
   async submitReview(
     userId: string,
     id: string,
-    body: { rating: number; text?: string; role: 'guest' | 'host' },
+    body: { rating: number; text?: string; role: 'guest' | 'host'; compliments?: string[]; privateNote?: string },
   ) {
     const b = await this.bookingsRepo.findOne({ where: { id } });
     if (!b) throw new NotFoundException('Booking not found');
@@ -809,7 +1103,12 @@ export class BookingsService {
     b.lifecycle = {
       ...(b.lifecycle ?? {}),
       [rk]: Date.now(),
-      [`${body.role}Review`]: { rating: body.rating, text: body.text ?? '' },
+      [`${body.role}Review`]: {
+        rating: body.rating,
+        text: body.text ?? '',
+        compliments: Array.isArray(body.compliments) ? body.compliments.map((item) => String(item)).slice(0, 8) : [],
+        privateNote: String(body.privateNote || '').slice(0, 2000),
+      },
     };
     await this.bookingsRepo.save(b);
     if (body.role === 'guest') {
@@ -854,20 +1153,16 @@ export class BookingsService {
   }
 
   private setBookingEnd(booking: BookingEntity, endMs: number) {
-    booking.bookingDates = { ...(booking.bookingDates ?? {}), end: endMs };
+    const dates = { ...(booking.bookingDates ?? {}) } as { timeZone?: string; end?: number; endDate?: string };
+    const tz = typeof dates.timeZone === 'string' && dates.timeZone.trim() ? dates.timeZone : 'America/Winnipeg';
+    dates.end = endMs;
+    dates.endDate = ymdInZone(endMs, tz);
+    booking.bookingDates = dates;
   }
 
   async quoteExtension(guestId: string, bookingId: string, newEndMs: number) {
-    const booking = await this.requireBookingForExtension(guestId, bookingId, newEndMs);
-    const listing = await this.listingsRepo.findOne({ where: { id: booking.listingId } });
-    if (!listing) throw new NotFoundException('Listing not found');
-    const currentEnd = this.bookingEndMs(booking);
-    const quote = this.quote(listing, {
-      listingId: listing.id,
-      bookingDates: { start: currentEnd, end: newEndMs },
-      deliveryEnabled: false,
-    });
-    return { ...quote, currentEndMs: currentEnd, newEndMs };
+    const booking = await this.requireBookingForExtension(guestId, bookingId, newEndMs, false);
+    return this.priceExtension(booking, newEndMs);
   }
 
   async requestExtension(
@@ -884,25 +1179,26 @@ export class BookingsService {
       throw new BadRequestException('An extension request is already pending');
     }
 
-    const listing = await this.listingsRepo.findOne({ where: { id: booking.listingId } });
-    if (!listing) throw new NotFoundException('Listing not found');
+    const quote = await this.priceExtension(booking, newEndMs);
     const currentEnd = this.bookingEndMs(booking);
-    const quote = this.quote(listing, {
-      listingId: listing.id,
-      bookingDates: { start: currentEnd, end: newEndMs },
-      deliveryEnabled: false,
-    });
 
     let stripePaymentIntentId: string | null = null;
-    const piId = body.stripePaymentIntentId?.trim();
-    if (piId && this.payments.isConfigured()) {
-      stripePaymentIntentId = await this.assertSucceededPaymentIntent(
-        piId,
-        guestId,
-        Number(quote.grandTotal),
-      );
-    } else if (quote.grandTotal > 0) {
-      throw new BadRequestException('Payment required for extension');
+    if (Number(quote.grandTotal) >= 0.5) {
+      if (!this.payments.isConfigured()) {
+        throw new BadRequestException('Payment required for extension');
+      }
+      const paymentMethodId = this.paymentMethodIdFromBooking(booking);
+      if (!paymentMethodId) {
+        throw new BadRequestException('Add a card to request an extension');
+      }
+      const hold = await this.payments.createExtensionHold({
+        guestUserId: guestId,
+        paymentMethodId,
+        amountCents: Math.round(Number(quote.grandTotal) * 100),
+        description: 'Trip extension',
+        metadata: { bookingId: booking.id, purpose: 'extension_hold' },
+      });
+      stripePaymentIntentId = hold.paymentIntentId;
     }
 
     const ext = this.extensionsRepo.create({
@@ -917,7 +1213,6 @@ export class BookingsService {
     const savedExt = await this.extensionsRepo.save(ext);
 
     booking.status = 'extension_pending';
-    this.setBookingEnd(booking, newEndMs);
     await this.bookingsRepo.save(booking);
 
     await this.messaging.postBookingSystemMessage(
@@ -949,6 +1244,15 @@ export class BookingsService {
     if (approved) {
       ext.status = 'approved';
       booking.status = 'extended';
+      this.setBookingEnd(booking, Number(ext.newEndMs));
+      if (ext.stripePaymentIntentId && this.payments.isConfigured()) {
+        const captured = await this.payments.captureManualHold(
+          ext.stripePaymentIntentId,
+          'Trip extension',
+        );
+        ext.stripePaymentIntentId = captured.paymentIntentId;
+        if (captured.chargeId) ext.stripeChargeId = captured.chargeId;
+      }
       const pricing = booking.pricing as Record<string, unknown>;
       const prevGrand = Number(pricing.grandTotal ?? 0);
       const extGrand = Number((ext.pricing as Record<string, unknown>).grandTotal ?? 0);
@@ -1031,6 +1335,7 @@ export class BookingsService {
     guestId: string,
     bookingId: string,
     newEndMs: number,
+    enforceLimit = true,
   ): Promise<BookingEntity> {
     const booking = await this.bookingsRepo.findOne({ where: { id: bookingId } });
     if (!booking) throw new NotFoundException('Booking not found');
@@ -1045,6 +1350,415 @@ export class BookingsService {
     if (currentEnd - Date.now() < MS_PER_HOUR) {
       throw new BadRequestException('Extensions must be requested at least 1 hour before trip end');
     }
+    if (enforceLimit) await this.assertWithinExtensionLimit(booking, newEndMs);
     return booking;
+  }
+
+  private async priceExtension(booking: BookingEntity, newEndMs: number) {
+    const listing = await this.listingsRepo.findOne({ where: { id: booking.listingId } });
+    if (!listing) throw new NotFoundException('Listing not found');
+    const currentEnd = this.bookingEndMs(booking);
+    const start = Number((booking.bookingDates as { start?: number })?.start);
+    const { originalDays, extraDays } = extensionDayCounts(start, currentEnd, newEndMs);
+    const bounds = await this.extensionBounds(booking, listing, currentEnd, originalDays);
+    if (bounds.maxExtraDays != null && extraDays > bounds.maxExtraDays) {
+      return { available: false, ...bounds, tripDays: 0, grandTotal: 0 };
+    }
+    const extras = (Array.isArray(booking.extras) ? booking.extras : []) as Array<{ key?: string; name?: string }>;
+    const unlimitedKm = extras.some((extra) => /unlimited|kms?/i.test(String(extra?.key || extra?.name || '')));
+    const quote = quoteExtensionStay({
+      pricePerDay: Number(listing.pricePerDay) || 40,
+      extraDays,
+      totalDays: originalDays + extraDays,
+      weeklyDiscount: listing.weeklyDiscount,
+      monthlyDiscount: listing.monthlyDiscount,
+      dailyKm: listing.dailyKm,
+      unlimitedKm,
+    });
+    return { ...quote, ...bounds, currentEndMs: currentEnd, newEndMs };
+  }
+
+  private async assertWithinExtensionLimit(booking: BookingEntity, newEndMs: number) {
+    const listing = await this.listingsRepo.findOne({ where: { id: booking.listingId } });
+    if (!listing) throw new NotFoundException('Listing not found');
+    const currentEnd = this.bookingEndMs(booking);
+    const start = Number((booking.bookingDates as { start?: number })?.start);
+    const { originalDays, extraDays } = extensionDayCounts(start, currentEnd, newEndMs);
+    const bounds = await this.extensionBounds(booking, listing, currentEnd, originalDays);
+    if (bounds.maxExtraDays != null && extraDays > bounds.maxExtraDays) {
+      throw new BadRequestException(bounds.limitLabel || 'That return date is not available');
+    }
+  }
+
+  private async extensionBounds(
+    booking: BookingEntity,
+    listing: ListingEntity,
+    currentEnd: number,
+    originalDays: number,
+  ) {
+    const rows = await this.bookingsRepo.find({
+      where: {
+        listingId: booking.listingId,
+        status: In(DATE_BLOCKING_BOOKING_STATUSES),
+      },
+    });
+    const obstacles: ExtensionObstacle[] = [];
+    for (const row of rows) {
+      if (row.id === booking.id) continue;
+      const startMs = Number((row.bookingDates as { start?: number })?.start);
+      if (Number.isFinite(startMs)) obstacles.push({ startMs, kind: 'booking' });
+    }
+    for (const block of listing.availability ?? []) {
+      const startMs = Date.parse(block?.start || '');
+      if (Number.isFinite(startMs)) obstacles.push({ startMs, kind: 'blocked' });
+    }
+    const extras = (listing.extras || {}) as { longestTrip?: unknown };
+    return extensionLimit({
+      currentEndMs: currentEnd,
+      originalDays,
+      longestTrip: extras.longestTrip,
+      obstacles,
+    });
+  }
+
+  async previewAfterTripCharges(hostId: string, bookingId: string) {
+    const { booking, facts } = await this.chargeContext(hostId, bookingId);
+    const quote = quoteCharges(facts);
+    const sent = (booking.lifecycle?.afterTripCharges || null) as { status?: string } | null;
+    return { bookingId: booking.id, ...quote, sent };
+  }
+
+  async submitAfterTripCharges(hostId: string, bookingId: string, items: ChargeSelection[]) {
+    const { booking, facts } = await this.chargeContext(hostId, bookingId);
+    const existing = (booking.lifecycle?.afterTripCharges || null) as { status?: string } | null;
+    const already = existing?.status === 'none'
+      || existing?.status === 'charged'
+      || existing?.status === 'declined'
+      || existing?.status === 'support'
+      || existing?.status === 'refunded'
+      || existing?.status === 'partially_refunded';
+    if (already) return { ...existing, alreadySent: true };
+    const quote = quoteCharges(facts, items);
+    if (!quote.windowOpen) throw new BadRequestException('The 24-hour charge window has closed');
+    if (!items.length) {
+      const now = Date.now();
+      const life = { ...(booking.lifecycle ?? {}) } as Record<string, unknown>;
+      if (booking.status !== 'completed') {
+        booking.status = 'completed';
+        if (life.hostCheckoutTripEndedAt == null) life.hostCheckoutTripEndedAt = now;
+      }
+      const record = {
+        items: [],
+        status: 'none' as const,
+        closedAt: now,
+        hostCents: 0,
+        guestCents: 0,
+        processingCents: 0,
+        tripFeeCents: 0,
+      };
+      booking.lifecycle = { ...life, afterTripCharges: record };
+      await this.bookingsRepo.save(booking);
+      return record;
+    }
+    if (!quote.items.length || quote.guestCents < 1) {
+      throw new BadRequestException('Choose at least one charge');
+    }
+    const record = await this.collectAfterTripCharge(booking, quote);
+    if (booking.status !== 'completed') {
+      booking.status = 'completed';
+      const life = { ...(booking.lifecycle ?? {}) } as Record<string, unknown>;
+      if (life.hostCheckoutTripEndedAt == null) life.hostCheckoutTripEndedAt = Date.now();
+      booking.lifecycle = life;
+    }
+    booking.lifecycle = { ...(booking.lifecycle ?? {}), afterTripCharges: record };
+    await this.bookingsRepo.save(booking);
+    return record;
+  }
+
+  async requestAfterTripHelp(userId: string, bookingId: string) {
+    const booking = await this.bookingsRepo.findOne({ where: { id: bookingId } });
+    if (!booking) throw new NotFoundException('Booking not found');
+    if (booking.guestUserId !== userId && booking.hostUserId !== userId) throw new ForbiddenException();
+    const charges = (booking.lifecycle?.afterTripCharges || null) as { chargedAt?: number; status?: string } | null;
+    if (!charges?.chargedAt) throw new BadRequestException('No after-trip charge to ask about');
+    if (Date.now() > Number(charges.chargedAt) + 48 * 60 * 60 * 1000) {
+      throw new BadRequestException('The 48-hour help window has closed');
+    }
+    booking.lifecycle = {
+      ...(booking.lifecycle ?? {}),
+      afterTripCharges: { ...charges, helpRequestedAt: Date.now() },
+    };
+    await this.bookingsRepo.save(booking);
+    await this.messaging.postBookingSystemMessage(
+      booking.id,
+      'The guest asked for help with the after-trip charges.',
+      { event: 'after_trip_charges_help', charges },
+    );
+    return { ok: true, helpRequestedAt: Date.now() };
+  }
+
+  async submitReport(
+    userId: string,
+    bookingId: string,
+    body: { issues?: string[]; note?: string; photoUris?: string[] },
+  ) {
+    const booking = await this.bookingsRepo.findOne({ where: { id: bookingId } });
+    if (!booking) throw new NotFoundException('Booking not found');
+    if (booking.guestUserId !== userId && booking.hostUserId !== userId) throw new ForbiddenException();
+    const issues = (body.issues || []).map((issue) => String(issue).trim()).filter(Boolean);
+    const note = String(body.note || '').trim();
+    if (!issues.length && !note) throw new BadRequestException('Tell us what happened');
+    const report = {
+      id: `${Date.now()}`,
+      issues,
+      note,
+      photoUris: Array.isArray(body.photoUris) ? body.photoUris.filter(Boolean) : [],
+      createdAt: Date.now(),
+      userId,
+    };
+    const existing = Array.isArray(booking.lifecycle?.reports) ? booking.lifecycle.reports : [];
+    booking.lifecycle = { ...(booking.lifecycle ?? {}), reports: [...existing, report] };
+    await this.bookingsRepo.save(booking);
+    await this.messaging.postBookingSystemMessage(
+      booking.id,
+      'A trip issue was reported.',
+      { event: 'trip_report', report },
+    );
+    return report;
+  }
+
+  async refundAfterTripCharges(bookingId: string, itemType?: string) {
+    const booking = await this.bookingsRepo.findOne({ where: { id: bookingId } });
+    if (!booking) throw new NotFoundException('Booking not found');
+    const charges = (booking.lifecycle?.afterTripCharges || null) as {
+      status?: string;
+      paymentIntentId?: string;
+      transferId?: string;
+      items?: Array<{ type: string; guestCents: number; hostCents: number }>;
+      guestCents?: number;
+      hostCents?: number;
+    } | null;
+    if (!charges?.paymentIntentId) throw new BadRequestException('Nothing to refund');
+    const item = itemType ? charges.items?.find((row) => row.type === itemType) : null;
+    if (itemType && !item) throw new BadRequestException('That charge is not on this trip');
+    const guestCents = item ? item.guestCents : Number(charges.guestCents);
+    const hostCents = item ? item.hostCents : Number(charges.hostCents);
+    const refund = await this.payments.refundBookingPayment(
+      charges.paymentIntentId,
+      'After-trip charge refund',
+      item ? guestCents : undefined,
+    );
+    if (charges.transferId && hostCents > 0) {
+      await this.payments.reverseTransfer(charges.transferId, hostCents);
+    }
+    booking.lifecycle = {
+      ...(booking.lifecycle ?? {}),
+      afterTripCharges: { ...charges, status: itemType ? 'partially_refunded' : 'refunded', refundedAt: Date.now(), refundId: refund.refundId },
+    };
+    await this.bookingsRepo.save(booking);
+    return { ok: true, refundedCents: guestCents, refundId: refund.refundId };
+  }
+
+  async retryDeclinedAfterTripCharges(): Promise<number> {
+    const rows = await this.bookingsRepo
+      .createQueryBuilder('booking')
+      .where(`booking.lifecycle->'afterTripCharges'->>'status' = :status`, { status: 'declined' })
+      .getMany();
+    let tried = 0;
+    for (const booking of rows) {
+      const charges = booking.lifecycle?.afterTripCharges as { nextRetryAt?: number; declineAttempts?: number };
+      if (Number(charges?.nextRetryAt) > Date.now()) continue;
+      tried += 1;
+      await this.collectAfterTripCharge(booking, charges as never, true);
+      await this.bookingsRepo.save(booking);
+    }
+    return tried;
+  }
+
+  async retryPendingAfterTripPayouts(): Promise<number> {
+    const rows = await this.bookingsRepo
+      .createQueryBuilder('booking')
+      .where(`booking.lifecycle->'afterTripCharges'->>'payoutStatus' IN (:...states)`, { states: ['pending', 'support'] })
+      .getMany();
+    let tried = 0;
+    for (const booking of rows) {
+      const charges = (booking.lifecycle?.afterTripCharges || null) as (PayoutState & {
+        hostCents?: number;
+        stripeChargeId?: string | null;
+      }) | null;
+      if (!charges || !payoutRetryDue(charges, Date.now())) continue;
+      tried += 1;
+      const payout = await this.settleHostPayout(booking, Number(charges.hostCents) || 0, charges.stripeChargeId || null);
+      booking.lifecycle = {
+        ...(booking.lifecycle ?? {}),
+        afterTripCharges: {
+          ...charges,
+          transferId: payout.transferId,
+          payoutStatus: payout.payoutStatus,
+          payoutPendingSince: payout.payoutPendingSince,
+          nextPayoutRetryAt: payout.nextPayoutRetryAt,
+          supportFlaggedAt: payout.supportFlaggedAt,
+        },
+      };
+      await this.bookingsRepo.save(booking);
+    }
+    return tried;
+  }
+
+  private async settleHostPayout(booking: BookingEntity, hostCents: number, chargeId: string | null) {
+    const previous = (booking.lifecycle?.afterTripCharges || null) as Partial<PayoutState> | null;
+    if (!(hostCents > 0)) {
+      return {
+        payoutStatus: 'paid' as const,
+        payoutPendingSince: null,
+        nextPayoutRetryAt: null,
+        supportFlaggedAt: null,
+        transferId: null,
+        flaggedSupport: false,
+      };
+    }
+    let transferId: string | null = null;
+    const host = await this.usersRepo.findOne({ where: { id: booking.hostUserId } });
+    if (chargeId && host?.stripeConnectAccountId) {
+      try {
+        const transfer = await this.payments.transferToHost({
+          amountCents: hostCents,
+          connectAccountId: host.stripeConnectAccountId,
+          sourceChargeId: chargeId,
+          description: `After-trip charges · booking ${booking.id}`,
+        });
+        transferId = transfer?.id ?? null;
+      } catch (err) {
+        this.log.warn(`After-trip host transfer pending: ${err instanceof Error ? err.message : 'failed'}`);
+      }
+    }
+    const outcome = applyPayoutAttempt(previous, Date.now(), transferId);
+    if (outcome.payoutStatus === 'pending' && !previous?.payoutPendingSince) {
+      this.notifications.payoutSetupNeeded(booking.id, hostCents);
+    }
+    if (outcome.flaggedSupport) {
+      await this.messaging.postBookingSystemMessage(
+        booking.id,
+        'After-trip payout is still pending after 7 days. Support has been flagged.',
+        { event: 'after_trip_payout_support' },
+      );
+    }
+    return outcome;
+  }
+
+  private async chargeContext(hostId: string, bookingId: string) {
+    const booking = await this.bookingsRepo.findOne({ where: { id: bookingId } });
+    if (!booking) throw new NotFoundException('Booking not found');
+    if (booking.hostUserId !== hostId) throw new ForbiddenException();
+    if (booking.status !== 'completed' && booking.status !== 'checkout_pending') {
+      throw new BadRequestException('Charges are available after the trip ends');
+    }
+    const listing = await this.listingsRepo.findOne({ where: { id: booking.listingId } });
+    return { booking, facts: this.chargeFacts(booking, listing) };
+  }
+
+  private chargeFacts(booking: BookingEntity, listing: ListingEntity | null): ChargeFacts {
+    const life = (booking.lifecycle ?? {}) as Record<string, { at?: number; odometerKm?: number; fuel?: string } | number>;
+    const guestIn = (life.guestCheckInReadings || life.hostCheckInReadings || {}) as { odometerKm?: number; fuel?: string; at?: number };
+    const guestOut = (life.guestReturnReadings || life.hostReturnReadings || {}) as { odometerKm?: number; fuel?: string; at?: number };
+    const hostReturnAt = Number(life.hostCheckoutTripEndedAt);
+    const guestEnd = Number(life.guestCheckedOutAt);
+    const due = Number((booking.bookingDates as { end?: number })?.end);
+    const pricing = (booking.pricing || {}) as { tripDays?: number; pricePerDay?: number; discountedTripSubtotal?: number; prepaidFuelFee?: number };
+    const days = Number(pricing.tripDays) || 1;
+    const extras = (Array.isArray(booking.extras) ? booking.extras : []) as Array<{ key?: string }>;
+    const unlimited = extras.some((extra) => String(extra?.key) === 'kms') || /unlimited/i.test(String(listing?.dailyKm || ''));
+    const dailyMatch = String(listing?.dailyKm || '').match(/(\d+)/);
+    const listingExtras = (listing?.extras || {}) as { kmOverageFee?: unknown; prepaidFuelPrice?: unknown };
+    const overage = Number(String(listingExtras.kmOverageFee ?? '').replace(/[^0-9.]/g, ''));
+    const priceRaw = listingExtras.prepaidFuelPrice;
+    const prepaidPrice = priceRaw === 0 || priceRaw === '0' || priceRaw === 'none'
+      ? null
+      : Number(priceRaw) > 0
+        ? Math.round(Number(priceRaw) * 100)
+        : Number(pricing.prepaidFuelFee) > 0
+          ? Math.round(Number(pricing.prepaidFuelFee) * 100)
+          : 8000;
+    const discounted = Number(pricing.discountedTripSubtotal);
+    return {
+      now: Date.now(),
+      windowStartMs: chargeWindowStartMs({
+        hostReturnEndedAt: hostReturnAt,
+        guestEndedAt: guestEnd,
+        bookedReturnMs: due,
+      }),
+      returnDueMs: due,
+      guestEndedAt: Number.isFinite(guestEnd) && guestEnd > 0 ? guestEnd : null,
+      pickupKm: Number(guestIn.odometerKm),
+      returnKm: Number(guestOut.odometerKm),
+      pickupFuel: guestIn.fuel || null,
+      returnFuel: guestOut.fuel || null,
+      includedKm: unlimited || !dailyMatch ? null : Number(dailyMatch[1]) * days,
+      kmOverageFeeCents: overage > 0 ? Math.round(overage * (overage < 5 ? 100 : 1)) : 25,
+      prepaidFuelPriceCents: prepaidPrice,
+      prepaidFuelBought: extras.some((extra) => String(extra?.key) === 'fuel'),
+      prepaidCleanBought: extras.some((extra) => String(extra?.key) === 'clean'),
+      dailyRateCents: discounted > 0 ? Math.round((discounted * 100) / days) : Math.round(Number(pricing.pricePerDay || listing?.pricePerDay || 0) * 100),
+    };
+  }
+
+  private async collectAfterTripCharge(
+    booking: BookingEntity,
+    quote: { items: unknown[]; hostCents: number; guestCents: number; processingCents: number; tripFeeCents: number; declineAttempts?: number },
+    retry = false,
+  ) {
+    const attempts = retry ? Number(quote.declineAttempts || 1) + 1 : 1;
+    const paymentMethodId = this.paymentMethodIdFromBooking(booking);
+    if (!this.payments.isConfigured() || !paymentMethodId) {
+      throw new BadRequestException('A saved card is required to charge the guest');
+    }
+    try {
+      const charged = await this.payments.chargeOffSession({
+        guestUserId: booking.guestUserId,
+        paymentMethodId,
+        amountCents: quote.guestCents,
+        description: 'After-trip charges',
+        metadata: { bookingId: booking.id, purpose: 'after_trip_charges' },
+      });
+      const payout = await this.settleHostPayout(booking, quote.hostCents, charged.chargeId || null);
+      const record = {
+        ...quote,
+        status: 'charged',
+        chargedAt: Date.now(),
+        paymentIntentId: charged.paymentIntentId,
+        stripeChargeId: charged.chargeId,
+        transferId: payout.transferId,
+        payoutStatus: payout.payoutStatus,
+        payoutPendingSince: payout.payoutPendingSince,
+        nextPayoutRetryAt: payout.nextPayoutRetryAt,
+        supportFlaggedAt: payout.supportFlaggedAt,
+        declineAttempts: attempts - (retry ? 1 : 0),
+        nextRetryAt: null,
+      };
+      booking.lifecycle = { ...(booking.lifecycle ?? {}), afterTripCharges: record };
+      this.notifications.afterTripCharges(booking.id, quote.guestCents, false);
+      return record;
+    } catch (err) {
+      const declined = (err as { cardDeclined?: boolean })?.cardDeclined === true;
+      if (!declined) throw err;
+      const giveUp = attempts >= 4;
+      const record = {
+        ...quote,
+        status: giveUp ? 'support' : 'declined',
+        declineAttempts: attempts,
+        nextRetryAt: giveUp ? null : Date.now() + 24 * 60 * 60 * 1000,
+        supportFlaggedAt: giveUp ? Date.now() : null,
+      };
+      booking.lifecycle = { ...(booking.lifecycle ?? {}), afterTripCharges: record };
+      this.notifications.afterTripCharges(booking.id, quote.guestCents, true);
+      if (giveUp) {
+        await this.messaging.postBookingSystemMessage(
+          booking.id,
+          'After-trip charge was declined 3 days in a row. Support has been flagged.',
+          { event: 'after_trip_charges_support' },
+        );
+      }
+      return record;
+    }
   }
 }

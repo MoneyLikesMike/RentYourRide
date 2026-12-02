@@ -1,0 +1,7 @@
+appId: com.rentyourride.ios
+---
+- repeat:
+    times: 3
+    commands:
+      - tapOn:
+          point: "7%,7%"

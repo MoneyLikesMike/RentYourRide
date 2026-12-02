@@ -17,7 +17,7 @@ import {
 } from '../../../../utils/hostBookingEarnings.js';
 
 const DAY = 24 * 60 * 60 * 1000;
-const START = Date.UTC(2026, 10, 2, 16, 0);
+const START = Date.UTC(2026, 11, 20, 16, 0);
 
 function listing(over: Partial<ListingEntity> = {}): ListingEntity {
   return {
@@ -283,6 +283,12 @@ describe('respondExtension', () => {
       { extensionApproved: () => undefined, extensionDenied: () => undefined } as never,
       {
         isConfigured: () => true,
+        captureManualHold: async () => ({
+          paymentIntentId: 'pi_ext',
+          chargeId: 'ch_ext',
+          amountCents: 0,
+          funding: null,
+        }),
         chargeIdForPaymentIntent: async () => 'ch_ext',
         refundBookingPayment: async () => {
           calls.refunds += 1;

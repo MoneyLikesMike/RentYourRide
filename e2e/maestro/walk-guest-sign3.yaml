@@ -1,0 +1,17 @@
+appId: com.rentyourride.ios
+---
+- tapOn: "Next: sign the agreement"
+- extendedWaitUntil:
+    visible: "Sign with your full name"
+    timeout: 90000
+- scrollUntilVisible:
+    element: "Full name, as on your licence"
+    direction: DOWN
+- tapOn: "Full name, as on your licence"
+- inputText: "Michael Okoye"
+- hideKeyboard
+- tapOn: ".*I agree to it.*"
+- tapOn: "Sign and start my trip"
+- extendedWaitUntil:
+    visible: "You're on your way!"
+    timeout: 40000

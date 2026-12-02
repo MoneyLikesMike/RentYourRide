@@ -12,16 +12,26 @@ import {
   Alert,
   Share,
   Animated,
+  Pressable,
+  ScrollView,
+  useColorScheme,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIsFocused } from '@react-navigation/native';
 import MapView, { Circle } from 'react-native-maps';
-import { Svg, Path } from 'react-native-svg';
+import { Svg, Path, Circle as SvgCircle } from 'react-native-svg';
+import { Ionicons } from '@expo/vector-icons';
+import { fonts, palette, radius, useThemeColors } from '../constants/theme';
+import InstantBolt from '../components/ui/InstantBolt';
+import NewHostMark, { Sparkle } from '../components/ui/NewHostMark';
+import { useReduceMotion } from '../components/ui/useRiseIn';
 import { MAP_PROVIDER } from '../utils/mapProvider';
 import { COLORS } from '../constants/colors';
 import { FONTS } from '../constants/fonts';
 import { useListings } from '../context/ListingsContext';
 import { useFavorites } from '../context/FavoritesContext';
+import { useAuth } from '../context/AuthContext';
+import { askForAccount } from '../utils/guestIntent';
 import { getListing } from '../services/listingsApi';
 import { isRemoteListingId } from '../utils/listingId';
 import { ensureIdentityVerified } from '../utils/verificationGates';
@@ -33,39 +43,88 @@ import { resolveMediaUrl } from '../utils/mediaUrl';
 import { listingPhotoUrls, isListingVideo, listingPhotoUri } from '../utils/listingPhotos';
 import { Video, ResizeMode } from 'expo-av';
 import {
+  formatSearchDateRangeShort,
   formatVehicleDetailDateLine,
   resolveBookingDates,
 } from '../utils/bookingDatesDefaults';
 import {
   formatListingTripLabel,
   getListingDisplayRating,
+  getListingTripCount,
+  formatNoReviewsLabel,
+  isNewHostListing,
   listingHasGuestReviews,
 } from '../utils/listingRating';
+import {
+  formatCadDollars,
+  formatListingVehicleType,
+  getListingTripSubtotal,
+} from '../utils/listingCardMeta';
+import { selectionBillingDays } from '../utils/rentalTripDays';
 import { navigateToUserProfile } from '../utils/navigateRootStack';
-import { formatApproximatePickup } from '../utils/approximateLocation';
+import { extractProvinceCode } from '../utils/approximateLocation';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 const scale = uiScale;
 const CARD_SIZE = (screenWidth - 40 * scale - 2 * 12 * scale) / 3;
-const HERO_HEIGHT = Math.round(screenHeight * 0.46);
+const HERO_HEIGHT = 380;
 // Content band matches checkout sticky CTA; colors still extend into the home-indicator.
 const BOTTOM_BAR_HEIGHT = 56;
 const STICKY_HEADER_CONTENT = 48 * scale;
 
 const CAR_FEATURES_DISPLAY = [
-  { key: 'navigation', label: 'NAVIGATION', icon: require('../assets/icons/gps.png') },
-  { key: 'remoteStart', label: 'REMOTE START', icon: require('../assets/icons/controller.png') },
-  { key: 'backUpCamera', label: 'BACK UP CAMERA', icon: require('../assets/icons/record.png') },
-  { key: 'audioInput', label: 'AUDIO INPUT', icon: require('../assets/icons/audioJack.png') },
+  { key: 'navigation', label: 'Navigation', icon: require('../assets/icons/gps.png') },
+  { key: 'remoteStart', label: 'Remote start', icon: require('../assets/icons/controller.png') },
+  { key: 'backUpCamera', label: 'Backup camera', icon: require('../assets/icons/record.png') },
+  { key: 'audioInput', label: 'Audio input', icon: require('../assets/icons/audioJack.png') },
   { key: 'usb', label: 'USB', icon: require('../assets/icons/usb.png') },
-  { key: 'bluetooth', label: 'BLUETOOTH', icon: require('../assets/icons/bluetooth.png') },
-  { key: 'petFriendly', label: 'PET FRIENDLY', icon: require('../assets/icons/medal1.png') },
-  { key: 'convertible', label: 'CONVERTIBLE', icon: require('../assets/icons/cabriolet.png') },
-  { key: 'sunroof', label: 'SUNROOF', icon: require('../assets/icons/sunroof.png') },
-  { key: 'heatedSeats', label: 'HEATED SEATS', icon: require('../assets/icons/heat.png') },
-  { key: 'snowTires', label: 'SNOW TIRES', icon: require('../assets/icons/tire.png') },
-  { key: 'allWheelDrive', label: 'ALL-WHEEL DRIVE', icon: require('../assets/icons/chassis.png') },
+  { key: 'bluetooth', label: 'Bluetooth', icon: require('../assets/icons/bluetooth.png') },
+  { key: 'petFriendly', label: 'Pet friendly', icon: require('../assets/icons/medal1.png') },
+  { key: 'convertible', label: 'Convertible', icon: require('../assets/icons/cabriolet.png') },
+  { key: 'sunroof', label: 'Sunroof', icon: require('../assets/icons/sunroof.png') },
+  { key: 'heatedSeats', label: 'Heated seats', icon: require('../assets/icons/heat.png') },
+  { key: 'snowTires', label: 'Snow tires', icon: require('../assets/icons/tire.png') },
+  { key: 'allWheelDrive', label: 'All-wheel drive', icon: require('../assets/icons/chassis.png') },
 ];
+
+function discountPercent(raw) {
+  if (raw == null || raw === '') return 0;
+  const n = Number(String(raw).replace(/[^\d.]/g, ''));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function listingFieldText(listing, keys) {
+  const sources = [listing?.vehicleData, listing];
+  for (const source of sources) {
+    if (!source || typeof source !== 'object') continue;
+    for (const key of keys) {
+      const value = source[key];
+      if (value == null) continue;
+      const text = String(value).trim();
+      if (text) return text;
+    }
+  }
+  return '';
+}
+
+function seatCountLabel(listing) {
+  const raw = listing?.vehicleData?.seats
+    ?? listing?.vehicleData?.passengerCapacity
+    ?? listing?.vehicleData?.seatingCapacity
+    ?? listing?.seats;
+  const count = Number(raw);
+  if (!Number.isFinite(count) || count <= 0) return '';
+  const seats = Math.floor(count);
+  return `${seats} seat${seats === 1 ? '' : 's'}`;
+}
+
+function reviewMonth(review) {
+  const raw = review?.createdAt || review?.reviewedAt || review?.date;
+  if (raw == null || raw === '') return '';
+  const date = new Date(typeof raw === 'number' && raw < 1e12 ? raw : raw);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString('en-US', { month: 'short' });
+}
 
 function BackChevron({ color = '#fff', size = 22 }) {
   return (
@@ -118,9 +177,14 @@ function HeartIcon({ filled, color = COLORS.YELLOWISH_ORANGE, size = 20 }) {
 
 export default function VehicleDetailScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
+  const colors = useThemeColors();
+  const night = useColorScheme() === 'dark';
+  const reduceMotion = useReduceMotion();
   const isFocused = useIsFocused();
+  const { user } = useAuth();
   const { listings, mergeRemoteListings } = useListings();
   const { isFavorited, toggleFavorite } = useFavorites();
+  const replayedGuestAction = useRef(null);
   const routeListing = route.params?.listing || {};
   const [fetchedListing, setFetchedListing] = useState(null);
   const [stickyActive, setStickyActive] = useState(false);
@@ -141,11 +205,13 @@ export default function VehicleDetailScreen({ navigation, route }) {
   );
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
+  const [videoProgress, setVideoProgress] = useState(0);
   const flatListRef = useRef(null);
 
   useEffect(() => {
     setActiveImageIndex(0);
     setDescriptionExpanded(false);
+    setVideoProgress(0);
     setStickyActive(false);
     setHeroInView(true);
     scrollY.setValue(0);
@@ -178,12 +244,10 @@ export default function VehicleDetailScreen({ navigation, route }) {
   const photoUrls = useMemo(() => listingPhotoUrls(photos), [photos]);
   const pricePerDay = Number(listing.pricePerDay) || 89;
   const city = listing.city || 'Winnipeg';
-  const pickupDisplay = formatApproximatePickup({
-    city,
-    pickupAddress: listing.pickupAddress,
-  });
+  const provinceCode = extractProvinceCode(listing.province) || extractProvinceCode(listing.pickupAddress);
+  const cityBadgeLabel = provinceCode ? `${city}, ${provinceCode}` : city;
   const instantBooking = listing.instantBooking === true;
-  const hostName = listing.hostName || 'Moe Jackson';
+  const hostName = listing.hostName || 'Host';
   const hostPhotoUri = useMemo(
     () => resolveMediaUrl(listing.hostPhotoUri),
     [listing.hostPhotoUri],
@@ -250,9 +314,21 @@ export default function VehicleDetailScreen({ navigation, route }) {
   };
 
   const openBookingCalendar = async ({ skipVerify = false } = {}) => {
+    if (!user) {
+      askForAccount('book', {
+        kind: 'listing',
+        listing,
+        bookingDates,
+        action: 'book',
+      });
+      return;
+    }
     if (
       !skipVerify &&
-      !(await ensureIdentityVerified(navigation, { alertTitle: 'Verify your account to book' }))
+      !(await ensureIdentityVerified(navigation, {
+        alertTitle: 'Verify your account to book',
+        deferToCheckout: true,
+      }))
     ) {
       return;
     }
@@ -269,7 +345,21 @@ export default function VehicleDetailScreen({ navigation, route }) {
   };
 
   const proceedToCheckout = async () => {
-    if (!(await ensureIdentityVerified(navigation, { alertTitle: 'Verify your account to book' }))) {
+    if (!user) {
+      askForAccount('book', {
+        kind: 'listing',
+        listing,
+        bookingDates,
+        action: 'book',
+      });
+      return;
+    }
+    if (
+      !(await ensureIdentityVerified(navigation, {
+        alertTitle: 'Verify your account to book',
+        deferToCheckout: true,
+      }))
+    ) {
       return;
     }
     const calendarData = await refreshListingCalendarData(bookingCalendarData);
@@ -302,8 +392,31 @@ export default function VehicleDetailScreen({ navigation, route }) {
 
   const toggleFav = () => {
     if (listing?.id == null || listing.id === '') return;
+    if (!user) {
+      askForAccount('save', {
+        kind: 'listing',
+        listing,
+        bookingDates,
+        action: 'favorite',
+      });
+      return;
+    }
     toggleFavorite(listing);
   };
+
+  const guestAction = route.params?.guestAction;
+  useEffect(() => {
+    if (!user || !guestAction || replayedGuestAction.current === guestAction) return;
+    replayedGuestAction.current = guestAction;
+    navigation.setParams({ guestAction: undefined });
+    if (guestAction === 'favorite') {
+      toggleFavorite(listing);
+      return;
+    }
+    if (guestAction === 'book') {
+      void proceedToCheckout();
+    }
+  }, [user, guestAction]);
 
   const startDate = formatVehicleDetailDateLine(bookingDates.start, bookingDates.startTime);
   const endDate = formatVehicleDetailDateLine(bookingDates.end, bookingDates.endTime);
@@ -314,9 +427,51 @@ export default function VehicleDetailScreen({ navigation, route }) {
     descriptionShort +
     ' The interior is finished in premium leather with carbon fiber accents. A perfect blend of luxury and performance for the discerning driver.';
   const selectedFeatureSet = new Set(Array.isArray(listing.carFeatures) ? listing.carFeatures : []);
-  const displayFeatures = selectedFeatureSet.size
-    ? CAR_FEATURES_DISPLAY.filter((f) => selectedFeatureSet.has(f.key))
-    : CAR_FEATURES_DISPLAY;
+  const displayFeatures = CAR_FEATURES_DISPLAY.filter((f) => selectedFeatureSet.has(f.key));
+  const about = (listing.description || '').trim();
+  const aboutLong = about.length > 180;
+  const aboutShown = !about ? '' : descriptionExpanded || !aboutLong ? about : `${about.slice(0, 180).trim()}…`;
+  const weeklyPct = discountPercent(listing.weeklyDiscount);
+  const monthlyPct = discountPercent(listing.monthlyDiscount);
+  const tripDays = selectionBillingDays(
+    bookingDates?.start,
+    bookingDates?.end,
+    bookingDates?.startTime,
+    bookingDates?.endTime,
+  );
+  const appliedDiscount = tripDays >= 30 && monthlyPct > 0 ? monthlyPct : tripDays >= 7 && weeklyPct > 0 ? weeklyPct : 0;
+  const tripQuote = getListingTripSubtotal(listing, bookingDates);
+  const discountBits = [
+    weeklyPct ? `${weeklyPct}% off trips of 7+ days` : null,
+    monthlyPct ? `${monthlyPct}% off 30+ days` : null,
+  ].filter(Boolean);
+  const kmIncluded = String(listing.dailyKm || '200').match(/[\d.]+/)?.[0] || '200';
+  const overageRaw = Number(listing?.extras?.kmOverageFee ?? listing?.kmOverageFee);
+  const overageFee = Number.isFinite(overageRaw) && overageRaw > 0 ? overageRaw : 0.25;
+  const vehicleBits = [
+    formatListingVehicleType(listing),
+    listingFieldText(listing, ['transmission', 'transmissionType']),
+    seatCountLabel(listing),
+  ].filter(Boolean);
+  const newHost = isNewHostListing(listing);
+  const hasReviews = listingHasGuestReviews(listing);
+  const tripCount = getListingTripCount(listing);
+  const tripLabel = formatListingTripLabel(listing);
+  const ratingText = displayRating != null ? `★ ${Number(displayRating).toFixed(1)}` : '';
+  const vehicleLine = vehicleBits.length ? ` · ${vehicleBits.join(' · ')}` : '';
+  const hostLine = newHost
+    ? 'New to Rent Your Ride'
+    : hasReviews
+      ? [ratingText, tripLabel].filter(Boolean).join(' · ')
+      : tripLabel;
+  const sameMonthRange = (() => {
+    const raw = formatSearchDateRangeShort(bookingDates);
+    const match = raw.match(/^(\w+) (\d+) - (\w+) (\d+)$/);
+    if (!match) return raw.replace(' - ', ' –');
+    if (match[1] === match[3]) return `${match[1]} ${match[2]} – ${match[4]}`;
+    return `${match[1]} ${match[2]} – ${match[3]} ${match[4]}`;
+  })();
+  const activeVideo = photos.length > 0 && isListingVideo(photos[activeImageIndex]);
 
   const onViewableItemsChanged = useRef(({ viewableItems }) => {
     if (viewableItems?.length) setActiveImageIndex(viewableItems[0].index ?? 0);
@@ -351,48 +506,43 @@ export default function VehicleDetailScreen({ navigation, route }) {
   const checkoutBarHeight = BOTTOM_BAR_HEIGHT + insets.bottom;
   const bottomPad = checkoutBarHeight + 20;
 
-  const renderChromeButtons = (onLight) => {
-    const iconColor = onLight ? COLORS.YELLOWISH_ORANGE : '#fff';
-    const btnStyle = onLight ? styles.chromeBtnLight : styles.chromeBtn;
-    return (
-      <>
-        <TouchableOpacity
-          style={btnStyle}
-          onPress={() => navigation.goBack()}
-          hitSlop={8}
+  const iconColor = (onPhoto) => (onPhoto ? palette.nightRoad : colors.text);
+
+  const chrome = (onPhoto) => (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Back"
+        onPress={() => navigation.goBack()}
+        style={[styles.glassBtn, onPhoto ? styles.glassOnPhoto : { backgroundColor: colors.fill }]}
+      >
+        <Ionicons name="chevron-back" size={22} color={iconColor(onPhoto)} />
+      </Pressable>
+      <View style={styles.chromeRight}>
+        <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel="Share"
+          onPress={shareListing}
+          style={[styles.glassBtn, onPhoto ? styles.glassOnPhoto : { backgroundColor: colors.fill }]}
         >
-          <BackChevron color={iconColor} />
-        </TouchableOpacity>
-        <View style={styles.chromeRight}>
-          <TouchableOpacity
-            style={btnStyle}
-            onPress={shareListing}
-            hitSlop={8}
+          <Ionicons name="share-outline" size={18} color={iconColor(onPhoto)} />
+        </Pressable>
+        {listing?.id != null && listing.id !== '' ? (
+          <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Share"
+            accessibilityLabel={favorited ? 'Remove from saved' : 'Save ride'}
+            onPress={toggleFav}
+            style={[styles.glassBtn, onPhoto ? styles.glassOnPhoto : { backgroundColor: colors.fill }]}
           >
-            <ShareIcon color={iconColor} />
-          </TouchableOpacity>
-          {listing?.id != null && listing.id !== '' ? (
-            <TouchableOpacity
-              style={btnStyle}
-              onPress={toggleFav}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={favorited ? 'Remove favourite' : 'Add favourite'}
-            >
-              <HeartIcon filled={favorited} color={COLORS.YELLOWISH_ORANGE} />
-            </TouchableOpacity>
-          ) : null}
-        </View>
-      </>
-    );
-  };
+            <Ionicons name={favorited ? 'heart' : 'heart-outline'} size={18} color={favorited ? palette.teal : iconColor(onPhoto)} />
+          </Pressable>
+        ) : null}
+      </View>
+    </>
+  );
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
       <Animated.ScrollView
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPad }]}
@@ -404,7 +554,6 @@ export default function VehicleDetailScreen({ navigation, route }) {
             const y = e.nativeEvent.contentOffset.y;
             const next = y >= stickyThreshold - 8;
             setStickyActive((prev) => (prev === next ? prev : next));
-            // Pause muted autoplay once the hero has mostly scrolled off-screen.
             const inView = y < HERO_HEIGHT * 0.55;
             setHeroInView((prev) => (prev === inView ? prev : inView));
           },
@@ -422,283 +571,269 @@ export default function VehicleDetailScreen({ navigation, route }) {
               showsHorizontalScrollIndicator={false}
               onViewableItemsChanged={onViewableItemsChanged}
               viewabilityConfig={viewabilityConfig}
-              extraData={`${activeImageIndex}:${heroInView && isFocused ? 1 : 0}`}
+              extraData={`${activeImageIndex}:${heroInView && isFocused ? 1 : 0}:${videoProgress}`}
               keyExtractor={(item, i) => (item.uri || item.url || i).toString()}
               renderItem={({ item, index }) => {
                 const uri = photoUrls[index] || item.uri || item.url;
                 const video = isListingVideo(item);
-                const autoplay = video && index === activeImageIndex && heroInView && isFocused;
+                const autoplay = video && index === activeImageIndex && heroInView && isFocused && !reduceMotion;
                 return (
-                  <TouchableOpacity
-                    activeOpacity={0.95}
+                  <Pressable
                     onPress={() => openPhotoGallery(index)}
                     style={[styles.heroSlide, { width: screenWidth, height: HERO_HEIGHT }]}
                     accessibilityRole="button"
-                    accessibilityLabel={
-                      video
-                        ? `View video ${index + 1} of ${photos.length}`
-                        : `View photo ${index + 1} of ${photos.length}`
-                    }
+                    accessibilityLabel={video ? `View video ${index + 1} of ${photos.length}` : `View photo ${index + 1} of ${photos.length}`}
                   >
                     {video ? (
-                      <View style={styles.heroImage}>
-                        <Video
-                          source={{ uri }}
-                          style={StyleSheet.absoluteFill}
-                          resizeMode={ResizeMode.COVER}
-                          shouldPlay={autoplay}
-                          isLooping
-                          isMuted
-                          useNativeControls={false}
-                        />
-                      </View>
+                      <Video
+                        source={{ uri }}
+                        style={styles.heroImage}
+                        resizeMode={ResizeMode.COVER}
+                        shouldPlay={autoplay}
+                        isLooping
+                        isMuted
+                        useNativeControls={false}
+                        onPlaybackStatusUpdate={(status) => {
+                          if (index !== activeImageIndex || !status?.isLoaded || !status.durationMillis) return;
+                          setVideoProgress(status.positionMillis / status.durationMillis);
+                        }}
+                      />
                     ) : (
                       <Image source={{ uri }} style={styles.heroImage} resizeMode="cover" />
                     )}
-                  </TouchableOpacity>
+                  </Pressable>
                 );
               }}
             />
           ) : (
-            <View style={[styles.heroPlaceholder, { height: HERO_HEIGHT }]}>
-              <Text style={styles.heroPlaceholderText}>No photos</Text>
+            <View style={[styles.heroPlaceholder, { height: HERO_HEIGHT, backgroundColor: colors.fill }]}>
+              <Text style={[styles.heroPlaceholderText, { color: colors.textSecondary }]}>No photos</Text>
             </View>
           )}
           {photos.length > 0 ? (
-            <View style={styles.photoCounter}>
-              <Text style={styles.photoCounterText}>
-                {activeImageIndex + 1} of {photos.length}
+            <View style={styles.mediaChip}>
+              {activeVideo ? <Ionicons name="play" size={12} color={palette.nightRoad} /> : null}
+              <Text style={styles.mediaChipText}>
+                {`${activeImageIndex + 1} / ${photos.length}${activeVideo ? ' · Video' : ''}`}
               </Text>
+            </View>
+          ) : null}
+          {activeVideo ? (
+            <View style={styles.progressTrack}>
+              <View style={[styles.progressBar, { width: `${Math.min(1, videoProgress) * 100}%` }]} />
+            </View>
+          ) : null}
+          {photos.length > 1 ? (
+            <View style={styles.dots}>
+              {photos.map((photo, index) => (
+                <View
+                  key={`${photo?.uri || index}`}
+                  style={[styles.dot, index === activeImageIndex ? styles.dotOn : null]}
+                />
+              ))}
             </View>
           ) : null}
           <Animated.View
             pointerEvents={stickyActive ? 'none' : 'box-none'}
-            style={[
-              styles.heroChrome,
-              { paddingTop: insets.top + 8, opacity: heroChromeOpacity },
-            ]}
+            style={[styles.heroChrome, { paddingTop: insets.top + 8, opacity: heroChromeOpacity }]}
           >
-            {renderChromeButtons(false)}
+            {chrome(true)}
           </Animated.View>
         </View>
 
-        <View style={styles.body}>
-          <Text style={styles.pageTitle}>{title}</Text>
-
-          <TouchableOpacity style={styles.hostRow} onPress={openHostProfile} activeOpacity={0.85}>
-            {hostPhotoUri ? (
-              <Image source={{ uri: hostPhotoUri }} style={styles.hostAvatar} resizeMode="cover" />
-            ) : (
-              <View style={styles.hostAvatar} />
-            )}
-            <View style={styles.hostInfo}>
-              <View style={styles.hostNameRow}>
-                <Text style={styles.hostName}>{hostName}</Text>
-                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" style={styles.hostNameArrow}>
-                  <Path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" fill="#9B9B9B" />
-                </Svg>
-              </View>
-              <Text style={styles.hostLabel}>HOST</Text>
-            </View>
-            <View style={styles.hostMeta}>
-              {listingHasGuestReviews(listing) ? (
-                <View style={styles.starRow}>
-                  {[1, 2, 3, 4, 5].map((i) => (
-                    <Svg key={i} width={14} height={14} viewBox="0 0 24 24">
-                      <Path
-                        d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"
-                        fill={i <= hostStarsFilled ? COLORS.YELLOWISH_ORANGE : '#E0E0E0'}
-                      />
-                    </Svg>
-                  ))}
-                </View>
+        <View style={[styles.sheet, { backgroundColor: colors.background }]}>
+          <View style={[styles.cityBadge, { backgroundColor: night ? 'rgba(58,175,169,0.18)' : palette.mint }]}>
+            <Text style={[styles.cityBadgeText, { color: night ? palette.teal : palette.deepTeal }]}>{cityBadgeLabel}</Text>
+          </View>
+          <Text style={[styles.pageTitle, { color: colors.text }]}>{title}</Text>
+          <View style={styles.headlineRow}>
+            {newHost ? <NewHostMark size={17} color={colors.text} labelSize={15} /> : null}
+            <Text style={[styles.headline, { color: colors.textSecondary }]}>
+              {newHost ? null : hasReviews ? (
+                <>
+                  <Text style={{ color: palette.yellow }}>★ </Text>
+                  <Text style={{ color: colors.text, fontFamily: fonts.heavy }}>
+                    {Number(displayRating).toFixed(1)}
+                  </Text>
+                </>
               ) : (
-                <Text style={styles.hostNewBadge}>New</Text>
+                <Text style={{ color: colors.text, fontFamily: fonts.heavy }}>{tripLabel}</Text>
               )}
-              <Text style={styles.hostTrips}>{formatListingTripLabel(listing)}</Text>
-            </View>
-          </TouchableOpacity>
-
-          {guestReviews.length > 0 ? (
-            <View style={styles.guestReviewsSection}>
-              <Text style={styles.guestReviewsHeader}>GUEST REVIEWS</Text>
-              {[...guestReviews].reverse().map((rev) => (
-                <View key={rev.bookingId} style={styles.guestReviewCard}>
-                  <View style={styles.guestReviewTop}>
-                    <Text style={styles.guestReviewName}>{rev.guestName || 'Guest'}</Text>
-                    <View style={styles.starRowSmall}>
-                      {[1, 2, 3, 4, 5].map((i) => (
-                        <Svg key={i} width={12} height={12} viewBox="0 0 24 24">
-                          <Path
-                            d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"
-                            fill={
-                              i <= Math.round(Number(rev.rating) || 0)
-                                ? COLORS.YELLOWISH_ORANGE
-                                : '#E0E0E0'
-                            }
-                          />
-                        </Svg>
-                      ))}
-                    </View>
-                  </View>
-                  {rev.publicText ? (
-                    <Text style={styles.guestReviewBody}>{rev.publicText}</Text>
-                  ) : null}
-                </View>
-              ))}
-            </View>
-          ) : null}
+              {newHost ? vehicleLine : hasReviews ? ` · ${tripLabel}${vehicleLine}` : ` · ${formatNoReviewsLabel(listing)}${vehicleLine}`}
+            </Text>
+          </View>
 
           {instantBooking ? (
-            <View style={styles.instantBookingBadge}>
-              <Image
-                source={require('../assets/instantBookingIcon.png')}
-                style={styles.instantBookingIcon}
-                resizeMode="contain"
-              />
-              <Text style={styles.instantBookingText}>INSTANT BOOKING AVAILABLE</Text>
+            <View style={styles.infoRow}>
+              <InstantBolt size={22} />
+              <View style={styles.infoCopy}>
+                <Text style={[styles.infoTitle, { color: colors.text }]}>Instant book</Text>
+                <Text style={[styles.infoBody, { color: colors.textSecondary }]}>
+                  Your trip is confirmed the moment you book. No waiting for the host to accept.
+                </Text>
+              </View>
             </View>
           ) : null}
 
-          <TouchableOpacity
-            style={styles.chooseDateBtn}
-            activeOpacity={0.85}
-            onPress={openBookingCalendar}
-          >
-            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-              <Path
-                d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z"
-                fill={COLORS.GREENY_BLUE_TWO}
-              />
-            </Svg>
-            <Text style={styles.chooseDateText}>CHOOSE RENTAL DATE</Text>
-            <Image
-              source={require('../assets/icons/arrow-button.png')}
-              style={styles.chooseDateArrow}
-              resizeMode="contain"
-            />
-          </TouchableOpacity>
-
-          <View style={styles.rentalDatesContainer}>
-            <View style={styles.rentalDateHalf}>
-              <Text style={styles.dateBoxLabel}>Start</Text>
-              <Text
-                style={styles.dateBoxValue}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.7}
-              >
-                {startDate}
-              </Text>
-            </View>
-            <View style={styles.rentalDatesDivider} />
-            <View style={styles.rentalDateHalf}>
-              <Text style={styles.dateBoxLabel}>End</Text>
-              <Text
-                style={styles.dateBoxValue}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.7}
-              >
-                {endDate}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.pickupBox}>
-            <Text style={styles.pickupLabel}>Pickup & drop off location</Text>
-            <Text style={styles.pickupValue}>{pickupDisplay}</Text>
-          </View>
-
-          <Text style={styles.restrictionsHeader}>RESTRICTIONS</Text>
-          <View style={styles.restrictionsRow}>
-            <Text style={styles.restrictionsLabel}>Shortest Possible Trip</Text>
-            <Text style={styles.restrictionsValue}>{listing.shortestTrip || '1 day'}</Text>
-          </View>
-          <View style={styles.rowDivider} />
-          <View style={styles.restrictionsRow}>
-            <Text style={styles.restrictionsLabel}>Longest Possible Trip</Text>
-            <Text style={styles.restrictionsValue}>{listing.longestTrip || '1 month'}</Text>
-          </View>
-          <View style={styles.rowDivider} />
-          <View style={styles.restrictionsRow}>
-            <Text style={styles.restrictionsLabel}>Kilometres included</Text>
-            <Text style={styles.restrictionsValue}>{listing.dailyKm || '200 km/day'}</Text>
-          </View>
-          <View style={styles.sectionDivider} />
-
-          <Text style={styles.pricingHeader}>PRICING</Text>
-          <View style={styles.pricingRow}>
-            <Text style={styles.pricingLabel}>Kilometres Overage Fee*</Text>
-            <Text style={styles.restrictionsValue}>
-              $ {(Number(listing.kmOverageFee) || 0.25).toFixed(2)}/KM
-            </Text>
-          </View>
-          <View style={styles.rowDivider} />
-          <View style={styles.pricingRow}>
-            <Text style={styles.pricingLabel}>Delivery Price</Text>
-            <Text style={styles.restrictionsValue}>$ {listing.deliveryPrice ?? 0}</Text>
-          </View>
-          <View style={styles.rowDivider} />
-          <View style={styles.pricingRow}>
-            <Text style={styles.pricingLabel}>Weekly Discount</Text>
-            <Text style={styles.restrictionsValue}>{listing.weeklyDiscount || '0%'}</Text>
-          </View>
-          <View style={styles.rowDivider} />
-          <View style={styles.pricingRow}>
-            <Text style={styles.pricingLabel}>Monthly Discount</Text>
-            <Text style={styles.restrictionsValue}>{listing.monthlyDiscount || '0%'}</Text>
-          </View>
-
-          <Text style={styles.carFeaturesHeader}>CAR FEATURES</Text>
-          <View style={styles.featureGrid}>
-            {displayFeatures.map((f) => (
-              <View key={f.key} style={styles.featureTile}>
-                <Image
-                  source={f.icon}
-                  style={{ width: 70, height: 70, marginBottom: 8 * scale }}
-                  resizeMode="contain"
+          {discountBits.length ? (
+            <View style={styles.infoRow}>
+              <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+                <Path
+                  d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.6 8.6a1.4 1.4 0 0 1 0 2l-6.7 6.7a1.4 1.4 0 0 1-2 0z"
+                  stroke={palette.teal}
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
                 />
-                <Text style={styles.featureTileText}>{f.label}</Text>
+                <SvgCircle cx="8.3" cy="8.3" r="1.6" stroke={palette.teal} strokeWidth={2} />
+              </Svg>
+              <View style={styles.infoCopy}>
+                <Text style={[styles.infoTitle, { color: colors.text }]}>Longer trips cost less</Text>
+                <Text style={[styles.infoBody, { color: colors.textSecondary }]}>{discountBits.join(' · ')}</Text>
               </View>
-            ))}
+            </View>
+          ) : null}
+
+          <View style={styles.infoRow}>
+            <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+              <Path
+                d="M4.2 17.5a8.5 8.5 0 1 1 15.6 0"
+                stroke={palette.teal}
+                strokeWidth={2}
+                strokeLinecap="round"
+              />
+              <Path
+                d="M12 13.2l4-4"
+                stroke={palette.teal}
+                strokeWidth={2}
+                strokeLinecap="round"
+              />
+              <SvgCircle cx="12" cy="13.6" r="1.4" fill={palette.teal} />
+              <Path d="M7 17.5h10" stroke={palette.teal} strokeWidth={2} strokeLinecap="round" />
+            </Svg>
+            <View style={styles.infoCopy}>
+              <Text style={[styles.infoTitle, { color: colors.text }]}>{`${kmIncluded} km a day included`}</Text>
+              <Text style={[styles.infoBody, { color: colors.textSecondary }]}>
+                {`Then $${Number(overageFee.toFixed(2))} for each extra km`}
+              </Text>
+            </View>
           </View>
 
-          <Text style={styles.descriptionHeader}>Description</Text>
-          <View style={styles.sectionMidDivider} />
-          <Text style={styles.descriptionText}>
-            {descriptionExpanded ? descriptionFull : descriptionShort}
-          </Text>
-          <TouchableOpacity
-            onPress={() => setDescriptionExpanded(!descriptionExpanded)}
-            style={styles.viewMoreWrap}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Hosted by ${hostName}`}
+            onPress={openHostProfile}
+            style={[styles.hostCard, { borderColor: colors.separator }]}
           >
-            <Text style={styles.viewMoreText}>
-              {descriptionExpanded ? 'VIEW LESS' : 'VIEW MORE'}
-            </Text>
-          </TouchableOpacity>
+            {hostPhotoUri ? (
+              <Image source={{ uri: hostPhotoUri }} style={styles.hostAvatar} />
+            ) : (
+              <View style={[styles.hostAvatar, { backgroundColor: colors.fill }]} />
+            )}
+            <View style={styles.infoCopy}>
+              <Text style={[styles.infoTitle, { color: colors.text }]}>{`Hosted by ${hostName}`}</Text>
+              <Text style={[styles.infoBody, { color: colors.textSecondary }]}>{hostLine}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
+          </Pressable>
 
-          <Text style={styles.pickupHeaderAboveMap}>Pickup & drop off location</Text>
-          <View style={styles.sectionMidDivider} />
-          <MapView
-            key={listingIdentityKey}
-            provider={MAP_PROVIDER}
-            style={styles.mapPlaceholder}
-            initialRegion={initialMapRegion}
-            showsUserLocation={false}
-            scrollEnabled={false}
-            zoomEnabled={false}
-            pitchEnabled={false}
-            rotateEnabled={false}
-          >
-            <Circle
-              center={{ latitude: mapLatitude, longitude: mapLongitude }}
-              radius={350}
-              strokeColor={COLORS.GREENY_BLUE_TWO}
-              fillColor="rgba(76, 182, 177, 0.18)"
-              strokeWidth={2}
-            />
-          </MapView>
+          {displayFeatures.length ? (
+            <View>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>Car features</Text>
+              <View style={styles.featureGrid}>
+                {displayFeatures.map((feature) => (
+                  <View key={feature.key} style={[styles.featureTile, { backgroundColor: colors.fill }]}>
+                    <Image source={feature.icon} style={styles.featureIcon} resizeMode="contain" />
+                    <Text style={[styles.featureLabel, { color: colors.text }]}>{feature.label}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          ) : null}
+
+          {about ? (
+            <View>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>About this ride</Text>
+              <Text style={[styles.about, { color: colors.textSecondary }]}>{aboutShown}</Text>
+              {aboutLong ? (
+                <Pressable onPress={() => setDescriptionExpanded((open) => !open)} accessibilityRole="button">
+                  <Text style={styles.readMore}>{descriptionExpanded ? 'Read less' : 'Read more'}</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
+
+          {guestReviews.length > 0 ? (
+            <View>
+              <View style={styles.reviewHead}>
+                <Text style={[styles.sectionTitle, { color: colors.text, marginBottom: 0 }]}>
+                  {`${ratingText || '★'} · ${tripCount} trip${tripCount === 1 ? '' : 's'}`}
+                </Text>
+              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.reviewRow}>
+                {guestReviews.map((review) => (
+                  <View key={review.bookingId || review.id} style={[styles.reviewCard, { borderColor: colors.separator }]}>
+                    <Text style={[styles.reviewName, { color: colors.text }]} numberOfLines={1}>
+                      {review.guestName || 'Guest'}
+                    </Text>
+                    {reviewMonth(review) ? (
+                      <Text style={[styles.reviewMonth, { color: colors.textSecondary }]}>{reviewMonth(review)}</Text>
+                    ) : null}
+                    <Text style={{ color: palette.yellow, fontFamily: fonts.heavy, fontSize: 13 }}>
+                      {'★'.repeat(Math.max(0, Math.min(5, Math.round(Number(review.rating) || 0))))}
+                    </Text>
+                    {review.publicText ? (
+                      <Text style={[styles.reviewBody, { color: colors.textSecondary }]} numberOfLines={4}>
+                        {review.publicText}
+                      </Text>
+                    ) : null}
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
+          ) : (
+            <View style={[styles.emptyReviews, { backgroundColor: colors.fill }]}>
+              <Sparkle size={30} />
+              <View style={styles.infoCopy}>
+                <Text style={[styles.emptyReviewsTitle, { color: colors.text }]}>No reviews yet</Text>
+                <Text style={[styles.emptyReviewsBody, { color: colors.textSecondary }]}>
+                  {newHost
+                    ? `${hostName} is new to Rent Your Ride. Book this ride and leave their first review.`
+                    : 'Be the first to review this ride.'}
+                </Text>
+              </View>
+            </View>
+          )}
+
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>Pickup & drop-off</Text>
+          <View style={styles.mapWrap}>
+            <MapView
+              key={listingIdentityKey}
+              provider={MAP_PROVIDER}
+              style={styles.map}
+              userInterfaceStyle={night ? 'dark' : 'light'}
+              initialRegion={initialMapRegion}
+              showsUserLocation={false}
+              scrollEnabled={false}
+              zoomEnabled={false}
+              pitchEnabled={false}
+              rotateEnabled={false}
+            >
+              <Circle
+                center={{ latitude: mapLatitude, longitude: mapLongitude }}
+                radius={350}
+                strokeColor={palette.teal}
+                fillColor="rgba(58, 175, 169, 0.18)"
+                strokeWidth={2}
+              />
+            </MapView>
+            <View style={styles.mapChip}>
+              <Text style={[styles.mapChipText, { color: night ? palette.white : palette.nightRoad }]}>{cityBadgeLabel}</Text>
+            </View>
+          </View>
+          <Text style={[styles.mapNote, { color: colors.textSecondary }]}>
+            You'll get the exact address once your booking is confirmed.
+          </Text>
         </View>
       </Animated.ScrollView>
 
@@ -710,600 +845,227 @@ export default function VehicleDetailScreen({ navigation, route }) {
             height: stickyHeaderHeight,
             paddingTop: insets.top,
             opacity: stickyOpacity,
+            backgroundColor: colors.surface,
+            borderBottomColor: colors.separator,
           },
         ]}
       >
-        <View style={styles.stickyHeaderInner}>{renderChromeButtons(true)}</View>
+        <View style={styles.stickyInner}>{chrome(false)}</View>
         <View style={styles.stickyTitleWrap} pointerEvents="none">
-          <Text style={styles.stickyTitle} numberOfLines={1}>
-            {title}
-          </Text>
+          <Text style={[styles.stickyTitle, { color: colors.text }]} numberOfLines={1}>{title}</Text>
         </View>
       </Animated.View>
 
-      <TouchableOpacity
-        style={[styles.checkoutBar, { height: checkoutBarHeight }]}
-        activeOpacity={0.85}
-        onPress={proceedToCheckout}
-        accessibilityRole="button"
-        accessibilityLabel="Proceed to checkout"
-      >
-        <View style={[styles.checkoutBtn, { height: checkoutBarHeight }]}>
-          <Text style={styles.checkoutBtnText}>CONTINUE</Text>
-          <View
-            style={[
-              styles.checkoutArrowTip,
-              {
-                borderTopWidth: checkoutBarHeight / 2,
-                borderBottomWidth: checkoutBarHeight / 2,
-              },
-            ]}
-          />
+      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 12), backgroundColor: colors.background, borderTopColor: colors.separator }]}>
+        <View style={styles.priceBlock}>
+          <View style={styles.priceRow}>
+            <Text maxFontSizeMultiplier={1.3} style={[styles.dayPrice, { color: colors.text }]}>{`$${Math.round(pricePerDay)}`}</Text>
+            <Text maxFontSizeMultiplier={1.3} style={[styles.perDay, { color: colors.textSecondary }]}>/day</Text>
+            {appliedDiscount ? (
+              <View style={styles.offPill}>
+                <Text style={styles.offText}>{`${appliedDiscount}% off`}</Text>
+              </View>
+            ) : null}
+          </View>
+          <Pressable onPress={openBookingCalendar} accessibilityRole="button">
+            {appliedDiscount && tripQuote ? (
+              <Text numberOfLines={2} maxFontSizeMultiplier={1.3} style={[styles.dateLink, { color: colors.text }]}>
+                <Text style={styles.struck}>{formatCadDollars(tripQuote.originalTotal)}</Text>
+                {` ${formatCadDollars(tripQuote.total)} for ${tripDays} day${tripDays === 1 ? '' : 's'}`}
+              </Text>
+            ) : (
+              <Text numberOfLines={2} maxFontSizeMultiplier={1.3} style={[styles.dateLink, { color: colors.text }]}>
+                {`${sameMonthRange}${tripQuote ? ` · ${formatCadDollars(tripQuote.total)} total` : ''}`}
+              </Text>
+            )}
+          </Pressable>
         </View>
-        <View style={[styles.priceBadge, { height: checkoutBarHeight }]}>
-          <Text style={styles.priceBadgeText}>
-            <Text style={styles.priceBadgeMain}>CAD ${pricePerDay}/</Text>
-            <Text style={styles.priceBadgeDay}>DAY</Text>
-          </Text>
-        </View>
-      </TouchableOpacity>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Continue"
+          onPress={proceedToCheckout}
+          style={styles.continueBtn}
+        >
+          <Text maxFontSizeMultiplier={1.2} style={styles.continueLabel}>Continue</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
+  container: { flex: 1 },
+  scroll: { flex: 1 },
+  scrollContent: {},
+  hero: { width: screenWidth, backgroundColor: palette.nightRoad, overflow: 'hidden' },
+  heroList: { width: screenWidth },
+  heroSlide: {},
+  heroImage: { width: screenWidth, height: HERO_HEIGHT },
+  heroPlaceholder: { alignItems: 'center', justifyContent: 'center' },
+  heroPlaceholderText: { fontFamily: fonts.semibold, fontSize: 16 },
+  heroChrome: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  scroll: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingBottom: 28,
-  },
-  hero: {
-    width: screenWidth,
-    backgroundColor: '#1a1a1a',
-    overflow: 'hidden',
-  },
-  heroList: {
-    width: screenWidth,
-  },
-  heroSlide: {
-    backgroundColor: '#1a1a1a',
-  },
-  heroImage: {
-    width: '100%',
-    height: '100%',
-  },
-  heroPlayWrap: {
-    ...StyleSheet.absoluteFillObject,
+  chromeRight: { flexDirection: 'row', gap: 8 },
+  glassBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  heroPlayBadge: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroPlayTriangle: {
-    width: 0,
-    height: 0,
-    marginLeft: 4,
-    borderTopWidth: 10,
-    borderBottomWidth: 10,
-    borderLeftWidth: 16,
-    borderTopColor: 'transparent',
-    borderBottomColor: 'transparent',
-    borderLeftColor: '#fff',
-  },
-  heroPlaceholder: {
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#f0f0f0',
-  },
-  heroPlaceholderText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 14,
-    color: '#9B9B9B',
-  },
-  photoCounter: {
+  glassOnPhoto: { backgroundColor: 'rgba(254,255,255,0.72)' },
+  mediaChip: {
     position: 'absolute',
     left: 16,
-    bottom: 16,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    bottom: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
+    height: 28,
+    borderRadius: radius.button,
+    backgroundColor: 'rgba(254,255,255,0.88)',
   },
-  photoCounterText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 12,
-    color: '#fff',
+  mediaChipText: { fontFamily: fonts.heavy, fontSize: 12, color: palette.nightRoad },
+  progressTrack: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    bottom: 28,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255,255,255,0.45)',
   },
-  heroChrome: {
-    ...StyleSheet.absoluteFillObject,
+  progressBar: { height: 3, borderRadius: 2, backgroundColor: palette.white },
+  dots: {
+    position: 'absolute',
+    bottom: 44,
+    left: 0,
+    right: 0,
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    paddingHorizontal: 12,
-  },
-  chromeBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    alignItems: 'center',
     justifyContent: 'center',
-  },
-  chromeBtnLight: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#F5F5F5',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 5,
   },
-  chromeRight: {
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.55)' },
+  dotOn: { width: 22, backgroundColor: palette.white },
+  sheet: {
+    marginTop: -24,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 20,
+    paddingTop: 22,
+    gap: 22,
+  },
+  cityBadge: { alignSelf: 'flex-start', borderRadius: radius.button, paddingHorizontal: 10, paddingVertical: 5 },
+  cityBadgeText: { fontFamily: fonts.heavy, fontSize: 12 },
+  pageTitle: { fontFamily: fonts.display, fontSize: 30, lineHeight: 34 },
+  headlineRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: -14 },
+  headline: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 22, flexShrink: 1 },
+  emptyReviews: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 18, paddingVertical: 16, paddingHorizontal: 18 },
+  emptyReviewsTitle: { fontFamily: fonts.heavy, fontSize: 16, lineHeight: 22 },
+  emptyReviewsBody: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20 },
+  infoRow: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
+  infoCopy: { flex: 1, gap: 2 },
+  infoTitle: { fontFamily: fonts.heavy, fontSize: 16 },
+  infoBody: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20 },
+  hostCard: {
     flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: 20,
+    padding: 14,
+  },
+  hostAvatar: { width: 52, height: 52, borderRadius: 26 },
+  sectionTitle: { fontFamily: fonts.heavy, fontSize: 18, marginBottom: 12 },
+  featureGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  featureTile: {
+    width: '31%',
+    borderRadius: 18,
+    alignItems: 'center',
+    paddingTop: 14,
+    paddingBottom: 12,
+    paddingHorizontal: 6,
     gap: 8,
   },
+  // Artwork is 71×50. The design shows it 40 tall with the width left natural (~57).
+  featureIcon: { width: 57, height: 40 },
+  featureLabel: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 16, textAlign: 'center' },
+  about: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 24 },
+  readMore: { fontFamily: fonts.heavy, fontSize: 15, color: palette.teal, marginTop: 8 },
+  reviewHead: { marginBottom: 12 },
+  reviewRow: { gap: 12, paddingRight: 8 },
+  reviewCard: { width: 260, borderWidth: 1, borderRadius: 20, padding: 14, gap: 4 },
+  reviewName: { fontFamily: fonts.heavy, fontSize: 15 },
+  reviewMonth: { fontFamily: fonts.semibold, fontSize: 13 },
+  reviewBody: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20 },
+  mapWrap: { height: 190, borderRadius: 22, overflow: 'hidden' },
+  map: { flex: 1 },
+  mapChip: {
+    position: 'absolute',
+    left: 12,
+    bottom: 12,
+    backgroundColor: 'rgba(254,255,255,0.9)',
+    borderRadius: radius.button,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  mapChipText: { fontFamily: fonts.heavy, fontSize: 13, color: palette.nightRoad },
+  mapNote: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, marginTop: -10 },
   stickyHeader: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    backgroundColor: '#fff',
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#E8E8E8',
-    zIndex: 40,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.08,
-        shadowRadius: 6,
-      },
-      android: { elevation: 4 },
-    }),
   },
-  stickyHeaderInner: {
-    height: STICKY_HEADER_CONTENT,
+  stickyInner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 12,
-  },
-  stickyTitleWrap: {
-    ...StyleSheet.absoluteFillObject,
-    top: undefined,
-    bottom: 0,
-    height: STICKY_HEADER_CONTENT,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 96,
-  },
-  stickyTitle: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 16,
-    color: 'rgb(80,80,80)',
-    textAlign: 'center',
-  },
-  body: {
-    paddingHorizontal: 20 * scale,
-    paddingTop: 16,
-  },
-  pageTitle: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 22,
-    color: 'rgb(80,80,80)',
-    marginBottom: 8,
-  },
-  hostRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 16,
-  },
-  hostAvatar: {
-    width: 48,
+    paddingHorizontal: 16,
     height: 48,
-    borderRadius: 24,
-    backgroundColor: '#E0E0E0',
-    marginRight: 12,
   },
-  hostInfo: {
-    flex: 1,
-  },
-  hostNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 2,
-  },
-  hostName: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 16,
-    color: '#000',
-  },
-  hostNameArrow: {
-    marginLeft: 4,
-  },
-  hostLabel: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11,
-    color: '#9B9B9B',
-    letterSpacing: 0.2,
-  },
-  hostMeta: {
-    alignItems: 'flex-end',
-    marginRight: 8,
-  },
-  starRow: {
-    flexDirection: 'row',
-    gap: 2,
-    marginBottom: 4,
-  },
-  hostNewBadge: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 12,
-    color: COLORS.GREENY_BLUE_TWO,
-    letterSpacing: 0.3,
-    marginBottom: 4,
-  },
-  hostTrips: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 12,
-    color: '#9B9B9B',
-  },
-  guestReviewsSection: {
-    marginTop: 8 * scale,
-    paddingBottom: 8 * scale,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#E8E8E8',
-  },
-  guestReviewsHeader: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11 * scale,
-    color: '#000',
-    opacity: 0.65,
-    letterSpacing: 0.2,
-    marginBottom: 12 * scale,
-  },
-  guestReviewCard: {
-    marginBottom: 14 * scale,
-    paddingBottom: 12 * scale,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#F0F0F0',
-  },
-  guestReviewTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6 * scale,
-  },
-  guestReviewName: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 14 * scale,
-    color: '#333',
-  },
-  starRowSmall: {
-    flexDirection: 'row',
-    gap: 2,
-  },
-  guestReviewBody: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13 * scale,
-    color: '#666',
-    lineHeight: 18 * scale,
-  },
-  instantBookingBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 40,
-    borderRadius: 3,
-    backgroundColor: 'rgba(255, 247, 231, 0.413)',
-    marginTop: 16,
-    alignSelf: 'stretch',
-    gap: 6,
-  },
-  instantBookingIcon: {
-    width: 24,
-    height: 24,
-  },
-  instantBookingText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13,
-    color: COLORS.YELLOWISH_ORANGE,
-    letterSpacing: 0.2,
-  },
-  chooseDateBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: '100%',
-    height: 46,
-    borderRadius: 3,
-    backgroundColor: 'rgb(245, 255, 254)',
-    borderWidth: 1.1,
-    borderColor: COLORS.GREENY_BLUE_TWO,
-    marginTop: 16,
-    alignSelf: 'stretch',
-    gap: 6,
-  },
-  chooseDateText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13,
-    color: 'rgb(69, 168, 163)',
-    letterSpacing: 0.2,
-  },
-  chooseDateArrow: {
-    width: 6,
-    height: 9,
-  },
-  rentalDatesContainer: {
-    flexDirection: 'row',
-    width: '100%',
-    minHeight: 59,
-    backgroundColor: 'rgb(242, 242, 242)',
-    borderRadius: 7,
-    marginTop: 20,
-    alignSelf: 'stretch',
-    overflow: 'hidden',
-  },
-  rentalDateHalf: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    minWidth: 0,
-  },
-  rentalDatesDivider: {
-    width: 1,
-    backgroundColor: 'rgba(151, 151, 151, 0.21)',
-  },
-  sectionDivider: {
-    alignSelf: 'stretch',
-    width: '100%',
-    height: 2,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.GREENY_BLUE_TWO,
-    marginTop: 10,
-    marginBottom: 10,
-  },
-  rowDivider: {
-    alignSelf: 'stretch',
-    width: '100%',
-    height: 1,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgb(151, 151, 151)',
-    opacity: 0.35,
-  },
-  sectionMidDivider: {
-    alignSelf: 'stretch',
-    width: '100%',
-    height: 1,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgb(151, 151, 151)',
-    opacity: 0.35,
-    marginTop: 8,
-    marginBottom: 8,
-  },
-  dateBoxLabel: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13,
-    color: COLORS.GREENY_BLUE_TWO,
-    marginBottom: 4,
-  },
-  dateBoxValue: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11,
-    color: 'rgb(102, 102, 102)',
-    flexShrink: 1,
-  },
-  pickupBox: {
-    backgroundColor: '#F5F5F5',
-    borderRadius: 8,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    marginTop: 16,
-  },
-  pickupLabel: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13,
-    color: COLORS.GREENY_BLUE_TWO,
-    marginBottom: 6,
-  },
-  pickupValue: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 14,
-    color: 'rgb(80, 80, 80)',
-    lineHeight: 20,
-  },
-  restrictionsHeader: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11,
-    color: '#000',
-    opacity: 0.7,
-    marginTop: 24,
-    marginBottom: 8,
-  },
-  pricingHeader: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11,
-    color: '#000',
-    opacity: 0.7,
-    marginTop: 0,
-    marginBottom: 8,
-  },
-  restrictionsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 8,
-  },
-  restrictionsLabel: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13,
-    color: COLORS.GREENY_BLUE_TWO,
-    flex: 1,
-    paddingRight: 12,
-  },
-  restrictionsValue: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13,
-    color: '#9B9B9B',
-  },
-  pricingRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 6,
-  },
-  pricingLabel: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13,
-    color: COLORS.GREENY_BLUE_TWO,
-    flex: 1,
-    paddingRight: 12,
-  },
-  carFeaturesHeader: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11,
-    color: '#000',
-    opacity: 0.7,
-    marginTop: 20,
-    marginBottom: 6,
-  },
-  descriptionHeader: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13,
-    color: COLORS.GREENY_BLUE_TWO,
-    marginTop: 20,
-    marginBottom: 0,
-  },
-  pickupHeaderAboveMap: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13,
-    color: COLORS.GREENY_BLUE_TWO,
-    marginTop: 20,
-    marginBottom: 0,
-  },
-  featureGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    marginTop: 8 * scale,
-  },
-  featureTile: {
-    width: CARD_SIZE,
-    height: CARD_SIZE,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 8 * scale,
-    borderWidth: 1,
-    borderColor: '#E5E5E5',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12 * scale,
-  },
-  featureTileText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 9 * scale,
-    color: '#4A4A4A',
-    textAlign: 'center',
-    letterSpacing: 0.2,
-    paddingHorizontal: 4,
-  },
-  descriptionText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13,
-    color: 'rgb(100, 97, 97)',
-    lineHeight: 20,
-  },
-  viewMoreWrap: {
-    marginTop: 8,
-    alignSelf: 'center',
-  },
-  viewMoreText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11,
-    color: COLORS.YELLOWISH_ORANGE,
-    letterSpacing: 0.2,
-  },
-  mapPlaceholder: {
-    width: screenWidth,
-    height: 200,
-    backgroundColor: '#E8F4F4',
-    overflow: 'hidden',
-    marginBottom: 12,
-    marginHorizontal: -20 * scale,
-  },
-  checkoutBar: {
+  stickyTitleWrap: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 14 },
+  stickyTitle: { fontFamily: fonts.heavy, fontSize: 16, maxWidth: '46%' },
+  bottomBar: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
     flexDirection: 'row',
-    zIndex: 50,
-    elevation: 50,
-    shadowColor: '#000',
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: -2 },
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: 12,
   },
-  checkoutBtn: {
-    width: 168,
-    backgroundColor: COLORS.YELLOWISH_ORANGE,
+  priceBlock: { flex: 1, minWidth: 0 },
+  priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
+  dayPrice: { fontFamily: fonts.display, fontSize: 22 },
+  perDay: { fontFamily: fonts.semibold, fontSize: 14 },
+  offPill: { marginLeft: 6, backgroundColor: palette.yellow, borderRadius: radius.button, paddingHorizontal: 8, paddingVertical: 2 },
+  offText: { fontFamily: fonts.heavy, fontSize: 12, color: palette.nightRoad },
+  dateLink: { fontFamily: fonts.semibold, fontSize: 14, textDecorationLine: 'underline', marginTop: 2 },
+  struck: { textDecorationLine: 'line-through', fontFamily: fonts.semibold },
+  continueBtn: {
+    minWidth: 132,
+    paddingHorizontal: 22,
+    height: 54,
+    borderRadius: radius.button,
+    backgroundColor: palette.teal,
     alignItems: 'center',
     justifyContent: 'center',
-    // Optical center of the arrow shape (chevron overhangs to the right).
-    paddingRight: 22,
-    position: 'relative',
-    zIndex: 2,
   },
-  checkoutBtnText: {
-    fontFamily: 'GothamRounded-Book',
-    fontSize: 17,
-    color: '#fff',
-    letterSpacing: 0.9,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  checkoutArrowTip: {
-    position: 'absolute',
-    right: -30,
-    top: 0,
-    width: 0,
-    height: 0,
-    borderLeftWidth: 30,
-    borderTopColor: 'transparent',
-    borderBottomColor: 'transparent',
-    borderLeftColor: COLORS.YELLOWISH_ORANGE,
-  },
-  priceBadge: {
-    flex: 1,
-    backgroundColor: COLORS.GREENY_BLUE_TWO,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 8,
-  },
-  priceBadgeText: {
-    textAlign: 'center',
-  },
-  priceBadgeMain: {
-    fontFamily: 'GothamRounded-Book',
-    fontSize: 21,
-    color: '#fff',
-    letterSpacing: -0.2,
-  },
-  priceBadgeDay: {
-    fontFamily: 'GothamRounded-Book',
-    fontSize: 12,
-    color: '#fff',
-    letterSpacing: -0.1,
-  },
+  continueLabel: { fontFamily: fonts.heavy, fontSize: 17, color: palette.white },
 });

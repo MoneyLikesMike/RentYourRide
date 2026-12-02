@@ -1,0 +1,15 @@
+appId: com.rentyourride.ios
+---
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: ".*QA Ride.*"
+    timeout: 15000
+- tapOn: ".*QA Ride.*"
+- scrollUntilVisible:
+    element: "Approve extension"
+    direction: DOWN
+    timeout: 25000
+- tapOn: "Approve extension"
+- extendedWaitUntil:
+    visible: "Upcoming|On the road|.*QA Ride.*"
+    timeout: 20000

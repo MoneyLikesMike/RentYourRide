@@ -1,0 +1,12 @@
+appId: com.rentyourride.ios
+---
+- tapOn:
+    point: "8%,11%"
+- extendedWaitUntil:
+    visible: "Upcoming|On the road|Host"
+    timeout: 15000
+- tapOn: ".*QA Ride.*"
+- extendedWaitUntil:
+    visible: "Approve extension|Decline extension"
+    timeout: 20000
+- tapOn: "Approve extension"

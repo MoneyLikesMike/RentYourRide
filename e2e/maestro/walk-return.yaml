@@ -1,0 +1,14 @@
+appId: com.rentyourride.ios
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Trips"
+    timeout: 90000
+- tapOn: "Trips"
+- extendedWaitUntil:
+    visible: "End trip|Start check-in|Section 3 QA Ride.*"
+    timeout: 40000
+- tapOn: "End trip|Trip details|Start check-in|Section 3 QA Ride.*"
+- extendedWaitUntil:
+    visible: "End trip|Start check-in|On the road"
+    timeout: 30000

@@ -1,4 +1,8 @@
-import { AppRegistry, ScrollView, FlatList } from 'react-native';
+import { AppRegistry, LogBox, ScrollView, FlatList } from 'react-native';
+
+if (typeof __DEV__ !== 'undefined' && __DEV__) {
+  LogBox.ignoreAllLogs();
+}
 
 import App from './App';
 

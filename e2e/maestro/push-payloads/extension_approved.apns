@@ -1,0 +1,8 @@
+{
+  "aps": {
+    "alert": { "title": "Extension approved", "body": "Section approved: your trip now ends Sat, Dec 5, 10:30 PM" },
+    "sound": "default"
+  },
+  "type": "extension_approved",
+  "bookingId": "BOOKING_ID"
+}

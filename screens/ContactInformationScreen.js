@@ -17,6 +17,7 @@ import PasswordChangeSuccessScreen from './PasswordChangeSuccessScreen';
 import ChangePhoneNumberScreen from './ChangePhoneNumberScreen';
 import PhoneVerificationScreen from './PhoneVerificationScreen';
 import LicenseAlreadyApprovedModal from '../components/LicenseAlreadyApprovedModal';
+import { beginLicenceCheck } from '../services/diditLicenseFlow';
 
 const BASE_WIDTH = 375;
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -198,7 +199,7 @@ export default function ContactInformationScreen({ navigation }) {
               </TouchableOpacity>
             ) : (
               <TouchableOpacity
-                onPress={() => navigation.navigate('AddPhoneNumberScreen')}
+                onPress={() => navigation.navigate('VerifyPhone', { mode: 'contact' })}
               >
                 <Text style={styles.changeButton}>Verify</Text>
               </TouchableOpacity>
@@ -221,7 +222,9 @@ export default function ContactInformationScreen({ navigation }) {
                   setShowLicenseUpdateConfirm(true);
                   return;
                 }
-                navigation.navigate('LicenseVerificationScreen');
+                beginLicenceCheck(navigation).catch((e) => {
+                  Alert.alert('Could not start verification', e?.message || 'Please try again later.');
+                });
               }}
             >
               <Text style={styles.changeButton}>{user.license ? 'Change' : 'Add'}</Text>
@@ -338,7 +341,9 @@ export default function ContactInformationScreen({ navigation }) {
         onCancel={() => setShowLicenseUpdateConfirm(false)}
         onUpdate={() => {
           setShowLicenseUpdateConfirm(false);
-          navigation.navigate('LicenseVerificationScreen');
+          beginLicenceCheck(navigation).catch((e) => {
+            Alert.alert('Could not start verification', e?.message || 'Please try again later.');
+          });
         }}
       />
     </View>

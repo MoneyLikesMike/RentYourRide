@@ -1,0 +1,65 @@
+appId: com.rentyourride.ios
+---
+- tapOn: "Trips"
+- extendedWaitUntil:
+    visible: ".*Dec 2.*"
+    timeout: 20000
+- tapOn: ".*Dec 2.*"
+- extendedWaitUntil:
+    visible: "Start check-in"
+    timeout: 20000
+- tapOn: "Start check-in"
+- runFlow:
+    when:
+      visible: "Allow camera"
+    commands:
+      - tapOn: "Allow camera"
+- extendedWaitUntil:
+    visible: "Take photo"
+    timeout: 20000
+- repeat:
+    times: 6
+    commands:
+      - tapOn:
+          id: "checkin-shutter"
+      - extendedWaitUntil:
+          visible: "PHOTO .*"
+          timeout: 20000
+- tapOn:
+    id: "checkin-shutter"
+- extendedWaitUntil:
+    visible: "¾"
+    timeout: 15000
+- tapOn: "¾"
+- tapOn: "Next"
+- tapOn:
+    id: "checkin-shutter"
+- extendedWaitUntil:
+    visible: "Reading.*"
+    timeout: 15000
+- tapOn: "Reading.*"
+- eraseText
+- inputText: "48210"
+- tapOn: "Next"
+- tapOn:
+    id: "checkin-shutter"
+- tapOn:
+    id: "checkin-shutter"
+- extendedWaitUntil:
+    visible: "Photos done"
+    timeout: 20000
+- tapOn: "Next: sign the agreement"
+- extendedWaitUntil:
+    visible: "Sign with your full name"
+    timeout: 90000
+- scrollUntilVisible:
+    element: "Full name, as on your licence"
+    direction: DOWN
+- tapOn: "Full name, as on your licence"
+- inputText: "Michael Okoye"
+- hideKeyboard
+- tapOn: ".*I agree to it.*"
+- tapOn: "Sign and start my trip"
+- extendedWaitUntil:
+    visible: "You're on your way!"
+    timeout: 40000

@@ -1,0 +1,5 @@
+appId: com.rentyourride.ios
+---
+- swipe:
+    direction: UP
+    duration: 400

@@ -1,0 +1,10 @@
+appId: com.rentyourride.ios
+---
+- scrollUntilVisible:
+    element: "Inspect the return"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Inspect the return"
+- extendedWaitUntil:
+    visible: "Anything to charge.*|No charges, close trip|Send .* in charges"
+    timeout: 20000

@@ -1,0 +1,27 @@
+appId: com.rentyourride.ios
+---
+- runFlow:
+    when:
+      visible: "Create your account"
+    commands:
+      - tapOn:
+          point: "9%,11%"
+- runFlow:
+    when:
+      visible: "Continue with email"
+    commands:
+      - tapOn: "Log in"
+- extendedWaitUntil:
+    visible: "Log in to pick up where you left off."
+    timeout: 15000
+- tapOn: "Email Email"
+- eraseText
+- inputText: ${EMAIL}
+- tapOn: "Password Password Show password"
+- eraseText
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn: "Log in"
+- extendedWaitUntil:
+    notVisible: "Log in to pick up where you left off."
+    timeout: 20000

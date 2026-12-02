@@ -29,6 +29,8 @@ export function filterBookingsForHost(bookings, listings, firstName, lastName, a
   );
 
   return (bookings || []).filter((b) => {
+    // A saved request is waiting on the guest's licence. The host is not told yet.
+    if (b.status === 'awaiting_verification') return false;
     // Never show the current user's guest trip on the HOST tab.
     if (authUserId && b.guestUserId && String(b.guestUserId) === String(authUserId)) {
       return false;

@@ -24,10 +24,10 @@ export async function createBooking(body, idempotencyKey) {
   });
 }
 
-export async function cancelBooking(id) {
+export async function cancelBooking(id, cancelReason) {
   return apiFetch(`/v1/bookings/${encodeURIComponent(id)}/cancel`, {
     method: 'POST',
-    json: {},
+    json: cancelReason ? { cancelReason } : {},
   });
 }
 
@@ -87,8 +87,73 @@ export async function signAgreement(id, body) {
   });
 }
 
+export async function saveReadings(id, body) {
+  return apiFetch(`/v1/bookings/${encodeURIComponent(id)}/readings`, {
+    method: 'POST',
+    json: body,
+  });
+}
+
+async function localUploadUri(uri) {
+  if (typeof uri !== 'string' || !uri) {
+    throw new Error('The photo did not save. Take it again.');
+  }
+  if (!/^https?:/i.test(uri)) return uri;
+  // Metro serves the simulator's example frames over http. The native
+  // uploader only sends bytes for a local file, so cache one first.
+  const { downloadAsync } = require('expo-asset/build/ExpoAsset');
+  const local = await downloadAsync(uri, null, 'jpg');
+  if (!local) throw new Error('The photo did not save. Take it again.');
+  return local;
+}
+
+export async function uploadConditionPhoto(id, file) {
+  const uri = await localUploadUri(file.uri);
+  const form = new FormData();
+  form.append('file', {
+    uri,
+    name: file.name || 'photo.jpg',
+    type: file.type || 'image/jpeg',
+  });
+  const saved = await apiFetch(`/v1/bookings/${encodeURIComponent(id)}/condition-photos/file`, {
+    method: 'POST',
+    formData: form,
+  });
+  if (!saved?.uri || typeof saved.uri !== 'string') {
+    throw new Error('The photo did not save. Take it again.');
+  }
+  const check = await fetch(saved.uri);
+  const body = await check.arrayBuffer();
+  if (!check.ok || body.byteLength < 32) {
+    throw new Error('The photo did not save. Take it again.');
+  }
+  return saved;
+}
+
 export async function addConditionPhotos(id, body) {
   return apiFetch(`/v1/bookings/${encodeURIComponent(id)}/condition-photos`, {
+    method: 'POST',
+    json: body,
+  });
+}
+
+export async function previewAfterTripCharges(id) {
+  return apiFetch(`/v1/bookings/${encodeURIComponent(id)}/after-trip-charges/preview`);
+}
+
+export async function submitAfterTripCharges(id, items) {
+  return apiFetch(`/v1/bookings/${encodeURIComponent(id)}/after-trip-charges`, {
+    method: 'POST',
+    json: { items },
+  });
+}
+
+export async function requestAfterTripHelp(id) {
+  return apiFetch(`/v1/bookings/${encodeURIComponent(id)}/after-trip-charges/help`, { method: 'POST' });
+}
+
+export async function submitReport(id, body) {
+  return apiFetch(`/v1/bookings/${encodeURIComponent(id)}/reports`, {
     method: 'POST',
     json: body,
   });

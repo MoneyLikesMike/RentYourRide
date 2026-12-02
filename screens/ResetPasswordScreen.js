@@ -1,306 +1,149 @@
-import React, { useState } from 'react';
-import { uiScale } from '../utils/uiScale';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  TextInput,
-  Dimensions,
-  KeyboardAvoidingView,
-  Platform,
-  ActivityIndicator,
-} from 'react-native';
+import { useState } from 'react';
+import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { COLORS } from '../constants/colors';
-import { FONTS } from '../constants/fonts';
+import BottomActions from '../components/ui/BottomActions';
+import Button from '../components/ui/Button';
+import ScreenHeader from '../components/ui/ScreenHeader';
+import TextField from '../components/ui/TextField';
+import TitleBlock from '../components/ui/TitleBlock';
+import { useRiseIn } from '../components/ui/useRiseIn';
+import { useThemeColors } from '../constants/theme';
 import { resetPassword } from '../services/authApi';
 import PasswordChangeSuccessScreen from './PasswordChangeSuccessScreen';
-
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
-const scale = uiScale;
+import ResetLinkExpiredScreen from './ResetLinkExpiredScreen';
 
 export default function ResetPasswordScreen() {
   const navigation = useNavigation();
   const route = useRoute();
+  const colors = useThemeColors();
   const token = String(route.params?.token || '').trim();
-
-  const [newPassword, setNewPassword] = useState('');
-  const [reenterPassword, setReenterPassword] = useState('');
-  const [newPasswordError, setNewPasswordError] = useState('');
-  const [reenterPasswordError, setReenterPasswordError] = useState('');
-  const [formError, setFormError] = useState('');
-  const [showNewPassword, setShowNewPassword] = useState(false);
-  const [showReenterPassword, setShowReenterPassword] = useState(false);
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
+  const [confirmError, setConfirmError] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const [expired, setExpired] = useState(!token);
+  const titleStyle = useRiseIn(0);
+  const fieldsStyle = useRiseIn(1);
 
-  const handleSave = async () => {
+  const save = async () => {
     let valid = true;
-    setFormError('');
-    if (!token) {
-      setFormError('Open the reset link from your email to continue.');
-      return;
-    }
-    if (newPassword.length < 8) {
-      setNewPasswordError('New password must be at least 8 characters');
+    if (password.length < 8) {
+      setPasswordError('Make it at least 8 characters.');
       valid = false;
     } else {
-      setNewPasswordError('');
+      setPasswordError('');
     }
-    if (reenterPassword !== newPassword) {
-      setReenterPasswordError('Passwords do not match');
+    if (confirm !== password) {
+      setConfirmError("Passwords don't match.");
       valid = false;
     } else {
-      setReenterPasswordError('');
+      setConfirmError('');
     }
     if (!valid) return;
 
     setBusy(true);
     try {
-      await resetPassword(token, newPassword);
+      await resetPassword(token, password);
       setDone(true);
-    } catch (e) {
-      setFormError(e?.message || 'Invalid or expired reset link.');
+    } catch (err) {
+      const message = err?.message || '';
+      if (/invalid or expired/i.test(message) || err?.status === 401) {
+        setExpired(true);
+      } else {
+        setPasswordError(message || 'Could not save that password.');
+      }
     } finally {
       setBusy(false);
     }
   };
 
+  if (expired) return <ResetLinkExpiredScreen />;
   if (done) {
     return (
       <PasswordChangeSuccessScreen
-        navigation={{
-          goBack: () => navigation.navigate('AuthScreen', { tab: 'login' }),
-        }}
+        navigation={{ goBack: () => navigation.navigate('AuthScreen', { tab: 'login' }) }}
       />
     );
   }
 
   return (
-    <View style={styles.overlay}>
-      <KeyboardAvoidingView
-        style={styles.modal}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <TouchableOpacity
-          style={styles.exitButton}
-          onPress={() => navigation.goBack()}
-          accessibilityLabel="Close"
-        >
-          <View style={styles.exitXContainer}>
-            <View style={styles.exitXLine} />
-            <View style={[styles.exitXLine, styles.exitXLineReverse]} />
-          </View>
-        </TouchableOpacity>
-
-        <Text style={styles.header}>Set up password</Text>
-
-        {!token ? (
-          <Text style={styles.errorText}>
-            Open the reset link from your email to continue.
-          </Text>
-        ) : null}
-
-        <Text style={styles.label}>New password</Text>
-        <View style={styles.inputContainer}>
-          <TextInput
-            style={styles.input}
-            value={newPassword}
-            onChangeText={setNewPassword}
-            placeholder="New password"
-            placeholderTextColor={'rgb(191,191,191)'}
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScreenHeader onBack={() => navigation.goBack()} accessibilityLabel="Back" />
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+        <Animated.View style={titleStyle}>
+          <TitleBlock title="Set a new password" subtitle="Make it at least 8 characters." />
+        </Animated.View>
+        <Animated.View style={[styles.fields, fieldsStyle]}>
+          <TextField
+            label="New password"
+            value={password}
+            onChangeText={(value) => {
+              setPassword(value);
+              setPasswordError('');
+            }}
+            autoFocus
+            secureTextEntry={!showPassword}
             autoCapitalize="none"
-            secureTextEntry={!showNewPassword}
+            textContentType="newPassword"
+            autoComplete="password-new"
+            error={passwordError}
+            trailing={
+              <Eye
+                shown={showPassword}
+                onPress={() => setShowPassword((value) => !value)}
+                color={colors.textTertiary}
+              />
+            }
           />
-          {newPassword.length > 0 ? (
-            <TouchableOpacity
-              style={styles.showHideBtn}
-              onPress={() => setShowNewPassword(!showNewPassword)}
-            >
-              <Text style={styles.showHideText}>
-                {showNewPassword ? 'Hide' : 'Show'}
-              </Text>
-            </TouchableOpacity>
-          ) : null}
-        </View>
-        {newPasswordError ? (
-          <Text style={styles.errorText}>{newPasswordError}</Text>
-        ) : null}
-
-        <Text style={styles.label}>Re-enter password</Text>
-        <View style={styles.inputContainer}>
-          <TextInput
-            style={styles.input}
-            value={reenterPassword}
-            onChangeText={setReenterPassword}
-            placeholder="Re-enter password"
-            placeholderTextColor={'rgb(191,191,191)'}
+          <TextField
+            label="Confirm password"
+            value={confirm}
+            onChangeText={(value) => {
+              setConfirm(value);
+              setConfirmError('');
+            }}
+            secureTextEntry={!showConfirm}
             autoCapitalize="none"
-            secureTextEntry={!showReenterPassword}
+            textContentType="newPassword"
+            autoComplete="password-new"
+            error={confirmError || undefined}
+            trailing={
+              <Eye
+                shown={showConfirm}
+                onPress={() => setShowConfirm((value) => !value)}
+                color={colors.textTertiary}
+              />
+            }
           />
-          {reenterPassword.length > 0 ? (
-            <TouchableOpacity
-              style={styles.showHideBtn}
-              onPress={() => setShowReenterPassword(!showReenterPassword)}
-            >
-              <Text style={styles.showHideText}>
-                {showReenterPassword ? 'Hide' : 'Show'}
-              </Text>
-            </TouchableOpacity>
-          ) : null}
-        </View>
-        {reenterPasswordError ? (
-          <Text style={styles.errorText}>{reenterPasswordError}</Text>
-        ) : null}
-        {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
-
-        <View style={styles.bottomContainer}>
-          <TouchableOpacity
-            style={styles.doneButton}
-            onPress={handleSave}
-            disabled={busy}
-          >
-            {busy ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.doneButtonText}>Save</Text>
-            )}
-          </TouchableOpacity>
-        </View>
-      </KeyboardAvoidingView>
+        </Animated.View>
+      </ScrollView>
+      <BottomActions>
+        <Button label="Save password" loading={busy} onPress={save} />
+      </BottomActions>
     </View>
   );
 }
 
+function Eye({ shown, onPress, color }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={shown ? 'Hide password' : 'Show password'}
+      onPress={onPress}
+      hitSlop={8}
+    >
+      <Ionicons name={shown ? 'eye-off-outline' : 'eye-outline'} size={20} color={color} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    width: SCREEN_WIDTH,
-    height: SCREEN_HEIGHT,
-    backgroundColor: '#fff',
-  },
-  modal: {
-    backgroundColor: '#fff',
-    paddingHorizontal: 24,
-    paddingTop: 24,
-    paddingBottom: 40,
-    flex: 1,
-    width: '100%',
-  },
-  exitButton: {
-    position: 'absolute',
-    top: 24,
-    left: 35,
-    width: 21,
-    height: 21,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 10,
-  },
-  exitXContainer: {
-    width: 21,
-    height: 21,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  exitXLine: {
-    position: 'absolute',
-    width: 21,
-    height: 3,
-    backgroundColor: COLORS.MANGO_TWO,
-    borderRadius: 2,
-    transform: [{ rotate: '45deg' }],
-  },
-  exitXLineReverse: {
-    transform: [{ rotate: '-45deg' }],
-  },
-  header: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 22,
-    color: 'rgb(14,38,43)',
-    textAlign: 'left',
-    marginTop: 48,
-    marginBottom: 24,
-    width: 305,
-  },
-  label: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11,
-    color: COLORS.BLACK,
-    letterSpacing: 0.2,
-    opacity: 0.7,
-    marginBottom: 11,
-    marginTop: 8,
-    textTransform: 'uppercase',
-  },
-  inputContainer: {
-    width: 273 * scale,
-    height: 49 * scale,
-    backgroundColor: 'rgba(249,249,249,0.3441917782738095)',
-    borderRadius: 5 * scale,
-    borderWidth: 1,
-    borderColor: 'rgb(163,163,163)',
-    marginBottom: 24,
-    justifyContent: 'center',
-    opacity: 0.95,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  input: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 14 * scale,
-    color: COLORS.BLACK,
-    height: 49 * scale,
-    paddingHorizontal: 12 * scale,
-    opacity: 0.7,
-    flex: 1,
-  },
-  showHideBtn: {
-    padding: 4 * scale,
-    position: 'absolute',
-    right: 8 * scale,
-    top: 0,
-    bottom: 0,
-    justifyContent: 'center',
-  },
-  showHideText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 12 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-  },
-  bottomContainer: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 56,
-    alignItems: 'center',
-  },
-  doneButton: {
-    width: 250,
-    height: 50,
-    backgroundColor: COLORS.GREENY_BLUE_TWO,
-    borderRadius: 25,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  doneButtonText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 16,
-    color: 'rgb(247,247,247)',
-    letterSpacing: 0.2,
-    textAlign: 'center',
-    width: 170,
-    height: 22,
-  },
-  errorText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 12,
-    color: 'rgb(233,128,128)',
-    letterSpacing: 0.2,
-    marginBottom: 8,
-    marginLeft: 2,
-    textAlign: 'left',
-  },
+  screen: { flex: 1 },
+  content: { paddingHorizontal: 20, paddingTop: 12, gap: 22 },
+  fields: { gap: 14 },
 });

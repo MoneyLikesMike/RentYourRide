@@ -19,6 +19,41 @@ const HOST_CONTACT_STATUSES: ReadonlySet<BookingStatus> = new Set([
   'completed',
 ]);
 
+/** Exact pickup / delivery address. Guests receive it only after the host has confirmed. */
+const TRIP_ADDRESS_STATUSES: ReadonlySet<BookingStatus> = new Set([
+  'confirmed',
+  'checkin_pending',
+  'active',
+  'extension_pending',
+  'extended',
+  'extension_declined',
+  'checkout_pending',
+  'completed',
+]);
+
+export function guestSeesTripAddress(status: BookingStatus): boolean {
+  return TRIP_ADDRESS_STATUSES.has(status);
+}
+
+export function redactTripAddressForGuest<
+  T extends {
+    pickupAddress?: string;
+    dropoffAddress?: string | null;
+    listingSnapshot?: Record<string, unknown>;
+  },
+>(dto: T, status: BookingStatus, viewerIsHost: boolean): T {
+  if (viewerIsHost || guestSeesTripAddress(status)) return dto;
+  const next: T = { ...dto };
+  delete next.pickupAddress;
+  delete next.dropoffAddress;
+  if (next.listingSnapshot && typeof next.listingSnapshot === 'object') {
+    const snap = { ...next.listingSnapshot };
+    delete snap.pickupAddress;
+    next.listingSnapshot = snap;
+  }
+  return next;
+}
+
 const TRIP_LIVE_STATUSES: ReadonlySet<BookingStatus> = new Set([
   'checkin_pending',
   'active',

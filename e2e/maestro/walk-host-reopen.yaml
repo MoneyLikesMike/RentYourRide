@@ -1,0 +1,16 @@
+appId: com.rentyourride.ios
+---
+- swipe:
+    start: "50%, 30%"
+    end: "50%, 80%"
+- swipe:
+    start: "50%, 30%"
+    end: "50%, 80%"
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: "On the road|Upcoming"
+    timeout: 15000
+- tapOn: ".*QA Ride.*"
+- extendedWaitUntil:
+    visible: "Approve extension|Decline extension|Michael's trip"
+    timeout: 20000

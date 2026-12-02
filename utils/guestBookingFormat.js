@@ -1,3 +1,5 @@
+import { tripWallDate } from './tripLocalDate';
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export function ordinal(n) {
@@ -10,29 +12,34 @@ export function ordinal(n) {
 }
 
 export function formatCardDateRange(bookingDates) {
-  const start = bookingDates?.start;
-  const end = bookingDates?.end;
-  if (start == null || end == null) return '';
-  const s = new Date(start);
-  const e = new Date(end);
-  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return '';
-  const startStr = formatBookingLineFromDate(s, bookingDates?.startTime);
-  const endStr = formatBookingLineFromDate(e, bookingDates?.endTime);
+  const start = tripWallDate(bookingDates, 'start');
+  const end = tripWallDate(bookingDates, 'end');
+  if (!start || !end) return '';
+  const startStr = formatBookingLine(start, bookingDates, 'start');
+  const endStr = formatBookingLine(end, bookingDates, 'end');
   return `From ${startStr} - ${endStr}`;
 }
 
-function formatBookingLineFromDate(d, timeOverride) {
-  const mon = MONTHS[d.getMonth()];
-  const day = ordinal(d.getDate());
-  if (timeOverride && typeof timeOverride === 'string') {
-    return `${mon} ${day} ${timeOverride.replace(/\s/g, '')}`;
+function formatBookingLine(wall, bookingDates, which) {
+  const mon = MONTHS[wall.m - 1];
+  const day = ordinal(wall.d);
+  const override = which === 'end' ? bookingDates?.endTime : bookingDates?.startTime;
+  if (override && typeof override === 'string' && override.trim()) {
+    return `${mon} ${day} ${override.replace(/\s/g, '')}`;
   }
-  let hours = d.getHours();
-  const minutes = d.getMinutes();
-  const ampm = hours >= 12 ? 'PM' : 'AM';
-  hours = hours % 12 || 12;
-  const minP = minutes < 10 ? `0${minutes}` : `${minutes}`;
-  return `${mon} ${day} ${hours}:${minP}${ampm}`;
+  const ms = Number(bookingDates?.[which === 'end' ? 'end' : 'start']);
+  if (!Number.isFinite(ms)) return `${mon} ${day}`;
+  const tz = bookingDates?.timeZone || 'America/Winnipeg';
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: tz,
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  }).formatToParts(new Date(ms));
+  const hour = parts.find((part) => part.type === 'hour')?.value || '';
+  const minute = parts.find((part) => part.type === 'minute')?.value || '00';
+  const dayPeriod = (parts.find((part) => part.type === 'dayPeriod')?.value || '').toUpperCase();
+  return `${mon} ${day} ${hour}:${minute}${dayPeriod}`;
 }
 
 /** Check-in intro line, e.g. "Jan 26th, 2019 - 9:00 AM" */

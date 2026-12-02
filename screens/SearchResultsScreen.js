@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { uiScale } from '../utils/uiScale';
 import {
   View,
@@ -21,12 +21,26 @@ import { Svg, Path } from 'react-native-svg';
 import { COLORS } from '../constants/colors';
 import { FONTS } from '../constants/fonts';
 import { useFavorites } from '../context/FavoritesContext';
+import { useAuth } from '../context/AuthContext';
+import { askForAccount } from '../utils/guestIntent';
 import { useListings } from '../context/ListingsContext';
-import ListingCard from '../components/ListingCard';
+import RideCard from '../components/ui/RideCard';
+import { ResultsLoadingCards } from '../components/home/HomeLoadingStrips';
+import InstantBolt from '../components/ui/InstantBolt';
+import IconButton from '../components/ui/IconButton';
+import Chip from '../components/ui/Chip';
+import ResultsFiltersSheet from '../components/ResultsFiltersSheet';
+import ResultsMap from '../components/ResultsMap';
+import { fonts, palette, radius, shadow, useThemeColors } from '../constants/theme';
+import {
+  formatListingVehicleType,
+  getListingDistanceFromOrigin,
+} from '../utils/listingCardMeta';
 import GooglePlacesAutocompleteField from '../components/GooglePlacesAutocompleteField';
 import { resolveCurrentLocationQueryWithAlert, getCurrentCoordinates } from '../utils/currentLocation';
 import { formatLocationLabel, resolveSearchCity, isMarketplaceListing } from '../utils/searchLocation';
 import { formatSearchPlaceLabel } from '../utils/formatSearchPlaceLabel';
+import { extractProvinceCode } from '../utils/approximateLocation';
 import { searchListings } from '../services/listingsApi';
 import {
   createDefaultBookingDates,
@@ -43,7 +57,6 @@ const REFINE_SCROLL_CONTENT_MIN_HEIGHT = screenHeight * 0.55;
 const REFINE_CAR_FEATURE_CARD_SIZE = (screenWidth - 40 * scale - 2 * 12 * scale) / 3;
 const PRICE_THUMB_SIZE = 18;
 const PRICE_MAX_VALUE = 199; // matches C$0 - C$199+/DAY label
-const KM_SLIDER_MAX = 500; // 0 - 500 KM/DAY
 
 const DEFAULT_BOOKING_DATES = createDefaultBookingDates();
 const DISTANCE_VALUES = [50, 100, 250, 500, 1000, 'prov', 'national'];
@@ -61,20 +74,18 @@ const VEHICLE_TYPE_OPTIONS = [
 ];
 const CAR_FEATURES_LIST = [
   { key: 'navigation', label: 'NAVIGATION', icon: require('../assets/icons/gps.png') },
-  { key: 'remoteStart', label: 'REMOTE START', icon: require('../assets/icons/controller.png') },
-  { key: 'backUpCamera', label: 'BACK UP CAMERA', icon: require('../assets/icons/record.png') },
-  { key: 'audioInput', label: 'AUDIO INPUT', icon: require('../assets/icons/audioJack.png') },
-  { key: 'usb', label: 'USB', icon: require('../assets/icons/usb.png') },
   { key: 'bluetooth', label: 'BLUETOOTH', icon: require('../assets/icons/bluetooth.png') },
-  { key: 'petFriendly', label: 'PET FRIENDLY', icon: require('../assets/icons/medal1.png') },
-  { key: 'convertible', label: 'CONVERTIBLE', icon: require('../assets/icons/cabriolet.png') },
-  { key: 'sunroof', label: 'SUNROOF', icon: require('../assets/icons/sunroof.png') },
+  { key: 'backUpCamera', label: 'BACK UP CAMERA', icon: require('../assets/icons/record.png') },
   { key: 'heatedSeats', label: 'HEATED SEATS', icon: require('../assets/icons/heat.png') },
   { key: 'snowTires', label: 'SNOW TIRES', icon: require('../assets/icons/tire.png') },
   { key: 'allWheelDrive', label: 'ALL-WHEEL DRIVE', icon: require('../assets/icons/chassis.png') },
+  { key: 'remoteStart', label: 'REMOTE START', icon: require('../assets/icons/controller.png') },
+  { key: 'audioInput', label: 'AUDIO INPUT', icon: require('../assets/icons/audioJack.png') },
+  { key: 'usb', label: 'USB', icon: require('../assets/icons/usb.png') },
+  { key: 'petFriendly', label: 'PET FRIENDLY', icon: require('../assets/icons/medal1.png') },
+  { key: 'convertible', label: 'CONVERTIBLE', icon: require('../assets/icons/cabriolet.png') },
+  { key: 'sunroof', label: 'SUNROOF', icon: require('../assets/icons/sunroof.png') },
 ];
-const CAR_FEATURES_INITIAL_COUNT = 6;
-
 const COLOR_OPTIONS = [
   { name: 'White', value: '#FFFFFF' },
   { name: 'Black', value: '#000000' },
@@ -93,8 +104,132 @@ const COLOR_OPTIONS = [
   { name: 'Burgundy', value: '#800020' },
 ];
 
+const TYPE_MATCH = {
+  CARS: ['Car', 'Sedan'],
+  SUVS: ['SUV'],
+  PICKUP: ['Pickup'],
+  VAN: ['Van'],
+  'COMMERCIAL\nTRUCK': ['Truck'],
+  MOTORHOME: ['Motorhome'],
+  'MOPEDS\nAND MOTORCYCLES': ['Motorcycle'],
+  BUSES: ['Bus'],
+};
+
+const VEHICLE_SHORT = {
+  CARS: 'Cars',
+  SUVS: 'SUVs',
+  PICKUP: 'Pickups',
+  VAN: 'Vans',
+  'COMMERCIAL\nTRUCK': 'Trucks',
+  MOTORHOME: 'Motorhomes',
+  'MOPEDS\nAND MOTORCYCLES': 'Motorcycles',
+  BUSES: 'Buses',
+};
+
+const FEATURE_SHORT = {
+  navigation: 'Navigation',
+  remoteStart: 'Remote start',
+  backUpCamera: 'Back-up camera',
+  audioInput: 'Audio input',
+  usb: 'USB',
+  bluetooth: 'Bluetooth',
+  petFriendly: 'Pet friendly',
+  convertible: 'Convertible',
+  sunroof: 'Sunroof',
+  heatedSeats: 'Heated seats',
+  snowTires: 'Snow tires',
+  allWheelDrive: 'All-wheel drive',
+};
+
+function listingField(listing, keys) {
+  const sources = [listing?.vehicleData, listing];
+  for (const source of sources) {
+    if (!source || typeof source !== 'object') continue;
+    for (const key of keys) {
+      const value = source[key];
+      if (value == null) continue;
+      const text = String(value).trim();
+      if (text) return text;
+    }
+  }
+  return '';
+}
+
+function uniqueListingValues(listings, pick) {
+  const values = new Set();
+  listings.forEach((listing) => {
+    const value = pick(listing);
+    if (value) values.add(value);
+  });
+  return [...values].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
+function displayVehicleName(value) {
+  const text = String(value || '').trim();
+  if (!text || text !== text.toUpperCase()) return text;
+  return text.toLowerCase().replace(/(^|[^a-z0-9])([a-z0-9]+)/g, (match, sep, word) => {
+    if (word.length <= 3) return sep + word.toUpperCase();
+    return sep + word.charAt(0).toUpperCase() + word.slice(1);
+  });
+}
+
+function listingCatalog(listings) {
+  const makes = new Map();
+  listings.forEach((listing) => {
+    const make = listingField(listing, ['make']);
+    if (!make) return;
+    const key = make.toLowerCase();
+    if (!makes.has(key)) makes.set(key, { key, name: displayVehicleName(make), count: 0, models: new Map() });
+    const row = makes.get(key);
+    row.count += 1;
+    const model = listingField(listing, ['model']);
+    if (!model) return;
+    const modelKey = model.toLowerCase();
+    if (!row.models.has(modelKey)) {
+      row.models.set(modelKey, { key: modelKey, name: displayVehicleName(model), count: 0 });
+    }
+    row.models.get(modelKey).count += 1;
+  });
+  return [...makes.values()]
+    .map((make) => ({
+      ...make,
+      models: [...make.models.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function fuelKey(value) {
+  const text = String(value || '').trim().toLowerCase();
+  if (text === 'electricity' || text === 'electric') return 'electric';
+  if (text === 'plug-in hybrid' || text === 'plugin hybrid' || text === 'plug in hybrid') return 'plug-in hybrid';
+  return text;
+}
+
+function transmissionKey(value) {
+  const text = String(value || '').trim().toLowerCase();
+  if (text.includes('manual')) return 'manual';
+  if (text.includes('auto')) return 'automatic';
+  return text;
+}
+
+function includedKm(listing) {
+  const raw = listing?.dailyKm ?? listing?.vehicleData?.dailyKm;
+  if (raw == null || String(raw).trim() === '') return null;
+  const text = String(raw).toLowerCase();
+  if (text.includes('unlimited')) return Infinity;
+  const amount = parseFloat(text.replace(/[^0-9.]/g, ''));
+  return Number.isFinite(amount) ? amount : null;
+}
+
+function listingColorName(listing) {
+  return String(listing?.color || listing?.colour || listing?.vehicleData?.color || listing?.vehicleData?.colour || '')
+    .trim()
+    .toLowerCase();
+}
+
 export default function SearchResultsScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
+  const colors = useThemeColors();
   const { city = '', listings: initialRouteListings = [], country } = route.params || {};
   const { getListingsByCity, mergeRemoteListings } = useListings();
   const [selectedCity, setSelectedCity] = useState(city);
@@ -105,6 +240,7 @@ export default function SearchResultsScreen({ navigation, route }) {
     const key = (city || '').trim();
     return key ? getListingsByCity(key).filter(isMarketplaceListing) : [];
   });
+  const [searching, setSearching] = useState(() => currentListings.length === 0);
   const useMiles = country === 'US' || country === 'USA' || country === 'United States';
   const [searchBookingDates, setSearchBookingDates] = useState(DEFAULT_BOOKING_DATES);
   const [searchOrigin, setSearchOrigin] = useState(() => {
@@ -118,6 +254,9 @@ export default function SearchResultsScreen({ navigation, route }) {
   const [dateRange, setDateRange] = useState(() => formatSearchDateRangeShort(DEFAULT_BOOKING_DATES));
   const [datesDetailText, setDatesDetailText] = useState(() => formatSearchDatesDetail(DEFAULT_BOOKING_DATES));
   const [searchPanelVisible, setSearchPanelVisible] = useState(false);
+  const [resultsView, setResultsView] = useState('list');
+  const areaSearchRef = useRef(null);
+  const cityKeyRef = useRef(city);
   const [refineModalVisible, setRefineModalVisible] = useState(false);
   const [selectedDistance, setSelectedDistance] = useState(500);
   const panelSlide = useRef(new Animated.Value(-SEARCH_PANEL_HEIGHT)).current;
@@ -126,12 +265,26 @@ export default function SearchResultsScreen({ navigation, route }) {
   const [selectedCountry, setSelectedCountry] = useState(
     typeof country === 'string' ? country : '',
   );
+  const regionParam =
+    (typeof route.params?.region === 'string' && route.params.region) ||
+    (typeof route.params?.province === 'string' && route.params.province) ||
+    '';
+  const placeLabel = (nextCity, nextCountry, nextRegion, nextQuery) => {
+    const code = extractProvinceCode(nextRegion);
+    return formatSearchPlaceLabel({
+      city: nextCity,
+      country: nextCountry,
+      region: code || nextRegion,
+      query: nextCity ? '' : nextQuery,
+    });
+  };
   const [locationLabel, setLocationLabel] = useState(() =>
-    formatSearchPlaceLabel({
+    placeLabel(
       city,
-      country: typeof country === 'string' ? country : '',
-      query: typeof route.params?.locationQuery === 'string' ? route.params.locationQuery : city,
-    }),
+      typeof country === 'string' ? country : '',
+      regionParam,
+      typeof route.params?.locationQuery === 'string' ? route.params.locationQuery : city,
+    ),
   );
   const [deliveryEnabled, setDeliveryEnabled] = useState(false);
   const [instantEnabled, setInstantEnabled] = useState(false);
@@ -142,17 +295,45 @@ export default function SearchResultsScreen({ navigation, route }) {
   const [sortBy, setSortBy] = useState(SORT_OPTIONS[0]);
   const [selectedVehicleTypes, setSelectedVehicleTypes] = useState([]);
   const [selectedColor, setSelectedColor] = useState(null);
+  const [selectedMake, setSelectedMake] = useState(null);
+  const [selectedModel, setSelectedModel] = useState(null);
+  const [yearFrom, setYearFromState] = useState(null);
+  const [yearTo, setYearToState] = useState(null);
+  const [selectedFuel, setSelectedFuel] = useState(null);
+  const [selectedTransmission, setSelectedTransmission] = useState(null);
   const [selectedCarFeatures, setSelectedCarFeatures] = useState(new Set());
-  const [carFeaturesExpanded, setCarFeaturesExpanded] = useState(false);
-  const [kmPerDay, setKmPerDay] = useState(200 / KM_SLIDER_MAX); // 0-1, default 200
-  const [kmTrackWidth, setKmTrackWidth] = useState(0);
+  const [kmChoice, setKmChoice] = useState(null);
   const whereLabel = locationLabel;
+  const { user } = useAuth();
   const { isFavorited, toggleFavorite } = useFavorites();
+  const onToggleFavorite = (listing) => {
+    if (!user) {
+      askForAccount('save', {
+        kind: 'listing',
+        listing,
+        bookingDates: searchBookingDates,
+        action: 'favorite',
+      });
+      return;
+    }
+    toggleFavorite(listing);
+  };
 
   const getDistanceLabel = (val) => {
-    if (val === 'prov') return useMiles ? 'State' : 'Prov.';
-    if (val === 'national') return 'National';
-    return useMiles ? `${val} mi` : `${val} km`;
+    if (val === 'prov') return useMiles ? 'My state' : 'My province';
+    if (val === 'national') return useMiles ? 'All of the US' : 'All of Canada';
+    const amount = Number(val).toLocaleString();
+    return useMiles ? `${amount} mi` : `${amount} km`;
+  };
+
+  const setYearFrom = (value) => {
+    setYearFromState(value);
+    if (value && yearTo && Number(value) > Number(yearTo)) setYearToState(value);
+  };
+
+  const setYearTo = (value) => {
+    setYearToState(value);
+    if (value && yearFrom && Number(value) < Number(yearFrom)) setYearFromState(value);
   };
 
   const toggleCarFeature = (key) => {
@@ -167,8 +348,17 @@ export default function SearchResultsScreen({ navigation, route }) {
   const currentMinPrice = Math.round(priceMin * PRICE_MAX_VALUE);
   const currentMaxPrice = Math.round(priceMax * PRICE_MAX_VALUE);
 
+  const [sliderDragging, setSliderDragging] = useState(false);
   const priceMinStart = useRef(0);
   const priceMaxStart = useRef(1);
+  const sliderNow = useRef({
+    priceMin: 0,
+    priceMax: 1,
+    priceWidth: 0,
+  });
+  sliderNow.current.priceMin = priceMin;
+  sliderNow.current.priceMax = priceMax;
+  sliderNow.current.priceWidth = priceTrackWidth;
 
   const clamp01 = (val) => {
     if (val < 0) return 0;
@@ -176,21 +366,26 @@ export default function SearchResultsScreen({ navigation, route }) {
     return val;
   };
 
-  const priceThumbRange = Math.max(priceTrackWidth - PRICE_THUMB_SIZE, 1);
+  const thumbTravel = (width) => Math.max(width - 22, 1);
 
   const minThumbResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
-        priceMinStart.current = priceMin;
+        priceMinStart.current = sliderNow.current.priceMin;
+        setSliderDragging(true);
       },
       onPanResponderMove: (_, gesture) => {
-        const delta = gesture.dx / priceThumbRange;
+        const delta = gesture.dx / thumbTravel(sliderNow.current.priceWidth);
         let next = clamp01(priceMinStart.current + delta);
-        if (next > priceMax - 0.02) next = Math.max(priceMax - 0.02, 0);
+        const cap = sliderNow.current.priceMax - 0.02;
+        if (next > cap) next = Math.max(cap, 0);
         setPriceMin(next);
       },
+      onPanResponderRelease: () => setSliderDragging(false),
+      onPanResponderTerminate: () => setSliderDragging(false),
     })
   ).current;
 
@@ -198,31 +393,20 @@ export default function SearchResultsScreen({ navigation, route }) {
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
-        priceMaxStart.current = priceMax;
+        priceMaxStart.current = sliderNow.current.priceMax;
+        setSliderDragging(true);
       },
       onPanResponderMove: (_, gesture) => {
-        const delta = gesture.dx / priceThumbRange;
+        const delta = gesture.dx / thumbTravel(sliderNow.current.priceWidth);
         let next = clamp01(priceMaxStart.current + delta);
-        if (next < priceMin + 0.02) next = Math.min(priceMin + 0.02, 1);
+        const floor = sliderNow.current.priceMin + 0.02;
+        if (next < floor) next = Math.min(floor, 1);
         setPriceMax(next);
       },
-    })
-  ).current;
-
-  const kmThumbStart = useRef(0);
-  const kmThumbRange = Math.max(kmTrackWidth - PRICE_THUMB_SIZE, 1);
-  const kmThumbResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: () => {
-        kmThumbStart.current = kmPerDay;
-      },
-      onPanResponderMove: (_, gesture) => {
-        const delta = gesture.dx / kmThumbRange;
-        setKmPerDay(clamp01(kmThumbStart.current + delta));
-      },
+      onPanResponderRelease: () => setSliderDragging(false),
+      onPanResponderTerminate: () => setSliderDragging(false),
     })
   ).current;
 
@@ -253,38 +437,65 @@ export default function SearchResultsScreen({ navigation, route }) {
     setSelectedCity(city);
     const nextCountry = typeof country === 'string' ? country : '';
     setSelectedCountry(nextCountry);
+    const nextRegion =
+      (typeof route.params?.region === 'string' && route.params.region) ||
+      (typeof route.params?.province === 'string' && route.params.province) ||
+      '';
     setLocationLabel(
-      formatSearchPlaceLabel({
+      placeLabel(
         city,
-        country: nextCountry,
-        query:
-          typeof route.params?.locationQuery === 'string'
-            ? route.params.locationQuery
-            : city,
-      }),
+        nextCountry,
+        nextRegion,
+        typeof route.params?.locationQuery === 'string' ? route.params.locationQuery : city,
+      ),
     );
-  }, [city, country, route.params?.locationQuery]);
+  }, [city, country, route.params?.locationQuery, route.params?.province, route.params?.region]);
+
+  useEffect(() => {
+    if (cityKeyRef.current === selectedCity) return;
+    cityKeyRef.current = selectedCity;
+    areaSearchRef.current = null;
+  }, [selectedCity]);
 
   // Prefer fresh route/search API results — never replace with stale AsyncStorage catalog alone.
   const refreshSearch = useCallback(
     async (cityKey, routeListings) => {
-      const key = (cityKey || '').trim();
-      if (!key) return;
-      if (Array.isArray(routeListings) && routeListings.length > 0) {
-        setCurrentListings(routeListings.filter(isMarketplaceListing));
-      }
+      const hasRows = Array.isArray(routeListings) && routeListings.length > 0;
+      if (!hasRows) setSearching(true);
+      const area = areaSearchRef.current;
       try {
-        const remote = await searchListings({ city: key });
-        if (Array.isArray(remote)) {
-          mergeRemoteListings(remote);
-          setCurrentListings(remote.filter(isMarketplaceListing));
+        if (area) {
+          try {
+            const remote = await searchListings(area);
+            if (Array.isArray(remote)) {
+              mergeRemoteListings(remote);
+              setCurrentListings(remote.filter(isMarketplaceListing));
+            }
+          } catch (_) {
+            /* offline */
+          }
           return;
         }
-      } catch (_) {
-        /* offline */
-      }
-      if (!Array.isArray(routeListings) || routeListings.length === 0) {
-        setCurrentListings(getListingsByCity(key).filter(isMarketplaceListing));
+        const key = (cityKey || '').trim();
+        if (!key) return;
+        if (hasRows) {
+          setCurrentListings(routeListings.filter(isMarketplaceListing));
+        }
+        try {
+          const remote = await searchListings({ city: key });
+          if (Array.isArray(remote)) {
+            mergeRemoteListings(remote);
+            setCurrentListings(remote.filter(isMarketplaceListing));
+            return;
+          }
+        } catch (_) {
+          /* offline */
+        }
+        if (!hasRows) {
+          setCurrentListings(getListingsByCity(key).filter(isMarketplaceListing));
+        }
+      } finally {
+        setSearching(false);
       }
     },
     [getListingsByCity, mergeRemoteListings],
@@ -298,6 +509,25 @@ export default function SearchResultsScreen({ navigation, route }) {
     useCallback(() => {
       refreshSearch(selectedCity, route.params?.listings);
     }, [selectedCity, route.params?.listings, refreshSearch]),
+  );
+
+  const searchThisArea = useCallback(
+    async ({ latitude, longitude, radiusKm }) => {
+      const query = { latitude, longitude, radiusKm };
+      areaSearchRef.current = query;
+      setSearchOrigin({ latitude, longitude });
+      setSearching(true);
+      try {
+        const remote = await searchListings(query);
+        if (Array.isArray(remote)) {
+          mergeRemoteListings(remote);
+          setCurrentListings(remote.filter(isMarketplaceListing));
+        }
+      } finally {
+        setSearching(false);
+      }
+    },
+    [mergeRemoteListings],
   );
 
   const openWhereEdit = () => {
@@ -381,29 +611,229 @@ export default function SearchResultsScreen({ navigation, route }) {
     navigation.setParams({ bookingDates: undefined });
   }, [navigation, route.params?.bookingDates]);
 
+  const visibleListings = useMemo(() => {
+    const minPrice = Math.round(priceMin * PRICE_MAX_VALUE);
+    const maxPrice = Math.round(priceMax * PRICE_MAX_VALUE);
+    let rows = currentListings.filter((listing) => {
+      if (instantEnabled && !listing?.instantBooking) return false;
+      if (deliveryEnabled && !(Number(listing?.deliveryPrice) > 0)) return false;
+      const price = Number(listing?.pricePerDay) || 0;
+      if (price < minPrice) return false;
+      if (priceMax < 1 && price > maxPrice) return false;
+      if (selectedVehicleTypes.length && !selectedVehicleTypes.some((label) => {
+        const allowed = TYPE_MATCH[label] || [];
+        return allowed.includes(formatListingVehicleType(listing));
+      })) return false;
+      if (selectedCarFeatures.size) {
+        const have = new Set(Array.isArray(listing?.carFeatures) ? listing.carFeatures : []);
+        for (const key of selectedCarFeatures) {
+          if (!have.has(key)) return false;
+        }
+      }
+      if (selectedColor && !listingColorName(listing).includes(selectedColor.toLowerCase())) return false;
+      if (selectedMake && listingField(listing, ['make']).toLowerCase() !== selectedMake) return false;
+      if (selectedModel && listingField(listing, ['model']).toLowerCase() !== selectedModel) return false;
+      const year = Number(listingField(listing, ['year']));
+      if (yearFrom && (!Number.isFinite(year) || year < Number(yearFrom))) return false;
+      if (yearTo && (!Number.isFinite(year) || year > Number(yearTo))) return false;
+      if (selectedFuel && fuelKey(listingField(listing, ['fuelType', 'fuel'])) !== selectedFuel) return false;
+      if (selectedTransmission && transmissionKey(listingField(listing, ['transmission', 'transmissionType'])) !== selectedTransmission) return false;
+      if (typeof selectedDistance === 'number' && searchOrigin) {
+        const km = getListingDistanceFromOrigin(listing, searchOrigin);
+        if (km != null && km > selectedDistance) return false;
+      }
+      if (kmChoice === 'unlimited') {
+        if (includedKm(listing) !== Infinity) return false;
+      } else if (typeof kmChoice === 'number') {
+        const included = includedKm(listing);
+        if (included == null || included < kmChoice) return false;
+      }
+      return true;
+    });
+    if (sortBy === 'Price low to high') {
+      rows = [...rows].sort((a, b) => (Number(a?.pricePerDay) || 0) - (Number(b?.pricePerDay) || 0));
+    } else if (sortBy === 'Price high to low') {
+      rows = [...rows].sort((a, b) => (Number(b?.pricePerDay) || 0) - (Number(a?.pricePerDay) || 0));
+    } else if (sortBy === 'Distance') {
+      rows = [...rows].sort((a, b) => {
+        const left = getListingDistanceFromOrigin(a, searchOrigin);
+        const right = getListingDistanceFromOrigin(b, searchOrigin);
+        if (left == null) return 1;
+        if (right == null) return -1;
+        return left - right;
+      });
+    }
+    return rows;
+  }, [
+    currentListings,
+    instantEnabled,
+    deliveryEnabled,
+    priceMin,
+    priceMax,
+    selectedVehicleTypes,
+    selectedCarFeatures,
+    selectedColor,
+    selectedMake,
+    selectedModel,
+    yearFrom,
+    yearTo,
+    selectedFuel,
+    selectedTransmission,
+    selectedDistance,
+    searchOrigin,
+    kmChoice,
+    sortBy,
+  ]);
+
+  const priceHistogram = useMemo(() => {
+    const buckets = Array(16).fill(0);
+    currentListings.forEach((listing) => {
+      const price = Number(listing?.pricePerDay) || 0;
+      const index = Math.max(0, Math.min(15, Math.floor((price / PRICE_MAX_VALUE) * 16)));
+      buckets[index] += 1;
+    });
+    const peak = Math.max(1, ...buckets);
+    const priced = currentListings.filter((listing) => Number(listing?.pricePerDay) > 0).length;
+    return { bars: buckets.map((count) => count / peak), show: priced >= 10 };
+  }, [currentListings]);
+
+  const rideCatalog = useMemo(() => listingCatalog(currentListings), [currentListings]);
+  const yearChoices = useMemo(
+    () => uniqueListingValues(currentListings, (listing) => listingField(listing, ['year'])),
+    [currentListings],
+  );
+  const hasFuel = useMemo(
+    () => currentListings.some((listing) => fuelKey(listingField(listing, ['fuelType', 'fuel']))),
+    [currentListings],
+  );
+  const hasTransmission = useMemo(
+    () => currentListings.some((listing) => transmissionKey(listingField(listing, ['transmission', 'transmissionType']))),
+    [currentListings],
+  );
+
+  const activeFilterCount = [
+    instantEnabled,
+    deliveryEnabled,
+    priceMin > 0 || priceMax < 1,
+    selectedVehicleTypes.length > 0,
+    selectedCarFeatures.size > 0,
+    Boolean(selectedColor),
+    Boolean(selectedMake),
+    Boolean(selectedModel),
+    Boolean(yearFrom || yearTo),
+    Boolean(selectedFuel),
+    Boolean(selectedTransmission),
+    selectedDistance !== 500,
+    kmChoice != null,
+    sortBy !== SORT_OPTIONS[0],
+  ].filter(Boolean).length;
+
+  const clearFilters = () => {
+    setSortBy(SORT_OPTIONS[0]);
+    setDeliveryEnabled(false);
+    setInstantEnabled(false);
+    setPriceMin(0);
+    setPriceMax(1);
+    setSelectedVehicleTypes([]);
+    setSelectedCarFeatures(new Set());
+    setSelectedColor(null);
+    setSelectedMake(null);
+    setSelectedModel(null);
+    setYearFromState(null);
+    setYearToState(null);
+    setSelectedFuel(null);
+    setSelectedTransmission(null);
+    setSelectedDistance(500);
+    setKmChoice(null);
+  };
+
+  const openDates = () => {
+    navigation.navigate('CalendarScreen', {
+      mode: 'booking',
+      returnTo: 'SearchResultsScreen',
+      bookingDates: searchBookingDates,
+      bookingSessionKey: Date.now(),
+    });
+  };
+
+  const pillDates = `${String(dateRange).replace(' - ', ' –')}${
+    searchBookingDates?.startTime ? ` · ${searchBookingDates.startTime}` : ''
+  }`;
+
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
+    <View style={[styles.container, { paddingTop: insets.top, backgroundColor: colors.background }]}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-          <Svg width={24} height={24} viewBox="0 0 48 48" fill="none">
-            <Path d="M31 8L17 24L31 40" stroke="#FFB131" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+        <IconButton icon="back" onPress={() => navigation.goBack()} accessibilityLabel="Back" />
+        <Pressable
+          accessibilityRole="button"
+          onPress={openDates}
+          style={[
+            styles.searchPill,
+            shadow.pill,
+            { backgroundColor: colors.surface, borderColor: colors.separator },
+          ]}
+        >
+          <Text style={[styles.searchLocation, { color: colors.text }]} numberOfLines={1}>{locationLabel}</Text>
+          <Text style={[styles.dateText, { color: colors.textSecondary }]} numberOfLines={1}>{pillDates}</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Filters"
+          onPress={() => setRefineModalVisible(true)}
+          style={[styles.filterButton, { backgroundColor: colors.fill }]}
+        >
+          <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+            <Path d="M4 7h16M7 12h10M10 17h4" stroke={colors.text} strokeWidth={2} strokeLinecap="round" />
           </Svg>
-        </TouchableOpacity>
-        <View style={styles.headerSearchRow}>
-                <TouchableOpacity style={styles.searchBarPill} onPress={openSearchPanel} activeOpacity={0.85}>
-            <View style={styles.searchBarPillLeft}>
-              <Text style={styles.searchLocation} numberOfLines={1}>{locationLabel}</Text>
-              <Text style={styles.dateText}>{dateRange}</Text>
+          {activeFilterCount > 0 ? (
+            <View style={styles.filterBadge}>
+              <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
             </View>
-            <View style={styles.searchBarPillArrow}>
-              <Image source={require('../assets/icons/dropDownDown.png')} style={styles.dropDownArrow} resizeMode="contain" />
-            </View>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.filterButton} onPress={() => setRefineModalVisible(true)}>
-            <Image source={require('../assets/icons/settings.png')} style={styles.filterIcon} resizeMode="contain" />
-          </TouchableOpacity>
-        </View>
+          ) : null}
+        </Pressable>
       </View>
+      <ScrollView
+        horizontal
+        style={styles.quickRow}
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.quickChips}
+      >
+        <Chip
+          label="Instant book"
+          selected={instantEnabled}
+          onPress={() => setInstantEnabled((on) => !on)}
+          icon={<InstantBolt size={16} />}
+        />
+        <Chip label="Delivery" selected={deliveryEnabled} onPress={() => setDeliveryEnabled((on) => !on)} />
+        <Chip
+          label="SUV"
+          selected={selectedVehicleTypes.includes('SUVS')}
+          onPress={() =>
+            setSelectedVehicleTypes((prev) =>
+              prev.includes('SUVS') ? prev.filter((item) => item !== 'SUVS') : [...prev, 'SUVS'],
+            )
+          }
+        />
+        <Chip
+          label="Under $60"
+          selected={priceMax < 1 && Math.round(priceMax * PRICE_MAX_VALUE) <= 60}
+          onPress={() => {
+            const under = priceMax < 1 && Math.round(priceMax * PRICE_MAX_VALUE) <= 60;
+            setPriceMax(under ? 1 : 60 / PRICE_MAX_VALUE);
+            if (!under) setPriceMin(0);
+          }}
+        />
+        <Chip
+          label="Pet friendly"
+          selected={selectedCarFeatures.has('petFriendly')}
+          onPress={() => toggleCarFeature('petFriendly')}
+        />
+      </ScrollView>
+      {resultsView === 'list' ? (
+      <Text style={[styles.resultCount, { color: colors.textSecondary }]}>
+        {`${visibleListings.length} ride${visibleListings.length === 1 ? '' : 's'} · prices include all fees`}
+      </Text>
+      ) : null}
 
       <Modal visible={searchPanelVisible} transparent animationType="none">
         <Pressable style={styles.searchPanelBackdrop} onPress={closeSearchPanel}>
@@ -536,387 +966,139 @@ export default function SearchResultsScreen({ navigation, route }) {
 
       {/* AddressEntryModal removed; city edit is inline within the dropdown */}
 
-      <Modal
+      <ResultsFiltersSheet
         visible={refineModalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setRefineModalVisible(false)}
-      >
-        <View style={styles.refineBackdrop}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setRefineModalVisible(false)} />
-          <View style={styles.refineModal} onStartShouldSetResponder={() => true}>
-            <View style={styles.refineHandleWrap}>
-              <View style={styles.refineHandle} />
-            </View>
-            <View style={styles.refineHeader}>
-              <Text style={styles.refineTitle}>FILTERS</Text>
-            </View>
+        onClose={() => setRefineModalVisible(false)}
+        activeCount={activeFilterCount}
+        city={selectedCity}
+        sortBy={sortBy}
+        setSortBy={setSortBy}
+        currentMinPrice={currentMinPrice}
+        currentMaxPrice={currentMaxPrice}
+        scrollEnabled={!sliderDragging}
+        priceMin={priceMin}
+        priceMax={priceMax}
+        priceTrackWidth={priceTrackWidth}
+        setPriceTrackWidth={setPriceTrackWidth}
+        minThumbResponder={minThumbResponder}
+        maxThumbResponder={maxThumbResponder}
+        histogram={priceHistogram.bars}
+        showPriceChart={priceHistogram.show}
+        distanceValues={DISTANCE_VALUES}
+        selectedDistance={selectedDistance}
+        setSelectedDistance={setSelectedDistance}
+        distanceLabel={getDistanceLabel}
+        deliveryEnabled={deliveryEnabled}
+        setDeliveryEnabled={setDeliveryEnabled}
+        instantEnabled={instantEnabled}
+        setInstantEnabled={setInstantEnabled}
+        vehicleTypes={VEHICLE_TYPE_OPTIONS.map((type) => ({ ...type, short: VEHICLE_SHORT[type.label] || type.label }))}
+        selectedVehicleTypes={selectedVehicleTypes}
+        onToggleVehicleType={(label) =>
+          setSelectedVehicleTypes((prev) =>
+            prev.includes(label) ? prev.filter((item) => item !== label) : [...prev, label],
+          )
+        }
+        features={CAR_FEATURES_LIST.map((feature) => ({ ...feature, short: FEATURE_SHORT[feature.key] || feature.label }))}
+        selectedCarFeatures={selectedCarFeatures}
+        onToggleFeature={toggleCarFeature}
+        makes={rideCatalog}
+        selectedMake={selectedMake}
+        setSelectedMake={setSelectedMake}
+        selectedModel={selectedModel}
+        setSelectedModel={setSelectedModel}
+        yearOptions={yearChoices}
+        yearFrom={yearFrom}
+        yearTo={yearTo}
+        setYearFrom={setYearFrom}
+        setYearTo={setYearTo}
+        hasMake={rideCatalog.length > 0}
+        hasYear={yearChoices.length > 0}
+        hasFuel={hasFuel}
+        hasTransmission={hasTransmission}
+        selectedFuel={selectedFuel}
+        setSelectedFuel={setSelectedFuel}
+        selectedTransmission={selectedTransmission}
+        setSelectedTransmission={setSelectedTransmission}
+        kmChoice={kmChoice}
+        setKmChoice={setKmChoice}
+        colorOptions={COLOR_OPTIONS}
+        selectedColor={selectedColor}
+        setSelectedColor={setSelectedColor}
+        resultCount={visibleListings.length}
+        onClear={clearFilters}
+      />
 
-            <View style={styles.refineScrollWrap}>
-            <ScrollView
-              style={styles.refineBody}
-              contentContainerStyle={[styles.refineBodyContent, { minHeight: REFINE_SCROLL_CONTENT_MIN_HEIGHT }]}
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              bounces={true}
-              nestedScrollEnabled={true}
-              directionalLockEnabled={true}
-              scrollEventThrottle={16}
-            >
-              <View style={styles.refineSectionSort}>
-                <Text style={styles.refineLabel}>SORT BY</Text>
-                <TouchableOpacity
-                  style={styles.refineSelectRow}
-                  activeOpacity={0.85}
-                  onPress={() => setSortOpen((open) => !open)}
-                >
-                  <Text style={styles.refineSelectText}>{sortBy}</Text>
-                  <Image
-                    source={
-                      sortOpen
-                        ? require('../assets/icons/dropDownUp.png')
-                        : require('../assets/icons/dropDownDown.png')
-                    }
-                    style={styles.refineSelectArrow}
-                    resizeMode="contain"
-                  />
-                </TouchableOpacity>
-                {sortOpen && (
-                  <View style={styles.refineSortMenu} pointerEvents="box-none">
-                    <View style={styles.refineSortMenuInner}>
-                      {SORT_OPTIONS.map((opt) => (
-                        <TouchableOpacity
-                          key={opt}
-                          style={styles.refineSortItem}
-                          activeOpacity={0.85}
-                          onPress={() => {
-                            setSortBy(opt);
-                            setSortOpen(false);
-                          }}
-                        >
-                          <Text style={styles.refineSortItemText}>{opt}</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  </View>
-                )}
-              </View>
-
-              <View style={styles.refineSection}>
-                <Text style={styles.refineLabel}>DATES</Text>
-                <View style={styles.searchPanelRow}>
-                  <Text style={styles.searchPanelValue}>{datesDetailText}</Text>
-                  <TouchableOpacity
-                    onPress={() => {
-                      setRefineModalVisible(false);
-                      navigation.navigate('CalendarScreen', {
-                        mode: 'booking',
-                        returnTo: 'SearchResultsScreen',
-                        bookingSessionKey: Date.now(),
-                      });
-                    }}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  >
-                    <Text style={styles.searchPanelEdit}>Edit</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              <View style={styles.refineSection}>
-                <View style={styles.refineToggleRow}>
-                  <Text style={styles.refineLabel}>DELIVERY</Text>
-                  <Switch
-                    value={deliveryEnabled}
-                    onValueChange={setDeliveryEnabled}
-                    trackColor={{ false: '#e0e0e0', true: COLORS.GREENY_BLUE_TWO }}
-                    thumbColor="#fff"
-                  />
-                </View>
-              </View>
-
-              <View style={styles.refineDivider} />
-
-              <View style={styles.refineSection}>
-                <View style={styles.refineToggleRow}>
-                  <Text style={styles.refineLabel}>BOOK INSTANTLY</Text>
-                  <Switch
-                    value={instantEnabled}
-                    onValueChange={setInstantEnabled}
-                    trackColor={{ false: '#e0e0e0', true: COLORS.GREENY_BLUE_TWO }}
-                    thumbColor="#fff"
-                  />
-                </View>
-              </View>
-
-              <View style={styles.refineDivider} />
-
-              <View style={styles.refineSection}>
-                <View style={styles.refinePriceRow}>
-                  <Text style={styles.refineLabel}>PRICE</Text>
-                  <Text style={styles.refinePriceMeta}>
-                    C${currentMinPrice} - C${currentMaxPrice}+/DAY
-                  </Text>
-                </View>
-                <View
-                  style={styles.refinePriceSlider}
-                  onLayout={(e) => {
-                    setPriceTrackWidth(e.nativeEvent.layout.width);
-                  }}
-                >
-                  <View style={styles.refinePriceSliderTrack} />
-                  {priceTrackWidth > 0 && (
-                    <View
-                      style={[
-                        styles.refinePriceSliderSelected,
-                        {
-                          left: priceMin * (priceTrackWidth - PRICE_THUMB_SIZE) + PRICE_THUMB_SIZE / 2,
-                          width: (priceMax - priceMin) * (priceTrackWidth - PRICE_THUMB_SIZE),
-                        },
-                      ]}
-                    />
-                  )}
-                  <View
-                    {...minThumbResponder.panHandlers}
-                    style={[
-                      styles.refinePriceSliderThumb,
-                      priceTrackWidth
-                        ? { left: priceMin * (priceTrackWidth - PRICE_THUMB_SIZE) }
-                        : { left: 0 },
-                    ]}
-                  />
-                  <View
-                    {...maxThumbResponder.panHandlers}
-                    style={[
-                      styles.refinePriceSliderThumb,
-                      priceTrackWidth
-                        ? { left: priceMax * (priceTrackWidth - PRICE_THUMB_SIZE) }
-                        : { left: priceTrackWidth - PRICE_THUMB_SIZE },
-                    ]}
-                  />
-                </View>
-              </View>
-
-              <View style={styles.refineSection}>
-                <Text style={styles.refineLabel}>VEHICLE TYPE</Text>
-                <View style={styles.refineVehicleTypeGrid}>
-                  {VEHICLE_TYPE_OPTIONS.map((t) => {
-                    const isSelected = selectedVehicleTypes.includes(t.label);
-                    return (
-                      <TouchableOpacity
-                        key={t.label}
-                        style={[
-                          styles.refineVehicleTypeCard,
-                          isSelected && styles.refineTypeCardSelected,
-                        ]}
-                        activeOpacity={0.85}
-                        onPress={() => {
-                          setSelectedVehicleTypes((prev) =>
-                            prev.includes(t.label)
-                              ? prev.filter((v) => v !== t.label)
-                              : [...prev, t.label]
-                          );
-                        }}
-                      >
-                        <Image source={t.icon} style={styles.refineVehicleTypeIcon} resizeMode="contain" />
-                        <Text style={styles.refineVehicleTypeText}>{t.label}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
-
-              <View style={styles.refineSection}>
-                <View style={styles.refineTwoColRow}>
-                  <View style={styles.refineCol}>
-                    <Text style={styles.refineLabel}>MAKE</Text>
-                    <View style={styles.refineSelectRow}>
-                      <Text style={styles.refineSelectText}>Select</Text>
-                      <Image source={require('../assets/icons/dropDownDown.png')} style={styles.refineSelectArrow} resizeMode="contain" />
-                    </View>
-                  </View>
-                  <View style={styles.refineCol}>
-                    <Text style={styles.refineLabel}>CAR YEAR</Text>
-                    <View style={styles.refineSelectRow}>
-                      <Text style={styles.refineSelectText}>Select</Text>
-                      <Image source={require('../assets/icons/dropDownDown.png')} style={styles.refineSelectArrow} resizeMode="contain" />
-                    </View>
-                  </View>
-                </View>
-
-                <Text style={[styles.refineLabel, { marginTop: 14 }]}>MODEL</Text>
-                <View style={styles.refineSelectRow}>
-                  <Text style={styles.refineSelectText}>Select</Text>
-                  <Image source={require('../assets/icons/dropDownDown.png')} style={styles.refineSelectArrow} resizeMode="contain" />
-                </View>
-
-                <Text style={[styles.refineLabel, { marginTop: 14 }]}>YEAR</Text>
-                <View style={styles.refineSelectRow}>
-                  <Text style={styles.refineSelectText}>Select</Text>
-                  <Image source={require('../assets/icons/dropDownDown.png')} style={styles.refineSelectArrow} resizeMode="contain" />
-                </View>
-
-                <Text style={[styles.refineLabel, { marginTop: 14 }]}>COLOR</Text>
-                <View style={styles.refineColorPickerContainer}>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    style={styles.refineColorScrollView}
-                    nestedScrollEnabled={true}
-                  >
-                    {COLOR_OPTIONS.map((colorOption, index) => (
-                      <TouchableOpacity
-                        key={index}
-                        style={styles.refineColorSwatchContainer}
-                        onPress={() => setSelectedColor(selectedColor === colorOption.name ? null : colorOption.name)}
-                        activeOpacity={0.85}
-                      >
-                        <View
-                          style={[
-                            styles.refineColorSwatch,
-                            { backgroundColor: colorOption.value },
-                            colorOption.value === '#FFFFFF' && styles.refineWhiteColorSwatch,
-                            selectedColor === colorOption.name && styles.refineSelectedColorSwatch,
-                          ]}
-                        >
-                          {selectedColor === colorOption.name && (
-                            <View style={styles.refineSelectedColorBorder} />
-                          )}
-                        </View>
-                        {selectedColor === colorOption.name && (
-                          <Text style={styles.refineSelectedColorText}>{colorOption.name}</Text>
-                        )}
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                  <Image
-                    source={require('../assets/icons/arrow-button.png')}
-                    style={styles.refineColorPickerArrow}
-                    resizeMode="contain"
-                  />
-                </View>
-
-                <Text style={[styles.refineLabel, { marginTop: 14 }]}>VEHICLE TRANSMISSION</Text>
-                <View style={styles.refineSelectRow}>
-                  <Text style={styles.refineSelectText}>Transmission Type</Text>
-                  <Image source={require('../assets/icons/dropDownDown.png')} style={styles.refineSelectArrow} resizeMode="contain" />
-                </View>
-
-                <Text style={[styles.refineLabel, { marginTop: 14 }]}>FUEL TYPE</Text>
-                <View style={styles.refineSelectRow}>
-                  <Text style={styles.refineSelectText}>Electricity</Text>
-                  <Image source={require('../assets/icons/dropDownDown.png')} style={styles.refineSelectArrow} resizeMode="contain" />
-                </View>
-
-                <View style={[styles.refinePriceRow, { marginTop: 14 }]}>
-                  <Text style={styles.refineLabel}>KILOMETERS</Text>
-                  <Text style={styles.refinePriceMeta}>{Math.round(kmPerDay * KM_SLIDER_MAX)} KM/DAY</Text>
-                </View>
-                <View
-                  style={styles.refinePriceSlider}
-                  onLayout={(e) => setKmTrackWidth(e.nativeEvent.layout.width)}
-                >
-                  <View style={styles.refinePriceSliderTrack} />
-                  {kmTrackWidth > 0 && (
-                    <View
-                      style={[
-                        styles.refinePriceSliderSelected,
-                        {
-                          left: PRICE_THUMB_SIZE / 2,
-                          width: kmPerDay * (kmTrackWidth - PRICE_THUMB_SIZE),
-                        },
-                      ]}
-                    />
-                  )}
-                  <View
-                    {...kmThumbResponder.panHandlers}
-                    style={[
-                      styles.refinePriceSliderThumb,
-                      kmTrackWidth ? { left: kmPerDay * (kmTrackWidth - PRICE_THUMB_SIZE) } : { left: 0 },
-                    ]}
-                  />
-                </View>
-              </View>
-
-              <View style={styles.refineSection}>
-                <Text style={styles.refineLabel}>CAR FEATURES</Text>
-                <View style={styles.refineCarFeatureGrid}>
-                  {(carFeaturesExpanded ? CAR_FEATURES_LIST : CAR_FEATURES_LIST.slice(0, CAR_FEATURES_INITIAL_COUNT)).map((feature) => {
-                    const selected = selectedCarFeatures.has(feature.key);
-                    return (
-                      <TouchableOpacity
-                        key={feature.key}
-                        style={[styles.refineCarFeatureCard, selected && styles.refineCarFeatureCardSelected]}
-                        onPress={() => toggleCarFeature(feature.key)}
-                        activeOpacity={0.7}
-                      >
-                        <Image
-                          source={feature.icon}
-                          style={[styles.refineCarFeatureIcon, selected && styles.refineCarFeatureIconSelected]}
-                          resizeMode="contain"
-                        />
-                        <Text style={[styles.refineCarFeatureLabel, selected && styles.refineCarFeatureLabelSelected]} numberOfLines={2}>
-                          {feature.label}
-                        </Text>
-                        {selected && <View style={styles.refineCarFeatureBorderOverlay} />}
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-                {CAR_FEATURES_LIST.length > CAR_FEATURES_INITIAL_COUNT && (
-                  <TouchableOpacity
-                    style={styles.refineMoreFeaturesWrap}
-                    onPress={() => setCarFeaturesExpanded(!carFeaturesExpanded)}
-                    activeOpacity={0.85}
-                  >
-                    <Text style={styles.refineMoreFeatures}>
-                      {carFeaturesExpanded ? 'Show less' : 'More features'}
-                    </Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            </ScrollView>
-            </View>
-
-            <TouchableOpacity
-              style={styles.refineApplyBtn}
-              onPress={() => setRefineModalVisible(false)}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.refineApplyText}>Apply</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
+      {resultsView === 'map' ? (
+        <ResultsMap
+          listings={visibleListings}
+          bookingDates={searchBookingDates}
+          searchOrigin={searchOrigin}
+          isFavorited={isFavorited}
+          onToggleFavorite={onToggleFavorite}
+          onOpenListing={(listing) =>
+            navigation.navigate('VehicleDetailScreen', { listing, bookingDates: searchBookingDates })
+          }
+          onSearchArea={searchThisArea}
+          onShowList={() => setResultsView('list')}
+          bottomOffset={26 + 64 + 8 + insets.bottom}
+        />
+      ) : (
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: TAB_BAR_HEIGHT + 24 + insets.bottom },
+          { paddingBottom: 120 + insets.bottom, gap: 16 },
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {currentListings.length === 0 ? (
+        {searching && currentListings.length === 0 ? (
+          <ResultsLoadingCards />
+        ) : currentListings.length === 0 ? (
           <View style={styles.emptyState}>
-            <Text style={styles.emptyTitle}>No rides in this area yet</Text>
-            <Text style={styles.emptySubtitle}>Try another city or check back later.</Text>
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>No rides in this area yet</Text>
+            <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>Try another city or check back later.</Text>
+          </View>
+        ) : visibleListings.length === 0 ? (
+          <View style={styles.emptyState}>
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>No rides match your filters</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={clearFilters}
+              style={[styles.clearFilters, { backgroundColor: palette.teal }]}
+            >
+              <Text style={styles.clearFiltersLabel}>Clear filters</Text>
+            </Pressable>
           </View>
         ) : (
-          <View style={styles.list}>
-            {currentListings.map((listing) => (
-              <ListingCard
-                key={listing.id}
-                listing={listing}
-                bookingDates={searchBookingDates}
-                searchOrigin={searchOrigin}
-                onPress={() => navigation.navigate('VehicleDetailScreen', { listing, bookingDates: searchBookingDates })}
-                isFavorited={isFavorited(listing.id)}
-                onToggleFavorite={toggleFavorite}
-              />
-            ))}
-          </View>
+          visibleListings.map((listing) => (
+            <RideCard
+              key={listing.id}
+              listing={listing}
+              size="full"
+              bookingDates={searchBookingDates}
+              searchOrigin={searchOrigin}
+              onPress={() => navigation.navigate('VehicleDetailScreen', { listing, bookingDates: searchBookingDates })}
+              isFavorited={isFavorited(listing.id)}
+              onToggleFavorite={onToggleFavorite}
+            />
+          ))
         )}
       </ScrollView>
+      )}
+      {resultsView === 'list' ? (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Map"
+        onPress={() => setResultsView('map')}
+        style={[styles.mapButton, { bottom: 26 + 64 + 12 + insets.bottom, backgroundColor: colors.dark }]}
+      >
+        <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+          <Path d="M9 4l-5 2v14l5-2 6 2 5-2V4l-5 2-6-2zM9 4v14M15 6v14" stroke={colors.onDark} strokeWidth={2} strokeLinejoin="round" />
+        </Svg>
+        <Text style={[styles.mapLabel, { color: colors.onDark }]}>Map</Text>
+      </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -926,12 +1108,58 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#f8f8f8',
   },
+  searchPill: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: radius.button,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: palette.teal,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  filterBadgeText: { fontFamily: fonts.heavy, fontSize: 11, color: palette.white },
+  quickRow: { flexGrow: 0 },
+  quickChips: { gap: 8, paddingHorizontal: 20, paddingTop: 12 },
+  resultCount: { fontFamily: fonts.bold, fontSize: 14, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 8 },
+  clearFilters: {
+    marginTop: 16,
+    height: 48,
+    paddingHorizontal: 18,
+    borderRadius: radius.button,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  clearFiltersLabel: { fontFamily: fonts.heavy, fontSize: 16, color: palette.white },
+  mapButton: {
+    position: 'absolute',
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    height: 44,
+    paddingHorizontal: 16,
+    borderRadius: radius.button,
+  },
+  mapLabel: { fontFamily: fonts.heavy, fontSize: 15, color: palette.white },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    paddingRight: 16,
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
   },
   backButton: {
     padding: 4,
@@ -976,27 +1204,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   searchLocation: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13,
-    color: 'rgb(171,171,171)',
-    letterSpacing: -0.2,
-    marginBottom: 2,
+    fontFamily: fonts.heavy,
+    fontSize: 15,
+    textAlign: 'center',
   },
   dateText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11,
-    color: COLORS.GREENY_BLUE_TWO,
-    letterSpacing: 0.2,
+    fontFamily: fonts.semibold,
+    fontSize: 12,
+    textAlign: 'center',
   },
   dropDownArrow: {
     width: 16,
     height: 16,
   },
   filterButton: {
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
     backgroundColor: '#fff',
-    borderRadius: 21,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: 10,

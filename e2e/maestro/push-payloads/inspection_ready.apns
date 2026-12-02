@@ -1,0 +1,8 @@
+{
+  "aps": {
+    "alert": { "title": "Return inspection", "body": "Michael returned your Section 3 QA Ride. Anything to charge?" },
+    "sound": "default"
+  },
+  "type": "inspection_ready",
+  "bookingId": "BOOKING_ID"
+}

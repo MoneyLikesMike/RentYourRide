@@ -1,0 +1,10 @@
+appId: com.rentyourride.ios
+# Host half. Run with --device on the host simulator.
+---
+- launchApp
+- runFlow:
+    when:
+      visible: "Continue with email"
+    file: login.yaml
+- tapOn: "Trips"
+- takeScreenshot: 20-host-trips

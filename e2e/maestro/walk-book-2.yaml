@@ -1,0 +1,26 @@
+appId: com.rentyourride.ios
+---
+- extendedWaitUntil:
+    visible: "Section 3 QA Ride.*"
+    timeout: 20000
+- tapOn: "Section 3 QA Ride.*"
+- extendedWaitUntil:
+    visible: "Continue"
+    timeout: 20000
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Request to book"
+    timeout: 25000
+- scrollUntilVisible:
+    element: "Request to book"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    text: "I agree.*"
+    optional: true
+- takeScreenshot: walk-01-request
+- tapOn: "Request to book"
+- extendedWaitUntil:
+    notVisible: "Request to book"
+    timeout: 40000
+- takeScreenshot: walk-01b-requested

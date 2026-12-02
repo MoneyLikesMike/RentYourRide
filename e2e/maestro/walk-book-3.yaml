@@ -1,0 +1,18 @@
+appId: com.rentyourride.ios
+---
+- tapOn:
+    text: "Back"
+    optional: true
+- tapOn:
+    point: "8%,7%"
+    optional: true
+- extendedWaitUntil:
+    visible: "Request to book"
+    timeout: 15000
+- tapOn: "I agree to the"
+- takeScreenshot: walk-01-request
+- tapOn: "Request to book"
+- extendedWaitUntil:
+    visible: "Request sent|sent your request|Waiting|Trips|Booking failed|Agreement required|verified"
+    timeout: 40000
+- takeScreenshot: walk-01b-requested

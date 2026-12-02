@@ -1,0 +1,5 @@
+appId: com.rentyourride.ios
+---
+- scrollUntilVisible:
+    element: ".*I agree to it.*"
+    direction: DOWN

@@ -38,6 +38,7 @@ export function GuestBookingsProvider({ children }) {
   const { isAuthenticated, isReady } = useAuth();
   const [pendingRequests, setPendingRequests] = useState([]);
   const [activeRentals, setActiveRentals] = useState([]);
+  const [knownBookings, setKnownBookings] = useState([]);
   const [hydrated, setHydrated] = useState(false);
 
   const persist = useCallback(async (pending, active) => {
@@ -70,7 +71,9 @@ export function GuestBookingsProvider({ children }) {
         map.set(String(b.id), { ...b, ...life, createdAt: created });
       }
       const all = [...map.values()];
-      const pending = all.filter((b) => b.status === 'pending_host');
+      const pending = all.filter(
+        (b) => b.status === 'pending_host' || b.status === 'awaiting_verification',
+      );
       const active = all.filter((b) => ACTIVE_STATUSES.has(b.status));
       setPendingRequests(pending);
       setActiveRentals(active);
@@ -153,7 +156,7 @@ export function GuestBookingsProvider({ children }) {
               idempotencyKey,
             );
             await refreshFromApi();
-            return row.id;
+            return { id: row.id, status: row.status };
           } catch (e) {
             const msg =
               e?.body?.message ||
@@ -174,27 +177,24 @@ export function GuestBookingsProvider({ children }) {
       }
 
       const id = makeLocalId();
-      const entry = { id, createdAt: Date.now(), ...snapshot };
+      const status = snapshot.instantBooking === true ? 'confirmed' : 'pending_host';
+      const entry = { id, createdAt: Date.now(), status, ...snapshot };
       if (snapshot.instantBooking === true) {
         setActiveRentals((prev) => [entry, ...prev]);
       } else {
         setPendingRequests((prev) => [entry, ...prev]);
       }
-      return id;
+      return { id, status };
     },
     [isAuthenticated, isReady, refreshFromApi],
   );
 
   const cancelGuestBooking = useCallback(
-    async (id) => {
+    async (id, cancelReason) => {
       if (isRemoteBookingId(id)) {
-        try {
-          await bookingsApi.cancelBooking(id);
-          await refreshFromApi();
-          return;
-        } catch (e) {
-          console.warn('[GuestBookings] cancel failed', e?.message || e);
-        }
+        await bookingsApi.cancelBooking(id, cancelReason);
+        await refreshFromApi();
+        return;
       }
       setPendingRequests((prev) => prev.filter((b) => b.id !== id));
       setActiveRentals((prev) => prev.filter((b) => b.id !== id));
@@ -248,11 +248,18 @@ export function GuestBookingsProvider({ children }) {
     [refreshFromApi],
   );
 
+  const rememberBookings = useCallback((rows) => {
+    setKnownBookings(Array.isArray(rows) ? rows : []);
+  }, []);
+
   const getBookingById = useCallback(
     (id) => {
-      return pendingRequests.find((b) => b.id === id) || activeRentals.find((b) => b.id === id) || null;
+      return pendingRequests.find((b) => b.id === id)
+        || activeRentals.find((b) => b.id === id)
+        || knownBookings.find((b) => b.id === id)
+        || null;
     },
-    [pendingRequests, activeRentals],
+    [pendingRequests, activeRentals, knownBookings],
   );
 
   const syncBookingPatchToApi = useCallback(
@@ -299,6 +306,7 @@ export function GuestBookingsProvider({ children }) {
       respondExtension,
       updateGuestBooking,
       getBookingById,
+      rememberBookings,
       refreshBookingsFromApi: refreshFromApi,
     }),
     [
@@ -311,6 +319,7 @@ export function GuestBookingsProvider({ children }) {
       respondExtension,
       updateGuestBooking,
       getBookingById,
+      rememberBookings,
       refreshFromApi,
     ],
   );

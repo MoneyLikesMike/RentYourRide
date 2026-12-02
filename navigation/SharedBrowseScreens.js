@@ -17,6 +17,9 @@ export const SHARED_BROWSE_ROUTE_NAMES = [
   'CalendarScreen',
   'BookingCheckoutScreen',
   'BookingRequestConfirmationScreen',
+  'RequestSentScreen',
+  'RequestSavedScreen',
+  'YoureBookedScreen',
   'AddCardScreen',
   'AddPayPalScreen',
   'AddPaymentMethodScreen',
@@ -24,7 +27,6 @@ export const SHARED_BROWSE_ROUTE_NAMES = [
   'AddPhoneNumberScreen',
   'PhoneVerificationScreen',
   'ChangePhoneNumberScreen',
-  'LicenseVerificationScreen',
   'LicenseVerificationPendingScreen',
   'ChatThreadScreen',
 ];
@@ -69,6 +71,15 @@ export function SharedBrowseScreens({
           <Stack.Screen
             name="CalendarScreen"
             getComponent={() => require('../screens/CalendarScreen').default}
+            options={({ route }) =>
+              route.params?.mode === 'booking'
+                ? {
+                    presentation: 'transparentModal',
+                    animation: 'fade',
+                    contentStyle: { backgroundColor: 'transparent' },
+                  }
+                : {}
+            }
           />
           <Stack.Screen
             name="BookingCheckoutScreen"
@@ -77,6 +88,18 @@ export function SharedBrowseScreens({
           <Stack.Screen
             name="BookingRequestConfirmationScreen"
             getComponent={() => require('../screens/BookingRequestConfirmationScreen').default}
+          />
+          <Stack.Screen
+            name="RequestSentScreen"
+            getComponent={() => require('../screens/RequestSentScreen').default}
+          />
+          <Stack.Screen
+            name="RequestSavedScreen"
+            getComponent={() => require('../screens/RequestSavedScreen').default}
+          />
+          <Stack.Screen
+            name="YoureBookedScreen"
+            getComponent={() => require('../screens/YoureBookedScreen').default}
           />
         </>
       ) : null}
@@ -117,10 +140,6 @@ export function SharedBrowseScreens({
           <Stack.Screen
             name="ChangePhoneNumberScreen"
             getComponent={() => require('../screens/ChangePhoneNumberScreen').default}
-          />
-          <Stack.Screen
-            name="LicenseVerificationScreen"
-            getComponent={() => require('../screens/LicenseVerificationScreen').default}
           />
           <Stack.Screen
             name="LicenseVerificationPendingScreen"

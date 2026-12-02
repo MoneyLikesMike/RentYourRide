@@ -1,0 +1,47 @@
+appId: com.rentyourride.ios
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Where to?"
+    timeout: 60000
+- tapOn: "Where to?"
+- extendedWaitUntil:
+    visible: "City, airport, address or hotel"
+    timeout: 15000
+- tapOn: "City, airport, address or hotel"
+- eraseText
+- inputText: "Winnipeg"
+- extendedWaitUntil:
+    visible: ".*Winnipeg.*"
+    timeout: 20000
+- tapOn: ".*Winnipeg MB, Canada.*"
+- extendedWaitUntil:
+    visible: "When do you need it?"
+    timeout: 15000
+- tapOn: "2"
+- tapOn: "4"
+- extendedWaitUntil:
+    visible: "Show rides ·.*"
+    timeout: 10000
+- tapOn: "Show rides ·.*"
+- extendedWaitUntil:
+    visible: "Section 3 QA Ride.*"
+    timeout: 25000
+- tapOn: "Section 3 QA Ride.*"
+- extendedWaitUntil:
+    visible: "Continue"
+    timeout: 20000
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Request to book"
+    timeout: 25000
+- scrollUntilVisible:
+    element: "Request to book"
+    direction: DOWN
+- tapOn:
+    point: "9%,86%"
+- tapOn:
+    id: "request-to-book"
+- extendedWaitUntil:
+    visible: "Request sent.*"
+    timeout: 45000

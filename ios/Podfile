@@ -68,6 +68,29 @@ target 'RentYourRide' do
       :ccache_enabled => podfile_properties['apple.ccacheEnabled'] == 'true',
     )
 
+    # fmt 11.0.2 enables consteval on Apple clang 14+, and that consteval is
+    # still rejected by the clang shipped with Xcode 27. Force it off.
+    fmt_base = File.join(installer.sandbox.root, 'fmt', 'include', 'fmt', 'base.h')
+    if File.exist?(fmt_base)
+      File.chmod(0644, fmt_base)
+      original = File.read(fmt_base)
+      patched = original.gsub(
+        '#elif defined(__apple_build_version__) && __apple_build_version__ < 14000029L',
+        '#elif defined(__apple_build_version__)',
+      )
+      File.write(fmt_base, patched) if patched != original
+    end
+
+    # Xcode 27 rejects any pod still declaring a deployment target below iOS 15.
+    installer.pods_project.targets.each do |target|
+      target.build_configurations.each do |config|
+        deployment = config.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
+        if deployment.nil? || deployment.to_f < 15.1
+          config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.1'
+        end
+      end
+    end
+
     # This is necessary for Xcode 14, because it signs resource bundles by default
     # when building for devices.
     installer.target_installation_results.pod_target_installation_results

@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
 import { FONTS } from '../constants/fonts';
 import {
@@ -19,6 +19,134 @@ function createSessionToken() {
 
 const INPUT_HEIGHT = 49;
 
+function PlainPlacesRows({
+  placeholder,
+  types,
+  onPlaceSelected,
+  onManualSubmit,
+  onFocus,
+  onBlur,
+  containerStyle,
+  inputStyle,
+  initialValue,
+  onChangeText,
+  biasLatitude,
+  biasLongitude,
+  autoFocus,
+  placeholderTextColor,
+  renderLeftButton,
+  renderRightButton,
+  renderRow,
+  renderHeaderComponent,
+  listViewStyle,
+  rowStyle,
+  requestUrl,
+  sessionToken,
+  onSessionDone,
+}) {
+  const [text, setText] = useState(initialValue || '');
+  const [rows, setRows] = useState([]);
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState('');
+  const blurTimer = useRef(null);
+
+  useEffect(() => {
+    setText(initialValue || '');
+  }, [initialValue]);
+
+  useEffect(() => {
+    const query = text.trim();
+    if (!open || query.length < 2) {
+      setRows([]);
+      return undefined;
+    }
+    const handle = setTimeout(() => {
+      const params = new URLSearchParams({
+        input: query,
+        ...buildPlacesAutocompleteQuery({
+          sessiontoken: sessionToken,
+          types,
+          latitude: biasLatitude,
+          longitude: biasLongitude,
+        }),
+      });
+      fetch(`${requestUrl}/place/autocomplete/json?${params.toString()}`)
+        .then((res) => res.json())
+        .then((body) => {
+          const predictions = Array.isArray(body?.predictions) ? body.predictions.slice(0, 5) : [];
+          setRows(predictions);
+          setError(body?.error_message ? String(body.error_message) : '');
+        })
+        .catch(() => setError('Could not load suggestions.'));
+    }, 300);
+    return () => clearTimeout(handle);
+  }, [biasLatitude, biasLongitude, open, requestUrl, sessionToken, text, types]);
+
+  const choose = (item) => {
+    const selection = placeSelectionToSearchQuery(item, null);
+    const display = selection.query || item?.description || '';
+    setText(display);
+    setRows([]);
+    setOpen(false);
+    onChangeText?.(display);
+    onPlaceSelected?.({ data: item, details: null, selection });
+    onSessionDone?.();
+  };
+
+  return (
+    <View style={[styles.wrapper, containerStyle]}>
+      <View style={styles.textInputContainer}>
+        {renderLeftButton?.()}
+        <TextInput
+          style={[styles.textInput, styles.plainInput, inputStyle]}
+          placeholder={placeholder}
+          placeholderTextColor={placeholderTextColor}
+          value={text}
+          autoFocus={autoFocus}
+          returnKeyType="search"
+          onChangeText={(next) => {
+            setText(next);
+            setOpen(true);
+            onChangeText?.(next);
+          }}
+          onFocus={() => {
+            if (blurTimer.current) clearTimeout(blurTimer.current);
+            setOpen(true);
+            setError('');
+            onFocus?.();
+          }}
+          onBlur={() => {
+            blurTimer.current = setTimeout(() => setOpen(false), 250);
+            onBlur?.();
+          }}
+          onSubmitEditing={() => {
+            if (text.trim()) onManualSubmit?.(text.trim());
+          }}
+        />
+        {renderRightButton?.()}
+      </View>
+      {open ? (
+        <View style={[styles.plainList, listViewStyle]}>
+          {renderHeaderComponent?.()}
+          {rows.map((item) => (
+            <Pressable
+              key={item.place_id || item.description}
+              accessibilityRole="button"
+              onPress={() => choose(item)}
+              style={[styles.row, rowStyle]}
+            >
+              {renderRow ? renderRow(item) : (
+                <Text style={styles.description}>{item.description}</Text>
+              )}
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+      {error ? <Text style={styles.apiError}>{error}</Text> : null}
+    </View>
+  );
+}
+
 /**
  * Google Places Autocomplete with session tokens and 300ms debounce.
  */
@@ -29,12 +157,25 @@ export default function GooglePlacesAutocompleteField({
   onPlaceSelected,
   onManualSubmit,
   onFocus,
+  onBlur,
   containerStyle,
   inputStyle,
   initialValue = '',
   onChangeText,
   biasLatitude,
   biasLongitude,
+  autoFocus = false,
+  placeholderTextColor = '#8E8E8E',
+  renderLeftButton,
+  renderRightButton,
+  renderRow,
+  renderHeaderComponent,
+  listViewStyle,
+  rowStyle,
+  separatorStyle,
+  enablePoweredByContainer = true,
+  onReady,
+  plainRows = false,
 }) {
   const ref = useRef(null);
   const [sessionToken, setSessionToken] = useState(() => createSessionToken());
@@ -47,6 +188,45 @@ export default function GooglePlacesAutocompleteField({
     if (!initialValue || !ref.current?.setAddressText) return;
     ref.current.setAddressText(initialValue);
   }, [initialValue]);
+
+  useEffect(() => {
+    onReady?.({
+      clear: () => {
+        ref.current?.setAddressText?.('');
+        onChangeText?.('');
+      },
+    });
+  }, [onChangeText, onReady]);
+
+  if (plainRows && useServerProxy) {
+    return (
+      <PlainPlacesRows
+        placeholder={placeholder}
+        types={types}
+        onPlaceSelected={onPlaceSelected}
+        onManualSubmit={onManualSubmit}
+        onFocus={onFocus}
+        onBlur={onBlur}
+        containerStyle={containerStyle}
+        inputStyle={inputStyle}
+        initialValue={initialValue}
+        onChangeText={onChangeText}
+        biasLatitude={biasLatitude}
+        biasLongitude={biasLongitude}
+        autoFocus={autoFocus}
+        placeholderTextColor={placeholderTextColor}
+        renderLeftButton={renderLeftButton}
+        renderRightButton={renderRightButton}
+        renderRow={renderRow}
+        renderHeaderComponent={renderHeaderComponent}
+        listViewStyle={listViewStyle}
+        rowStyle={rowStyle}
+        requestUrl={requestUrl.url}
+        sessionToken={sessionToken}
+        onSessionDone={() => setSessionToken(createSessionToken())}
+      />
+    );
+  }
 
   if (!useServerProxy && !directApiKey) {
     return (
@@ -72,8 +252,12 @@ export default function GooglePlacesAutocompleteField({
         minLength={2}
         debounce={300}
         fetchDetails={fetchDetails}
-        enablePoweredByContainer
+        enablePoweredByContainer={enablePoweredByContainer}
         keyboardShouldPersistTaps="always"
+        renderLeftButton={renderLeftButton}
+        renderRightButton={renderRightButton}
+        renderRow={renderRow}
+        renderHeaderComponent={renderHeaderComponent}
         listViewDisplayed="auto"
         keepResultsAfterBlur={false}
         disableScroll={false}
@@ -108,12 +292,14 @@ export default function GooglePlacesAutocompleteField({
           setSessionToken(createSessionToken());
         }}
         textInputProps={{
-          placeholderTextColor: '#8E8E8E',
+          placeholderTextColor,
+          autoFocus,
           onChangeText: (text) => onChangeText?.(text),
           onFocus: () => {
             setApiError('');
             onFocus?.();
           },
+          onBlur: () => onBlur?.(),
           onSubmitEditing: (e) => {
             const text = e?.nativeEvent?.text ?? '';
             if (text.trim()) onManualSubmit?.(text.trim());
@@ -124,8 +310,9 @@ export default function GooglePlacesAutocompleteField({
           container: styles.container,
           textInputContainer: styles.textInputContainer,
           textInput: [styles.textInput, inputStyle],
-          listView: styles.listView,
-          row: styles.row,
+          listView: [styles.listView, listViewStyle],
+          row: [styles.row, rowStyle],
+          separator: separatorStyle,
           description: styles.description,
           poweredContainer: styles.poweredContainer,
           powered: styles.powered,
@@ -153,6 +340,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 0,
     borderBottomWidth: 0,
     paddingHorizontal: 0,
+    alignItems: 'center',
   },
   textInput: {
     fontFamily: FONTS.NUNITO_SEMIBOLD,
@@ -166,6 +354,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     margin: 0,
   },
+  plainInput: { flex: 1, borderWidth: 0, backgroundColor: 'transparent' },
+  plainList: { marginTop: 8, borderRadius: 12, overflow: 'hidden' },
   listView: {
     position: 'absolute',
     top: INPUT_HEIGHT + 4,

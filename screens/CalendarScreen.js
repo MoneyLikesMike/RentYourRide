@@ -19,7 +19,13 @@ import { Svg, Path } from 'react-native-svg';
 import { Picker } from '@react-native-picker/picker';
 import { COLORS } from '../constants/colors';
 import { FONTS } from '../constants/fonts';
-import { getTripBillingDays } from '../utils/rentalTripDays';
+import { fonts, palette, radius, useThemeColors } from '../constants/theme';
+import Sheet from '../components/ui/Sheet';
+import { useListings } from '../context/ListingsContext';
+import { searchAndOpenResults } from '../utils/openRideSearch';
+import { saveRecentSearch } from '../utils/recentSearches';
+import { formatLocationLabel } from '../utils/searchLocation';
+import { selectionBillingDays } from '../utils/rentalTripDays';
 import {
   defaultTripEndTime,
   defaultTripStartTime,
@@ -129,7 +135,8 @@ const parseTripConstraintDays = (value) => {
   return Math.max(1, Math.round(amount));
 };
 
-const getTripLengthDays = (start, end) => getTripBillingDays(start, end);
+const getTripLengthDays = (start, end, startTime, endTime) =>
+  selectionBillingDays(start, end, startTime, endTime);
 
 const alertTripLengthInvalid = (requestedDays, minBookingDays, maxBookingDays) => {
   let message = '';
@@ -175,6 +182,8 @@ const CalendarScreen = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
   const mode = route.params?.mode; // 'booking' | undefined
   const isBooking = mode === 'booking';
+  const colors = useThemeColors();
+  const { getListingsByCity, mergeRemoteListings } = useListings();
   const today = new Date();
   const initialSaved = useMemo(
     () => parseSavedCalendarData(route.params?.savedCalendarData),
@@ -211,12 +220,21 @@ const CalendarScreen = ({ navigation, route }) => {
     setHoursOpen(parsed?.hoursOpen ?? '9:00 AM');
     setHoursClose(parsed?.hoursClose ?? '5:00 PM');
     setOpen24Hours(parsed?.open24Hours ?? false);
-    setSelectionStart(null);
-    setSelectionEnd(null);
-    const nextStart = defaultTripStartTime();
-    setTripStartTime(nextStart);
-    setTripEndTime(defaultTripEndTime(nextStart));
-  }, [isBooking, route.params?.bookingSessionKey, route.params?.savedCalendarData]);
+    const incoming = route.params?.bookingDates;
+    if (incoming?.start != null && incoming?.end != null) {
+      setSelectionStart(new Date(incoming.start));
+      setSelectionEnd(new Date(incoming.end));
+      const nextStart = incoming.startTime || defaultTripStartTime();
+      setTripStartTime(nextStart);
+      setTripEndTime(incoming.endTime || defaultTripEndTime(nextStart));
+    } else {
+      setSelectionStart(null);
+      setSelectionEnd(null);
+      const nextStart = defaultTripStartTime();
+      setTripStartTime(nextStart);
+      setTripEndTime(defaultTripEndTime(nextStart));
+    }
+  }, [isBooking, route.params?.bookingSessionKey, route.params?.savedCalendarData, route.params?.bookingDates]);
 
   useEffect(() => {
     if (!isBooking || !selectionStart || !isTodayDate(selectionStart)) return;
@@ -329,7 +347,7 @@ const CalendarScreen = ({ navigation, route }) => {
       if (!selectionEnd) {
         const s = selectionStart.getTime() <= date.getTime() ? selectionStart : date;
         const e = selectionStart.getTime() <= date.getTime() ? date : selectionStart;
-        const requestedDays = getTripLengthDays(s, e);
+        const requestedDays = getTripLengthDays(s, e, tripStartTime, tripEndTime);
         if ((minBookingDays && requestedDays < minBookingDays) || (maxBookingDays && requestedDays > maxBookingDays)) {
           alertTripLengthInvalid(requestedDays, minBookingDays, maxBookingDays);
           return;
@@ -384,7 +402,7 @@ const CalendarScreen = ({ navigation, route }) => {
     setSelectionEnd(null);
   };
 
-  const saveAndGoBack = () => {
+  const saveAndGoBack = async () => {
     if (isBooking) {
       if (!selectionStart || !selectionEnd) {
         navigation.goBack();
@@ -397,7 +415,7 @@ const CalendarScreen = ({ navigation, route }) => {
       if (isPastTimeForDate(selectionStart, tripStartTime) || isPastTimeForDate(selectionEnd, tripEndTime)) {
         return;
       }
-      const requestedDays = getTripLengthDays(selectionStart, selectionEnd);
+      const requestedDays = getTripLengthDays(selectionStart, selectionEnd, tripStartTime, tripEndTime);
       if ((minBookingDays && requestedDays < minBookingDays) || (maxBookingDays && requestedDays > maxBookingDays)) {
         alertTripLengthInvalid(requestedDays, minBookingDays, maxBookingDays);
         return;
@@ -418,6 +436,34 @@ const CalendarScreen = ({ navigation, route }) => {
       // Always pass listing back with dates so VehicleDetail (and stack merge) never drops the vehicle
       if (route.params?.listing) {
         payload.listing = route.params.listing;
+      }
+      if (route.params?.purpose === 'search' && route.params?.searchContext) {
+        const ctx = route.params.searchContext;
+        const found = await searchAndOpenResults(
+          navigation,
+          { getListingsByCity, mergeRemoteListings },
+          {
+            searchInput: ctx.searchInput,
+            explicitCity: ctx.explicitCity,
+            latitude: ctx.latitude,
+            longitude: ctx.longitude,
+            country: ctx.country,
+            region: ctx.region,
+            bookingDates,
+            replace: true,
+          },
+        );
+        await saveRecentSearch({
+          label: formatLocationLabel(found.city || found.query || ctx.label || ctx.searchInput || ''),
+          query: ctx.searchInput || '',
+          city: found.city || ctx.explicitCity || '',
+          country: ctx.country || '',
+          region: ctx.region || '',
+          latitude: ctx.latitude,
+          longitude: ctx.longitude,
+          dates: bookingDates,
+        });
+        return;
       }
       navigation.navigate(returnTo, payload);
       return;
@@ -494,6 +540,196 @@ const CalendarScreen = ({ navigation, route }) => {
     }
     return rows;
   }, [offset, daysInMonth]);
+
+  const tripDayCount =
+    selectionStart && selectionEnd
+      ? getTripLengthDays(selectionStart, selectionEnd, tripStartTime, tripEndTime)
+      : 0;
+  const savesDates =
+    route.params?.returnTo === 'VehicleDetailScreen' ||
+    route.params?.returnTo === 'BookingCheckoutScreen';
+  const primaryLabel = savesDates
+    ? 'Save dates'
+    : tripDayCount
+      ? `Show rides · ${tripDayCount} day${tripDayCount === 1 ? '' : 's'}`
+      : 'Show rides';
+  const monthShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const tileDate = (date) => (date ? `${monthShort[date.getMonth()]} ${date.getDate()}` : 'Add date');
+  const allowedTimes = TIME_OPTIONS.filter((t) => {
+    if (open24Hours || route.params?.purpose === 'search') return true;
+    const minutes = getTimeToMinutes(t);
+    const openMinutes = getTimeToMinutes(hoursOpen);
+    const closeMinutes = getTimeToMinutes(hoursClose);
+    return closeMinutes >= openMinutes
+      ? minutes >= openMinutes && minutes <= closeMinutes
+      : minutes >= openMinutes || minutes <= closeMinutes;
+  });
+  const pickerDate = timePickerField === 'end' ? selectionEnd || selectionStart : selectionStart;
+  const pickerTimes = (allowedTimes.length ? allowedTimes : TIME_OPTIONS).filter(
+    (t) => !isPastTimeForDate(pickerDate, t),
+  );
+  const pickerValue = timePickerField === 'end' ? tripEndTime : tripStartTime;
+
+  if (isBooking) {
+    return (
+      <View style={bookingStyles.screen}>
+        <Sheet visible onClose={() => navigation.goBack()} title="When do you need it?" topGap={60}>
+          <View style={bookingStyles.tiles}>
+            <Pressable
+              style={[bookingStyles.tile, { backgroundColor: colors.fill }]}
+              onPress={() => setTimePickerField('start')}
+            >
+              <Text style={[bookingStyles.tileLabel, { color: colors.textSecondary }]}>Pick up</Text>
+              <Text style={[bookingStyles.tileDate, { color: colors.text }]}>{tileDate(selectionStart)}</Text>
+              <Text style={[bookingStyles.tileTime, { color: palette.deepTeal }]}>{tripStartTime}</Text>
+            </Pressable>
+            <Pressable
+              style={[bookingStyles.tile, { backgroundColor: colors.fill }]}
+              onPress={() => setTimePickerField('end')}
+            >
+              <Text style={[bookingStyles.tileLabel, { color: colors.textSecondary }]}>Return</Text>
+              <Text style={[bookingStyles.tileDate, { color: colors.text }]}>{tileDate(selectionEnd)}</Text>
+              <Text style={[bookingStyles.tileTime, { color: palette.deepTeal }]}>{tripEndTime}</Text>
+            </Pressable>
+          </View>
+          <View style={bookingStyles.monthRow}>
+            <Pressable onPress={prevMonth} hitSlop={8} accessibilityLabel="Previous month">
+              <Text style={[bookingStyles.monthArrow, { color: colors.textSecondary }]}>‹</Text>
+            </Pressable>
+            <Text style={[bookingStyles.monthLabel, { color: colors.text }]}>
+              {MONTH_NAMES[viewMonth]} {viewYear}
+            </Text>
+            <Pressable onPress={nextMonth} hitSlop={8} accessibilityLabel="Next month">
+              <Text style={[bookingStyles.monthArrow, { color: colors.textSecondary }]}>›</Text>
+            </Pressable>
+          </View>
+          <View style={bookingStyles.weekRow}>
+            {WEEKDAYS.map((day) => (
+              <Text
+                key={day}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+                maxFontSizeMultiplier={1.15}
+                style={[bookingStyles.weekday, { color: colors.textTertiary }]}
+              >
+                {day}
+              </Text>
+            ))}
+          </View>
+          <ScrollView style={bookingStyles.gridScroll} showsVerticalScrollIndicator={false}>
+            {calendarRows.map((row, rowIndex) => (
+              <View key={`row-${rowIndex}`} style={bookingStyles.weekRow}>
+                {row.map((day, colIndex) => {
+                  if (day == null) {
+                    return <View key={`e-${rowIndex}-${colIndex}`} style={bookingStyles.dayCell} />;
+                  }
+                  const state = getDateState(day);
+                  const blocked = state.inBlockedRange;
+                  const selected = state.isSelectionStart || state.isSelectionEnd;
+                  const middle = state.inSelectionMiddle && !blocked;
+                  return (
+                    <Pressable
+                      key={day}
+                      style={bookingStyles.dayCell}
+                      disabled={state.isPastDate}
+                      onPress={() => handleDatePress(day)}
+                    >
+                      {middle ? <View style={bookingStyles.mintBand} /> : null}
+                      {state.isSelectionStart && selectionEnd && !state.isSelectionEnd ? (
+                        <View style={bookingStyles.mintRight} />
+                      ) : null}
+                      {state.isSelectionEnd && selectionStart && !state.isSelectionStart ? (
+                        <View style={bookingStyles.mintLeft} />
+                      ) : null}
+                      <View
+                        style={[
+                          bookingStyles.dayCircle,
+                          selected && { backgroundColor: palette.teal },
+                        ]}
+                      >
+                        <Text
+                          maxFontSizeMultiplier={1.15}
+                          style={[
+                            bookingStyles.dayText,
+                            { color: colors.text },
+                            selected && { color: palette.white },
+                            (blocked || state.isPastDate) && {
+                              color: colors.textTertiary,
+                              textDecorationLine: blocked ? 'line-through' : 'none',
+                            },
+                          ]}
+                        >
+                          {day}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ))}
+            <Text style={[bookingStyles.legend, { color: colors.textSecondary }]}>
+              Greyed-out days are already booked.
+            </Text>
+            {timePickerField === 'start' || timePickerField === 'end' ? (
+              <View style={[bookingStyles.picker, { backgroundColor: colors.fill }]}>
+                <View style={bookingStyles.pickerHead}>
+                  <Text style={[bookingStyles.pickerTitle, { color: colors.text }]}>
+                    {timePickerField === 'start' ? 'Pick-up time' : 'Return time'}
+                  </Text>
+                  <Pressable onPress={() => setTimePickerField(null)}>
+                    <Text style={[bookingStyles.pickerDone, { color: palette.teal }]}>Done</Text>
+                  </Pressable>
+                </View>
+                <Picker
+                  selectedValue={pickerTimes.includes(pickerValue) ? pickerValue : pickerTimes[0]}
+                  onValueChange={(value) => {
+                    if (timePickerField === 'start') {
+                      setTripStartTime(value);
+                      if (getTimeToMinutes(tripEndTime) <= getTimeToMinutes(value)) {
+                        setTripEndTime(defaultTripEndTime(value));
+                      }
+                    } else {
+                      setTripEndTime(value);
+                    }
+                  }}
+                  style={bookingStyles.pickerWheel}
+                  itemStyle={Platform.OS === 'ios' ? bookingStyles.pickerItem : undefined}
+                >
+                  {pickerTimes.map((time) => (
+                    <Picker.Item key={time} label={time} value={time} />
+                  ))}
+                </Picker>
+              </View>
+            ) : null}
+          </ScrollView>
+          <View style={bookingStyles.footer}>
+            <Pressable
+              onPress={() => {
+                setSelectionStart(null);
+                setSelectionEnd(null);
+              }}
+              accessibilityRole="button"
+            >
+              <Text style={[bookingStyles.clear, { color: colors.text }]}>Clear</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={!selectionStart || !selectionEnd}
+              onPress={saveAndGoBack}
+              style={[
+                bookingStyles.primary,
+                { backgroundColor: palette.teal },
+                (!selectionStart || !selectionEnd) && { opacity: 0.4 },
+              ]}
+            >
+              <Text style={bookingStyles.primaryLabel}>{primaryLabel}</Text>
+            </Pressable>
+          </View>
+        </Sheet>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -1314,6 +1550,90 @@ const styles = StyleSheet.create({
   timePickerItem: {
     fontSize: 18,
   },
+});
+
+const bookingStyles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: 'transparent' },
+  tiles: { flexDirection: 'row', gap: 10 },
+  tile: { flex: 1, borderRadius: radius.field, paddingHorizontal: 14, paddingVertical: 12 },
+  tileLabel: { fontFamily: fonts.semibold, fontSize: 13 },
+  tileDate: { fontFamily: fonts.heavy, fontSize: 17, marginTop: 2 },
+  tileTime: { fontFamily: fonts.semibold, fontSize: 13, marginTop: 2 },
+  monthRow: {
+    marginTop: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  monthLabel: { fontFamily: fonts.heavy, fontSize: 16 },
+  monthArrow: { fontSize: 28, lineHeight: 28, width: 32, textAlign: 'center' },
+  weekRow: { flexDirection: 'row', alignItems: 'center' },
+  weekday: {
+    flex: 1,
+    textAlign: 'center',
+    fontFamily: fonts.semibold,
+    fontSize: 12,
+    paddingVertical: 8,
+  },
+  gridScroll: { flex: 1, marginTop: 4 },
+  dayCell: { flex: 1, height: 46, alignItems: 'center', justifyContent: 'center' },
+  dayCircle: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dayText: { fontFamily: fonts.heavy, fontSize: 15 },
+  mintBand: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: 36,
+    backgroundColor: palette.mint,
+  },
+  mintLeft: {
+    position: 'absolute',
+    left: 0,
+    width: '50%',
+    height: 36,
+    backgroundColor: palette.mint,
+  },
+  mintRight: {
+    position: 'absolute',
+    right: 0,
+    width: '50%',
+    height: 36,
+    backgroundColor: palette.mint,
+  },
+  legend: { fontFamily: fonts.semibold, fontSize: 13, marginTop: 12, marginBottom: 8 },
+  picker: { borderRadius: radius.field, marginBottom: 12, overflow: 'hidden' },
+  pickerHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingTop: 12,
+  },
+  pickerTitle: { fontFamily: fonts.heavy, fontSize: 15 },
+  pickerDone: { fontFamily: fonts.heavy, fontSize: 15 },
+  pickerWheel: { height: 160 },
+  pickerItem: { fontSize: 18 },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingTop: 12,
+  },
+  clear: { fontFamily: fonts.heavy, fontSize: 16, paddingHorizontal: 8 },
+  primary: {
+    flex: 1,
+    height: 54,
+    borderRadius: radius.button,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryLabel: { fontFamily: fonts.heavy, fontSize: 16, color: palette.white },
 });
 
 export default CalendarScreen;

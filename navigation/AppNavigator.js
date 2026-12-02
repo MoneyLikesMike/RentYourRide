@@ -1,26 +1,36 @@
 import React, { useEffect } from 'react';
-import { uiScale } from '../utils/uiScale';
-import { Linking } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import { Linking, useColorScheme, View } from 'react-native';
+import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { useAuth } from '../context/AuthContext';
 import { navigationRef } from './navigationRef';
-import { getFocusedRouteNameFromRoute } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { View, Text, TouchableOpacity, Image, StyleSheet, Platform, Dimensions } from 'react-native';
 import WelcomeScreen from '../screens/WelcomeScreen';
-import { COLORS } from '../constants/colors';
-import { FONTS } from '../constants/fonts';
+import GuestAccountSheet from '../components/GuestAccountSheet';
+import TabBar from '../components/ui/TabBar';
+import VerifyPhoneScreen from '../screens/VerifyPhoneScreen';
+import { signupRoute } from './signupRoute';
+import { dark } from '../constants/theme';
+
+const SPLASH_MINT = '#DFF2F1';
+import RedesignUiKitScreen from '../screens/RedesignUiKitScreen';
 import AuthScreen from '../screens/AuthScreen';
 import TermsAndConditionsScreen from '../screens/TermsAndConditionsScreen';
 import CommunityGuidelinesScreen from '../screens/CommunityGuidelinesScreen';
-import NotificationOnboardingScreen from '../screens/NotificationOnboardingScreen';
 import EmailVerificationScreen from '../screens/EmailVerificationScreen';
 import ExtendTripScreen from '../screens/ExtendTripScreen';
+import ExtensionResultScreen from '../screens/ExtensionResultScreen';
+import TripEndingSoonScreen from '../screens/TripEndingSoonScreen';
+import CancelTripScreen from '../screens/CancelTripScreen';
+import TripCancelledScreen from '../screens/TripCancelledScreen';
+import HostCancelledScreen from '../screens/HostCancelledScreen';
 import ForgotPasswordScreen from '../screens/ForgotPasswordScreen';
+import ResetLinkSentScreen from '../screens/ResetLinkSentScreen';
+import ResetLinkExpiredScreen from '../screens/ResetLinkExpiredScreen';
 import ResetPasswordScreen from '../screens/ResetPasswordScreen';
 import EmailChangeSuccessScreen from '../screens/EmailChangeSuccessScreen';
 import HomeScreen from '../screens/HomeScreen';
+import WhereToScreen from '../screens/WhereToScreen';
 import RentalManagerScreen from '../screens/RentalManagerScreen';
 import AccountManagementScreen from '../screens/AccountManagementScreen';
 import DeleteAccountScreen from '../screens/DeleteAccountScreen';
@@ -30,7 +40,6 @@ import ChangeAddressScreen from '../screens/ChangeAddressScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
 import PaymentInformationScreen from '../screens/PaymentInformationScreen';
 import MessagesScreen from '../screens/MessagesScreen';
-import { useMessaging } from '../context/MessagingContext';
 import FavouritesScreen from '../screens/FavouritesScreen';
 import RentalRequestScreen from '../screens/RentalRequestScreen';
 import ActiveRentalsScreen from '../screens/ActiveRentalsScreen';
@@ -40,10 +49,12 @@ import GuestCheckoutScreen from '../screens/GuestCheckoutScreen';
 import HostCheckoutScreen from '../screens/HostCheckoutScreen';
 import CheckInGuidelinesScreen from '../screens/CheckInGuidelinesScreen';
 import GuestRentalAgreementScreen from '../screens/GuestRentalAgreementScreen';
+import TripStartedScreen from '../screens/TripStartedScreen';
 import GuestRentalAgreementSignScreen from '../screens/GuestRentalAgreementSignScreen';
 import GuestCheckoutTripCompleteScreen from '../screens/GuestCheckoutTripCompleteScreen';
 import HostCheckoutTripCompleteScreen from '../screens/HostCheckoutTripCompleteScreen';
 import GuestHostReviewScreen from '../screens/GuestHostReviewScreen';
+import ReviewSentScreen from '../screens/ReviewSentScreen';
 import HostGuestReviewScreen from '../screens/HostGuestReviewScreen';
 import GuestCheckInReminderScreen from '../screens/GuestCheckInReminderScreen';
 import HostCheckInScreen from '../screens/HostCheckInScreen';
@@ -56,6 +67,11 @@ import HostConditionPhotoReviewScreen from '../screens/HostConditionPhotoReviewS
 import GuestConditionPhotoReviewScreen from '../screens/GuestConditionPhotoReviewScreen';
 import PhotoShootScreen from '../screens/PhotoShootScreen';
 import HostBookingDetailsScreen from '../screens/HostBookingDetailsScreen';
+import HostReturnInspectionScreen from '../screens/HostReturnInspectionScreen';
+import HostTripClosedScreen from '../screens/HostTripClosedScreen';
+import HostReportIssueScreen from '../screens/HostReportIssueScreen';
+import ReportSentScreen from '../screens/ReportSentScreen';
+import GuestAfterTripChargesScreen from '../screens/GuestAfterTripChargesScreen';
 import RentalAgreementsScreen from '../screens/RentalAgreementsScreen';
 import CompletedRentalAgreementScreen from '../screens/CompletedRentalAgreementScreen';
 import RentalHistoryScreen from '../screens/RentalHistoryScreen';
@@ -65,7 +81,7 @@ import GetPaidStack from './GetPaidStack';
 import EmptyVehicleSearchScreen from '../screens/EmptyVehicleSearchScreen';
 import SearchResultsScreen from '../screens/SearchResultsScreen';
 import ListRideStack from './ListRideStack';
-import { SharedBrowseScreens, SHARED_BROWSE_ROUTE_NAMES } from './SharedBrowseScreens';
+import { SharedBrowseScreens } from './SharedBrowseScreens';
 import ListingsScreen from '../screens/ListingsScreen';
 import ReferralsCreditsScreen from '../screens/ReferralsCreditsScreen';
 import InviteFriendScreen from '../screens/InviteFriendScreen';
@@ -74,9 +90,6 @@ import TravelCreditScreen from '../screens/TravelCreditScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
-const BASE_WIDTH = 375;
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const scale = uiScale;
 
 const ProfileStackNav = createNativeStackNavigator();
 const HomeStackNav = createNativeStackNavigator();
@@ -85,6 +98,12 @@ function HomeStack() {
   return (
     <HomeStackNav.Navigator screenOptions={{ headerShown: false }}>
       <HomeStackNav.Screen name="HomeScreen" component={HomeScreen} />
+      <HomeStackNav.Screen
+        name="WhereToScreen"
+        component={WhereToScreen}
+        options={{ animation: 'slide_from_bottom' }}
+      />
+      <HomeStackNav.Screen name="NotificationsScreen" component={NotificationsScreen} />
       <HomeStackNav.Screen name="SearchResultsScreen" component={SearchResultsScreen} />
       <HomeStackNav.Screen name="EmptyVehicleSearchScreen" component={EmptyVehicleSearchScreen} />
       {SharedBrowseScreens({ Stack: HomeStackNav, includeChatThread: true })}
@@ -130,6 +149,7 @@ function RentalManagerStack() {
       <RentalManagerStackNav.Screen name="HostCheckoutScreen" component={HostCheckoutScreen} />
       <RentalManagerStackNav.Screen name="CheckInGuidelinesScreen" component={CheckInGuidelinesScreen} />
       <RentalManagerStackNav.Screen name="GuestRentalAgreementScreen" component={GuestRentalAgreementScreen} />
+      <RentalManagerStackNav.Screen name="TripStartedScreen" component={TripStartedScreen} options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
       <RentalManagerStackNav.Screen name="GuestRentalAgreementSignScreen" component={GuestRentalAgreementSignScreen} />
       <RentalManagerStackNav.Screen name="GuestCheckoutTripCompleteScreen" component={GuestCheckoutTripCompleteScreen} />
       <RentalManagerStackNav.Screen name="HostCheckoutTripCompleteScreen" component={HostCheckoutTripCompleteScreen} />
@@ -146,6 +166,11 @@ function RentalManagerStack() {
       <RentalManagerStackNav.Screen name="GuestConditionPhotoReviewScreen" component={GuestConditionPhotoReviewScreen} />
       <RentalManagerStackNav.Screen name="HostConditionPhotoReviewScreen" component={HostConditionPhotoReviewScreen} />
       <RentalManagerStackNav.Screen name="HostBookingDetailsScreen" component={HostBookingDetailsScreen} />
+      <RentalManagerStackNav.Screen name="HostReturnInspectionScreen" component={HostReturnInspectionScreen} />
+      <RentalManagerStackNav.Screen name="HostTripClosedScreen" component={HostTripClosedScreen} />
+      <RentalManagerStackNav.Screen name="HostReportIssueScreen" component={HostReportIssueScreen} />
+      <RentalManagerStackNav.Screen name="ReportSentScreen" component={ReportSentScreen} />
+      <RentalManagerStackNav.Screen name="GuestAfterTripChargesScreen" component={GuestAfterTripChargesScreen} />
       <RentalManagerStackNav.Screen name="RentalAgreementsScreen" component={RentalAgreementsScreen} />
       <RentalManagerStackNav.Screen name="CompletedRentalAgreementScreen" component={CompletedRentalAgreementScreen} />
       <RentalManagerStackNav.Screen name="RentalHistoryScreen" component={RentalHistoryScreen} />
@@ -171,99 +196,11 @@ function MessagingStack() {
   );
 }
 
-function CustomTabBar({ state, descriptors, navigation }) {
-  const { unreadTotal } = useMessaging();
-  // Hide bottom nav on specific nested screens (e.g. booking calendar).
-  const focusedRoute = state.routes[state.index];
-  const focusedNestedName = getFocusedRouteNameFromRoute(focusedRoute) ?? focusedRoute.name;
-  if (
-    SHARED_BROWSE_ROUTE_NAMES.includes(focusedNestedName) ||
-    focusedNestedName === 'ChatThreadScreen' ||
-    focusedNestedName === 'InviteFriendScreen' ||
-    focusedNestedName === 'ReferHostScreen' ||
-    focusedNestedName === 'TravelCreditScreen' ||
-    focusedNestedName === 'GuestBookingDetailsScreen' ||
-    focusedNestedName === 'GuestCheckInScreen' ||
-    focusedNestedName === 'GuestCheckoutScreen' ||
-    focusedNestedName === 'HostCheckoutScreen' ||
-    focusedNestedName === 'CheckInGuidelinesScreen' ||
-    focusedNestedName === 'GuestRentalAgreementScreen' ||
-    focusedNestedName === 'GuestRentalAgreementSignScreen' ||
-    focusedNestedName === 'GuestCheckoutTripCompleteScreen' ||
-    focusedNestedName === 'HostCheckoutTripCompleteScreen' ||
-    focusedNestedName === 'GuestHostReviewScreen' ||
-    focusedNestedName === 'HostGuestReviewScreen' ||
-    focusedNestedName === 'GuestCheckInReminderScreen' ||
-    focusedNestedName === 'GuestVehicleConditionPhotosScreen' ||
-    focusedNestedName === 'PhotoShootScreen' ||
-    focusedNestedName === 'GuestConditionPhotoReviewScreen' ||
-    focusedNestedName === 'HostBookingDetailsScreen' ||
-    focusedNestedName === 'HostCheckInScreen' ||
-    focusedNestedName === 'HostRentalAgreementScreen' ||
-    focusedNestedName === 'HostRentalAgreementSignScreen' ||
-    focusedNestedName === 'HostCheckInReminderScreen' ||
-    focusedNestedName === 'HostVehicleConditionPhotosScreen' ||
-    focusedNestedName === 'HostConditionPhotoReviewScreen' ||
-    focusedNestedName === 'CompletedRentalAgreementScreen' ||
-    focusedNestedName === 'PayoutsDashboardScreen'
-  ) {
-    return null;
-  }
-
-  const icons = [
-    require('../assets/icons/home.png'),
-    require('../assets/icons/skeletoncar.png'), // Rental Manager tab icon
-    require('../assets/icons/path2.png'),
-    require('../assets/icons/shape.png'),
-  ];
-  return (
-    <View style={tabBarStyles.menuBar}>
-      {state.routes.map((route, index) => {
-        const isFocused = state.index === index;
-        const onPress = () => {
-          const event = navigation.emit({
-            type: 'tabPress',
-            target: route.key,
-            canPreventDefault: true,
-          });
-          if (!isFocused && !event.defaultPrevented) {
-            navigation.navigate(route.name);
-          }
-        };
-        const showBadge = route.name === 'ChatScreen' && unreadTotal > 0;
-        const badgeLabel = unreadTotal > 99 ? '99+' : String(unreadTotal);
-        return (
-          <TouchableOpacity
-            key={route.key}
-            accessibilityRole="button"
-            accessibilityState={isFocused ? { selected: true } : {}}
-            onPress={onPress}
-            style={tabBarStyles.menuItem}
-            activeOpacity={0.8}
-          >
-            <Image
-              source={icons[index]}
-              style={[tabBarStyles.menuIcon, isFocused && tabBarStyles.menuIconSelected]}
-              resizeMode="contain"
-            />
-            {showBadge && (
-              <View style={tabBarStyles.unreadBadge}>
-                <Text style={tabBarStyles.unreadBadgeText}>{badgeLabel}</Text>
-              </View>
-            )}
-            {isFocused && <View style={tabBarStyles.menuDot} />}
-          </TouchableOpacity>
-        );
-      })}
-    </View>
-  );
-}
-
 function MainTabs() {
   return (
     <Tab.Navigator
-      screenOptions={{ headerShown: false }}
-      tabBar={props => <CustomTabBar {...props} />}
+      screenOptions={{ headerShown: false, lazy: true }}
+      tabBar={props => <TabBar {...props} />}
     >
       <Tab.Screen name="HomeTab" component={HomeStack} />
       <Tab.Screen name="RentalManagerScreen" component={RentalManagerStack} />
@@ -274,7 +211,13 @@ function MainTabs() {
 }
 
 export default function AppNavigator() {
-  const { isAuthenticated, isReady } = useAuth();
+  const { isReady, user } = useAuth();
+  const scheme = useColorScheme();
+  const pageColor = scheme === 'dark' ? dark.background : SPLASH_MINT;
+  const navTheme = {
+    ...DefaultTheme,
+    colors: { ...DefaultTheme.colors, background: pageColor },
+  };
 
   useEffect(() => {
     if (!isReady) return undefined;
@@ -293,6 +236,60 @@ export default function AppNavigator() {
           parsed.searchParams.get('emailChangeToken') ||
           ''
         ).trim();
+        if (typeof __DEV__ !== 'undefined' && __DEV__ && path.endsWith('/dev-make-trip')) {
+          import('../utils/devMakeTrip').then((mod) => mod.devMakeTrip({
+            title: parsed.searchParams.get('title') || undefined,
+          })).catch(() => {});
+          return;
+        }
+        if (typeof __DEV__ !== 'undefined' && __DEV__ && path.endsWith('/dev-ui-kit')) {
+          navigationRef.navigate('RedesignUiKit', {
+            scene: parsed.searchParams.get('scene') || undefined,
+            tick: parsed.searchParams.get('tick') || String(Date.now()),
+          });
+          return;
+        }
+        if (typeof __DEV__ !== 'undefined' && __DEV__ && path.endsWith('/dev-trips')) {
+          const role = parsed.searchParams.get('role') === 'host' ? 'host' : 'guest';
+          const when = parsed.searchParams.get('when') === 'past' ? 'past' : 'upcoming';
+          const screen = parsed.searchParams.get('screen');
+          const bookingId = parsed.searchParams.get('bookingId') || undefined;
+          const flow = parsed.searchParams.get('flow') || 'guestCheckIn';
+          const phase = parsed.searchParams.get('phase');
+          const step = parsed.searchParams.get('step');
+          const fuel = parsed.searchParams.get('fuel') || undefined;
+          const odo = parsed.searchParams.get('odo') || undefined;
+          const part = parsed.searchParams.get('part') || undefined;
+          const outcome = parsed.searchParams.get('outcome') || undefined;
+          const days = parsed.searchParams.get('days') || undefined;
+          const amount = parsed.searchParams.get('amount') || undefined;
+          const shotParams = {
+            bookingId, flow, preview: parsed.searchParams.get('preview') === '1', phase, step, fuel, odo, part, outcome, days, amount,
+          };
+          const rootTripScreens = ['ExtendTripScreen', 'ExtensionResultScreen', 'TripEndingSoonScreen', 'CancelTripScreen', 'TripCancelledScreen', 'HostCancelledScreen', 'GuestCheckoutScreen', 'GuestCheckoutTripCompleteScreen', 'ReviewSentScreen'];
+          if (screen && rootTripScreens.includes(screen)) {
+            navigationRef.navigate(screen, shotParams);
+            return;
+          }
+          if (screen) {
+            navigationRef.navigate('MainTabs', {
+              screen: 'RentalManagerScreen',
+              params: {
+                screen,
+                params: { bookingId, flow, preview: parsed.searchParams.get('preview') === '1', phase, step, fuel, odo, part, outcome },
+              },
+            });
+            return;
+          }
+          navigationRef.navigate('MainTabs', {
+            screen: 'RentalManagerScreen',
+            params: {
+              screen: 'RentalManagerScreen',
+              params: { role, when },
+            },
+          });
+          return;
+        }
         if (!token) return;
         if (path === '/reset-password' || path.endsWith('/reset-password')) {
           navigationRef.navigate('ResetPasswordScreen', { token });
@@ -315,23 +312,46 @@ export default function AppNavigator() {
   }, [isReady]);
 
   if (!isReady) {
-    return null;
+    return <View style={{ flex: 1, backgroundColor: pageColor }} />;
   }
 
+  const fullScreen = { presentation: 'fullScreenModal', animation: 'fade', contentStyle: { backgroundColor: pageColor } };
+
   return (
-    <NavigationContainer ref={navigationRef}>
+    <NavigationContainer ref={navigationRef} theme={navTheme}>
       <Stack.Navigator
-        screenOptions={{ headerShown: false }}
-        initialRouteName={isAuthenticated ? 'MainTabs' : 'Welcome'}
+        screenOptions={{ headerShown: false, contentStyle: { backgroundColor: pageColor } }}
+        initialRouteName={
+          __DEV__ && process.env.EXPO_PUBLIC_UI_KIT === '1'
+            ? 'RedesignUiKit'
+            : signupRoute(user) === 'phone'
+              ? 'VerifyPhone'
+              : signupRoute(user) === 'home'
+                ? 'MainTabs'
+                : 'Welcome'
+        }
       >
+        {__DEV__ ? (
+          <Stack.Screen name="RedesignUiKit" component={RedesignUiKitScreen} />
+        ) : null}
         <Stack.Screen name="Welcome" component={WelcomeScreen} />
+        <Stack.Screen name="VerifyPhone" component={VerifyPhoneScreen} />
         <Stack.Screen name="AuthScreen" component={AuthScreen} />
         <Stack.Screen name="TermsAndConditionsScreen" component={TermsAndConditionsScreen} />
         <Stack.Screen name="CommunityGuidelinesScreen" component={CommunityGuidelinesScreen} />
-        <Stack.Screen name="NotificationOnboardingScreen" component={NotificationOnboardingScreen} />
         <Stack.Screen name="EmailVerificationScreen" component={EmailVerificationScreen} />
-        <Stack.Screen name="ExtendTripScreen" component={ExtendTripScreen} />
+        <Stack.Screen name="ExtendTripScreen" component={ExtendTripScreen} options={{ presentation: 'transparentModal', animation: 'fade' }} />
+        <Stack.Screen name="ExtensionResultScreen" component={ExtensionResultScreen} options={fullScreen} />
+        <Stack.Screen name="TripEndingSoonScreen" component={TripEndingSoonScreen} options={fullScreen} />
+        <Stack.Screen name="CancelTripScreen" component={CancelTripScreen} options={fullScreen} />
+        <Stack.Screen name="TripCancelledScreen" component={TripCancelledScreen} options={fullScreen} />
+        <Stack.Screen name="HostCancelledScreen" component={HostCancelledScreen} options={fullScreen} />
+        <Stack.Screen name="GuestCheckoutScreen" component={GuestCheckoutScreen} options={fullScreen} />
+        <Stack.Screen name="GuestCheckoutTripCompleteScreen" component={GuestCheckoutTripCompleteScreen} options={fullScreen} />
+        <Stack.Screen name="ReviewSentScreen" component={ReviewSentScreen} options={fullScreen} />
         <Stack.Screen name="ForgotPasswordScreen" component={ForgotPasswordScreen} />
+        <Stack.Screen name="ResetLinkSentScreen" component={ResetLinkSentScreen} />
+        <Stack.Screen name="ResetLinkExpiredScreen" component={ResetLinkExpiredScreen} />
         <Stack.Screen name="ResetPasswordScreen" component={ResetPasswordScreen} />
         <Stack.Screen
           name="EmailChangeSuccessScreen"
@@ -342,65 +362,7 @@ export default function AppNavigator() {
         <Stack.Screen name="GetPaidStack" component={GetPaidStack} />
         <Stack.Screen name="ListRideStack" component={ListRideStack} />
       </Stack.Navigator>
+      <GuestAccountSheet />
     </NavigationContainer>
   );
 }
-
-const tabBarStyles = StyleSheet.create({
-  menuBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    width: '100%',
-    height: 78 * scale,
-    backgroundColor: '#fff',
-    paddingHorizontal: 24 * scale,
-    marginBottom: Platform.OS === 'ios' ? 0 : 0,
-    borderTopWidth: 0,
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-  },
-  menuItem: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: 24 * scale,
-    height: 22 * scale,
-  },
-  menuIcon: {
-    width: 24 * scale,
-    height: 24 * scale,
-    tintColor: '#C3C3C3',
-  },
-  menuIconSelected: {
-    tintColor: COLORS.GREENY_BLUE_TWO,
-  },
-  menuDot: {
-    width: 4 * scale,
-    height: 4 * scale,
-    backgroundColor: COLORS.GREENY_BLUE_TWO,
-    borderRadius: 2 * scale,
-    marginTop: 7 * scale,
-  },
-  unreadBadge: {
-    position: 'absolute',
-    top: -6 * scale,
-    right: -8 * scale,
-    minWidth: 16 * scale,
-    height: 16 * scale,
-    borderRadius: 8 * scale,
-    backgroundColor: COLORS.MANGO_TWO,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4 * scale,
-    borderWidth: 1.5,
-    borderColor: '#fff',
-  },
-  unreadBadgeText: {
-    color: '#fff',
-    fontSize: 10 * scale,
-    fontFamily: FONTS.NUNITO_BOLD,
-    lineHeight: 12 * scale,
-  },
-});

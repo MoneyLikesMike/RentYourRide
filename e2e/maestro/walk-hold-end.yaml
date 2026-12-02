@@ -1,0 +1,6 @@
+appId: com.rentyourride.ios
+---
+- longPressOn: "Hold to end trip"
+- extendedWaitUntil:
+    visible: "Trip complete.*|Could not end the trip|Rate your trip"
+    timeout: 20000

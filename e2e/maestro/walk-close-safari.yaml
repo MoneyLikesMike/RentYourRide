@@ -1,0 +1,10 @@
+appId: com.rentyourride.ios
+---
+- tapOn:
+    text: "Done"
+    optional: true
+- tapOn:
+    point: "92%,86%"
+- extendedWaitUntil:
+    visible: "Request to book|Where to\\?|Section 3 QA Ride.*"
+    timeout: 10000

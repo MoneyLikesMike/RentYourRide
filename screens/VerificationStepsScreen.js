@@ -17,6 +17,7 @@ import { useAccountSetupSteps } from '../hooks/useAccountSetupSteps';
 import { startEmailVerification } from '../services/authApi';
 import * as tokens from '../services/authTokens';
 import { useAuth } from '../context/AuthContext';
+import { beginLicenceCheck } from '../services/diditLicenseFlow';
 
 const BASE_WIDTH = 375;
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -104,6 +105,12 @@ export default function VerificationStepsScreen({ navigation }) {
       void sendEmailVerification();
       return;
     }
+    if (step?.id === 'license') {
+      void beginLicenceCheck(navigation).catch((e) => {
+        Alert.alert('Could not start verification', e?.message || 'Please try again later.');
+      });
+      return;
+    }
     if (!step?.screen) return;
     navigation.navigate(step.screen, step.params);
   };
@@ -146,11 +153,20 @@ export default function VerificationStepsScreen({ navigation }) {
         {pending.length > 0 ? (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Pending</Text>
-            {pending.map((step) => (
-              <Text key={step.id} style={styles.pendingText}>
-                {step.title}
-              </Text>
-            ))}
+            {pending.map((step) =>
+              step.id === 'license' ? (
+                <StepRow
+                  key={step.id}
+                  title={step.title}
+                  done={false}
+                  onPress={() => navigation.navigate('LicenseVerificationPendingScreen')}
+                />
+              ) : (
+                <Text key={step.id} style={styles.pendingText}>
+                  {step.title}
+                </Text>
+              ),
+            )}
           </View>
         ) : null}
 

@@ -44,12 +44,23 @@ export function listingPhotoUrls(photos) {
   return photos.map(listingPhotoUri).filter(Boolean);
 }
 
-/** Prefer first image for cards/covers so video URIs are not used as static Image sources. */
-export function listingCoverUri(photos) {
+function firstStillPhoto(photos) {
   if (!Array.isArray(photos) || !photos.length) return null;
   const images = photos.filter((p) => !isListingVideo(p));
-  const pick = images[0] || photos[0];
-  return listingPhotoUri(pick);
+  return images[0] || photos[0];
+}
+
+/** Prefer first image for cards/covers so video URIs are not used as static Image sources. */
+export function listingCoverUri(photos) {
+  return listingPhotoUri(firstStillPhoto(photos));
+}
+
+/** Small cached frame for ride cards. Uses a thumbnail URL when the photo has one. */
+export function listingCardUri(photos) {
+  const pick = firstStillPhoto(photos);
+  if (!pick) return null;
+  if (typeof pick === 'object' && pick.thumbnailUri) return resolveMediaUrl(pick.thumbnailUri);
+  return listingThumbUri(pick) || listingPhotoUri(pick);
 }
 
 export function listingThumbUri(photo) {

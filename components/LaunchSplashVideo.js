@@ -1,18 +1,17 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, Platform, StatusBar as RNStatusBar, Image } from 'react-native';
+import { View, StyleSheet, Platform, StatusBar as RNStatusBar, Image, Animated, Easing } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 
-/** Brief pause after the video ends before transitioning to the app. */
-const END_DELAY_MS = 150;
 const SPLASH_BG = '#DFF2F1';
 const FALLBACK_LOGO = require('../assets/logo/ryrLogoNew.png');
+const EXIT_MS = 300;
+const REDUCE_EXIT_MS = 200;
 
 let Video = null;
 let ResizeMode = null;
 let videoModuleFailed = false;
 try {
-  // Lazy-ish bind: still evaluated when this file loads, but catch native link failures.
   const av = require('expo-av');
   Video = av.Video;
   ResizeMode = av.ResizeMode;
@@ -25,11 +24,14 @@ const LAUNCH_VIDEO = !videoModuleFailed
   ? require('../assets/splash/ryr_launch_animation.mp4')
   : null;
 
-export default function LaunchSplashVideo({ appReady, onFinish }) {
+export default function LaunchSplashVideo({ exiting, reduceMotion, onVideoEnded, onExitDone }) {
   const [videoEnded, setVideoEnded] = useState(videoModuleFailed || !Video);
   const [useFallback, setUseFallback] = useState(videoModuleFailed || !Video);
-  const finishedRef = useRef(false);
+  const endedRef = useRef(videoModuleFailed || !Video);
+  const exitStarted = useRef(false);
   const videoRef = useRef(null);
+  const opacity = useRef(new Animated.Value(1)).current;
+  const scale = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     RNStatusBar.setBarStyle('dark-content');
@@ -39,89 +41,108 @@ export default function LaunchSplashVideo({ appReady, onFinish }) {
     }
   }, []);
 
-  const finish = useCallback(async () => {
-    if (finishedRef.current) return;
-    finishedRef.current = true;
-    try {
-      await SplashScreen.hideAsync();
-    } catch (_) {
-      /* ignore */
-    }
-    onFinish?.();
-  }, [onFinish]);
+  const markEnded = useCallback(() => {
+    if (endedRef.current) return;
+    endedRef.current = true;
+    setVideoEnded(true);
+    onVideoEnded?.();
+  }, [onVideoEnded]);
 
   useEffect(() => {
-    if (!appReady || !videoEnded) return;
-    const timer = setTimeout(finish, END_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [appReady, videoEnded, finish]);
+    if (videoModuleFailed || !Video) onVideoEnded?.();
+  }, [onVideoEnded]);
 
-  // Hard cap so a stuck AVPlayer cannot leave the user on splash forever / crash mid-decode.
   useEffect(() => {
-    const timeout = setTimeout(() => {
-      setVideoEnded(true);
-    }, useFallback ? 1200 : 6000);
+    const timeout = setTimeout(markEnded, useFallback ? 1200 : 6000);
     return () => clearTimeout(timeout);
-  }, [useFallback]);
+  }, [markEnded, useFallback]);
+
+  useEffect(() => {
+    if (!exiting || exitStarted.current) return;
+    exitStarted.current = true;
+    const duration = reduceMotion ? REDUCE_EXIT_MS : EXIT_MS;
+    const fade = Animated.timing(opacity, {
+      toValue: 0,
+      duration,
+      easing: reduceMotion ? Easing.linear : Easing.in(Easing.cubic),
+      useNativeDriver: true,
+    });
+    const grow = reduceMotion
+      ? null
+      : Animated.timing(scale, {
+          toValue: 1.04,
+          duration,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: true,
+        });
+    Animated.parallel(grow ? [fade, grow] : [fade]).start(({ finished }) => {
+      if (finished) onExitDone?.();
+    });
+  }, [exiting, onExitDone, opacity, reduceMotion, scale]);
 
   const handlePlaybackStatusUpdate = useCallback((status) => {
     if (!status) return;
     if (status.error) {
       console.warn('[LaunchSplash] playback error', status.error);
       setUseFallback(true);
-      setVideoEnded(true);
+      markEnded();
       return;
     }
     if (!status.isLoaded) return;
-    if (status.didJustFinish) {
-      setVideoEnded(true);
-    }
-  }, []);
+    if (status.didJustFinish) markEnded();
+  }, [markEnded]);
 
   const handleReadyForDisplay = useCallback(() => {
     SplashScreen.hideAsync().catch(() => {});
-    // Prefer muted autoplay — unmuted AVPlayer without an audio session has crashed TF builds.
     videoRef.current?.playAsync?.().catch(() => {
       setUseFallback(true);
-      setVideoEnded(true);
+      markEnded();
     });
-  }, []);
+  }, [markEnded]);
 
   const handleVideoError = useCallback(() => {
     setUseFallback(true);
-    setVideoEnded(true);
-  }, []);
+    markEnded();
+  }, [markEnded]);
 
   return (
-    <View style={styles.container} pointerEvents="auto">
+    <Animated.View
+      pointerEvents={videoEnded ? 'none' : 'auto'}
+      style={[styles.overlay, { opacity }]}
+    >
       <StatusBar style="dark" translucent backgroundColor="transparent" />
-      {useFallback || !Video ? (
-        <View style={styles.fallback}>
-          <Image source={FALLBACK_LOGO} style={styles.logo} resizeMode="contain" />
-        </View>
-      ) : (
-        <Video
-          ref={videoRef}
-          style={styles.video}
-          source={LAUNCH_VIDEO}
-          resizeMode={ResizeMode?.CONTAIN ?? 'contain'}
-          shouldPlay
-          isLooping={false}
-          isMuted
-          volume={0}
-          onPlaybackStatusUpdate={handlePlaybackStatusUpdate}
-          onReadyForDisplay={handleReadyForDisplay}
-          onError={handleVideoError}
-        />
-      )}
-    </View>
+      <Animated.View style={[styles.fill, { transform: [{ scale }] }]}>
+        {useFallback || !Video ? (
+          <View style={styles.fallback}>
+            <Image source={FALLBACK_LOGO} style={styles.logo} resizeMode="contain" />
+          </View>
+        ) : (
+          <Video
+            ref={videoRef}
+            style={styles.video}
+            source={LAUNCH_VIDEO}
+            resizeMode={ResizeMode?.CONTAIN ?? 'contain'}
+            shouldPlay
+            isLooping={false}
+            isMuted
+            volume={0}
+            onPlaybackStatusUpdate={handlePlaybackStatusUpdate}
+            onReadyForDisplay={handleReadyForDisplay}
+            onError={handleVideoError}
+          />
+        )}
+      </Animated.View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
+  overlay: {
+    ...StyleSheet.absoluteFillObject,
     backgroundColor: SPLASH_BG,
+  },
+  fill: {
+    flex: 1,
   },
   video: {
     flex: 1,

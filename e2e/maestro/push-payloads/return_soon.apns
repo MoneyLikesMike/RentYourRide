@@ -1,0 +1,8 @@
+{
+  "aps": {
+    "alert": { "title": "Return soon", "body": "Your trip ends at 10:30 PM. Start your return when you're there" },
+    "sound": "default"
+  },
+  "type": "return_soon",
+  "bookingId": "BOOKING_ID"
+}

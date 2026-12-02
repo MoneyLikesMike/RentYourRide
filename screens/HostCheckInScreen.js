@@ -35,7 +35,7 @@ export default function HostCheckInScreen({ navigation, route }) {
     ? booking?.dropoffAddress || pickupAddress
     : pickupAddress;
   const onLetsGo = () => {
-    navigation.push('CheckInGuidelinesScreen', { bookingId: booking.id, role: 'host' });
+    navigation.navigate('PhotoShootScreen', { bookingId: booking.id, flow: 'hostCheckIn' });
   };
 
   if (!booking) {

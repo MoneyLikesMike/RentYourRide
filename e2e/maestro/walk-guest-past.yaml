@@ -1,0 +1,10 @@
+appId: com.rentyourride.ios
+---
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "Past|.*QA Ride.*"
+    timeout: 20000
+- tapOn: "Past"
+- extendedWaitUntil:
+    visible: ".*QA Ride.*"
+    timeout: 20000

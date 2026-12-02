@@ -46,18 +46,17 @@ export function FavoritesProvider({ children }) {
     async (listing) => {
       if (!listing?.id) return;
       const id = String(listing.id);
-      if (isAuthenticated && isReady) {
-        try {
-          if (favoritesById[id]) {
-            await favoritesApi.removeFavorite(id);
-          } else {
-            await favoritesApi.addFavorite(id);
-          }
-          await refreshFromApi();
-          return;
-        } catch (e) {
-          console.warn('[Favorites] toggle failed', e?.message || e);
+      if (!isAuthenticated || !isReady) return;
+      try {
+        if (favoritesById[id]) {
+          await favoritesApi.removeFavorite(id);
+        } else {
+          await favoritesApi.addFavorite(id);
         }
+        await refreshFromApi();
+        return;
+      } catch (e) {
+        console.warn('[Favorites] toggle failed', e?.message || e);
       }
       setFavoritesById((prev) => {
         const next = { ...prev };

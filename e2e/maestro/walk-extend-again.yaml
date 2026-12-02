@@ -1,0 +1,11 @@
+appId: com.rentyourride.ios
+---
+- tapOn: "Back to my trip"
+- extendedWaitUntil:
+    visible: "TRIP IN PROGRESS|Extend"
+    timeout: 20000
+- tapOn:
+    point: "62%,58%"
+- extendedWaitUntil:
+    visible: "Need it longer?|Available until|blocked"
+    timeout: 20000

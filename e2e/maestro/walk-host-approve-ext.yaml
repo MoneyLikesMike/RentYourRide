@@ -1,0 +1,23 @@
+appId: com.rentyourride.ios
+---
+- runFlow:
+    when:
+      visible: "Trips"
+    commands:
+      - tapOn: "Trips"
+- extendedWaitUntil:
+    visible: "Host|Approve extension|.*Section 3 QA Ride.*"
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "Host"
+    commands:
+      - tapOn: "Host"
+      - tapOn: ".*Section 3 QA Ride.*"
+- scrollUntilVisible:
+    element: "Approve extension"
+    direction: DOWN
+- tapOn: "Approve extension"
+- extendedWaitUntil:
+    visible: "In progress|Michael's trip|Extended"
+    timeout: 25000

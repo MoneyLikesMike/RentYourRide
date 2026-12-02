@@ -1,403 +1,288 @@
-import React, { useState } from 'react';
-import { uiScale } from '../utils/uiScale';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  TextInput,
-  Image,
-  Dimensions,
-  Switch,
-  ScrollView,
-  ActivityIndicator,
-} from 'react-native';
-import { emailTypoUserMessage } from '../utils/emailDomainTypos';
+import { useRef, useState } from 'react';
+import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import { COLORS } from '../constants/colors';
-import { FONTS } from '../constants/fonts';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import BottomActions from '../components/ui/BottomActions';
+import Button from '../components/ui/Button';
+import ScreenHeader from '../components/ui/ScreenHeader';
+import TermsCheckbox from '../components/ui/TermsCheckbox';
+import TextField from '../components/ui/TextField';
+import TitleBlock from '../components/ui/TitleBlock';
+import { useRiseIn } from '../components/ui/useRiseIn';
+import { fonts, spacing, type, useThemeColors } from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../services/authApi';
-import SocialAuthButtons from '../components/SocialAuthButtons';
+import { emailTypoUserMessage } from '../utils/emailDomainTypos';
 
-const BASE_WIDTH = 375;
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const scale = uiScale;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function ErrorRow({ message }) {
-  return (
-    <View style={styles.errorRow}>
-      <Text style={styles.errorText}>{message}</Text>
-    </View>
-  );
-}
-
-export default function SignUpScreen(props) {
+export default function SignUpScreen() {
   const navigation = useNavigation();
+  const colors = useThemeColors();
+  const insets = useSafeAreaInsets();
   const { signUp } = useAuth();
-  // Remove local toggle state; always use navigation for tab switching
-  const [email, setEmail] = useState('');
+  const lastRef = useRef(null);
+  const emailRef = useRef(null);
+  const passwordRef = useRef(null);
+
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [updates, setUpdates] = useState(false);
-  const [emailError, setEmailError] = useState('');
+  const [agreed, setAgreed] = useState(false);
   const [firstNameError, setFirstNameError] = useState('');
   const [lastNameError, setLastNameError] = useState('');
-  const [passwordError, setPasswordError] = useState('');
+  const [emailError, setEmailError] = useState('');
+  const [emailTaken, setEmailTaken] = useState(false);
+  const [passwordInvalid, setPasswordInvalid] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const passwordOk = password.length >= 8;
+  const titleStyle = useRiseIn(0);
+  const fieldsStyle = useRiseIn(1);
+  const actionsStyle = useRiseIn(2);
+
   const handleSignUp = async () => {
-    let valid = true;
     setSubmitError('');
-    // Email validation
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!email) {
-      setEmailError('Please enter email address');
-      valid = false;
-    } else if (!emailRegex.test(email)) {
-      setEmailError('Invalid email address');
-      valid = false;
-    } else {
-      const typo = emailTypoUserMessage(email);
-      if (typo) {
-        setEmailError(typo);
-        valid = false;
-      } else {
-        setEmailError('');
-      }
-    }
-    if (!firstName) {
-      setFirstNameError('Please enter first name');
+    setEmailTaken(false);
+    let valid = true;
+    if (!firstName.trim()) {
+      setFirstNameError('Enter your first name');
       valid = false;
     } else {
       setFirstNameError('');
     }
-    if (!lastName) {
-      setLastNameError('Please enter last name');
+    if (!lastName.trim()) {
+      setLastNameError('Enter your last name');
       valid = false;
     } else {
       setLastNameError('');
     }
-    // Password validation
-    if (!password) {
-      setPasswordError('Please enter a password');
+    const typo = emailTypoUserMessage(email);
+    if (!email.trim()) {
+      setEmailError('Enter your email');
       valid = false;
-    } else if (password.length < 8) {
-      setPasswordError('Password must be at least 8 characters');
+    } else if (!EMAIL_RE.test(email.trim()) || typo) {
+      setEmailError(typo || 'Enter a valid email');
       valid = false;
     } else {
-      setPasswordError('');
+      setEmailError('');
     }
-    if (!valid) return;
+    if (!passwordOk) {
+      setPasswordInvalid(true);
+      valid = false;
+    } else {
+      setPasswordInvalid(false);
+    }
+    if (!valid || !agreed) return;
+
     setSubmitting(true);
     try {
-      await signUp({ email, password, firstName, lastName });
-      navigation.navigate('TermsAndConditionsScreen');
+      await signUp({
+        email: email.trim(),
+        password,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+      });
+      navigation.navigate('VerifyPhone', { fromSignup: true });
     } catch (err) {
-      const msg =
+      const message =
         err instanceof ApiError
           ? err.message
           : err && typeof err.message === 'string'
             ? err.message
             : 'Could not create account. Try again.';
-      setSubmitError(msg);
+      if (/already registered|already in use/i.test(message)) {
+        setEmailTaken(true);
+        setEmailError('');
+      } else {
+        setSubmitError(message);
+      }
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <View style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Social Sign Up Icons */}
-        <SocialAuthButtons isSignUp style={{ marginBottom: 120 * scale }} />
-
-        {/* Or sign up using email */}
-        <Text style={styles.orEmailText}>Or sign up using email</Text>
-
-        {/* Email Field */}
-        <View style={[styles.inputContainer, emailError ? styles.inputError : null]}>
-          <TextInput
-            style={styles.input}
-            placeholder="Email Address"
-            placeholderTextColor={COLORS.GRAY_PLACEHOLDER}
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScreenHeader onBack={() => navigation.navigate('Welcome')} accessibilityLabel="Back" />
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: Math.max(12, 110 - (insets.top + 44)) },
+        ]}
+      >
+        <Animated.View style={titleStyle}>
+          <TitleBlock title="Create your account" subtitle="Takes less than a minute." />
+        </Animated.View>
+        <Animated.View style={[styles.fields, fieldsStyle]}>
+          <View style={styles.nameBlock}>
+            <View style={styles.nameRow}>
+              <View style={styles.nameField}>
+                <TextField
+                  label="First name"
+                  value={firstName}
+                  onChangeText={setFirstName}
+                  autoCapitalize="words"
+                  autoComplete="given-name"
+                  textContentType="givenName"
+                  returnKeyType="next"
+                  error={firstNameError}
+                  onSubmitEditing={() => lastRef.current?.focus()}
+                />
+              </View>
+              <View style={styles.nameField}>
+                <TextField
+                  label="Last name"
+                  value={lastName}
+                  onChangeText={setLastName}
+                  autoCapitalize="words"
+                  autoComplete="family-name"
+                  textContentType="familyName"
+                  returnKeyType="next"
+                  error={lastNameError}
+                  inputRef={lastRef}
+                  onSubmitEditing={() => emailRef.current?.focus()}
+                />
+              </View>
+            </View>
+            <Text style={[type.helper, styles.licence, { color: colors.textSecondary }]}>
+              Exactly as it appears on your driver's licence.
+            </Text>
+          </View>
+          <TextField
+            label="Email"
             value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
+            onChangeText={(value) => {
+              setEmail(value);
+              setEmailTaken(false);
+            }}
             keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+            textContentType="username"
+            returnKeyType="next"
+            error={emailTaken || emailError}
+            inputRef={emailRef}
+            onSubmitEditing={() => passwordRef.current?.focus()}
           />
-        </View>
-        {emailError ? <ErrorRow message={emailError} /> : null}
-
-        {/* First Name Field */}
-        <View style={[styles.inputContainer, firstNameError ? styles.inputError : null]}>
-          <TextInput
-            style={styles.input}
-            placeholder="First Name"
-            placeholderTextColor={COLORS.GRAY_PLACEHOLDER}
-            value={firstName}
-            onChangeText={setFirstName}
-          />
-        </View>
-        {firstNameError ? <ErrorRow message={firstNameError} /> : null}
-
-        {/* Last Name Field */}
-        <View style={[styles.inputContainer, lastNameError ? styles.inputError : null]}>
-          <TextInput
-            style={styles.input}
-            placeholder="Last Name"
-            placeholderTextColor={COLORS.GRAY_PLACEHOLDER}
-            value={lastName}
-            onChangeText={setLastName}
-          />
-        </View>
-        {lastNameError ? <ErrorRow message={lastNameError} /> : null}
-
-        {/* Password Field */}
-        <View style={[styles.inputContainer, passwordError ? styles.inputError : null]}>
-          <TextInput
-            style={styles.input}
-            placeholder="Password"
-            placeholderTextColor={COLORS.GRAY_PLACEHOLDER}
+          {emailTaken ? (
+            <Text style={[type.helper, { color: colors.error, marginTop: -8 }]}>
+              That email's already in use.{' '}
+              <Text
+                accessibilityRole="link"
+                onPress={() => navigation.navigate('AuthScreen', { tab: 'login' })}
+                style={{ color: colors.link, fontFamily: fonts.heavy }}
+              >
+                Log in
+              </Text>{' '}
+              instead?
+            </Text>
+          ) : null}
+          <TextField
+            label="Password"
             value={password}
             onChangeText={setPassword}
             secureTextEntry={!showPassword}
+            autoCapitalize="none"
+            autoComplete="password-new"
+            textContentType="newPassword"
+            returnKeyType="done"
+            error={passwordInvalid && !passwordOk}
+            inputRef={passwordRef}
+            onSubmitEditing={handleSignUp}
+            trailing={
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                onPress={() => setShowPassword((shown) => !shown)}
+                hitSlop={8}
+              >
+                <Ionicons
+                  name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                  size={20}
+                  color={colors.textTertiary}
+                />
+              </Pressable>
+            }
           />
-          {password.length > 0 && (
-            <TouchableOpacity style={styles.showHideBtn} onPress={() => setShowPassword(!showPassword)}>
-              <Text style={styles.showHideText}>{showPassword ? 'Hide' : 'Show'}</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-        {passwordError ? <ErrorRow message={passwordError} /> : null}
-        {submitError ? <ErrorRow message={submitError} /> : null}
-
-        {/* Age Notice */}
-        <Text style={styles.ageNotice}>You need to be at least 18 years old.</Text>
-
-        {/* Divider */}
-        <View style={styles.divider} />
-
-        {/* Updates Toggle */}
-        <View style={styles.updatesRow}>
-          <Text style={styles.updatesText}>Send me updates, news, and deals</Text>
-          <Switch
-            value={updates}
-            onValueChange={setUpdates}
-            trackColor={{ false: '#e0e0e0', true: COLORS.GREENY_BLUE_TWO }}
-            thumbColor={updates ? '#fff' : '#fff'}
-            style={styles.updatesSwitch}
-          />
-        </View>
-
-        {/* Sign Up Button */}
-        <TouchableOpacity
-          style={[styles.signupButton, submitting && styles.signupButtonDisabled]}
-          onPress={handleSignUp}
-          disabled={submitting}
-        >
-          {submitting ? (
-            <ActivityIndicator color={COLORS.YELLOWISH_ORANGE} />
-          ) : (
-            <Text style={styles.signupButtonText}>Sign up</Text>
-          )}
-        </TouchableOpacity>
+          <View style={styles.rule}>
+            {passwordOk ? (
+              <Ionicons name="checkmark" size={14} color={colors.success} />
+            ) : (
+              <View style={[styles.dot, { backgroundColor: colors.textTertiary }]} />
+            )}
+            <Text style={[styles.ruleText, { color: passwordOk ? colors.success : colors.textTertiary }]}>
+              At least 8 characters
+            </Text>
+          </View>
+          {submitError ? (
+            <Text style={[type.helper, { color: colors.error }]}>{submitError}</Text>
+          ) : null}
+        </Animated.View>
       </ScrollView>
+      <BottomActions>
+        <Animated.View style={[styles.actions, actionsStyle]}>
+          <TermsCheckbox checked={agreed} onChange={setAgreed} />
+          <Button
+            label="Continue"
+            disabled={!agreed}
+            loading={submitting}
+            onPress={handleSignUp}
+          />
+        </Animated.View>
+      </BottomActions>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', backgroundColor: '#fff', paddingTop: 0 },
-  logoStack: {
-    width: 219 * scale,
-    height: 77 * scale,
-    marginBottom: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logo: {
-    width: 219 * scale,
-    height: 77 * scale,
-  },
-  toggleRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 71 * scale,
-    marginBottom: 0,
-  },
-  toggleBtn: {
-    marginHorizontal: 16 * scale,
-    alignItems: 'center',
-  },
-  toggleText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 18 * scale,
-    color: 'rgb(122,121,121)',
-    opacity: 0.74,
-    letterSpacing: 0.5,
-    height: 24 * scale,
-    textAlign: 'center',
-  },
-  toggleTextActive: {
-    color: COLORS.YELLOWISH_ORANGE,
-    fontWeight: 'bold',
-  },
-  toggleUnderline: {
-    width: 37 * scale,
-    height: 1 * scale,
-    backgroundColor: COLORS.YELLOWISH_ORANGE,
-    marginTop: 2 * scale,
-    borderRadius: 1 * scale,
-  },
-  socialRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 10 * scale,
-    marginBottom: 16 * scale,
-  },
-  socialBtn: {
-    width: 50 * scale,
-    height: 50 * scale,
-    borderRadius: 25 * scale,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: 'rgb(227,227,227)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginHorizontal: 11.5 * scale,
-  },
-  socialIcon: { width: 50 * scale, height: 50 * scale, resizeMode: 'contain' },
-  orEmailText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 12 * scale,
-    color: 'rgb(142,142,142)',
-    letterSpacing: 0.2,
-    width: 126 * scale,
-    height: 16 * scale,
-    textAlign: 'center',
-    marginBottom: 16 * scale,
-  },
-  inputContainer: {
-    width: 273 * scale,
-    height: 49 * scale,
-    backgroundColor: 'rgba(249,249,249,0.34)',
-    borderRadius: 5 * scale,
-    borderWidth: 1,
-    borderColor: 'rgb(163,163,163)',
-    marginBottom: 16 * scale,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12 * scale,
-    opacity: 0.95,
-  },
-  input: {
+  screen: {
     flex: 1,
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 14 * scale,
-    color: COLORS.BLACK,
-    height: 49 * scale,
   },
-  showHideBtn: {
-    padding: 4 * scale,
+  content: {
+    paddingHorizontal: spacing.screen,
+    paddingBottom: 220,
+    gap: spacing.sectionGap,
   },
-  showHideText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 12 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
+  fields: {
+    gap: spacing.fieldGap,
   },
-  inputError: {
-    borderColor: 'rgb(233,128,128)',
+  nameBlock: {
+    gap: 8,
   },
-  errorRow: {
+  nameRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  nameField: {
+    flex: 1,
+  },
+  licence: {
+    paddingHorizontal: 4,
+  },
+  rule: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 4 * scale,
-    marginLeft: 20 * scale,
-    width: 253 * scale,
+    gap: 6,
+    marginTop: -4,
+    paddingHorizontal: 4,
   },
-  errorText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 12 * scale,
-    color: 'rgb(233,128,128)',
-    letterSpacing: 0.2,
-    width: 253 * scale,
-    height: 23 * scale,
-    textAlign: 'left',
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginHorizontal: 3,
   },
-  ageNotice: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 12 * scale,
-    color: 'rgb(142,142,142)',
-    letterSpacing: 0.2,
-    width: 273 * scale,
-    height: 18 * scale,
-    textAlign: 'center',
-    marginTop: 8 * scale,
-    marginBottom: 8 * scale,
+  ruleText: {
+    fontFamily: fonts.bold,
+    fontSize: 13,
   },
-  divider: {
-    width: 273 * scale,
-    height: 1,
-    backgroundColor: 'rgb(220,220,220)',
-    marginTop: 29 * scale,
-  },
-  updatesRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    width: 273 * scale,
-    marginBottom: 24 * scale,
-    marginTop: 29 * scale,
-  },
-  updatesText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11 * scale,
-    color: COLORS.BLACK,
-    letterSpacing: 0.2,
-    width: 227 * scale,
-    height: 15 * scale,
-    opacity: 0.7,
-    textTransform: 'uppercase',
-  },
-  updatesSwitch: {
-    width: 39 * scale,
-    height: 24 * scale,
-  },
-  signupButton: {
-    width: 273 * scale,
-    height: 50 * scale,
-    backgroundColor: 'rgba(255,178,20,0.1)',
-    borderRadius: 25 * scale,
-    borderWidth: 2,
-    borderColor: COLORS.YELLOWISH_ORANGE,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 42 * scale,
-  },
-  signupButtonDisabled: {
-    opacity: 0.7,
-  },
-  signupButtonText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 16 * scale,
-    color: COLORS.YELLOWISH_ORANGE,
-    letterSpacing: 0.2,
-    textAlign: 'center',
-    textTransform: 'uppercase',
-  },
-  scrollContent: {
-    alignItems: 'center',
-    paddingBottom: 40 * scale,
-    flexGrow: 1,
-    paddingHorizontal: 16 * scale,
+  actions: {
+    gap: spacing.buttonGap,
   },
 });
-
-
-

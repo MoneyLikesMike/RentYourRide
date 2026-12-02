@@ -1,48 +1,170 @@
-import React, { useState, useCallback, useEffect } from 'react';
-import { uiScale } from '../utils/uiScale';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
   Image,
-  Platform,
+  Pressable,
   ScrollView,
-  ActivityIndicator,
+  StyleSheet,
+  Text,
+  useColorScheme,
+  useWindowDimensions,
+  View,
 } from 'react-native';
-import { Svg, Defs, LinearGradient, Stop, Rect } from 'react-native-svg';
-import { COLORS } from '../constants/colors';
-import { FONTS } from '../constants/fonts';
+import { useFocusEffect } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Svg, Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import RoadScene from '../components/RoadScene';
+import Chip from '../components/ui/Chip';
+import InstantBolt from '../components/ui/InstantBolt';
+import RideCard from '../components/ui/RideCard';
+import { useAuth } from '../context/AuthContext';
+import { useFavorites } from '../context/FavoritesContext';
 import { useListings } from '../context/ListingsContext';
+import { fonts, palette, radius, useThemeColors } from '../constants/theme';
 import { searchListings } from '../services/listingsApi';
-import GooglePlacesAutocompleteField from '../components/GooglePlacesAutocompleteField';
-import HomeStripCard from '../components/HomeStripCard';
-import { resolveCurrentLocationQueryWithAlert, getCurrentCoordinates } from '../utils/currentLocation';
-import { isMarketplaceListing, resolveSearchCity, formatLocationLabel } from '../utils/searchLocation';
-import { buildHomeDiscoveryStrips } from '../utils/homeDiscovery';
+import { getHomeDiscoverySnapshot, getHomeDiscoveryTimings, noteFirstRideDrawn, startHomeDiscovery, subscribeHomeDiscovery } from '../utils/homeDiscoveryLoad';
+import HomeLoadingStrips from '../components/home/HomeLoadingStrips';
+import { getMe } from '../services/usersApi';
+import { buildAccountSetupSteps } from '../utils/accountSetupSteps';
+import { getDevVerificationMode } from '../utils/devVerification';
+import { createDefaultBookingDates, formatSearchDateRangeShort } from '../utils/bookingDatesDefaults';
+import { askForAccount } from '../utils/guestIntent';
+import { markFirstScreenReady } from '../utils/launchReady';
+import { buildHomeDiscoveryStrips, distanceKm } from '../utils/homeDiscovery';
+import {
+  formatListingVehicleType,
+  isNewHostListing,
+} from '../utils/listingCardMeta';
+import { extractProvinceCode } from '../utils/approximateLocation';
+import { navigateToRideResults } from '../utils/openRideSearch';
+import { loadRecentSearches } from '../utils/recentSearches';
+import { isMarketplaceListing } from '../utils/searchLocation';
+import { getCurrentCoordinates } from '../utils/currentLocation';
+import { startListRideFlow } from '../utils/verificationGates';
+import VerifyBeforeBookingSheet from '../components/verify/VerifyBeforeBookingSheet';
 
-const scale = uiScale;
-const MOUNTAIN_W = 375 * scale;
-const MOUNTAIN_H = 113 * scale;
+const HEADER_HEIGHT = 380;
+const CATEGORIES = [
+  { id: 'all', label: 'All' },
+  { id: 'cars', label: 'Cars' },
+  { id: 'suvs', label: 'SUVs' },
+  { id: 'trucks', label: 'Trucks' },
+  { id: 'vans', label: 'Vans' },
+  { id: 'instant', label: 'Instant book' },
+];
 
-function DiscoverySection({ title, subtitle, items, onPressListing }) {
+function matchesCategory(listing, category) {
+  if (category === 'all') return true;
+  if (category === 'instant') return Boolean(listing?.instantBooking);
+  const type = formatListingVehicleType(listing);
+  if (category === 'cars') return type === 'Car' || type === 'Sedan';
+  if (category === 'suvs') return type === 'SUV';
+  if (category === 'trucks') return type === 'Pickup' || type === 'Truck';
+  if (category === 'vans') return type === 'Van';
+  return true;
+}
+
+function verificationProgress(me) {
+  const counted = buildAccountSetupSteps(me).steps.filter((step) => step.id !== 'signup');
+  const done = counted.filter((step) => step.status === 'verified').length;
+  if (done >= counted.length) return null;
+  return { done, total: counted.length };
+}
+
+function pillLine(recent) {
+  if (!recent) return 'Any dates';
+  const place = recent.label || recent.city;
+  const dates = recent.dates ? formatSearchDateRangeShort(recent.dates).replace(' - ', ' – ') : '';
+  if (!place) return dates || 'Any dates';
+  return `${place} · ${dates || 'Any dates'}`;
+}
+
+function BellIcon() {
+  return (
+    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"
+        stroke={palette.white}
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Circle cx={11} cy={11} r={7} stroke={palette.white} strokeWidth={2.4} />
+      <Path d="M20 20l-3.5-3.5" stroke={palette.white} strokeWidth={2.4} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function Chevron() {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+      <Path d="M9 5l7 7-7 7" stroke={palette.deepTeal} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+function ProgressRing({ done, total }) {
+  const r = 18;
+  const c = 2 * Math.PI * r;
+  const offset = c * (1 - (total ? done / total : 0));
+  return (
+    <View style={styles.ring}>
+      <Svg width={44} height={44} viewBox="0 0 44 44">
+        <Circle cx={22} cy={22} r={r} stroke={palette.white} strokeWidth={5} fill="none" />
+        <Circle
+          cx={22}
+          cy={22}
+          r={r}
+          stroke={palette.teal}
+          strokeWidth={5}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={`${c}`}
+          strokeDashoffset={offset}
+          transform="rotate(-90 22 22)"
+        />
+      </Svg>
+      <Text style={styles.ringLabel}>{`${done}/${total}`}</Text>
+    </View>
+  );
+}
+
+function DiscoverySection({ title, subtitle, items, onSeeAll, onPressListing, onToggleFavorite, isFavorited, origin, dates }) {
+  const colors = useThemeColors();
   if (!items?.length) return null;
   return (
     <View style={styles.section}>
-      <Text style={[styles.sectionTitle, !subtitle && styles.sectionTitleSolo]}>{title}</Text>
-      {subtitle ? <Text style={styles.sectionSubtitle}>{subtitle}</Text> : null}
+      <View style={styles.sectionHead}>
+        <View style={styles.sectionTitles}>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>{title}</Text>
+          {subtitle ? <Text style={[styles.sectionSubtitle, { color: colors.textSecondary }]}>{subtitle}</Text> : null}
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel={`See all ${title}`} onPress={onSeeAll} hitSlop={8}>
+          <Text style={[styles.seeAll, { color: colors.link }]}>See all</Text>
+        </Pressable>
+      </View>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.stripContent}
+        contentContainerStyle={styles.strip}
         keyboardShouldPersistTaps="handled"
       >
         {items.map((item) => (
-          <HomeStripCard
+          <RideCard
             key={item.listing.id}
             listing={item.listing}
+            size="strip"
             distanceKm={item.distanceKm}
-            badge={item.badge}
+            searchOrigin={origin}
+            bookingDates={dates}
+            isFavorited={isFavorited(item.listing)}
+            onToggleFavorite={() => onToggleFavorite(item.listing)}
             onPress={() => onPressListing(item.listing)}
           />
         ))}
@@ -52,435 +174,515 @@ function DiscoverySection({ title, subtitle, items, onPressListing }) {
 }
 
 export default function HomeScreen({ navigation }) {
-  const { getListingsByCity, mergeRemoteListings } = useListings();
-  const [selectedTab, setSelectedTab] = useState('home');
-  const [strips, setStrips] = useState({ nearYou: [], bestValue: [], newHosts: [] });
-  const [loadingStrips, setLoadingStrips] = useState(true);
+  const colors = useThemeColors();
+  const scheme = useColorScheme();
+  const night = scheme === 'dark';
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const { user, isAuthenticated, isReady } = useAuth();
+  const { isFavorited, toggleFavorite } = useFavorites();
+  const { mergeRemoteListings } = useListings();
+  const [discovery, setDiscovery] = useState(getHomeDiscoverySnapshot);
+  const pool = discovery.pool;
+  const origin = discovery.origin;
+  const loadingStrips = discovery.loading && pool.length === 0;
+  const drewRide = useRef(false);
+  const [category, setCategory] = useState('all');
+  const [verifyOpen, setVerifyOpen] = useState(false);
+  const [recent, setRecent] = useState(null);
+  const [opening, setOpening] = useState(false);
+  const [progress, setProgress] = useState(null);
+  const dates = useMemo(() => createDefaultBookingDates(), []);
+  const first = (user?.firstName || '').trim();
+  const greeting = first ? `Hi ${first}` : 'Hi there';
 
-  const openListing = useCallback(
-    (listing) => {
-      navigation.navigate('VehicleDetailScreen', { listing });
-    },
-    [navigation],
-  );
-
-  const loadDiscovery = useCallback(async () => {
-    setLoadingStrips(true);
-    let origin = null;
-    try {
-      origin = await getCurrentCoordinates();
-    } catch (_) {
-      origin = null;
-    }
-
-    let remote = [];
-    try {
-      if (origin) {
-        remote = await searchListings({
-          latitude: origin.latitude,
-          longitude: origin.longitude,
-          radiusKm: 80,
-        });
-      }
-      if (!Array.isArray(remote) || remote.length < 3) {
-        const all = await searchListings({});
-        if (Array.isArray(all)) remote = all;
-      }
-    } catch (_) {
-      remote = [];
-    }
-
-    if (Array.isArray(remote) && remote.length) {
-      mergeRemoteListings(remote);
-    }
-
-    const pool = (Array.isArray(remote) ? remote : []).filter(isMarketplaceListing);
-    setStrips(buildHomeDiscoveryStrips(pool, { origin, limit: 3 }));
-    setLoadingStrips(false);
+  useEffect(() => {
+    startHomeDiscovery();
+    return subscribeHomeDiscovery((next) => {
+      setDiscovery(next);
+      if (next.pool?.length) mergeRemoteListings(next.pool);
+    });
   }, [mergeRemoteListings]);
 
   useEffect(() => {
-    loadDiscovery();
-  }, [loadDiscovery]);
+    if (drewRide.current || !pool.length) return;
+    drewRide.current = true;
+    noteFirstRideDrawn(Date.now() - (getHomeDiscoveryTimings().startedAt || Date.now()));
+  }, [pool]);
 
-  const runSearch = useCallback(
-    async (searchInput, explicitCity, coords = null, meta = {}) => {
-      const { city, query } = resolveSearchCity({
-        city: explicitCity,
-        query: typeof searchInput === 'string' ? searchInput : '',
-        country: meta.country,
-        region: meta.region,
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      loadRecentSearches().then((rows) => {
+        if (active) setRecent(rows[0] || null);
       });
-      const displayLocation = formatLocationLabel(city || query);
-      if (!city) {
-        navigation.navigate('EmptyVehicleSearchScreen', { location: displayLocation });
+      if (!isAuthenticated || !isReady) {
+        setProgress(null);
+      } else {
+        getMe()
+          .then((me) => {
+            if (active) setProgress(verificationProgress(me));
+          })
+          .catch(() => {
+            if (active) setProgress(null);
+          });
+      }
+      return () => {
+        active = false;
+      };
+    }, [isAuthenticated, isReady]),
+  );
+
+  const filtered = useMemo(
+    () =>
+      buildHomeDiscoveryStrips(
+        pool.filter((listing) => matchesCategory(listing, category)),
+        { origin, limit: 3 },
+      ),
+    [pool, category, origin],
+  );
+
+  const openListing = useCallback(
+    (listing) => navigation.navigate('VehicleDetailScreen', { listing }),
+    [navigation],
+  );
+
+  const onToggleFavorite = useCallback(
+    (listing) => {
+      if (!user) {
+        askForAccount('save', { kind: 'listing', listing, action: 'favorite' });
         return;
       }
+      toggleFavorite(listing);
+    },
+    [toggleFavorite, user],
+  );
 
-      const origin =
-        coords &&
-        Number.isFinite(coords.latitude) &&
-        Number.isFinite(coords.longitude)
-          ? { latitude: coords.latitude, longitude: coords.longitude }
-          : null;
+  const onBell = useCallback(() => {
+    if (!user) {
+      askForAccount('account');
+      return;
+    }
+    navigation.navigate('NotificationsScreen');
+  }, [navigation, user]);
 
-      let remoteResults = null;
+  const seeAll = useCallback(
+    async (kind, title) => {
+      if (opening) return;
+      setOpening(true);
       try {
-        remoteResults = await searchListings(
-          origin
-            ? { city, latitude: origin.latitude, longitude: origin.longitude }
-            : { city },
-        );
-        if (Array.isArray(remoteResults)) {
-          mergeRemoteListings(remoteResults);
+        let here = origin;
+        if (!here) {
+          try {
+            here = await getCurrentCoordinates();
+          } catch (_) {
+            here = null;
+          }
         }
-      } catch (_) {
-        /* fall through to local cache */
-      }
-
-      let merged;
-      if (Array.isArray(remoteResults)) {
-        merged = remoteResults.filter(isMarketplaceListing);
-      } else {
-        merged = getListingsByCity(city).filter(isMarketplaceListing);
-      }
-
-      if (merged.length > 0) {
-        navigation.navigate('SearchResultsScreen', {
-          city,
-          listings: merged,
-          country: meta.country || undefined,
-          locationQuery: typeof searchInput === 'string' ? searchInput : query,
-          ...(origin
-            ? { latitude: origin.latitude, longitude: origin.longitude }
-            : {}),
+        let remote = [];
+        try {
+          if (here) {
+            remote = await searchListings({
+              latitude: here.latitude,
+              longitude: here.longitude,
+              radiusKm: 80,
+            });
+          }
+          if (!Array.isArray(remote) || remote.length < 3) {
+            const all = await searchListings({});
+            if (Array.isArray(all)) remote = all;
+          }
+        } catch (_) {
+          remote = [];
+        }
+        if (Array.isArray(remote) && remote.length) mergeRemoteListings(remote);
+        let list = (Array.isArray(remote) ? remote : []).filter(
+          (listing) => isMarketplaceListing(listing) && matchesCategory(listing, category),
+        );
+        if (kind === 'near') {
+          list = list
+            .map((listing) => ({
+              listing,
+              distance:
+                here && Number.isFinite(Number(listing.latitude)) && Number.isFinite(Number(listing.longitude))
+                  ? distanceKm(here.latitude, here.longitude, Number(listing.latitude), Number(listing.longitude))
+                  : null,
+            }))
+            .sort((a, b) => {
+              if (a.distance == null && b.distance == null) return 0;
+              if (a.distance == null) return 1;
+              if (b.distance == null) return -1;
+              return a.distance - b.distance;
+            })
+            .map((row) => row.listing);
+        } else if (kind === 'value') {
+          list = [...list].sort((a, b) => (Number(a.pricePerDay) || 0) - (Number(b.pricePerDay) || 0));
+        } else {
+          list = list.filter(isNewHostListing);
+        }
+        const sample = list[0] || {};
+        const placeCity = recent?.city || sample.city || '';
+        navigateToRideResults(navigation, {
+          listings: list,
+          city: placeCity,
+          country: recent?.country || '',
+          region: recent?.region || sample.province || extractProvinceCode(sample.pickupAddress) || '',
+          locationQuery: placeCity,
+          latitude: here?.latitude,
+          longitude: here?.longitude,
+          bookingDates: dates,
+          emptyLocation: placeCity || title,
         });
-      } else {
-        navigation.navigate('EmptyVehicleSearchScreen', { location: formatLocationLabel(query || city) });
+      } finally {
+        setOpening(false);
       }
     },
-    [getListingsByCity, mergeRemoteListings, navigation],
+    [category, dates, mergeRemoteListings, navigation, opening, origin, recent],
   );
 
-  const handlePlaceSelected = useCallback(
-    ({ selection }) => {
-      runSearch(
-        selection.query,
-        selection.city,
-        {
-          latitude: selection.latitude,
-          longitude: selection.longitude,
-        },
-        {
-          country: selection.country,
-          region: selection.region || selection.province,
-        },
-      );
-    },
-    [runSearch],
-  );
-
-  const handleCurrentLocation = async () => {
-    const loc = await resolveCurrentLocationQueryWithAlert();
-    if (!loc) return;
-    runSearch(
-      loc.query,
-      loc.city,
-      {
-        latitude: loc.latitude,
-        longitude: loc.longitude,
-      },
-      { country: loc.country, region: loc.region },
-    );
-  };
-  const handleManualSearch = useCallback(
-    (text) => {
-      const trimmed = (text || '').trim();
-      if (!trimmed) return;
-      runSearch(trimmed, trimmed.includes(',') ? undefined : trimmed);
-    },
-    [runSearch],
-  );
-
-  const hasStrips =
-    strips.nearYou.length > 0 || strips.bestValue.length > 0 || strips.newHosts.length > 0;
+  const hasStrips = filtered.nearYou.length || filtered.bestValue.length || filtered.newHosts.length;
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Experience more together</Text>
-      <View style={styles.searchSection}>
-        <Text style={styles.locationHeading}>LOCATION</Text>
-        <View style={styles.searchBarContainer}>
-          <GooglePlacesAutocompleteField
-            placeholder="City, airport, address, or hotel"
-            onPlaceSelected={handlePlaceSelected}
-            onManualSubmit={handleManualSearch}
-            containerStyle={styles.placesContainer}
-            inputStyle={styles.searchBar}
-          />
+    <View
+      style={[styles.screen, { backgroundColor: colors.background }]}
+      onLayout={markFirstScreenReady}
+    >
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 26 + 64 + insets.bottom + 24 }}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={[styles.header, { backgroundColor: colors.heroBackground, paddingTop: Math.max(insets.top, 54) }]}>
+          <View style={styles.scene} pointerEvents="none">
+            <RoadScene
+              key={night ? 'night' : 'day'}
+              width={width}
+              height={HEADER_HEIGHT}
+              top={0.6153}
+              carSize={46}
+              sunX={0.94}
+              sunY={0.55}
+              night={night}
+            />
+          </View>
+          <View style={styles.headerRow}>
+            <Text style={styles.greeting} maxFontSizeMultiplier={1.4}>{greeting}</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Notifications"
+              onPress={onBell}
+              style={styles.bell}
+            >
+              <BellIcon />
+            </Pressable>
+          </View>
+          <Text style={styles.heroTitle} maxFontSizeMultiplier={1.2}>
+            {'Where are we\ndriving next?'}
+          </Text>
         </View>
-        <TouchableOpacity style={styles.currentLocationRow} onPress={handleCurrentLocation} activeOpacity={0.85}>
-          <Image
-            source={require('../assets/icons/current-location.png')}
-            style={styles.currentLocationIcon}
-            resizeMode="contain"
-          />
-        </TouchableOpacity>
-      </View>
-      <View style={styles.scrollWrap}>
-        <ScrollView
-          style={styles.scrollArea}
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Where to?"
+          onPress={() => navigation.navigate('WhereToScreen')}
+          style={[
+            styles.pill,
+            {
+              backgroundColor: night ? 'rgba(27,52,56,0.86)' : 'rgba(254,255,255,0.72)',
+              borderColor: night ? 'rgba(254,255,255,0.12)' : 'rgba(254,255,255,0.6)',
+            },
+          ]}
         >
-          {loadingStrips && !hasStrips ? (
-            <ActivityIndicator style={styles.loader} color={COLORS.GREENY_BLUE_TWO} />
-          ) : null}
-          <DiscoverySection title="Near you" items={strips.nearYou} onPressListing={openListing} />
-          <DiscoverySection
-            title="Best value this week"
-            items={strips.bestValue}
-            onPressListing={openListing}
-          />
-          <DiscoverySection
-            title="New hosts"
-            subtitle="First-booking deals"
-            items={strips.newHosts}
-            onPressListing={openListing}
-          />
-          <View style={styles.scrollSpacer} />
+          <View style={styles.pillText}>
+            <Text style={[styles.pillTitle, { color: colors.text }]}>Where to?</Text>
+            <Text style={[styles.pillSub, { color: colors.textSecondary }]} numberOfLines={1}>
+              {pillLine(recent)}
+            </Text>
+          </View>
+          <View style={styles.searchCircle}>
+            <SearchIcon />
+          </View>
+        </Pressable>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chips}
+        >
+          {CATEGORIES.map((item) => (
+            <Chip
+              key={item.id}
+              label={item.label}
+              selected={category === item.id}
+              onPress={() => setCategory(item.id)}
+              icon={item.id === 'instant' ? <InstantBolt size={16} /> : null}
+            />
+          ))}
         </ScrollView>
-      </View>
-      <View pointerEvents="none" style={styles.carImageContainer}>
-        {/* Soft glass fade — cards dissolve under the mountain instead of a hard white block */}
-        <View style={styles.carImageBackdrop}>
-          <Svg width={MOUNTAIN_W} height={MOUNTAIN_H}>
+
+        {progress ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Get verified now, ${progress.done} of ${progress.total}`}
+            onPress={() => {
+              if (typeof __DEV__ !== 'undefined' && __DEV__ && getDevVerificationMode() === 'pending') {
+                navigation.navigate('LicenseVerificationPendingScreen');
+                return;
+              }
+              void (async () => {
+                try {
+                  const me = await getMe();
+                  const steps = buildAccountSetupSteps(me).steps.filter((step) => step.id !== 'signup');
+                  const licence = steps.find((step) => step.id === 'license');
+                  const othersOpen = steps.some((step) => step.id !== 'license' && step.status !== 'verified');
+                  if (licence?.status === 'pending' && !othersOpen) {
+                    navigation.navigate('LicenseVerificationPendingScreen');
+                    return;
+                  }
+                } catch (_) {
+                  // The sheet still lists whatever is left.
+                }
+                setVerifyOpen(true);
+              })();
+            }}
+            style={[styles.verify, { backgroundColor: night ? colors.surface : palette.mint }]}
+          >
+            <ProgressRing done={progress.done} total={progress.total} />
+            <View style={styles.verifyText}>
+              <Text style={[styles.verifyTitle, { color: colors.text }]}>Get verified now</Text>
+              <Text style={[styles.verifySub, { color: colors.textSecondary }]}>
+                Add your licence so booking takes one tap
+              </Text>
+            </View>
+            <Chevron />
+          </Pressable>
+        ) : null}
+
+        {loadingStrips && !hasStrips ? <HomeLoadingStrips /> : null}
+
+        <DiscoverySection
+          title="Near you"
+          items={filtered.nearYou}
+          onSeeAll={() => seeAll('near', 'Near you')}
+          onPressListing={openListing}
+          onToggleFavorite={onToggleFavorite}
+          isFavorited={isFavorited}
+          origin={origin}
+          dates={dates}
+        />
+        <DiscoverySection
+          title="Best value this week"
+          items={filtered.bestValue}
+          onSeeAll={() => seeAll('value', 'Best value this week')}
+          onPressListing={openListing}
+          onToggleFavorite={onToggleFavorite}
+          isFavorited={isFavorited}
+          origin={origin}
+          dates={dates}
+        />
+        <DiscoverySection
+          title="New hosts"
+          subtitle="First-booking deals"
+          items={filtered.newHosts}
+          onSeeAll={() => seeAll('new', 'New hosts')}
+          onPressListing={openListing}
+          onToggleFavorite={onToggleFavorite}
+          isFavorited={isFavorited}
+          origin={origin}
+          dates={dates}
+        />
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Earn with your ride"
+          onPress={() => startListRideFlow(navigation)}
+          style={styles.earn}
+        >
+          <Image source={require('../assets/earnRide.jpg')} style={styles.earnPhoto} />
+          <Svg
+            width={Math.max(width - 40, 0)}
+            height={150}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          >
             <Defs>
-              <LinearGradient id="homeMountainGlass" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0" />
-                <Stop offset="0.28" stopColor="#FFFFFF" stopOpacity="0.35" />
-                <Stop offset="0.55" stopColor="#EAF7F6" stopOpacity="0.72" />
-                <Stop offset="0.78" stopColor="#FFFFFF" stopOpacity="0.9" />
-                <Stop offset="1" stopColor="#FFFFFF" stopOpacity="0.97" />
+              <LinearGradient id="earnInkFade" x1="0" y1="0" x2="1" y2="0">
+                <Stop offset="0" stopColor={palette.nightRoad} />
+                <Stop offset="0.45" stopColor={palette.nightRoad} />
+                <Stop offset="1" stopColor={palette.nightRoad} stopOpacity="0" />
               </LinearGradient>
             </Defs>
-            <Rect x="0" y="0" width={MOUNTAIN_W} height={MOUNTAIN_H} fill="url(#homeMountainGlass)" />
+            <Rect width={Math.max(width - 40, 0)} height={150} fill="url(#earnInkFade)" />
           </Svg>
-        </View>
-        <Image source={require('../assets/icons/home-screen-car.png')} style={styles.carImage} resizeMode="contain" />
-      </View>
-      <View style={styles.menuBar}>
-        <TouchableOpacity style={styles.menuItem} onPress={() => setSelectedTab('home')}>
-          <Image
-            source={require('../assets/icons/home.png')}
-            style={[styles.menuIcon, selectedTab === 'home' && styles.menuIconSelected]}
-            resizeMode="contain"
-          />
-          {selectedTab === 'home' && <View style={styles.menuDot} />}
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.menuItem}
-          onPress={() => {
-            setSelectedTab('rental');
-            navigation.navigate('RentalManagerScreen');
-          }}
-        >
-          <Image
-            source={require('../assets/icons/shape2.png')}
-            style={[styles.menuIcon, selectedTab === 'rental' && styles.menuIconSelected]}
-            resizeMode="contain"
-          />
-          {selectedTab === 'rental' && <View style={styles.menuDot} />}
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.menuItem} onPress={() => setSelectedTab('chat')}>
-          <Image
-            source={require('../assets/icons/path2.png')}
-            style={[styles.menuIcon, selectedTab === 'chat' && styles.menuIconSelected]}
-            resizeMode="contain"
-          />
-          {selectedTab === 'chat' && <View style={styles.menuDot} />}
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.menuItem}
-          onPress={() => {
-            setSelectedTab('profile');
-            navigation.navigate('ProfileScreen');
-          }}
-        >
-          <Image
-            source={require('../assets/icons/shape.png')}
-            style={[styles.menuIcon, selectedTab === 'profile' && styles.menuIconSelected]}
-            resizeMode="contain"
-          />
-          {selectedTab === 'profile' && <View style={styles.menuDot} />}
-        </TouchableOpacity>
-      </View>
+          <View style={styles.earnCopy}>
+            <View>
+              <Text style={styles.earnTitle}>Earn with your ride</Text>
+              <Text style={styles.earnSub}>You set the price.</Text>
+            </View>
+            <View style={styles.earnButton}>
+              <Text style={styles.earnButtonLabel}>List your ride</Text>
+              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+                <Path
+                  d="M9 5l7 7-7 7"
+                  stroke={palette.white}
+                  strokeWidth={2.4}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </Svg>
+            </View>
+          </View>
+        </Pressable>
+      </ScrollView>
+      <VerifyBeforeBookingSheet
+        visible={verifyOpen}
+        navigation={navigation}
+        onClose={() => setVerifyOpen(false)}
+        onComplete={() => setVerifyOpen(false)}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    paddingTop: Platform.OS === 'ios' ? 60 * scale : 40 * scale,
-  },
-  title: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 22 * scale,
-    color: 'rgb(14,38,43)',
-    width: 288 * scale,
-    height: 30 * scale,
-    textAlign: 'left',
-    marginBottom: 32 * scale,
-    marginLeft: 22 * scale,
-    alignSelf: 'flex-start',
-  },
-  locationHeading: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11 * scale,
-    color: '#000',
-    letterSpacing: 0.2,
-    width: 57 * scale,
-    height: 15 * scale,
-    textAlign: 'left',
-    opacity: 0.7,
-    marginBottom: 8 * scale,
-    alignSelf: 'flex-start',
-    marginLeft: 12 * scale,
-  },
-  searchSection: {
-    width: '100%',
-    alignItems: 'center',
-    zIndex: 1000,
-    elevation: 1000,
-    backgroundColor: '#fff',
-  },
-  searchBarContainer: {
-    width: 331 * scale,
-    marginBottom: 18 * scale,
-    zIndex: 1000,
-    elevation: 1000,
-  },
-  placesContainer: {
-    width: '100%',
-  },
-  searchBar: {
-    fontSize: 12 * scale,
-    height: 49 * scale,
-    borderWidth: 1.5,
-    borderColor: 'rgb(224,224,224)',
-    borderRadius: 5 * scale,
-    paddingHorizontal: 16 * scale,
-  },
-  currentLocationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 4 * scale,
-    marginLeft: 12 * scale,
-    opacity: 0.89,
-    marginBottom: 16 * scale,
-    alignSelf: 'flex-start',
-  },
-  currentLocationIcon: {
-    width: 119 * scale,
-    height: 27 * scale,
-  },
-  scrollWrap: {
-    flex: 1,
-    width: '100%',
-  },
-  scrollArea: {
-    flex: 1,
-    width: '100%',
-  },
-  scrollContent: {
-    flexGrow: 1,
-    paddingBottom: 8 * scale,
-  },
-  loader: {
-    marginTop: 24 * scale,
-    marginBottom: 8 * scale,
-  },
-  section: {
-    width: '100%',
-    marginBottom: 20 * scale,
-    paddingLeft: 22 * scale,
-  },
-  sectionTitle: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 17 * scale,
-    color: 'rgb(14,38,43)',
-    marginBottom: 4 * scale,
-  },
-  sectionTitleSolo: {
-    marginBottom: 10 * scale,
-  },
-  sectionSubtitle: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 12 * scale,
-    color: 'rgb(142,142,142)',
-    marginBottom: 10 * scale,
-  },
-  stripContent: {
-    paddingRight: 22 * scale,
-    paddingTop: 6 * scale,
-  },
-  scrollSpacer: {
-    height: 150 * scale,
-  },
-  carImage: {
-    width: MOUNTAIN_W,
-    height: MOUNTAIN_H,
-    marginBottom: 0,
-  },
-  carImageContainer: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 78 * scale,
-    alignItems: 'center',
-    width: '100%',
-    height: MOUNTAIN_H,
-    overflow: 'hidden',
-    zIndex: 5,
-  },
-  carImageBackdrop: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
-  },
-  menuBar: {
+  screen: { flex: 1 },
+  header: { minHeight: HEADER_HEIGHT, paddingBottom: 64 },
+  scene: { position: 'absolute', left: 0, right: 0, bottom: 0, height: HEADER_HEIGHT },
+  headerRow: {
+    paddingHorizontal: 20,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    width: 375 * scale,
-    height: 78 * scale,
-    backgroundColor: '#fff',
-    paddingHorizontal: 24 * scale,
-    marginBottom: 10 * scale,
-    zIndex: 10,
   },
-  menuItem: {
+  greeting: {
+    fontFamily: fonts.heavy,
+    fontSize: 15,
+    color: 'rgba(254,255,255,0.85)',
+  },
+  bell: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    width: 24 * scale,
-    height: 22 * scale,
+    backgroundColor: 'rgba(23,37,42,0.45)',
+    borderWidth: 1,
+    borderColor: 'rgba(254,255,255,0.14)',
   },
-  menuIcon: {
-    width: 24 * scale,
-    height: 24 * scale,
-    tintColor: '#C3C3C3',
+  heroTitle: {
+    marginTop: 12,
+    paddingHorizontal: 20,
+    fontFamily: fonts.display,
+    fontSize: 38,
+    lineHeight: 52,
+    color: palette.white,
   },
-  menuIconSelected: {
-    tintColor: COLORS.GREENY_BLUE_TWO,
+  pill: {
+    marginTop: -36,
+    marginHorizontal: 20,
+    height: 64,
+    borderRadius: 22,
+    borderWidth: 1,
+    paddingLeft: 20,
+    paddingRight: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
-  menuDot: {
-    width: 4 * scale,
-    height: 4 * scale,
-    backgroundColor: COLORS.GREENY_BLUE_TWO,
-    borderRadius: 2 * scale,
-    marginTop: 7 * scale,
+  pillText: { flex: 1 },
+  pillTitle: { fontFamily: fonts.heavy, fontSize: 17 },
+  pillSub: { fontFamily: fonts.semibold, fontSize: 13 },
+  searchCircle: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: palette.teal,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chips: { gap: 8, paddingHorizontal: 20, paddingTop: 22 },
+  verify: {
+    marginTop: 18,
+    marginHorizontal: 20,
+    borderRadius: 22,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  ring: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  ringLabel: {
+    position: 'absolute',
+    fontFamily: fonts.heavy,
+    fontSize: 12,
+    color: palette.deepTeal,
+  },
+  verifyText: { flex: 1, gap: 2 },
+  verifyTitle: { fontFamily: fonts.heavy, fontSize: 15 },
+  verifySub: { fontFamily: fonts.semibold, fontSize: 13 },
+  loader: { marginTop: 28 },
+  section: { marginTop: 26 },
+  sectionHead: {
+    paddingHorizontal: 20,
+    paddingBottom: 14,
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+  },
+  sectionTitles: { flex: 1, paddingRight: 12 },
+  sectionTitle: { fontFamily: fonts.heavy, fontSize: 22 },
+  sectionSubtitle: { fontFamily: fonts.semibold, fontSize: 13, marginTop: 2 },
+  seeAll: { fontFamily: fonts.heavy, fontSize: 15 },
+  strip: { gap: 14, paddingHorizontal: 20 },
+  earn: {
+    marginTop: 26,
+    marginHorizontal: 20,
+    height: 150,
+    borderRadius: radius.sheet,
+    backgroundColor: palette.nightRoad,
+    overflow: 'hidden',
+  },
+  earnPhoto: {
+    position: 'absolute',
+    right: -40,
+    top: 0,
+    width: 230,
+    height: '100%',
+    opacity: 0.55,
+  },
+  earnCopy: {
+    position: 'absolute',
+    left: 20,
+    top: 22,
+    bottom: 22,
+    right: 16,
+    justifyContent: 'space-between',
+  },
+  earnTitle: {
+    fontFamily: fonts.display,
+    fontSize: 24,
+    lineHeight: 28,
+    color: palette.white,
+  },
+  earnSub: {
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    color: 'rgba(254,255,255,0.8)',
+  },
+  earnButton: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: palette.teal,
+    borderRadius: radius.button,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+  },
+  earnButtonLabel: {
+    fontFamily: fonts.heavy,
+    fontSize: 14,
+    color: palette.white,
   },
 });

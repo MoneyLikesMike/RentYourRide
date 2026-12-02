@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Svg, Path } from 'react-native-svg';
 import { Video, ResizeMode } from 'expo-av';
 import { FONTS } from '../constants/fonts';
+import { fonts, palette, radius } from '../constants/theme';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 const scale = uiScale;
@@ -43,6 +44,7 @@ export default function ListingPhotoGalleryScreen({ navigation, route }) {
     Math.max(photos.length - 1, 0),
   );
   const [activeIndex, setActiveIndex] = useState(initialIndex);
+  const [videoProgress, setVideoProgress] = useState(0);
   const mainRef = useRef(null);
   const thumbsRef = useRef(null);
 
@@ -50,6 +52,7 @@ export default function ListingPhotoGalleryScreen({ navigation, route }) {
     const next = viewableItems?.[0]?.index;
     if (typeof next !== 'number') return;
     setActiveIndex(next);
+    setVideoProgress(0);
     thumbsRef.current?.scrollToIndex?.({ index: next, animated: true, viewPosition: 0.5 });
   }).current;
 
@@ -119,7 +122,11 @@ export default function ListingPhotoGalleryScreen({ navigation, route }) {
                 shouldPlay={index === activeIndex}
                 isLooping
                 isMuted
-                useNativeControls
+                useNativeControls={false}
+                onPlaybackStatusUpdate={(status) => {
+                  if (index !== activeIndex || !status?.isLoaded || !status.durationMillis) return;
+                  setVideoProgress(status.positionMillis / status.durationMillis);
+                }}
               />
             ) : (
               <Image source={{ uri: item.uri }} style={styles.mainImage} resizeMode="contain" />
@@ -151,12 +158,19 @@ export default function ListingPhotoGalleryScreen({ navigation, route }) {
         </>
       ) : null}
 
+      {active?.type === 'video' ? (
+        <View style={styles.videoProgressTrack}>
+          <View style={[styles.videoProgressBar, { width: `${Math.min(1, videoProgress) * 100}%` }]} />
+        </View>
+      ) : null}
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-        {photos.length > 1 ? (
-          <Text style={styles.countText}>
-            {activeIndex + 1} / {photos.length}
-            {active?.type === 'video' ? ' · Video' : ''}
-          </Text>
+        {photos.length > 0 ? (
+          <View style={styles.videoChip}>
+            {active?.type === 'video' ? <Text style={styles.videoPlay}>▶</Text> : null}
+            <Text style={styles.videoChipText}>
+              {`${activeIndex + 1} / ${photos.length}${active?.type === 'video' ? ' · Video' : ''}`}
+            </Text>
+          </View>
         ) : null}
         {title ? <Text style={styles.titleText} numberOfLines={1}>{title}</Text> : null}
         {photos.length > 1 ? (
@@ -287,6 +301,29 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     backgroundColor: 'rgba(0,0,0,0.55)',
   },
+  videoProgressTrack: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    bottom: 148,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255,255,255,0.35)',
+  },
+  videoProgressBar: { height: 3, borderRadius: 2, backgroundColor: palette.white },
+  videoChip: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 28,
+    paddingHorizontal: 10,
+    borderRadius: radius.button,
+    backgroundColor: 'rgba(254,255,255,0.9)',
+    marginBottom: 8,
+  },
+  videoPlay: { fontSize: 11, color: palette.nightRoad },
+  videoChipText: { fontFamily: fonts.heavy, fontSize: 12, color: palette.nightRoad },
   countText: {
     fontFamily: FONTS.NUNITO_SEMIBOLD,
     fontSize: 13 * scale,

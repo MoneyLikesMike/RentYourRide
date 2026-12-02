@@ -45,6 +45,7 @@ yarn-error.*
 .env
 .env.save
 .env*.local
+e2e/maestro/.env.local
 stripe.secret.local
 phone-sms.secret.local
 apps/api/.env

@@ -260,7 +260,7 @@ export default function UserProfileScreen({ navigation, route }) {
               <Text style={styles.ridesEmptyText}>
                 {isOwnProfile ? "You don't have any rides" : 'No rides to show'}
               </Text>
-              {isOwnProfile ? (
+              {isOwnProfile && user ? (
                 <TouchableOpacity
                   onPress={() => {
                     startListRideFlow(navigation, { canUseListingsHub });

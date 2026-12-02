@@ -1,0 +1,6 @@
+appId: com.apple.springboard
+---
+- swipe:
+    start: "50%,88%"
+    end: "50%,20%"
+    duration: 400

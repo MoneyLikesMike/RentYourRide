@@ -1,8 +1,10 @@
 import {
+  Body,
   Controller,
   Get,
   Param,
   ParseUUIDPipe,
+  Post,
   Query,
   UseGuards,
   ValidationPipe,
@@ -13,13 +15,17 @@ import { AdminGuard } from '../common/admin.guard';
 import { AdminBookingsPageOptionsDto } from '../common/pagination.dto';
 import { BookingPhase } from './admin.mapper';
 import { AdminBookingsService } from './admin-bookings.service';
+import { BookingsService } from '../bookings/bookings.service';
 
 @ApiTags('admin/bookings')
 @ApiBearerAuth()
 @UseGuards(AuthGuard('jwt'), AdminGuard)
 @Controller('admin/bookings')
 export class AdminBookingsController {
-  constructor(private readonly bookings: AdminBookingsService) {}
+  constructor(
+    private readonly bookings: AdminBookingsService,
+    private readonly tripCharges: BookingsService,
+  ) {}
 
   @Get('phase/:phase')
   listByPhase(
@@ -32,5 +38,13 @@ export class AdminBookingsController {
   @Get(':id')
   getRegistration(@Param('id', ParseUUIDPipe) id: string) {
     return this.bookings.getRegistration(id);
+  }
+
+  @Post(':id/after-trip-charges/refund')
+  refundAfterTripCharges(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { itemType?: string },
+  ) {
+    return this.tripCharges.refundAfterTripCharges(id, body?.itemType);
   }
 }

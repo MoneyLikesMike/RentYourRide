@@ -1,0 +1,10 @@
+appId: com.rentyourride.ios
+---
+- swipe:
+    start: "50%,70%"
+    end: "50%,30%"
+    duration: 400
+- swipe:
+    start: "50%,70%"
+    end: "50%,30%"
+    duration: 400

@@ -1,0 +1,8 @@
+{
+  "aps": {
+    "alert": { "title": "Trip cancelled", "body": "Section had to cancel your Section 3 QA Ride trip. You'll get a full refund" },
+    "sound": "default"
+  },
+  "type": "booking_cancelled_by_host",
+  "bookingId": "BOOKING_ID"
+}

@@ -1,0 +1,8 @@
+appId: com.rentyourride.ios
+---
+- tapOn:
+    point: "50%,91%"
+- extendedWaitUntil:
+    visible: "Request sent.*|Payment required|Dates unavailable|Booking not saved|Agreement required"
+    timeout: 40000
+- takeScreenshot: walk-01b-result

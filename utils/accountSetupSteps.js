@@ -38,7 +38,7 @@ export function buildAccountSetupSteps(me) {
         : licenseStatus === 'pending_review'
           ? 'pending'
           : 'incomplete',
-      screen: 'LicenseVerificationScreen',
+      screen: null,
     },
   ];
 
