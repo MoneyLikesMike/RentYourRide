@@ -14,3 +14,4 @@ When working under `apps/web` (or creating it):
 - Production Stripe must be `pk_live_…`; never ship bedev + live Stripe (or prod API + `pk_test_…`) by accident.
 - Do not fold admin dashboard work into the customer site (`apps/admin` is separate).
 - Prefer TypeScript + a modern React toolchain (Vite or Next). Do not continue the legacy CRA app as the long-term codebase.
+- **Redesign:** for screens covered in `design/redesign/`, follow `ryr-redesign.mdc` for how they look; this overrides "Legacy UI first" for those screens only.

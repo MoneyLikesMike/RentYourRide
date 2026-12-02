@@ -1,0 +1,84 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Carter+One&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet"><style>body{margin:0;background:#E2E5E5;display:flex;justify-content:center;padding:24px 0}#root{width:390px;height:844px;position:relative;overflow:hidden;border-radius:44px;box-shadow:0 20px 60px rgba(23,37,42,.25);background:#FEFFFF}</style>
+
+<style>
+body{margin:0;background:#E2E5E5}
+a{color:#3AAFA9}a:hover{color:#2B7A78}
+*{-webkit-tap-highlight-color:transparent}
+.hl{background-image:linear-gradient(transparent 62%,rgba(251,175,93,.9) 62%,rgba(251,175,93,.9) 92%,transparent 92%);background-repeat:no-repeat;background-size:0% 100%;animation:hl .9s .5s cubic-bezier(.2,.8,.2,1) forwards;padding:0 .06em}
+.rise{animation:rise .7s cubic-bezier(.2,.8,.2,1) both}.d1{animation-delay:.08s}.d2{animation-delay:.16s}.d3{animation-delay:.24s}.d4{animation-delay:.32s}
+.press{transition:transform .15s ease,box-shadow .2s}.press:active{transform:scale(.97)}
+.lift{transition:transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s}.lift:hover{transform:translateY(-3px);box-shadow:0 14px 30px rgba(23,37,42,.12)}
+.glow{animation:glow 2.6s ease-in-out infinite}
+.bubble{animation:bubble 4s cubic-bezier(.2,.8,.2,1) infinite}
+.dig{animation:dig 4s ease infinite}
+.scan{animation:scan 2.2s ease-in-out infinite alternate}
+.corner{animation:corner 2.2s ease-in-out infinite}
+.flip{animation:flip 6s cubic-bezier(.6,0,.2,1) infinite;transform-style:preserve-3d}
+.orbit{animation:orbit 6s linear infinite;transform-origin:120px 70px}
+.seg{animation:seg 6s linear infinite}
+.draw{stroke-dasharray:420;stroke-dashoffset:420;animation:draw 3.2s ease-in-out infinite}
+.pulse{animation:pulse 1.8s ease-out infinite;transform-origin:center;transform-box:fill-box}
+.tick{stroke-dasharray:30;stroke-dashoffset:30;animation:tick .5s ease forwards}
+.ring{stroke-dasharray:300;stroke-dashoffset:300;animation:ringd 1s .1s ease forwards}
+.fade{animation:fade 4s ease infinite}
+.slide{animation:slide 5s cubic-bezier(.2,.8,.2,1) infinite}
+@keyframes hl{to{background-size:100% 100%}}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes glow{50%{box-shadow:0 0 0 6px rgba(58,175,169,.16),0 10px 30px rgba(58,175,169,.35)}}
+@keyframes bubble{0%,8%{opacity:0;transform:translateY(-14px) scale(.96)}16%,70%{opacity:1;transform:none}82%,100%{opacity:0;transform:translateY(-6px)}}
+@keyframes dig{0%,30%{opacity:0;transform:translateY(-8px)}40%,80%{opacity:1;transform:none}92%,100%{opacity:0}}
+@keyframes scan{from{transform:translateY(0)}to{transform:translateY(96px)}}
+@keyframes corner{50%{opacity:.35}}
+@keyframes flip{0%,40%{transform:rotateY(0)}50%,90%{transform:rotateY(180deg)}100%{transform:rotateY(360deg)}}
+@keyframes orbit{to{transform:rotate(360deg)}}
+@keyframes seg{0%,24%{opacity:1}25%,100%{opacity:.18}}
+@keyframes draw{0%{stroke-dashoffset:420}60%,85%{stroke-dashoffset:0}100%{stroke-dashoffset:0;opacity:0}}
+@keyframes pulse{0%{transform:scale(.6);opacity:.9}100%{transform:scale(2.2);opacity:0}}
+@keyframes tick{to{stroke-dashoffset:0}}
+@keyframes ringd{to{stroke-dashoffset:0}}
+@keyframes fade{0%,10%{opacity:0}20%,80%{opacity:1}100%{opacity:0}}
+@keyframes slide{0%,10%{transform:translateX(0)}30%,60%{transform:translateX(-50%)}80%,100%{transform:translateX(0)}}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}.draw,.tick,.ring{stroke-dashoffset:0}.hl{background-size:100% 100%}}
+</style>
+</head><body><div id="root"></div>
+<script>
+class DCLogic{constructor(p){this.props=p||{};}setState(o){this.state=Object.assign({},this.state,o);__render();}}
+window.__evs=[];window.__refs=[];
+function __ev(i,e){__evs[i](e);}
+function esc(v){return String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function get(path,sc){return path.split('.').reduce((o,k)=>o==null?undefined:o[k],sc);}
+function findBlock(s,tag,from){const open=s.indexOf('<'+tag,from);if(open<0)return null;let depth=0,i=open;const re=new RegExp('<'+tag+'\\b|</'+tag+'>','g');re.lastIndex=open;let m;while((m=re.exec(s))){if(m[0][1]==='/'){depth--;if(depth===0){return {open,headEnd:s.indexOf('>',open)+1,closeStart:m.index,end:m.index+m[0].length};}}else depth++;}return null;}
+function render(t,sc){
+  let out='',i=0;
+  while(true){
+    const a=findBlock(t,'sc-for',i), b=findBlock(t,'sc-if',i);
+    let blk=null,tag=null;
+    if(a&&(!b||a.open<b.open)){blk=a;tag='for'}else if(b){blk=b;tag='if'}
+    if(!blk){out+=holes(t.slice(i),sc);break;}
+    out+=holes(t.slice(i,blk.open),sc);
+    const head=t.slice(blk.open,blk.headEnd), inner=t.slice(blk.headEnd,blk.closeStart);
+    if(tag==='for'){const L=get(head.match(/list="\{\{([\w.$]+)\}\}"/)[1],sc)||[];const as=head.match(/as="(\w+)"/)[1];L.forEach((it,k)=>{const s2=Object.assign({},sc);s2[as]=it;s2.$index=k;out+=render(inner,s2);});}
+    else{const v=get(head.match(/value="\{\{([\w.$!]+)\}\}"/)[1],sc);if(v&&v!=='false')out+=render(inner,sc);}
+    i=blk.end;
+  }
+  return out;
+}
+function holes(s,sc){
+  s=s.replace(/(\w+)="\{\{([\w.$]+)\}\}"/g,(m,attr,p)=>{const v=get(p,sc);
+    if(typeof v==='function'){const id=__evs.length;__evs.push(v);
+      if(attr==='ref'){__refs.push(id);return 'data-ref="'+id+'"';}
+      return attr.toLowerCase()+'="__ev('+id+',event)"';}
+    return attr+'="'+esc(v==null?'':v)+'"';});
+  return s.replace(/\{\{([\w.$]+)\}\}/g,(m,p)=>{const v=get(p,sc);return esc(v==null?'':v);});
+}
+function __render(){__evs=[];__refs=[];const vals=window.__c.renderVals();document.getElementById('root').innerHTML=render(window.__TPL,vals);
+  __refs.forEach(id=>{const el=document.querySelector('[data-ref="'+id+'"]');__evs[id](el);});}
+</script><script>window.__TPL="\n<div style=\"width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: #FEFFFF; font-family: Nunito, system-ui, sans-serif; color: #17252A\">\n<div style=\"position: absolute; inset: 0; background: #EEF8F8\"><\/div><div style=\"position: absolute; inset: 0; background: rgba(23,37,42,.45)\"><\/div><div style=\"position: absolute; left: 0; right: 0; bottom: 0; top: 96px; background: #FEFFFF; border-radius: 28px 28px 0 0; padding: 0 20px 200px; box-sizing: border-box; overflow-y: auto; display: grid; align-content: start; gap: 18px\"><span aria-hidden=\"true\" style=\"display: block; width: 40px; height: 5px; border-radius: 3px; background: #E2E5E5; margin: 8px auto 0\"><\/span><div style=\"display: flex; justify-content: flex-end; margin-top: -12px\"><a href=\"06-review-and-request.html\" aria-label=\"Close\" class=\"press\" style=\"width: 40px; height: 40px; border-radius: 50%; background: #EEF8F8; color: #17252A; display: flex; align-items: center; justify-content: center; text-decoration: none\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12M18 6L6 18\"/><\/svg><\/a><\/div><div style=\"margin-top: -18px\"><div><h1 class=\"rise\" style=\"margin: 0; font-family: 'Carter One', Nunito, sans-serif; font-weight: 400; letter-spacing: 0; font-size: 26px; line-height: 1.1; color: #17252A; text-align: left\">One quick check before your first trip<\/h1><p class=\"rise d1\" style=\"margin: 8px 0 0; font: 400 16px/1.45 Nunito, sans-serif; color: #687175; text-align: left\">Hosts hand keys only to verified guests. You only do this once.<\/p><\/div><\/div><div class=\"rise d2\"><div aria-hidden=\"true\" style=\"width: 100%; height: 150px; border-radius: 24px; background: #17252A; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; perspective: 800px\"><div class=\"flip\" style=\"width: 210px; height: 132px; position: relative\"><div style=\"position: absolute; inset: 0; border-radius: 14px; background: linear-gradient(135deg,#DEF2F1,#FEFFFF); backface-visibility: hidden; padding: 14px; box-sizing: border-box; display: flex; gap: 12px\"><span style=\"width: 54px; height: 66px; border-radius: 8px; background: #3AAFA9; opacity: .5\"><\/span><span style=\"flex: 1; display: flex; flex-direction: column; gap: 8px; padding-top: 4px\"><span style=\"height: 8px; border-radius: 4px; background: #17252A; width: 80%\"><\/span><span style=\"height: 6px; border-radius: 3px; background: #969D9F; width: 60%\"><\/span><span style=\"height: 6px; border-radius: 3px; background: #969D9F; width: 70%\"><\/span><span style=\"height: 6px; border-radius: 3px; background: #969D9F; width: 45%\"><\/span><\/span><b style=\"position: absolute; left: 14px; bottom: 10px; font: 800 10px Nunito, sans-serif; color: #2B7A78; letter-spacing: .08em\">FRONT<\/b><\/div><div style=\"position: absolute; inset: 0; border-radius: 14px; background: linear-gradient(135deg,#FEFFFF,#DEF2F1); backface-visibility: hidden; transform: rotateY(180deg); padding: 14px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px\"><span style=\"height: 26px; border-radius: 4px; background: repeating-linear-gradient(90deg,#17252A 0 2px,transparent 2px 5px)\"><\/span><b style=\"font: 800 10px Nunito, sans-serif; color: #2B7A78; letter-spacing: .08em\">BACK<\/b><\/div><\/div><div style=\"position: absolute; width: 240px; height: 156px; left: 50%; top: 50%; transform: translate(-50%,-50%)\"><span class=\"corner\" style=\"position: absolute; top: -2px; left: -2px; width: 26px; height: 26px; border-top: 3px solid #FBAF5D; border-left: 3px solid #FBAF5D; border-radius: 10px 0 0 0\"><\/span><span class=\"corner\" style=\"position: absolute; top: -2px; right: -2px; width: 26px; height: 26px; border-top: 3px solid #FBAF5D; border-right: 3px solid #FBAF5D; border-radius: 0 10px 0 0\"><\/span><span class=\"corner\" style=\"position: absolute; bottom: -2px; left: -2px; width: 26px; height: 26px; border-bottom: 3px solid #FBAF5D; border-left: 3px solid #FBAF5D; border-radius: 0 0 0 10px\"><\/span><span class=\"corner\" style=\"position: absolute; bottom: -2px; right: -2px; width: 26px; height: 26px; border-bottom: 3px solid #FBAF5D; border-right: 3px solid #FBAF5D; border-radius: 0 0 10px 0\"><\/span><span class=\"scan\" style=\"position: absolute; left: 8px; right: 8px; top: 30px; height: 2px; background: #3AAFA9; box-shadow: 0 0 14px #3AAFA9\"><\/span><\/div><\/div><\/div><div class=\"rise d3\"><div style=\"display: flex; flex-direction: column; gap: 8px\"><div style=\"background: #FEFFFF; border-radius: 20px; overflow: hidden; box-shadow: 0 1px 2px rgba(23,37,42,.06), 0 10px 28px rgba(23,37,42,.07)\"><a href=\"09-request-saved.html\" style=\"display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 16px; box-sizing: border-box; text-decoration: none; color: #17252A\"><span style=\"width: 24px; color: #3AAFA9; display: flex; justify-content: center; flex: 0 0 auto\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"3\"/><circle cx=\"9\" cy=\"12\" r=\"2.5\"/><path d=\"M14 10h4M14 14h3\"/><\/svg><\/span><span style=\"flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0\"><span style=\"font: 700 16px Nunito, sans-serif\">Driver\u2019s licence<\/span><span style=\"font: 600 13px Nunito, sans-serif; color: #687175\">Quick secure check<\/span><\/span><span style=\"background: #FBAF5D; color: #17252A; font: 800 12px Nunito, sans-serif; padding: 5px 10px; border-radius: 999px; white-space: nowrap\">1 min<\/span><span style=\"color: #969D9F; display: flex\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M9 5l7 7-7 7\"/><\/svg><\/span><\/a><div style=\"height: 1px; background: #E2E5E5; margin-left: 52px\"><\/div><div style=\"display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 16px; box-sizing: border-box; text-decoration: none; color: #17252A\"><span style=\"width: 24px; color: #3AAFA9; display: flex; justify-content: center; flex: 0 0 auto\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"3\"/><path d=\"M4 7l8 6 8-6\"/><\/svg><\/span><span style=\"flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0\"><span style=\"font: 700 16px Nunito, sans-serif\">Email<\/span><span style=\"font: 600 13px Nunito, sans-serif; color: #687175\">Tap the link we sent to michael@[email].com<\/span><\/span><a href=\"#\" style=\"font: 800 13px Nunito, sans-serif; color: #3AAFA9; text-decoration: none; padding: 6px 10px; border-radius: 999px; background: #DEF2F1\">Resend<\/a><\/div><div style=\"height: 1px; background: #E2E5E5; margin-left: 52px\"><\/div><div style=\"display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 16px; box-sizing: border-box; text-decoration: none; color: #17252A\"><span style=\"width: 24px; color: #3AAFA9; display: flex; justify-content: center; flex: 0 0 auto\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"7\" y=\"3\" width=\"10\" height=\"18\" rx=\"3\"/><path d=\"M11 18h2\"/><\/svg><\/span><span style=\"flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0\"><span style=\"font: 700 16px Nunito, sans-serif\">Phone number<\/span><span style=\"font: 600 13px Nunito, sans-serif; color: #687175\">(204) 555-0142<\/span><\/span><span style=\"display: flex; align-items: center; gap: 4px; font: 800 13px Nunito, sans-serif; color: #2B7A78\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#2B7A78\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/><\/svg>Done<\/span><\/div><\/div><\/div><\/div><\/div><div style=\"position: absolute; left: 0; right: 0; bottom: 0; padding: 16px 20px 34px; padding-top: 28px; background: linear-gradient(180deg, rgba(254,255,255,0) 0, #FEFFFF 24px); display: flex; flex-direction: column; gap: 10px; z-index: 6\"><a href=\"09-request-saved.html\" class=\"press glow\" style=\"width: 100%; box-sizing: border-box; min-height: 54px; border-radius: 999px; background: #3AAFA9; color: #FEFFFF; border: 0; font: 800 17px Nunito, sans-serif; display: flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#FEFFFF\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z\"/><path d=\"M9 12l2 2 4-4\"/><\/svg>Verify my licence<\/a><p style=\"margin: 0; text-align: center; font: 600 13px Nunito, sans-serif; color: #687175\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#687175\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z\"/><path d=\"M9 12l2 2 4-4\"/><\/svg> Secure ID check by Didit, our verification partner.<\/p><\/div>\n<\/div>\n";
+window.__C = class extends DCLogic {
+constructor(p) { super(p); 
+
+}
+
+renderVals() { return {}; }
+}
+window.__c=new window.__C({});__render();</script></body></html>

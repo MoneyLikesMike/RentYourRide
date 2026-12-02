@@ -67,6 +67,14 @@
         </dict>
       </dict>
     </dict>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>RentYourRide adds your trip to your calendar.</string>
+    <key>NSCalendarsUsageDescription</key>
+    <string>RentYourRide adds your trip to your calendar.</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>RentYourRide does not create reminders. This is required by the calendar module.</string>
+    <key>NSRemindersUsageDescription</key>
+    <string>RentYourRide does not create reminders. This is required by the calendar module.</string>
     <key>NSCameraUsageDescription</key>
     <string>Allow RentYourRide to use your camera to take profile and listing photos.</string>
     <key>NSFaceIDUsageDescription</key>
@@ -83,6 +91,23 @@
     <string>Allow RentYourRide to save photos when needed for your listings and trip records.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>Allow RentYourRide to access your photos so you can upload profile and listing images.</string>
+    <key>UIApplicationSceneManifest</key>
+    <dict>
+      <key>UIApplicationSupportsMultipleScenes</key>
+      <false/>
+      <key>UISceneConfigurations</key>
+      <dict>
+        <key>UIWindowSceneSessionRoleApplication</key>
+        <array>
+          <dict>
+            <key>UISceneConfigurationName</key>
+            <string>Default Configuration</string>
+            <key>UISceneDelegateClassName</key>
+            <string>SceneDelegate</string>
+          </dict>
+        </array>
+      </dict>
+    </dict>
     <key>UILaunchStoryboardName</key>
     <string>SplashScreen</string>
     <key>UIRequiredDeviceCapabilities</key>
@@ -105,8 +130,6 @@
       <string>UIInterfaceOrientationLandscapeLeft</string>
       <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
-    <key>UIUserInterfaceStyle</key>
-    <string>Light</string>
     <key>UIViewControllerBasedStatusBarAppearance</key>
     <false/>
   </dict>

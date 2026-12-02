@@ -1,0 +1,18 @@
+---
+description: RentYourRide redesign: visual source of truth for redesigned app and website screens
+alwaysApply: true
+---
+
+# Redesign rules
+
+The app and website are being redesigned section by section. Designs and specs live in `design/redesign/` (start with `design/redesign/README.md`).
+
+- **For any screen covered in `design/redesign/`, the redesign decides how it looks.** This overrides "legacy UI first" / "match the legacy layout, colours, fonts and assets" instructions in other rules and skills, for those screens only. The legacy apps stay the reference for **behaviour, data and copy that the spec doesn't change**.
+- Keep existing logic: API calls, auth context, validation, navigation params, deep links, analytics. Change behaviour only where a section's SPEC.md says so.
+- Use tokens from `constants/theme.js` (copied from `design/redesign/theme.js`). No hard-coded colours, fonts, radii or sizes in redesigned screens.
+- Brand: every button and chip is a full capsule; primary buttons teal `#3AAFA9` with white labels; yellow `#FBAF5D` for highlights only, never buttons; Carter One only for main titles and prices, Nunito for everything else.
+- Wording: people who rent are **guests**, car owners are **hosts**. Never "renter", "owner", "driver" or "customer" in UI copy ("driver's licence" is fine). Vehicles are **rides** in copy ("List your ride", "Earn with your ride", "Your rides"); plain "car" only for the physical object ("Car features", "Walk around the car").
+- Day and night: follow the device setting via `useThemeColors()`. Respect Reduce Motion (no loops or parallax, final frames).
+- Licence verification stays on the existing Didit integration; only the sheet before it is redesigned.
+- Before building a section, read its SPEC.md and reference PNGs; when done, compare each screen against its PNG in light and dark.
+- If the spec conflicts with the code or is unclear, ask instead of guessing.

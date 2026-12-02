@@ -13,3 +13,4 @@ alwaysApply: false
 - Google Places/Geocoding always via the API proxy (`/v1/maps-proxy/api/*`), never direct from the app.
 - Never commit `.env`, `stripe.secret.local`, or `phone-sms.secret.local`.
 - `PRODUCTION.md` is the go-live runbook; `DEV_TESTING.md` is the simulator/smoke-test checklist. `TESTFLIGHT.md` is outdated.
+- **Redesign:** for screens covered in `design/redesign/`, follow `ryr-redesign.mdc` for how they look (overrides legacy UI parity for those screens; legacy stays the reference for behaviour and data).

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verify phone — Rent Your Ride redesign</title>
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Carter+One&amp;family=Nunito:wght@400;600;700;800&amp;display=swap">
+<style>
+body{margin:0;background:#E2E5E5}
+a{color:#3AAFA9}a:hover{color:#2B7A78}
+*{-webkit-tap-highlight-color:transparent}
+.hl{background-image:linear-gradient(transparent 62%,rgba(251,175,93,.9) 62%,rgba(251,175,93,.9) 92%,transparent 92%);background-repeat:no-repeat;background-size:0% 100%;animation:hl .9s .5s cubic-bezier(.2,.8,.2,1) forwards;padding:0 .06em}
+.rise{animation:rise .7s cubic-bezier(.2,.8,.2,1) both}.d1{animation-delay:.08s}.d2{animation-delay:.16s}.d3{animation-delay:.24s}.d4{animation-delay:.32s}
+.press{transition:transform .15s ease,box-shadow .2s}.press:active{transform:scale(.97)}
+.lift{transition:transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s}.lift:hover{transform:translateY(-3px);box-shadow:0 14px 30px rgba(23,37,42,.12)}
+.glow{animation:glow 2.6s ease-in-out infinite}
+.bubble{animation:bubble 4s cubic-bezier(.2,.8,.2,1) infinite}
+.dig{animation:dig 4s ease infinite}
+.scan{animation:scan 2.2s ease-in-out infinite alternate}
+.corner{animation:corner 2.2s ease-in-out infinite}
+.flip{animation:flip 6s cubic-bezier(.6,0,.2,1) infinite;transform-style:preserve-3d}
+.orbit{animation:orbit 6s linear infinite;transform-origin:120px 70px}
+.seg{animation:seg 6s linear infinite}
+.draw{stroke-dasharray:420;stroke-dashoffset:420;animation:draw 3.2s ease-in-out infinite}
+.pulse{animation:pulse 1.8s ease-out infinite;transform-origin:center;transform-box:fill-box}
+.tick{stroke-dasharray:30;stroke-dashoffset:30;animation:tick .5s ease forwards}
+.ring{stroke-dasharray:300;stroke-dashoffset:300;animation:ringd 1s .1s ease forwards}
+.fade{animation:fade 4s ease infinite}
+.slide{animation:slide 5s cubic-bezier(.2,.8,.2,1) infinite}
+@keyframes hl{to{background-size:100% 100%}}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes glow{50%{box-shadow:0 0 0 6px rgba(58,175,169,.16),0 10px 30px rgba(58,175,169,.35)}}
+@keyframes bubble{0%,8%{opacity:0;transform:translateY(-14px) scale(.96)}16%,70%{opacity:1;transform:none}82%,100%{opacity:0;transform:translateY(-6px)}}
+@keyframes dig{0%,30%{opacity:0;transform:translateY(-8px)}40%,80%{opacity:1;transform:none}92%,100%{opacity:0}}
+@keyframes scan{from{transform:translateY(0)}to{transform:translateY(96px)}}
+@keyframes corner{50%{opacity:.35}}
+@keyframes flip{0%,40%{transform:rotateY(0)}50%,90%{transform:rotateY(180deg)}100%{transform:rotateY(360deg)}}
+@keyframes orbit{to{transform:rotate(360deg)}}
+@keyframes seg{0%,24%{opacity:1}25%,100%{opacity:.18}}
+@keyframes draw{0%{stroke-dashoffset:420}60%,85%{stroke-dashoffset:0}100%{stroke-dashoffset:0;opacity:0}}
+@keyframes pulse{0%{transform:scale(.6);opacity:.9}100%{transform:scale(2.2);opacity:0}}
+@keyframes tick{to{stroke-dashoffset:0}}
+@keyframes ringd{to{stroke-dashoffset:0}}
+@keyframes fade{0%,10%{opacity:0}20%,80%{opacity:1}100%{opacity:0}}
+@keyframes slide{0%,10%{transform:translateX(0)}30%,60%{transform:translateX(-50%)}80%,100%{transform:translateX(0)}}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}.draw,.tick,.ring{stroke-dashoffset:0}.hl{background-size:100% 100%}}
+</style>
+
+<style>
+html,body{min-height:100%}
+body{background:#E2E5E5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:32px 0;box-sizing:border-box}
+.ryr-phone{border-radius:44px;overflow:hidden;box-shadow:0 30px 80px rgba(23,37,42,.25),0 0 0 10px #17252A}
+.ryr-note{font:600 13px Nunito,system-ui,sans-serif;color:#687175;max-width:420px;text-align:center}
+</style>
+</head>
+<body>
+<div class="ryr-phone">
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: #FEFFFF; font-family: Nunito, system-ui, sans-serif; color: #17252A">
+<div style="position: absolute; top: 54px; left: 0; right: 0; height: 44px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; z-index: 5"><a href="02-create-account.html" aria-label="Back" class="press" style="width: 40px; height: 40px; border-radius: 50%; background: #EEF8F8; color: #17252A; display: flex; align-items: center; justify-content: center; text-decoration: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a><span></span><span style="width: 40px"></span></div><div style="position: absolute; left: 0; right: 0; top: 110px; padding: 0 20px; display: flex; flex-direction: column; gap: 22px"><div data-step="number" style="display: contents"><div><h1 class="rise" style="margin: 0; font-family: 'Carter One', Nunito, sans-serif; font-weight: 400; letter-spacing: 0; font-size: 30px; line-height: 1.1; color: #17252A; text-align: left">Verify your phone</h1><p class="rise d1" style="margin: 8px 0 0; font: 400 16px/1.45 Nunito, sans-serif; color: #687175; text-align: left">We text you a one-time code. It keeps every guest and host real.</p></div><div class="rise d2"><label style="display: flex; flex-direction: column; gap: 6px"><span style="font: 700 13px Nunito, sans-serif; color: #687175">Mobile number</span><span style="display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 0 16px; border-radius: 16px; border: 2px solid #3AAFA9; box-sizing: border-box"><span style="display: flex; align-items: center; gap: 6px; font: 800 17px Nunito, sans-serif; color: #17252A; padding-right: 10px; border-right: 1.5px solid #E2E5E5">+1</span><input type="tel" value="(204) 555-0142" style="flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: 600 17px Nunito, sans-serif; color: #17252A; padding: 0"></span></label></div><div class="rise d3" style="display: flex; flex-direction: column; gap: 10px"><div aria-hidden="true" style="width: 100%; height: 150px; border-radius: 24px; background: #DEF2F1; position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px"><div class="bubble" style="display: flex; align-items: center; gap: 10px; background: #FEFFFF; border-radius: 16px; padding: 10px 14px; box-shadow: 0 8px 22px rgba(23,37,42,.10)"><span style="width: 26px; height: 26px; border-radius: 8px; background: #3AAFA9; color: #FEFFFF; display: flex; align-items: center; justify-content: center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#FEFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 18l-1 3 4-2h9a3 3 0 0 0 3-3V8a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7"/></svg></span><span style="display: flex; flex-direction: column"><b style="font: 800 12px Nunito, sans-serif; color: #17252A">Messages · now</b><span style="font: 600 13px Nunito, sans-serif; color: #687175">Your Rent Your Ride code is 482 913</span></span></div><div style="display: flex; gap: 8px"><span style="width: 34px; height: 42px; border-radius: 10px; background: #FEFFFF; border: 1.5px solid #E2E5E5; display: flex; align-items: center; justify-content: center; font: 800 20px Nunito, sans-serif; color: #17252A"><span class="dig" style="animation-delay: 0.00s">4</span></span><span style="width: 34px; height: 42px; border-radius: 10px; background: #FEFFFF; border: 1.5px solid #E2E5E5; display: flex; align-items: center; justify-content: center; font: 800 20px Nunito, sans-serif; color: #17252A"><span class="dig" style="animation-delay: 0.12s">8</span></span><span style="width: 34px; height: 42px; border-radius: 10px; background: #FEFFFF; border: 1.5px solid #E2E5E5; display: flex; align-items: center; justify-content: center; font: 800 20px Nunito, sans-serif; color: #17252A"><span class="dig" style="animation-delay: 0.24s">2</span></span><span style="width: 34px; height: 42px; border-radius: 10px; background: #FEFFFF; border: 1.5px solid #E2E5E5; display: flex; align-items: center; justify-content: center; font: 800 20px Nunito, sans-serif; color: #17252A"><span class="dig" style="animation-delay: 0.36s">9</span></span><span style="width: 34px; height: 42px; border-radius: 10px; background: #FEFFFF; border: 1.5px solid #E2E5E5; display: flex; align-items: center; justify-content: center; font: 800 20px Nunito, sans-serif; color: #17252A"><span class="dig" style="animation-delay: 0.48s">1</span></span><span style="width: 34px; height: 42px; border-radius: 10px; background: #FEFFFF; border: 1.5px solid #E2E5E5; display: flex; align-items: center; justify-content: center; font: 800 20px Nunito, sans-serif; color: #17252A"><span class="dig" style="animation-delay: 0.60s">3</span></span></div></div><span style="text-align: center; font: 600 13px Nunito, sans-serif; color: #687175">The code fills in by itself from Messages.</span></div></div><div data-step="code" style="display: none"><div><h1 class="rise" style="margin: 0; font-family: 'Carter One', Nunito, sans-serif; font-weight: 400; letter-spacing: 0; font-size: 30px; line-height: 1.1; color: #17252A; text-align: left">Enter the code</h1><p class="rise d1" style="margin: 8px 0 0; font: 400 16px/1.45 Nunito, sans-serif; color: #687175; text-align: left">Sent to +1 (204) 555-0142. <button type="button" onclick="ryrStep('number')" style="border: 0; background: transparent; padding: 0; color: #3AAFA9; font: 800 16px Nunito, sans-serif; cursor: pointer">Edit</button></p></div><div class="rise d2" style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px"><input type="text" inputmode="numeric" maxlength="1" aria-label="Digit 1" value="4" style="width: 100%; min-width: 0; height: 58px; box-sizing: border-box; text-align: center; border-radius: 14px; border: 1.5px solid #E2E5E5; background: #FEFFFF; font: 800 24px Nunito, sans-serif; color: #17252A; outline: none"><input type="text" inputmode="numeric" maxlength="1" aria-label="Digit 2" value="8" style="width: 100%; min-width: 0; height: 58px; box-sizing: border-box; text-align: center; border-radius: 14px; border: 1.5px solid #E2E5E5; background: #FEFFFF; font: 800 24px Nunito, sans-serif; color: #17252A; outline: none"><input type="text" inputmode="numeric" maxlength="1" aria-label="Digit 3" value="2" style="width: 100%; min-width: 0; height: 58px; box-sizing: border-box; text-align: center; border-radius: 14px; border: 1.5px solid #E2E5E5; background: #FEFFFF; font: 800 24px Nunito, sans-serif; color: #17252A; outline: none"><input type="text" inputmode="numeric" maxlength="1" aria-label="Digit 4" value="9" style="width: 100%; min-width: 0; height: 58px; box-sizing: border-box; text-align: center; border-radius: 14px; border: 1.5px solid #E2E5E5; background: #FEFFFF; font: 800 24px Nunito, sans-serif; color: #17252A; outline: none"><input type="text" inputmode="numeric" maxlength="1" aria-label="Digit 5" value="1" style="width: 100%; min-width: 0; height: 58px; box-sizing: border-box; text-align: center; border-radius: 14px; border: 1.5px solid #E2E5E5; background: #FEFFFF; font: 800 24px Nunito, sans-serif; color: #17252A; outline: none"><input type="text" inputmode="numeric" maxlength="1" aria-label="Digit 6" value=" " style="width: 100%; min-width: 0; height: 58px; box-sizing: border-box; text-align: center; border-radius: 14px; border: 2px solid #3AAFA9; background: #FEFFFF; font: 800 24px Nunito, sans-serif; color: #17252A; outline: none"></div><div class="rise d3" style="display: flex; align-items: center; justify-content: space-between; font: 600 14px Nunito, sans-serif; color: #687175"><span>Didn’t get it? Resend in 0:24</span><a href="#" style="color: #3AAFA9; font: 800 14px Nunito, sans-serif; text-decoration: none">Call me instead</a></div></div></div><div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 16px 20px 34px; padding-top: 28px; background: linear-gradient(180deg, rgba(254,255,255,0) 0, #FEFFFF 24px); display: flex; flex-direction: column; gap: 10px; z-index: 6"><div data-step="number" style="display: contents"><button type="button" onclick="ryrStep('code')" class="press" style="width: 100%; min-height: 54px; border: 0; border-radius: 999px; background: #3AAFA9; color: #FEFFFF; font: 800 17px Nunito, sans-serif; cursor: pointer">Text me a code</button></div><div data-step="code" style="display: none"><a href="#" class="press" style="width: 100%; box-sizing: border-box; min-height: 54px; border-radius: 999px; background: #3AAFA9; color: #FEFFFF; border: 0; font: 800 17px Nunito, sans-serif; display: flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none">Verify and continue</a></div></div>
+</div>
+</div>
+<p class="ryr-note">Interactive: tap "Text me a code" to see the code step, and the number to edit it. Design reference · 390 × 844 pt (iPhone 15). Inspect any element for exact sizes and colours.</p>
+<script>
+function ryrStep(s){document.querySelectorAll('[data-step]').forEach(el=>{el.style.display = el.dataset.step===s ? 'contents' : 'none';});}
+</script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+<!doctype html><html><head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Carter+One&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet"><style>body{margin:0;background:#E2E5E5;display:flex;justify-content:center;padding:24px 0}#root{width:390px;height:844px;position:relative;overflow:hidden;border-radius:44px;box-shadow:0 20px 60px rgba(23,37,42,.25);background:#FEFFFF}</style>
+
+<style>
+body{margin:0;background:#E2E5E5}
+a{color:#3AAFA9}a:hover{color:#2B7A78}
+*{-webkit-tap-highlight-color:transparent}
+.hl{background-image:linear-gradient(transparent 62%,rgba(251,175,93,.9) 62%,rgba(251,175,93,.9) 92%,transparent 92%);background-repeat:no-repeat;background-size:0% 100%;animation:hl .9s .5s cubic-bezier(.2,.8,.2,1) forwards;padding:0 .06em}
+.rise{animation:rise .7s cubic-bezier(.2,.8,.2,1) both}.d1{animation-delay:.08s}.d2{animation-delay:.16s}.d3{animation-delay:.24s}.d4{animation-delay:.32s}
+.press{transition:transform .15s ease,box-shadow .2s}.press:active{transform:scale(.97)}
+.lift{transition:transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s}.lift:hover{transform:translateY(-3px);box-shadow:0 14px 30px rgba(23,37,42,.12)}
+.glow{animation:glow 2.6s ease-in-out infinite}
+.bubble{animation:bubble 4s cubic-bezier(.2,.8,.2,1) infinite}
+.dig{animation:dig 4s ease infinite}
+.scan{animation:scan 2.2s ease-in-out infinite alternate}
+.corner{animation:corner 2.2s ease-in-out infinite}
+.flip{animation:flip 6s cubic-bezier(.6,0,.2,1) infinite;transform-style:preserve-3d}
+.orbit{animation:orbit 6s linear infinite;transform-origin:120px 70px}
+.seg{animation:seg 6s linear infinite}
+.draw{stroke-dasharray:420;stroke-dashoffset:420;animation:draw 3.2s ease-in-out infinite}
+.pulse{animation:pulse 1.8s ease-out infinite;transform-origin:center;transform-box:fill-box}
+.tick{stroke-dasharray:30;stroke-dashoffset:30;animation:tick .5s ease forwards}
+.ring{stroke-dasharray:300;stroke-dashoffset:300;animation:ringd 1s .1s ease forwards}
+.fade{animation:fade 4s ease infinite}
+.slide{animation:slide 5s cubic-bezier(.2,.8,.2,1) infinite}
+.xtile{transition:background .2s,border-color .2s,transform .15s}.xtile:active{transform:scale(.97)}.xcheck{transition:transform .25s cubic-bezier(.34,1.56,.64,1),opacity .2s}@keyframes hl{to{background-size:100% 100%}}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes glow{50%{box-shadow:0 0 0 6px rgba(58,175,169,.16),0 10px 30px rgba(58,175,169,.35)}}
+@keyframes bubble{0%,8%{opacity:0;transform:translateY(-14px) scale(.96)}16%,70%{opacity:1;transform:none}82%,100%{opacity:0;transform:translateY(-6px)}}
+@keyframes dig{0%,30%{opacity:0;transform:translateY(-8px)}40%,80%{opacity:1;transform:none}92%,100%{opacity:0}}
+@keyframes scan{from{transform:translateY(0)}to{transform:translateY(96px)}}
+@keyframes corner{50%{opacity:.35}}
+@keyframes flip{0%,40%{transform:rotateY(0)}50%,90%{transform:rotateY(180deg)}100%{transform:rotateY(360deg)}}
+@keyframes orbit{to{transform:rotate(360deg)}}
+@keyframes seg{0%,24%{opacity:1}25%,100%{opacity:.18}}
+@keyframes draw{0%{stroke-dashoffset:420}60%,85%{stroke-dashoffset:0}100%{stroke-dashoffset:0;opacity:0}}
+@keyframes pulse{0%{transform:scale(.6);opacity:.9}100%{transform:scale(2.2);opacity:0}}
+@keyframes tick{to{stroke-dashoffset:0}}
+@keyframes ringd{to{stroke-dashoffset:0}}
+@keyframes fade{0%,10%{opacity:0}20%,80%{opacity:1}100%{opacity:0}}
+@keyframes slide{0%,10%{transform:translateX(0)}30%,60%{transform:translateX(-50%)}80%,100%{transform:translateX(0)}}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}.draw,.tick,.ring{stroke-dashoffset:0}.hl{background-size:100% 100%}}
+</style>
+</head><body><div id="root"></div>
+<script>
+class DCLogic{constructor(p){this.props=p||{};}setState(o){this.state=Object.assign({},this.state,o);__render();}}
+window.__evs=[];window.__refs=[];
+function __ev(i,e){__evs[i](e);}
+function esc(v){return String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function get(path,sc){return path.split('.').reduce((o,k)=>o==null?undefined:o[k],sc);}
+function findBlock(s,tag,from){const open=s.indexOf('<'+tag,from);if(open<0)return null;let depth=0,i=open;const re=new RegExp('<'+tag+'\\b|</'+tag+'>','g');re.lastIndex=open;let m;while((m=re.exec(s))){if(m[0][1]==='/'){depth--;if(depth===0){return {open,headEnd:s.indexOf('>',open)+1,closeStart:m.index,end:m.index+m[0].length};}}else depth++;}return null;}
+function render(t,sc){
+  let out='',i=0;
+  while(true){
+    const a=findBlock(t,'sc-for',i), b=findBlock(t,'sc-if',i);
+    let blk=null,tag=null;
+    if(a&&(!b||a.open<b.open)){blk=a;tag='for'}else if(b){blk=b;tag='if'}
+    if(!blk){out+=holes(t.slice(i),sc);break;}
+    out+=holes(t.slice(i,blk.open),sc);
+    const head=t.slice(blk.open,blk.headEnd), inner=t.slice(blk.headEnd,blk.closeStart);
+    if(tag==='for'){const L=get(head.match(/list="\{\{([\w.$]+)\}\}"/)[1],sc)||[];const as=head.match(/as="(\w+)"/)[1];L.forEach((it,k)=>{const s2=Object.assign({},sc);s2[as]=it;s2.$index=k;out+=render(inner,s2);});}
+    else{const v=get(head.match(/value="\{\{([\w.$!]+)\}\}"/)[1],sc);if(v&&v!=='false')out+=render(inner,sc);}
+    i=blk.end;
+  }
+  return out;
+}
+function holes(s,sc){
+  s=s.replace(/(\w+)="\{\{([\w.$]+)\}\}"/g,(m,attr,p)=>{const v=get(p,sc);
+    if(typeof v==='function'){const id=__evs.length;__evs.push(v);
+      if(attr==='ref'){__refs.push(id);return 'data-ref="'+id+'"';}
+      return attr.toLowerCase()+'="__ev('+id+',event)"';}
+    return attr+'="'+esc(v==null?'':v)+'"';});
+  return s.replace(/\{\{([\w.$]+)\}\}/g,(m,p)=>{const v=get(p,sc);return esc(v==null?'':v);});
+}
+function __render(){__evs=[];__refs=[];const vals=window.__c.renderVals();document.getElementById('root').innerHTML=render(window.__TPL,vals);
+  __refs.forEach(id=>{const el=document.querySelector('[data-ref="'+id+'"]');__evs[id](el);});}
+</script><script>window.__TPL="\n<div style=\"width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: #FEFFFF; font-family: Nunito, system-ui, sans-serif; color: #17252A\">\n<div style=\"position: absolute; inset: 0; background: rgba(23,37,42,.45)\"><\/div><div style=\"position: absolute; left: 0; right: 0; top: 60px; bottom: 0; background: #FEFFFF; border-radius: 28px 28px 0 0; display: flex; flex-direction: column; overflow: hidden\"><div style=\"display: flex; flex-direction: column; align-items: center; padding: 0 20px\"><span aria-hidden=\"true\" style=\"display: block; width: 40px; height: 5px; border-radius: 3px; background: #E2E5E5; margin: 8px auto 0\"><\/span><div style=\"width: 100%; display: flex; align-items: center; justify-content: center; position: relative; height: 56px; margin-top: 6px\"><a href=\"04-filters.html\" aria-label=\"Back to filters\" class=\"press\" style=\"position: absolute; left: 0; width: 40px; height: 40px; border-radius: 50%; background: #EEF8F8; color: #17252A; display: flex; align-items: center; justify-content: center\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M15 5l-7 7 7 7\"/><\/svg><\/a><b style=\"font: 800 18px Nunito, sans-serif; color: #17252A\">Make and model<\/b><\/div><div style=\"width: 100%; display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 16px; border-radius: 16px; background: #EEF8F8; box-sizing: border-box; margin: 6px 0 4px\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#687175\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"M20 20l-3.5-3.5\"/><\/svg><span style=\"font: 600 16px Nunito, sans-serif; color: #969D9F\">Search makes<\/span><\/div><\/div><div style=\"flex: 1; overflow-y: auto; padding: 10px 20px 20px\"><sc-if value=\"{{hasMake}}\" hint-placeholder-val=\"true\"><div class=\"rise\" style=\"padding: 16px; margin-bottom: 14px; border-radius: 20px; background: #EEF8F8\"><b style=\"display: block; margin-bottom: 10px; font: 800 15px Nunito, sans-serif; color: #17252A\">{{makeName}} models<\/b><div style=\"display: flex; flex-wrap: wrap; gap: 8px\"><sc-for list=\"{{models}}\" as=\"c\" hint-placeholder-count=\"4\"><button type=\"button\" class=\"press\" onClick=\"{{c.tap}}\" aria-pressed=\"{{c.on}}\" style=\"height: 40px; padding: 0 15px; border-radius: 999px; border: 1.5px solid {{c.bd}}; background: {{c.bg}}; color: {{c.fg}}; font: 800 14px Nunito, sans-serif; cursor: pointer; white-space: nowrap\">{{c.t}}<\/button><\/sc-for><\/div><\/div><\/sc-if><p style=\"margin: 6px 4px 2px; font: 800 13px Nunito, sans-serif; color: #687175\">Makes in Winnipeg<\/p><sc-for list=\"{{makes}}\" as=\"m\" hint-placeholder-count=\"8\"><button type=\"button\" onClick=\"{{m.tap}}\" aria-pressed=\"{{m.on}}\" style=\"width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px 4px; border: none; border-bottom: 1px solid #E2E5E5; background: none; cursor: pointer; text-align: left\"><span style=\"flex: 1; font: {{m.w}} 16px Nunito, sans-serif; color: #17252A\">{{m.t}}<\/span><span style=\"font: 600 14px Nunito, sans-serif; color: #687175\">{{m.n}}<\/span><span style=\"width: 24px; height: 24px; border-radius: 50%; border: 2px solid {{m.bd}}; background: {{m.bg}}; box-sizing: border-box; display: flex; align-items: center; justify-content: center\"><svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#FEFFFF\" stroke-width=\"3.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/><\/svg><\/span><\/button><\/sc-for><\/div><div style=\"display: flex; align-items: center; gap: 18px; padding: 14px 20px 34px; border-top: 1px solid #E2E5E5\"><button type=\"button\" onClick=\"{{reset}}\" style=\"border: none; background: none; padding: 0; font: 800 16px Nunito, sans-serif; color: #17252A; text-decoration: underline; cursor: pointer; white-space: nowrap\">Any make<\/button><a href=\"04-filters.html\" class=\"press\" style=\"flex: 1; height: 54px; border-radius: 999px; background: #3AAFA9; color: #FEFFFF; font: 800 17px Nunito, sans-serif; display: flex; align-items: center; justify-content: center; text-decoration: none\">Done<\/a><\/div><\/div>\n<\/div>\n";
+window.__C = class extends DCLogic {
+constructor(p) { super(p); this.state = {"mk": 2, "md": 1};
+
+}
+
+renderVals() { const S = this.state; const M = [["Chevrolet", 3], ["Dodge", 2], ["Ford", 6], ["GMC", 1], ["Honda", 2], ["Hyundai", 4], ["Jeep", 2], ["Kia", 2], ["Mazda", 1], ["Nissan", 3], ["Ram", 2], ["Toyota", 5]]; const MD = {"Ford": [["Escape", 2], ["F-150", 2], ["Focus", 1], ["Explorer", 1]]}; const sel = S.mk >= 0 ? M[S.mk][0] : ''; const md = MD[sel] || [[sel ? 'All models' : '', 0]]; const mods = [['Any ' + sel + ' model', 0]].concat(MD[sel] || []); return { makes: M.map((m, k) => { const on = S.mk === k; return { t: m[0], n: m[1] + (m[1] === 1 ? ' ride' : ' rides'), on: on ? 'true' : 'false', w: on ? 800 : 600, bd: on ? '#3AAFA9' : '#C4C8CA', bg: on ? '#3AAFA9' : 'transparent', tap: () => this.setState({ mk: on ? -1 : k, md: 0 }) }; }), hasMake: S.mk >= 0, makeName: sel, models: mods.map((x, k) => { const on = S.md === k; return { t: k ? x[0] + ' · ' + x[1] : x[0], on: on ? 'true' : 'false', bg: on ? '#17252A' : '#FEFFFF', fg: on ? '#FEFFFF' : '#17252A', bd: on ? '#17252A' : '#E2E5E5', tap: () => this.setState({ md: k }) }; }), reset: () => this.setState({ mk: -1, md: 0 }) }; }
+}
+window.__c=new window.__C({});__render();</script></body></html>
