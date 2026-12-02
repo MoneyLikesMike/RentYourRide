@@ -90,20 +90,36 @@ function tripStarted(status) {
   return STARTED.includes(status);
 }
 
-function payoutDetail(booking, payoutLabel) {
-  if (booking?.status !== 'completed') return 'Paid out the day after the trip ends';
-  const transferredAt = Number(booking?.hostTransferredAt);
-  const transferred = Boolean(booking?.hostTransferId) || (Number.isFinite(transferredAt) && transferredAt > 0);
-  if (!transferred) return 'Payout pending: finish payout setup';
-  const when = Number.isFinite(transferredAt) && transferredAt > 0
-    ? transferredAt
-    : Number(booking?.bookingDates?.end) + 24 * 60 * 60 * 1000;
-  const zone = rideTimeZone(booking?.bookingDates, booking?.listingSnapshot);
-  const date = Number.isFinite(when) && when > 0
-    ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: zone }).format(new Date(when))
+function paidOutLine(atMs, zone, payoutLabel) {
+  const date = Number.isFinite(atMs) && atMs > 0
+    ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: zone }).format(new Date(atMs))
     : '';
   const paid = date ? `Paid out ${date}` : 'Paid out';
   return payoutLabel ? `${paid} · ${payoutLabel}` : paid;
+}
+
+function tripPayoutLine(booking, payoutLabel) {
+  if (booking?.status !== 'completed') return 'Scheduled for the day after the trip ends';
+  const transferredAt = Number(booking?.hostTransferredAt);
+  const transferred = Boolean(booking?.hostTransferId) || (Number.isFinite(transferredAt) && transferredAt > 0);
+  if (!transferred) return 'Pending: finish payout setup';
+  const when = Number.isFinite(transferredAt) && transferredAt > 0
+    ? transferredAt
+    : Number(booking?.bookingDates?.end) + 24 * 60 * 60 * 1000;
+  return paidOutLine(when, rideTimeZone(booking?.bookingDates, booking?.listingSnapshot), payoutLabel);
+}
+
+function chargePayoutLine(booking, payoutLabel) {
+  const charges = booking?.afterTripCharges;
+  if (!charges || charges.status === 'none' || charges.status === 'refunded') return '';
+  const status = String(charges.payoutStatus || '');
+  const transferred = Boolean(charges.transferId) || status === 'paid';
+  if (!transferred || status === 'pending' || status === 'support') return 'Pending: finish payout setup';
+  return paidOutLine(
+    Number(charges.chargedAt),
+    rideTimeZone(booking?.bookingDates, booking?.listingSnapshot),
+    payoutLabel,
+  );
 }
 
 export default function HostBookingDetailsScreen({ navigation, route }) {
@@ -233,19 +249,20 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
             {extras.map((extra) => (
               <Money key={`earn-${extra.key || extra.label}`} label={EXTRA[extra.key]?.label || extra.label || 'Extra'} detail="Extras are paid to you in full" amount={cents(extra.amount)} />
             ))}
+            <Text style={[styles.kicker, { color: colors.textSecondary }]}>{tripPayoutLine(booking, payoutLabel)}</Text>
             {chargeRows.length ? (
               <>
                 <Text style={[styles.section, { color: colors.text }]}>After-trip charges</Text>
                 {chargeRows.map((row) => (
                   <Money key={`${row.label}-${row.amount}`} label={row.label} amount={cents(row.amount)} />
                 ))}
-                {['pending', 'support'].includes(String(booking?.afterTripCharges?.payoutStatus || '')) ? (
-                  <Text style={[styles.noteText, { color: colors.textSecondary }]}>Payout pending</Text>
+                {chargePayoutLine(booking, payoutLabel) ? (
+                  <Text style={[styles.kicker, { color: colors.textSecondary }]}>{chargePayoutLine(booking, payoutLabel)}</Text>
                 ) : null}
               </>
             ) : null}
             <View style={[styles.hairline, { backgroundColor: colors.separator }]} />
-            <Money label="You earn" detail={payoutDetail(booking, payoutLabel)} amount={cents(youEarn)} strong />
+            <Money label="You earn" amount={cents(youEarn)} strong />
             <Text style={styles.link} onPress={() => navigation.navigate('PayoutsDashboardScreen')}>Payout details</Text>
           </View>
 

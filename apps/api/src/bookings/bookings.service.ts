@@ -1666,7 +1666,7 @@ export class BookingsService {
       || existing?.status === 'refunded'
       || existing?.status === 'partially_refunded';
     if (already) return { ...existing, alreadySent: true };
-    const closable = ['confirmed', 'checkin_pending', 'active', 'extended', 'extension_declined', 'checkout_pending'];
+    const closable = ['confirmed', 'checkin_pending', 'active', 'extended', 'extension_declined', 'checkout_pending', 'no_show'];
     const due = Number((booking.bookingDates as { end?: number })?.end);
     const overdue = closable.includes(booking.status) && Number.isFinite(due) && due > 0 && due < Date.now();
     if (!overdue) return null;
