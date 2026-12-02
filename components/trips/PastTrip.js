@@ -12,6 +12,7 @@ import { rideTimeZone, tripWallDate } from '../../utils/tripLocalDate';
 import { displayTitle, modelName, personName, tripPhoto } from '../../utils/tripsList';
 import { backFromTrip } from '../../utils/tripNavigation';
 import { formatAddressLine } from '../../utils/formatAddress';
+import { extraName } from '../../utils/extraName';
 import { listPaymentMethods } from '../../services/paymentsApi';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -297,14 +298,32 @@ function receiptLines(booking, days) {
     label: `${cents(rate)} × ${days} day${days === 1 ? '' : 's'}`,
     amount: cents(Number(pricing.baseTripSubtotal ?? rate * days)),
   }];
-  const extras = Array.isArray(booking.extras) ? booking.extras : [];
+  const seen = new Set();
+  const extras = [
+    ...(Array.isArray(pricing.selectedExtras) ? pricing.selectedExtras : []),
+    ...(Array.isArray(booking.extras) ? booking.extras : []),
+  ];
   extras.forEach((extra) => {
     const amount = Number(extra.amount);
     if (!(amount > 0)) return;
-    const delivery = /deliver/i.test(`${extra.key || ''} ${extra.label || extra.name || ''}`);
-    lines.push({ label: delivery ? 'Delivery' : (extra.label || extra.name || 'Extra'), amount: cents(amount) });
+    const label = extraName(extra);
+    if (seen.has(label)) return;
+    seen.add(label);
+    lines.push({ label, amount: cents(amount) });
   });
-  if (Number(booking.deliveryFee || pricing.deliveryFee) > 0 && !extras.some((extra) => /deliver/i.test(extra.key || ''))) {
+  [
+    ['unlimitedKmFee', 'kms'],
+    ['prepaidFuelFee', 'fuel'],
+    ['prepaidCleanFee', 'clean'],
+    ['selectedDeliveryFee', 'delivery'],
+  ].forEach(([field, key]) => {
+    const amount = Number(pricing[field]);
+    const label = extraName(key);
+    if (!(amount > 0) || seen.has(label)) return;
+    seen.add(label);
+    lines.push({ label, amount: cents(amount) });
+  });
+  if (Number(booking.deliveryFee || pricing.deliveryFee) > 0 && !seen.has('Delivery')) {
     lines.push({ label: 'Delivery', amount: cents(Number(booking.deliveryFee || pricing.deliveryFee)) });
   }
   if (Number(pricing.tripDiscountSavings) > 0) {

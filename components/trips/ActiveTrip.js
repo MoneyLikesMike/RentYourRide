@@ -20,6 +20,7 @@ import Button from '../ui/Button';
 import { fonts, palette, shadow, useThemeColors } from '../../constants/theme';
 import { openCrispChat } from '../../services/crispChat';
 import { openBookingChat } from '../../utils/openBookingChat';
+import { extraName } from '../../utils/extraName';
 import { displayTitle, formatMoney, personName, tripEndMs, tripPhoto } from '../../utils/tripsList';
 import { backFromTrip } from '../../utils/tripNavigation';
 import { formatAddressLine } from '../../utils/formatAddress';
@@ -328,10 +329,7 @@ function capitalize(value) {
 }
 
 function extraLabel(extra) {
-  const key = String(extra.key || extra.name || '').toLowerCase();
-  if (key.includes('fuel')) return 'Prepaid fuel';
-  if (key.includes('clean')) return 'Prepaid clean';
-  return extra.name || extra.label || 'Extra';
+  return extraName(extra);
 }
 
 function extraHint(extra) {

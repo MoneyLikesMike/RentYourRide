@@ -20,8 +20,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const EXTRA = {
   fuel: { label: 'Prepaid fuel', detail: 'They can return it at any level', icon: 'flash-outline' },
-  kms: { label: 'Unlimited km', detail: 'No kilometre limit on this trip', icon: 'speedometer-outline' },
-  clean: { label: 'Prepaid clean', detail: 'Returned ready for the next guest', icon: 'sparkles-outline' },
+  kms: { label: 'Unlimited kilometres', detail: 'No kilometre limit on this trip', icon: 'speedometer-outline' },
+  clean: { label: 'Prepaid cleaning', detail: 'Returned ready for the next guest', icon: 'sparkles-outline' },
   delivery: { label: 'Delivery', detail: 'Brought to the guest', icon: 'car-outline' },
 };
 

@@ -33,3 +33,79 @@ export function getHostServiceFee(booking) {
 export function getHostNetEarnings(booking) {
   return getHostEarningsBreakdown(booking).net;
 }
+
+const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+
+function stamp(value) {
+  if (typeof value === 'string' && Number.isNaN(Number(value))) {
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function money(value) {
+  const n = Math.round(Number(value) * 100) / 100;
+  return `$${Math.abs(n).toFixed(2)}`;
+}
+
+function deliveryDollars(booking) {
+  const pricing = booking?.pricing || {};
+  const fromPricing = Number(pricing.selectedDeliveryFee || booking?.deliveryFee || pricing.deliveryFee || 0);
+  if (fromPricing > 0) return fromPricing;
+  const extras = [
+    ...(Array.isArray(pricing.selectedExtras) ? pricing.selectedExtras : []),
+    ...(Array.isArray(booking?.extras) ? booking.extras : []),
+  ];
+  const match = extras.find((extra) => /deliver/i.test(`${extra?.key || ''} ${extra?.label || ''} ${extra?.name || ''}`));
+  return Number(match?.amount) > 0 ? Number(match.amount) : 0;
+}
+
+/**
+ * What a cancellation pays the host. Free cancel (more than 24 hours before
+ * the start, or within an hour of booking a trip that starts inside 24 hours),
+ * a host cancel, and a decline pay nothing. A late guest cancel keeps one day
+ * on a trip of two days or more, or half the trip on a shorter one, less the
+ * 25% fee. Half of a delivery fee is kept.
+ */
+export function hostCancellationEarnings(booking) {
+  const status = String(booking?.status || '').toLowerCase();
+  const who = String(booking?.cancelledBy || booking?.cancelledByRole || '').toLowerCase();
+  const pricing = booking?.pricing || {};
+  const days = Number(pricing.tripDays || 1);
+  const rate = Number(pricing.pricePerDay || booking?.listingSnapshot?.pricePerDay || 0);
+  const tripSubtotal = Number(pricing.discountedTripSubtotal ?? pricing.baseTripSubtotal ?? rate * days);
+  const daily = days > 0 && tripSubtotal > 0 ? tripSubtotal / days : rate;
+  const start = stamp(booking?.bookingDates?.start);
+  const cancelled = stamp(booking?.cancelledAt || booking?.paymentRefundedAt);
+  const created = stamp(booking?.createdAt);
+  const free = status === 'declined'
+    || who === 'host'
+    || !cancelled
+    || !start
+    || cancelled <= start - DAY
+    || (created > 0 && start - created <= DAY && cancelled - created <= HOUR);
+  if (free) return { payout: 0, lines: [] };
+
+  const keptBase = days >= 2 ? daily : tripSubtotal * 0.5;
+  const fee = keptBase * FALLBACK_SERVICE_FEE_RATE;
+  const keptDelivery = deliveryDollars(booking) * 0.5;
+  const payout = Math.round((keptBase - fee + keptDelivery) * 100) / 100;
+  if (!(payout > 0)) return { payout: 0, lines: [] };
+  const lines = [
+    {
+      label: days >= 2 ? `${money(daily)} × 1 day` : '50% of the trip',
+      amount: money(keptBase),
+    },
+    {
+      label: 'Rent Your Ride fee',
+      detail: '25% of the daily rate',
+      amount: `−${money(fee)}`,
+    },
+  ];
+  if (keptDelivery > 0) lines.push({ label: 'Delivery', amount: money(keptDelivery) });
+  lines.push({ label: 'You earn', amount: money(payout), strong: true });
+  return { payout, lines };
+}

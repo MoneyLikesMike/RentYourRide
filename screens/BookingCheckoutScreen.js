@@ -631,11 +631,11 @@ export default function BookingCheckoutScreen({ navigation, route }) {
   const effectiveKmLabel = quotePricing?.kmIncludedLabel
     ? quotePricing.kmIncludedLabel
     : extraUnlimitedKm
-      ? 'Unlimited kms'
+      ? 'Unlimited kilometres'
       : `${kmPerDayNumber * effectiveTripDays} km`;
 
   const selectedExtras = [
-    extraPrepaidClean ? { key: 'clean', label: 'Prepaid clean', amount: prepaidCleanFee, icon: require('../assets/icons/cleanCar.png') } : null,
+    extraPrepaidClean ? { key: 'clean', label: 'Prepaid cleaning', amount: prepaidCleanFee, icon: require('../assets/icons/cleanCar.png') } : null,
     extraUnlimitedKm ? { key: 'kms', label: 'Unlimited kilometres', amount: unlimitedKmFee, icon: require('../assets/icons/road.png') } : null,
     extraPrepaidFuel ? { key: 'fuel', label: 'Prepaid fuel', amount: prepaidFuelFee, icon: require('../assets/icons/fuel.png') } : null,
     selectedDeliveryFee > 0 ? { key: 'delivery', label: 'Delivery', amount: selectedDeliveryFee, icon: require('../assets/icons/shorttrip.png') } : null,
@@ -1022,16 +1022,16 @@ export default function BookingCheckoutScreen({ navigation, route }) {
       emphasis: true,
     });
   }
-  if (extraUnlimitedKm) priceLines.push({ key: 'km', label: 'Unlimited km', amount: formatMoney(unlimitedKmFee) });
+  if (extraUnlimitedKm) priceLines.push({ key: 'km', label: 'Unlimited kilometres', amount: formatMoney(unlimitedKmFee) });
   if (extraPrepaidFuel) priceLines.push({ key: 'fuel', label: 'Prepaid fuel', amount: formatMoney(prepaidFuelFee) });
-  if (extraPrepaidClean) priceLines.push({ key: 'clean', label: 'Prepaid clean', amount: formatMoney(prepaidCleanFee) });
+  if (extraPrepaidClean) priceLines.push({ key: 'clean', label: 'Prepaid cleaning', amount: formatMoney(prepaidCleanFee) });
   if (selectedDeliveryFee > 0) priceLines.push({ key: 'delivery', label: 'Delivery', amount: formatMoney(selectedDeliveryFee) });
   priceLines.push({ key: 'fee', label: 'Trip fee', amount: formatMoney(effectiveTripFee) });
   const kmTotalLabel = extraUnlimitedKm
     ? 'Unlimited'
     : `${(kmPerDayNumber * effectiveTripDays).toLocaleString('en-CA')} km`;
   const kmSub = extraUnlimitedKm
-    ? 'Unlimited km added. No overage fees.'
+    ? 'Unlimited kilometres added. No overage fees.'
     : `${kmPerDayNumber.toLocaleString('en-CA')} km a day × ${effectiveTripDays} day${effectiveTripDays === 1 ? '' : 's'}. Then $${Number(overageFee.toFixed(2))} for each extra km.`;
   const paymentLabel =
     paymentMode === 'apple_pay' && showApplePayButton
@@ -1040,9 +1040,9 @@ export default function BookingCheckoutScreen({ navigation, route }) {
         ? paymentMethodName(selectedPaymentMethod)
         : 'Add a payment method';
   const extras = [
-    { key: 'km', on: extraUnlimitedKm, toggle: () => setExtraUnlimitedKm((v) => !v), name: 'Unlimited km', sub: 'No overage fees', price: 150, icon: require('../assets/icons/road.png') },
+    { key: 'km', on: extraUnlimitedKm, toggle: () => setExtraUnlimitedKm((v) => !v), name: 'Unlimited kilometres', sub: 'No overage fees', price: 150, icon: require('../assets/icons/road.png') },
     { key: 'fuel', on: extraPrepaidFuel, toggle: () => setExtraPrepaidFuel((v) => !v), name: 'Prepaid fuel', sub: 'Any fuel level', price: 80, icon: require('../assets/icons/fuel.png') },
-    { key: 'clean', on: extraPrepaidClean, toggle: () => setExtraPrepaidClean((v) => !v), name: 'Prepaid clean', sub: 'Skip cleaning', price: 50, icon: require('../assets/icons/cleanCar.png') },
+    { key: 'clean', on: extraPrepaidClean, toggle: () => setExtraPrepaidClean((v) => !v), name: 'Prepaid cleaning', sub: 'Skip cleaning', price: 50, icon: require('../assets/icons/cleanCar.png') },
   ];
   const linkStyle = [styles.legalLink, { color: colors.link }];
   const toggleAgree = () => setAgreedToTerms((value) => !value);

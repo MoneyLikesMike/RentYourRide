@@ -22,6 +22,7 @@ export const palette = {
 export const light = {
   background: palette.white,
   surface: palette.white, // cards, sheets
+  surface2: '#F4F6F6', // neutral chips (cancelled, declined)
   fill: '#EEF8F8', // input fields, secondary buttons, icon-button circles
   text: palette.nightRoad,
   textSecondary: '#687175', // subtitles, field labels, helper text
@@ -48,6 +49,7 @@ export const light = {
 export const dark = {
   background: palette.nightRoad,
   surface: '#1B3438',
+  surface2: '#24383A',
   fill: '#24403F',
   text: palette.white,
   textSecondary: '#A9C4C3',

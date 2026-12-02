@@ -9,6 +9,8 @@ import { listPaymentMethods } from '../../services/paymentsApi';
 import { listingFromBookingSnapshot } from '../../utils/bookingListing';
 import { navigateToUserProfile, navigateToVehicleDetail } from '../../utils/navigateRootStack';
 import { rideTimeZone, tripWallDate } from '../../utils/tripLocalDate';
+import { extraName } from '../../utils/extraName';
+import { hostCancellationEarnings } from '../../utils/hostBookingEarnings';
 import { displayTitle, personName, tripPhoto } from '../../utils/tripsList';
 import { backFromTrip } from '../../utils/tripNavigation';
 
@@ -53,15 +55,15 @@ function receiptLines(booking) {
     const key = String(extra.key || extra.label || extra.name || amount);
     if (seen.has(key)) return;
     seen.add(key);
-    const delivery = /deliver/i.test(`${extra.key || ''} ${extra.label || extra.name || ''}`);
-    lines.push({ label: delivery ? 'Delivery' : (extra.label || extra.name || 'Extra'), amount: cents(amount) });
+    lines.push({ label: extraName(extra), amount: cents(amount) });
   });
   [
-    ['unlimitedKmFee', 'Unlimited kms'],
-    ['prepaidFuelFee', 'Pre paid fuel'],
-    ['prepaidCleanFee', 'Pre paid clean'],
-    ['selectedDeliveryFee', 'Delivery'],
-  ].forEach(([field, label]) => {
+    ['unlimitedKmFee', 'kms'],
+    ['prepaidFuelFee', 'fuel'],
+    ['prepaidCleanFee', 'clean'],
+    ['selectedDeliveryFee', 'delivery'],
+  ].forEach(([field, key]) => {
+    const label = extraName(key);
     const amount = Number(pricing[field]);
     if (!(amount > 0) || lines.some((line) => line.label === label)) return;
     lines.push({ label, amount: cents(amount) });
@@ -89,13 +91,20 @@ function happened({ booking, viewer, host, guest, cardName, zone }) {
   }
   if (who === 'host') {
     return viewer === 'host'
-      ? `You cancelled${date ? ` on ${date}` : ''} · full refund`
+      ? `You cancelled${date ? ` on ${date}` : ''}`
       : `${host} had to cancel · full refund`;
   }
+  if (viewer === 'host') return `${guest} cancelled${date ? ` on ${date}` : ''}`;
   const refund = amount ? `refunded ${amount}${cardName && cardName !== 'Card' ? ` to ${cardName}` : ''}` : 'refunded';
-  return viewer === 'host'
-    ? `${guest} cancelled${date ? ` on ${date}` : ''} · refunded`
-    : `You cancelled${date ? ` on ${date}` : ''} · ${refund}`;
+  return `You cancelled${date ? ` on ${date}` : ''} · ${refund}`;
+}
+
+function noPayout(booking, guest) {
+  const status = String(booking.status || '').toLowerCase();
+  const who = String(booking.cancelledBy || booking.cancelledByRole || '').toLowerCase();
+  if (status === 'declined') return 'No payout · You declined';
+  if (who === 'host') return 'No payout · You cancelled';
+  return `No payout · ${guest} cancelled`;
 }
 
 export default function ClosedTrip({ booking, navigation, viewer = 'guest' }) {
@@ -114,6 +123,7 @@ export default function ClosedTrip({ booking, navigation, viewer = 'guest' }) {
   const cardName = last4 ? `${(brand || 'Card').charAt(0).toUpperCase()}${(brand || 'card').slice(1)} ending ${last4}` : 'Card';
   const total = Number(booking.pricing?.grandTotal);
   const lines = receiptLines(booking);
+  const earnings = viewer === 'host' ? hostCancellationEarnings(booking) : null;
 
   useEffect(() => {
     const known = card.last4 || card.card?.last4;
@@ -155,8 +165,8 @@ export default function ClosedTrip({ booking, navigation, viewer = 'guest' }) {
           </Pressable>
         </View>
         <View style={[styles.sheet, { backgroundColor: colors.background }]}>
-          <View style={[styles.chip, { backgroundColor: colors.fill }]}>
-            <Text style={styles.chipLabel}>{declined ? 'Declined' : 'Cancelled'}</Text>
+          <View style={[styles.chip, { backgroundColor: colors.surface2 }]}>
+            <Text style={[styles.chipLabel, { color: colors.textSecondary }]}>{declined ? 'Declined' : 'Cancelled'}</Text>
           </View>
           <Text style={[styles.title, { color: colors.text }]}>
             {viewer === 'host' ? `${guest}’s trip` : displayTitle(booking)}
@@ -173,19 +183,35 @@ export default function ClosedTrip({ booking, navigation, viewer = 'guest' }) {
             </Text>
           </View>
 
-          <Text style={[styles.section, { color: colors.text }]}>Receipt</Text>
+          <Text style={[styles.section, { color: colors.text }]}>{viewer === 'host' ? 'Earnings' : 'Receipt'}</Text>
           <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
-            {lines.map((line) => (
-              <View key={line.label} style={styles.money}>
-                <Text style={[styles.rowTitle, { color: colors.text, flex: 1 }]}>{line.label}</Text>
-                <Text style={[styles.rowTitle, { color: colors.text }]}>{line.amount}</Text>
-              </View>
-            ))}
-            <View style={styles.money}>
-              <Text style={[styles.rowTitle, { color: colors.text, flex: 1 }]}>{declined ? 'Not charged' : 'Refund'}</Text>
-              <Text style={[styles.rowTitle, { color: colors.text }]}>{declined ? '$0.00' : `−${cents(total)}`}</Text>
-            </View>
-            {declined || !last4 ? null : <Text style={[styles.detail, { color: colors.textSecondary, marginTop: -6 }]}>{cardName}</Text>}
+            {viewer === 'host' ? (
+              earnings.payout > 0 ? earnings.lines.map((line) => (
+                <View key={line.label} style={styles.money}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.rowTitle, { color: colors.text }, line.strong && { fontFamily: fonts.heavy }]}>{line.label}</Text>
+                    {line.detail ? <Text style={[styles.detail, { color: colors.textSecondary }]}>{line.detail}</Text> : null}
+                  </View>
+                  <Text style={[styles.rowTitle, { color: colors.text }, line.strong && { fontFamily: fonts.heavy }]}>{line.amount}</Text>
+                </View>
+              )) : (
+                <Text style={[styles.rowTitle, { color: colors.text }]}>{noPayout(booking, guest)}</Text>
+              )
+            ) : (
+              <>
+                {lines.map((line) => (
+                  <View key={line.label} style={styles.money}>
+                    <Text style={[styles.rowTitle, { color: colors.text, flex: 1 }]}>{line.label}</Text>
+                    <Text style={[styles.rowTitle, { color: colors.text }]}>{line.amount}</Text>
+                  </View>
+                ))}
+                <View style={styles.money}>
+                  <Text style={[styles.rowTitle, { color: colors.text, flex: 1 }]}>{declined ? 'Not charged' : 'Refund'}</Text>
+                  <Text style={[styles.rowTitle, { color: colors.text }]}>{declined ? '$0.00' : `−${cents(total)}`}</Text>
+                </View>
+                {declined || !last4 ? null : <Text style={[styles.detail, { color: colors.textSecondary, marginTop: -6 }]}>{cardName}</Text>}
+              </>
+            )}
           </View>
 
           <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
@@ -249,7 +275,7 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   chip: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
-  chipLabel: { fontFamily: fonts.heavy, fontSize: 13, color: palette.teal },
+  chipLabel: { fontFamily: fonts.heavy, fontSize: 13 },
   title: { fontFamily: fonts.display, fontSize: 30, lineHeight: 34 },
   meta: { fontFamily: fonts.semibold, fontSize: 14, marginTop: -8 },
   section: { fontFamily: fonts.heavy, fontSize: 18, marginTop: 4 },
