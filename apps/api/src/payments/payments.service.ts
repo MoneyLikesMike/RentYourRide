@@ -560,6 +560,28 @@ export class PaymentsService {
     }
   }
 
+  async defaultCardId(customerId: string): Promise<string | null> {
+    if (!this.stripe || !customerId) return null;
+    const methods = await this.stripe.paymentMethods.list({ customer: customerId, type: 'card', limit: 1 });
+    return methods.data[0]?.id ?? null;
+  }
+
+  async capturePayment(paymentIntentId: string, amountCents: number, description?: string): Promise<BookingPaymentResult> {
+    if (!this.stripe) throw new BadRequestException('Stripe is not configured');
+    if (description?.trim()) {
+      await this.stripe.paymentIntents.update(paymentIntentId, { description: description.trim() });
+    }
+    const captured = await this.stripe.paymentIntents.capture(paymentIntentId, {
+      amount_to_capture: Math.round(amountCents),
+    });
+    return {
+      paymentIntentId: captured.id,
+      chargeId: this.chargeIdFromPi(captured),
+      amountCents: captured.amount_received || captured.amount,
+      funding: null,
+    };
+  }
+
   async retrievePaymentIntent(paymentIntentId: string): Promise<Stripe.PaymentIntent> {
     if (!this.stripe) {
       throw new BadRequestException('Stripe is not configured');

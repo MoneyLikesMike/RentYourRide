@@ -37,6 +37,7 @@ import {
   guestPastStats,
   groupPast,
   hostEarnedDollars,
+  isClosedNoShow,
   isPickupToday,
   modelName,
   monthTitle,
@@ -178,12 +179,13 @@ export default function RentalManagerScreen({ navigation }) {
 
   const earnedYear = new Date(now).getFullYear();
   const yearDone = hostBookings.filter((booking) => booking.status === 'completed' && tripEndYear(booking) === earnedYear);
+  const yearNoShows = hostBookings.filter((booking) => isClosedNoShow(booking) && tripEndYear(booking) === earnedYear);
   const yearRatings = yearDone.map(guestReviewRating).filter(Boolean);
   const yearTrips = yearDone.length;
   const hostRating = yearRatings.length
     ? (yearRatings.reduce((sum, rating) => sum + rating, 0) / yearRatings.length).toFixed(1)
     : null;
-  const earned = yearDone.reduce((sum, booking) => sum + (hostEarnedDollars(booking) || 0), 0);
+  const earned = [...yearDone, ...yearNoShows].reduce((sum, booking) => sum + (hostEarnedDollars(booking) || 0), 0);
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -260,6 +262,7 @@ export default function RentalManagerScreen({ navigation }) {
             earnedLabel={`Earned in ${earnedYear}`}
             earned={formatMoney(earned)}
             tripCount={yearTrips}
+            noShowCount={yearNoShows.length}
             rating={hostRating}
             rides={ownedRides}
             rideId={rideId}
@@ -455,18 +458,24 @@ function GuestPast({ bookings, grouped, openGroups, setOpenGroups, onOpen, onRev
 
 function PastRow({ booking, onOpen }) {
   const rating = guestReviewRating(booking);
+  const noShow = isClosedNoShow(booking);
   const faded = booking.status === 'cancelled' || booking.status === 'declined';
   const range = formatTripRangeShort(booking.bookingDates, booking.listingSnapshot);
-  const chip = faded
+  const chip = faded || noShow
     ? null
     : rating
       ? { label: `You rated ${rating}`, tone: 'star' }
       : { label: 'Review due', tone: 'yellow' };
+  const detail = noShow
+    ? `${range} · No-show`
+    : faded
+      ? `${range} · ${pastReason(booking, 'guest')}`
+      : `${range} · Completed`;
   return (
     <TripLine
       booking={booking}
       title={displayTitle(booking)}
-      detail={faded ? `${range} · ${pastReason(booking, 'guest')}` : `${range} · Completed`}
+      detail={detail}
       chip={chip}
       faded={faded}
       onPress={() => onOpen(booking)}
@@ -569,7 +578,7 @@ function DatedHostRow({ booking, earn, onPress }) {
 }
 
 function HostPast({
-  grouped, earnedLabel, earned, tripCount, rating, rides, rideId, onRide,
+  grouped, earnedLabel, earned, tripCount, noShowCount, rating, rides, rideId, onRide,
   shownMonths, setShownMonths, openGroups, setOpenGroups, onOpen, onPayouts,
 }) {
   return (
@@ -579,7 +588,7 @@ function HostPast({
         <View style={styles.earnedRow}>
           <Text style={styles.earnedAmount}>{earned || '$0'}</Text>
           <Text style={styles.earnedMeta}>
-            {tripCount} {tripCount === 1 ? 'trip' : 'trips'}{rating ? ` · ${rating} ★` : ''}
+            {earningsCount(tripCount, noShowCount)}{rating ? ` · ${rating} ★` : ''}
           </Text>
         </View>
         <Pressable onPress={onPayouts}><Text style={styles.payouts}>Payouts ›</Text></Pressable>
@@ -636,24 +645,26 @@ function HostPast({
 function HostPastRow({ booking, onOpen }) {
   const rating = guestReviewRating(booking);
   const range = formatTripRangeShort(booking.bookingDates, booking.listingSnapshot);
+  const noShow = isClosedNoShow(booking);
   const done = booking.status === 'completed';
-  const chip = !done
+  const chip = !done || noShow
     ? null
     : rating
       ? { label: `Rated you ${rating}`, tone: 'star' }
       : booking.hostReviewSubmittedAt
         ? null
         : { label: 'Review the guest', tone: 'yellow' };
-  const amount = done ? `+${formatMoney(hostEarnedDollars(booking)) || '$0'}` : '';
+  const amount = done || noShow ? `+${formatMoney(hostEarnedDollars(booking)) || '$0'}` : '';
+  const detail = noShow ? `${range} · No-show` : done ? `${range} · Completed` : `${range} · ${pastReason(booking, 'host')}`;
   return (
     <TripLine
       leading="initial"
       booking={booking}
       title={`${modelName(booking)} · ${personName(booking, 'guest')}`}
-      detail={done ? `${range} · Completed` : `${range} · ${pastReason(booking, 'host')}`}
+      detail={detail}
       chip={chip}
       amount={amount}
-      faded={!done}
+      faded={!done && !noShow}
       onPress={() => onOpen(booking)}
     />
   );
@@ -851,21 +862,36 @@ function earnedTotal(trips) {
   return formatMoney(total) || '$0';
 }
 
+function countPhrase(count, singular, plural = `${singular}s`) {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
+function earningsCount(trips, noShows) {
+  const parts = [];
+  if (trips) parts.push(countPhrase(trips, 'trip'));
+  if (noShows) parts.push(countPhrase(noShows, 'no-show'));
+  return parts.join(' · ') || '0 trips';
+}
+
 function guestMonthCount(trips) {
   const rows = trips || [];
   const closed = rows.filter((booking) => booking.status === 'cancelled' || booking.status === 'declined').length;
-  const kept = rows.length - closed;
-  if (!kept) return `${closed} cancelled`;
-  const label = `${kept} ${kept === 1 ? 'trip' : 'trips'}`;
-  return closed ? `${label} · ${closed} cancelled` : label;
+  const noShows = rows.filter(isClosedNoShow).length;
+  const kept = rows.length - closed - noShows;
+  const parts = [];
+  if (kept) parts.push(countPhrase(kept, 'trip'));
+  if (closed) parts.push(`${closed} cancelled`);
+  if (noShows) parts.push(countPhrase(noShows, 'no-show'));
+  return parts.join(' · ') || '0 trips';
 }
 
 function monthCountLabel(trips) {
   const rows = trips || [];
   const done = rows.filter((booking) => booking.status === 'completed');
-  if (!done.length) return `${rows.length} cancelled`;
-  const n = done.length;
-  return `${earnedTotal(done)} · ${n} ${n === 1 ? 'trip' : 'trips'}`;
+  const noShows = rows.filter(isClosedNoShow);
+  if (!done.length && !noShows.length) return `${rows.length} cancelled`;
+  const earned = earnedTotal([...done, ...noShows]);
+  return `${earned} · ${earningsCount(done.length, noShows.length)}`;
 }
 
 function RideChip({ label, selected, onPress }) {

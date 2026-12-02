@@ -21,6 +21,7 @@ import {
   extensionDeclinedBody,
   hostCancelledBody,
   inspectionReadyBody,
+  guestNoShowBody,
   payoutSetupBody,
   pushWhen,
   returnSoonBody,
@@ -831,6 +832,22 @@ export class NotificationsService {
           push: { body, data: { type: 'payout_setup', bookingId, role: 'host' } },
         });
         await this.pinpoint.sendSimpleEmail(ctx.host.email, 'Finish payout setup', body);
+      })(),
+    );
+  }
+
+  /** Guest: push and email when a trip that never started is closed as a no-show. */
+  guestDidNotShow(bookingId: string, guestCents: number): void {
+    this.run(
+      (async () => {
+        const ctx = await this.loadBooking(bookingId);
+        if (!ctx) return;
+        const body = guestNoShowBody(guestCents);
+        await this.notifyUser(ctx.guest, {
+          transactional: true,
+          push: { body, data: { type: 'guest_no_show', bookingId, role: 'guest' } },
+        });
+        await this.pinpoint.sendSimpleEmail(ctx.guest.email, "You didn't show up", body);
       })(),
     );
   }

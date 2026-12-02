@@ -58,3 +58,7 @@ export function inspectionReadyBody(guestFirst: string, ride: string): string {
 export function payoutSetupBody(guestFirst: string, hostCents: number): string {
   return `Finish payout setup to receive ${moneyLabel(hostCents)} from ${guestFirst || 'your guest'}'s trip`;
 }
+
+export function guestNoShowBody(amountCents: number): string {
+  return `You didn't show up for this trip. You were charged ${moneyLabel(amountCents)}, the same as a late cancellation.`;
+}

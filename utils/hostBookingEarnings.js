@@ -101,6 +101,48 @@ function deliveryDollars(booking) {
  * on a trip of two days or more, or half the trip on a shorter one, less the
  * 25% fee. Half of a delivery fee is kept.
  */
+function noShowLines(keptBase, fee, delivery, payout, days) {
+  const lines = [
+    {
+      label: days >= 2 ? `${money(keptBase)} × 1 day` : '50% of the trip',
+      amount: money(keptBase),
+    },
+    {
+      label: 'Rent Your Ride fee',
+      detail: '25% of the daily rate',
+      amount: `−${money(fee)}`,
+    },
+  ];
+  if (delivery > 0) lines.push({ label: 'Delivery', amount: money(delivery) });
+  lines.push({ label: 'You earn', amount: money(payout), strong: true });
+  return { payout, lines };
+}
+
+/** Host share when the guest never started the trip. Same amounts as a late cancellation. */
+export function hostNoShowEarnings(booking) {
+  const saved = booking?.noShow;
+  if (saved && Number(saved.hostCents) > 0) {
+    return noShowLines(
+      Number(saved.keptBaseCents) / 100,
+      Number(saved.feeCents) / 100,
+      Number(saved.deliveryCents) / 100,
+      Number(saved.hostCents) / 100,
+      Number(saved.days) || 1,
+    );
+  }
+  const pricing = booking?.pricing || {};
+  const days = Number(pricing.tripDays || pricing.days || 1);
+  const rate = Number(pricing.pricePerDay || 0);
+  const tripSubtotal = Number(pricing.discountedTripSubtotal ?? pricing.subtotal ?? pricing.baseTripSubtotal ?? rate * days);
+  const daily = days > 0 && tripSubtotal > 0 ? tripSubtotal / days : rate;
+  const keptBase = days >= 2 ? daily : tripSubtotal * 0.5;
+  const fee = keptBase * FALLBACK_SERVICE_FEE_RATE;
+  const keptDelivery = deliveryDollars(booking) * 0.5;
+  const payout = Math.round((keptBase - fee + keptDelivery) * 100) / 100;
+  if (!(payout > 0)) return { payout: 0, lines: [] };
+  return noShowLines(keptBase, fee, keptDelivery, payout, days);
+}
+
 export function hostCancellationEarnings(booking) {
   const status = String(booking?.status || '').toLowerCase();
   const who = String(booking?.cancelledBy || booking?.cancelledByRole || '').toLowerCase();

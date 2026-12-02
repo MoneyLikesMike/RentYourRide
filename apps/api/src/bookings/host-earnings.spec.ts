@@ -4,6 +4,7 @@ import { BookingsService } from './bookings.service';
 import {
   computeHostEarnings,
   hostNetCentsForPricing,
+  lateCancellationKeep,
   planExtensionHostPayout,
 } from './host-earnings';
 import { extensionPaymentDetails, hostBreakdownVars, serviceFee, hostReceiveTotal } from '../notifications/booking-context';
@@ -367,4 +368,19 @@ describe('every surface shows the same host net for one booking', () => {
       }
     });
   }
+});
+
+describe('late cancellation keep', () => {
+  it('keeps one day less 25% on a trip of two days or more', () => {
+    const keep = lateCancellationKeep({ days: 2, pricePerDay: 65, subtotal: 130 });
+    assert.equal(keep.guestCents, 6500);
+    assert.equal(keep.feeCents, 1625);
+    assert.equal(keep.hostCents, 4875);
+  });
+
+  it('keeps half of a one-day trip', () => {
+    const keep = lateCancellationKeep({ tripDays: 1, pricePerDay: 100, discountedTripSubtotal: 100 });
+    assert.equal(keep.guestCents, 5000);
+    assert.equal(keep.hostCents, 3750);
+  });
 });

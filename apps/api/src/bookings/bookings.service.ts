@@ -67,12 +67,26 @@ import {
 import {
   hostEarningsPricingFields,
   hostNetCentsForPricing,
+  lateCancellationKeep,
   planExtensionHostPayout,
 } from './host-earnings';
 
 export { getTripBillingDays } from './trip-billing-days';
 
 const MS_PER_HOUR = 60 * 60 * 1000;
+const NEVER_STARTED = ['confirmed', 'checkin_pending', 'no_show'];
+
+type TripPayoutLife = {
+  hostTransferId?: string;
+  hostTransferredAt?: number;
+  hostTransferAmountCents?: number;
+  hostPayoutStatus?: 'paid' | 'pending' | 'support' | null;
+  hostPayoutPendingSince?: number | null;
+  hostNextPayoutRetryAt?: number | null;
+  hostPayoutSupportFlaggedAt?: number | null;
+  hostPayoutNotifiedAt?: number | null;
+  stripeChargeId?: string;
+};
 
 function statusLabel(status: BookingStatus): string | null {
   switch (status) {
@@ -953,41 +967,105 @@ export class BookingsService {
     return presentBooking(b, userId);
   }
 
-  /** Legacy: Connect transfer when both parties finish check-in (status → active). */
+  /** Connect transfer when check-in finishes, and again until the host can receive it. */
   private async transferHostPayoutIfNeeded(b: BookingEntity): Promise<void> {
-    const life = (b.lifecycle ?? {}) as {
-      hostTransferId?: string;
-      stripeChargeId?: string;
-    };
-    if (life.hostTransferId) return;
+    const life = (b.lifecycle ?? {}) as TripPayoutLife;
+    if (life.hostTransferId || life.hostPayoutStatus === 'paid') return;
     if (!this.payments.isConfigured()) return;
 
+    const { amountCents, chargeId } = this.tripPayoutTarget(b);
+    if (amountCents < 1 || !chargeId) return;
+
     const host = await this.usersRepo.findOne({ where: { id: b.hostUserId } });
-    const connectId = host?.stripeConnectAccountId?.trim();
-    const chargeId = life.stripeChargeId?.trim();
-    const amountCents = this.hostReceiveCents(b);
-    if (!connectId || !chargeId || amountCents < 1) {
-      return;
-    }
-    try {
-      const transfer = await this.payments.transferToHost({
-        amountCents,
-        connectAccountId: connectId,
-        sourceChargeId: chargeId,
-        description: `RentYourRide host payout · booking ${b.id}`,
-      });
-      if (transfer) {
-        b.lifecycle = {
-          ...(b.lifecycle ?? {}),
-          hostTransferId: transfer.id,
-          hostTransferredAt: Date.now(),
-          hostTransferAmountCents: amountCents,
-        };
-        await this.bookingsRepo.save(b);
+    const connectId = host?.stripeConnectAccountId?.trim() || '';
+    let transferId: string | null = null;
+    if (connectId) {
+      try {
+        const transfer = await this.payments.transferToHost({
+          amountCents,
+          connectAccountId: connectId,
+          sourceChargeId: chargeId,
+          description: `RentYourRide host payout · booking ${b.id}`,
+        });
+        transferId = transfer?.id ?? null;
+      } catch (err) {
+        this.log.warn(`Trip host transfer pending: ${err instanceof Error ? err.message : 'failed'}`);
       }
-    } catch {
-      // Match legacy fire-and-forget: don't block check-in if transfer fails.
     }
+    const now = Date.now();
+    const outcome = applyPayoutAttempt(this.tripPayoutState(life), now, transferId);
+    const next: TripPayoutLife = {
+      ...life,
+      hostPayoutStatus: outcome.payoutStatus,
+      hostPayoutPendingSince: outcome.payoutPendingSince,
+      hostNextPayoutRetryAt: outcome.nextPayoutRetryAt,
+      hostPayoutSupportFlaggedAt: outcome.supportFlaggedAt,
+    };
+    if (transferId) {
+      next.hostTransferId = transferId;
+      next.hostTransferredAt = now;
+      next.hostTransferAmountCents = amountCents;
+    }
+    if ((outcome.payoutStatus === 'pending' || outcome.payoutStatus === 'support') && !life.hostPayoutNotifiedAt) {
+      this.notifications.payoutSetupNeeded(b.id, amountCents);
+      next.hostPayoutNotifiedAt = now;
+    }
+    b.lifecycle = { ...(b.lifecycle ?? {}), ...next };
+    await this.bookingsRepo.save(b);
+    if (outcome.flaggedSupport) {
+      await this.messaging.postBookingSystemMessage(
+        b.id,
+        'Trip payout is still pending after 7 days. Support has been flagged.',
+        { event: 'trip_payout_support' },
+      );
+    }
+  }
+
+  private tripPayoutTarget(b: BookingEntity): { amountCents: number; chargeId: string | null } {
+    const life = (b.lifecycle ?? {}) as TripPayoutLife & { noShow?: { hostCents?: number; stripeChargeId?: string } };
+    if (b.status === 'no_show' && Number(life.noShow?.hostCents) > 0) {
+      return {
+        amountCents: Number(life.noShow?.hostCents),
+        chargeId: life.noShow?.stripeChargeId || life.stripeChargeId || null,
+      };
+    }
+    return { amountCents: this.hostReceiveCents(b), chargeId: life.stripeChargeId || null };
+  }
+
+  private tripPayoutState(life: TripPayoutLife): Partial<PayoutState> {
+    return {
+      payoutStatus: life.hostPayoutStatus ?? null,
+      payoutPendingSince: life.hostPayoutPendingSince ?? null,
+      nextPayoutRetryAt: life.hostNextPayoutRetryAt ?? null,
+      supportFlaggedAt: life.hostPayoutSupportFlaggedAt ?? null,
+      transferId: life.hostTransferId ?? null,
+    };
+  }
+
+  async retryPendingTripPayouts(): Promise<number> {
+    const rows = await this.bookingsRepo
+      .createQueryBuilder('booking')
+      .where(`booking.status IN (:...states)`, {
+        states: ['active', 'extended', 'extension_declined', 'checkout_pending', 'completed', 'no_show'],
+      })
+      .andWhere(`coalesce(booking.lifecycle->>'hostTransferId', '') = ''`)
+      .andWhere(`(
+        coalesce(booking.lifecycle->>'hostPayoutStatus', '') = ''
+        OR booking.lifecycle->>'hostPayoutStatus' IN ('pending', 'support')
+      )`)
+      .andWhere(`(
+        coalesce(booking.lifecycle->>'stripeChargeId', '') <> ''
+        OR coalesce(booking.lifecycle->'noShow'->>'stripeChargeId', '') <> ''
+      )`)
+      .getMany();
+    let tried = 0;
+    for (const booking of rows) {
+      const life = (booking.lifecycle ?? {}) as TripPayoutLife;
+      if (life.hostPayoutStatus && !payoutRetryDue(this.tripPayoutState(life), Date.now())) continue;
+      tried += 1;
+      await this.transferHostPayoutIfNeeded(booking);
+    }
+    return tried;
   }
 
   async signAgreement(userId: string, id: string, payload: { name?: string; signature?: string }) {
@@ -1650,6 +1728,78 @@ export class BookingsService {
     return outcome;
   }
 
+  private tripDaySpan(booking: BookingEntity): number {
+    const dates = (booking.bookingDates || {}) as { start?: number; end?: number };
+    const span = Number(dates.end) - Number(dates.start);
+    if (!Number.isFinite(span) || span <= 0) return 1;
+    return Math.max(1, Math.round(span / (24 * 60 * 60 * 1000)));
+  }
+
+  /** Keep the late-cancellation amount from the trip charge, or charge the saved card. */
+  private async chargeNoShow(booking: BookingEntity, guestCents: number) {
+    const description = 'Late cancellation · guest did not show up';
+    if (booking.stripePaymentIntentId && this.payments.isConfigured()) {
+      const pi = await this.payments.retrievePaymentIntent(booking.stripePaymentIntentId);
+      const received = pi.amount_received || 0;
+      if (pi.status === 'requires_capture') {
+        return this.payments.capturePayment(booking.stripePaymentIntentId, guestCents, description);
+      }
+      if (pi.status === 'succeeded' && received >= guestCents) {
+        const refundCents = received - guestCents;
+        if (refundCents > 0) {
+          await this.payments.refundBookingPayment(booking.stripePaymentIntentId, description, refundCents);
+        }
+        const chargeId = typeof pi.latest_charge === 'string' ? pi.latest_charge : pi.latest_charge?.id ?? null;
+        return { paymentIntentId: pi.id, chargeId, amountCents: guestCents, funding: null };
+      }
+    }
+    let paymentMethodId = this.paymentMethodIdFromBooking(booking);
+    if (!paymentMethodId) {
+      const guest = await this.usersRepo.findOne({ where: { id: booking.guestUserId } });
+      paymentMethodId = guest?.stripeCustomerId
+        ? await this.payments.defaultCardId(guest.stripeCustomerId)
+        : null;
+    }
+    if (!paymentMethodId) throw new BadRequestException('A saved card is required to charge the guest');
+    return this.payments.chargeOffSession({
+      guestUserId: booking.guestUserId,
+      paymentMethodId,
+      amountCents: guestCents,
+      description,
+      metadata: { bookingId: booking.id, purpose: 'no_show' },
+    });
+  }
+
+  /** A confirmed trip that never started is a no-show. The host keeps the late-cancellation share. */
+  private async recordNoShow(booking: BookingEntity) {
+    const existing = (booking.lifecycle?.noShow || null) as { chargedAt?: number } | null;
+    if (Number(existing?.chargedAt) > 0) return { ...existing, alreadySent: true };
+    const keep = lateCancellationKeep(booking.pricing as Record<string, unknown>, this.tripDaySpan(booking));
+    if (keep.guestCents < 50) throw new BadRequestException('Nothing to charge for this no-show');
+    const charged = await this.chargeNoShow(booking, keep.guestCents);
+    const now = Date.now();
+    const life = { ...(booking.lifecycle ?? {}) } as Record<string, unknown>;
+    delete life.afterTripCharges;
+    life.noShow = {
+      ...keep,
+      chargedAt: now,
+      stripeChargeId: charged.chargeId,
+      paymentIntentId: charged.paymentIntentId,
+    };
+    if (charged.chargeId && life.stripeChargeId == null) life.stripeChargeId = charged.chargeId;
+    booking.status = 'no_show';
+    booking.lifecycle = life;
+    await this.bookingsRepo.save(booking);
+    await this.transferHostPayoutIfNeeded(booking);
+    this.notifications.guestDidNotShow(booking.id, keep.guestCents);
+    await this.messaging.postBookingSystemMessage(
+      booking.id,
+      "Guest didn't show up. They were charged the late cancellation amount.",
+      { event: 'no_show' },
+    );
+    return life.noShow;
+  }
+
   /**
    * A trip whose return day has passed can be closed with no charges even when
    * it never reached checkout and the 24-hour charge window has shut.
@@ -1670,6 +1820,7 @@ export class BookingsService {
     const due = Number((booking.bookingDates as { end?: number })?.end);
     const overdue = closable.includes(booking.status) && Number.isFinite(due) && due > 0 && due < Date.now();
     if (!overdue) return null;
+    if (NEVER_STARTED.includes(booking.status)) return this.recordNoShow(booking);
     const now = Date.now();
     const life = { ...(booking.lifecycle ?? {}) } as Record<string, unknown>;
     booking.status = 'completed';

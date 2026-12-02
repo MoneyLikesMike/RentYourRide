@@ -97,7 +97,7 @@ export default function GuestBookingDetailsScreen({ navigation, route }) {
     return <PastTrip booking={booking} navigation={navigation} part={route.params?.part} />;
   }
 
-  if (['cancelled', 'declined'].includes(String(booking.status || '').toLowerCase())) {
+  if (['cancelled', 'declined'].includes(String(booking.status || '').toLowerCase()) || (String(booking.status || '').toLowerCase() === 'no_show' && Number(booking?.noShow?.chargedAt) > 0)) {
     return <ClosedTrip booking={booking} navigation={navigation} />;
   }
 

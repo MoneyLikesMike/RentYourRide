@@ -100,6 +100,31 @@ export function hostNetCentsForPricing(pricing: PricingLike): number {
   return hostEarningsForPricing(pricing).hostNetCents;
 }
 
+/**
+ * Late cancellation and a no-show keep the same amount: one day on a trip of
+ * two days or more, or half the trip on a shorter one. The host's 25% fee
+ * comes off that kept day. Half of a delivery fee is kept.
+ */
+export function lateCancellationKeep(pricing: PricingLike, daySpan = 0) {
+  const p = (pricing ?? {}) as Record<string, unknown>;
+  const savedDays = Number(p.tripDays || p.days || 0);
+  const days = Math.max(1, Math.round(savedDays > 0 ? savedDays : daySpan || 1));
+  const subtotalCents = Math.max(0, toCents(p.discountedTripSubtotal || p.subtotal || p.baseTripSubtotal));
+  const rateCents = Math.max(0, toCents(p.pricePerDay));
+  const dailyCents = subtotalCents > 0 ? Math.round(subtotalCents / days) : rateCents;
+  const keptBaseCents = days >= 2 ? dailyCents : Math.round((subtotalCents || rateCents) * 0.5);
+  const feeCents = Math.round(keptBaseCents * SERVICE_FEE_RATE);
+  const deliveryCents = Math.round(Math.max(0, toCents(p.selectedDeliveryFee || p.deliveryFee)) / 2);
+  return {
+    days,
+    keptBaseCents,
+    feeCents,
+    deliveryCents,
+    guestCents: keptBaseCents + deliveryCents,
+    hostCents: Math.max(0, keptBaseCents - feeCents + deliveryCents),
+  };
+}
+
 export function hostNetDollarsForPricing(pricing: PricingLike): number {
   return hostNetCentsForPricing(pricing) / 100;
 }

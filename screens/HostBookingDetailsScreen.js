@@ -13,7 +13,7 @@ import { payoutsAccountStatus } from '../services/payoutsApi';
 import { openBookingChat } from '../utils/openBookingChat';
 import { navigateToUserProfile } from '../utils/navigateRootStack';
 import { rideTimeZone, tripWallDate } from '../utils/tripLocalDate';
-import { displayTitle, formatReplyLeft, isPastTrip, modelName, openTripNote, personName, replyRemainingMs, returnWasDue, tripPhoto } from '../utils/tripsList';
+import { displayTitle, formatReplyLeft, isClosedNoShow, isPastTrip, modelName, openTripNote, personName, replyRemainingMs, returnWasDue, tripPhoto } from '../utils/tripsList';
 import { backFromTrip } from '../utils/tripNavigation';
 import ClosedTrip from '../components/trips/ClosedTrip';
 import { formatAddressLine } from '../utils/formatAddress';
@@ -159,7 +159,7 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
     );
   }
 
-  if (['cancelled', 'declined'].includes(String(booking.status || '').toLowerCase())) {
+  if (['cancelled', 'declined'].includes(String(booking.status || '').toLowerCase()) || isClosedNoShow(booking)) {
     return <ClosedTrip booking={booking} navigation={navigation} viewer="host" />;
   }
 

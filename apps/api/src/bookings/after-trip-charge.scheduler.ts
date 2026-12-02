@@ -15,6 +15,8 @@ export class AfterTripChargeScheduler {
       if (tried) this.log.log(`Retried ${tried} declined after-trip charge(s)`);
       const payouts = await this.bookings.retryPendingAfterTripPayouts();
       if (payouts) this.log.log(`Retried ${payouts} pending after-trip payout(s)`);
+      const trips = await this.bookings.retryPendingTripPayouts();
+      if (trips) this.log.log(`Retried ${trips} pending trip payout(s)`);
     } catch (err) {
       this.log.warn('After-trip charge retry failed', err instanceof Error ? err.message : err);
     }

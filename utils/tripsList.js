@@ -1,4 +1,4 @@
-import { getHostNetEarnings, hostAfterTripDollars } from './hostBookingEarnings';
+import { getHostNetEarnings, hostAfterTripDollars, hostNoShowEarnings } from './hostBookingEarnings';
 import { listingCoverUri } from './listingPhotos';
 import { formatTripRangeShort, rideTimeZone, tripWallDate } from './tripLocalDate';
 
@@ -16,7 +16,12 @@ const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'S
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const REPLY_MS = 8 * 60 * 60 * 1000;
 
+export function isClosedNoShow(booking) {
+  return String(booking?.status || '').toLowerCase() === 'no_show' && Number(booking?.noShow?.chargedAt) > 0;
+}
+
 export function isPastTrip(booking) {
+  if (isClosedNoShow(booking)) return true;
   return PAST.has(String(booking?.status || '').toLowerCase());
 }
 
@@ -156,6 +161,7 @@ export function isPickupToday(booking, now) {
 
 export function pastReason(booking, viewer = 'guest') {
   const status = String(booking?.status || '').toLowerCase();
+  if (isClosedNoShow(booking)) return 'No-show';
   if (status === 'declined') {
     return viewer === 'host' ? 'Declined by you' : 'Declined by host · Not charged';
   }
@@ -190,6 +196,7 @@ export function guestNeedsReview(booking) {
 }
 
 export function hostEarnedDollars(booking) {
+  if (isClosedNoShow(booking)) return hostNoShowEarnings(booking).payout || null;
   if (booking?.status !== 'completed') return null;
   const trip = booking?.hostReceiveCents != null && Number.isFinite(Number(booking.hostReceiveCents))
     ? Number(booking.hostReceiveCents) / 100
