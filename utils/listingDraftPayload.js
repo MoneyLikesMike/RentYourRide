@@ -55,6 +55,12 @@ export function draftToListingBody(draft) {
     licenseProvince: draft.licenseProvince ?? null,
     vehicleData,
   };
+  if (draft.draftStep != null) body.draftStep = draft.draftStep;
+  if (draft.checkInInstructions != null) body.checkInInstructions = draft.checkInInstructions;
+  if (draft.checkOutInstructions != null) body.checkOutInstructions = draft.checkOutInstructions;
+  if (draft.video && draft.video.uri) {
+    body.video = { uri: draft.video.uri, durationSec: draft.video.durationSec ?? null, muted: true };
+  }
   const availability =
     Array.isArray(draft.availability) && draft.availability.length > 0
       ? draft.availability

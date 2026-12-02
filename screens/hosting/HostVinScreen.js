@@ -1,0 +1,152 @@
+import { useEffect, useState } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import VinScanArt from '../../components/illustrations/VinScanArt';
+import Button from '../../components/ui/Button';
+import TextField from '../../components/ui/TextField';
+import { fonts, palette, useThemeColors } from '../../constants/theme';
+import { useSaveListingStep } from '../../hooks/useSaveListingStep';
+import * as listingsApi from '../../services/listingsApi';
+import { isValidVin, normalizeVin } from '../../utils/vinListingFlow';
+import { HostingStep, ScreenTitle } from './hostingSteps';
+
+function foundLine(vehicle) {
+  return [vehicle?.trim, vehicle?.driveType, vehicle?.engine || vehicle?.displacement].filter(Boolean).join(' · ');
+}
+
+export default function HostVinScreen({ navigation, route }) {
+  const colors = useThemeColors();
+  const { saveStep, saving } = useSaveListingStep();
+  const seeded = route.params?.vehicleData || null;
+  const [vin, setVin] = useState(seeded?.vin || '');
+  const [vehicle, setVehicle] = useState(seeded);
+  const [looking, setLooking] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const next = route.params?.vehicleData;
+    if (next?.vin) {
+      setVehicle(next);
+      setVin(next.vin);
+    }
+  }, [route.params?.vehicleData]);
+
+  const lookup = async (raw) => {
+    const next = normalizeVin(raw || vin);
+    setVin(next);
+    setError('');
+    if (!isValidVin(next)) {
+      setError('VIN must be 17 characters, with no I, O, or Q.');
+      setVehicle(null);
+      return;
+    }
+    setLooking(true);
+    try {
+      const result = await listingsApi.decodeVin(next);
+      if (result?.exists) {
+        navigation.navigate('VINAlreadyExistsScreen');
+        return;
+      }
+      const decoded = result?.vehicleData;
+      if (!decoded?.make && !decoded?.model) {
+        setError(result?.message || 'We could not find that VIN.');
+        setVehicle(null);
+        return;
+      }
+      setVehicle({ ...decoded, vin: next });
+    } catch (err) {
+      setError(err?.message || 'Could not look up this VIN.');
+    } finally {
+      setLooking(false);
+    }
+  };
+
+  const save = async (andContinue) => {
+    const patch = {
+      draftStep: 1,
+      vin: vehicle?.vin || normalizeVin(vin),
+      vehicleData: vehicle,
+      title: vehicle ? [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') : undefined,
+    };
+    const ok = await saveStep(patch);
+    if (ok && andContinue) navigation.navigate('HostRideDetailsScreen', { vehicleData: vehicle });
+  };
+
+  return (
+    <HostingStep
+      navigation={navigation}
+      step={1}
+      label="Your ride"
+      patch={{ draftStep: 1, vin: normalizeVin(vin), vehicleData: vehicle }}
+      footer={(
+        <Button label="Continue" disabled={!vehicle} loading={saving} onPress={() => save(true)} />
+      )}
+    >
+      <ScrollView style={styles.flex} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <ScreenTitle title="Which ride is it?" subtitle="Scan the VIN and we fill in the year, make, model and trim." />
+        <View style={styles.art}>
+          <VinScanArt />
+        </View>
+        <Button
+          label="Scan the VIN"
+          variant="dark"
+          icon={<Ionicons name="camera" size={18} color={palette.white} />}
+          onPress={() => navigation.navigate('ScanVINScreen', { returnScreen: 'HostVinScreen' })}
+        />
+        <View style={styles.or}>
+          <View style={[styles.line, { backgroundColor: colors.separator }]} />
+          <Text style={[styles.orText, { color: colors.textSecondary }]}>or type it</Text>
+          <View style={[styles.line, { backgroundColor: colors.separator }]} />
+        </View>
+        <TextField
+          label="VIN (17 characters)"
+          value={vin}
+          autoCapitalize="characters"
+          onChangeText={setVin}
+          error={error}
+        />
+        <Pressable onPress={() => lookup()} disabled={looking} style={styles.lookupRow}>
+          <Text style={styles.lookup}>{looking ? 'Looking…' : 'Look up'}</Text>
+        </Pressable>
+        <Pressable onPress={() => navigation.navigate('WhereIsMyVINScreen')}>
+          <Text style={styles.link}>Where do I find my VIN?</Text>
+        </Pressable>
+        {vehicle ? (
+          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.separator }]}>
+            <Image source={require('../../assets/hosting/found-car.jpg')} style={styles.photo} />
+            <View style={styles.cardCopy}>
+              <Text style={[styles.year, { color: colors.text }]}>{[vehicle.year, vehicle.make].filter(Boolean).join(' ')}</Text>
+              <Text style={[styles.model, { color: colors.text }]}>{vehicle.model}</Text>
+              <Text style={[styles.meta, { color: colors.textSecondary }]}>{foundLine(vehicle)}</Text>
+              <Text style={[styles.meta, { color: colors.textSecondary }]}>{`VIN\n${vehicle.vin}`}</Text>
+            </View>
+            <View style={[styles.found, { backgroundColor: colors.tinted }]}>
+              <Ionicons name="checkmark" size={14} color={palette.teal} />
+              <Text style={styles.foundText}>Found</Text>
+            </View>
+          </View>
+        ) : null}
+      </ScrollView>
+    </HostingStep>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  scroll: { paddingHorizontal: 20, paddingBottom: 24, gap: 14 },
+  art: { alignItems: 'center', marginVertical: 4 },
+  or: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  line: { flex: 1, height: 1 },
+  orText: { fontFamily: fonts.semibold, fontSize: 14 },
+  lookupRow: { alignItems: 'flex-end' },
+  lookup: { fontFamily: fonts.heavy, fontSize: 15, color: palette.teal },
+  link: { fontFamily: fonts.heavy, fontSize: 15, color: palette.teal },
+  card: { borderWidth: 1, borderRadius: 20, padding: 12, flexDirection: 'row', gap: 12 },
+  photo: { width: 72, height: 72, borderRadius: 12 },
+  cardCopy: { flex: 1, gap: 2 },
+  year: { fontFamily: fonts.heavy, fontSize: 16 },
+  model: { fontFamily: fonts.display, fontSize: 22 },
+  meta: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18 },
+  found: { position: 'absolute', top: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
+  foundText: { fontFamily: fonts.heavy, fontSize: 12, color: palette.teal },
+});

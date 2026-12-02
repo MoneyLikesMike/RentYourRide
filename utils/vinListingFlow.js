@@ -24,7 +24,13 @@ export function extractVinFromText(text) {
 /**
  * Check duplicate VIN, decode via API (NHTSA), and navigate to listing or error screen.
  */
-export async function processVinForListing({ navigation, vin, completedAddress, isModelYear1981OrLater = true }) {
+export async function processVinForListing({
+  navigation,
+  vin,
+  completedAddress,
+  isModelYear1981OrLater = true,
+  returnScreen,
+}) {
   const normalized = normalizeVin(vin);
   if (!isValidVin(normalized)) {
     Alert.alert(
@@ -56,7 +62,7 @@ export async function processVinForListing({ navigation, vin, completedAddress, 
     return false;
   }
 
-  navigation.navigate('TellUsAboutYourRideScreen1', {
+  navigation.navigate(returnScreen || 'TellUsAboutYourRideScreen1', {
     vehicleData: {
       ...decoded,
       vin: normalized,

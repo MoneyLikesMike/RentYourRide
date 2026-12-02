@@ -23,6 +23,10 @@ const ScanVINScreen = ({ navigation, route }) => {
   const lastScanRef = useRef('');
 
   const handleTypeVINInstead = () => {
+    if (route.params?.returnScreen) {
+      navigation.goBack();
+      return;
+    }
     navigation.navigate('TypeVINScreen', { completedAddress });
   };
 
@@ -40,6 +44,7 @@ const ScanVINScreen = ({ navigation, route }) => {
           vin,
           completedAddress,
           isModelYear1981OrLater: true,
+          returnScreen: route.params?.returnScreen,
         });
       } finally {
         setLoading(false);
@@ -49,7 +54,7 @@ const ScanVINScreen = ({ navigation, route }) => {
         }, 2000);
       }
     },
-    [completedAddress, loading, navigation],
+    [completedAddress, loading, navigation, route.params?.returnScreen],
   );
 
   const handleBarcodeScanned = useCallback(

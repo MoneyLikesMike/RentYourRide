@@ -1,6 +1,11 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import EditYourRideScreen from '../screens/EditYourRideScreen';
+import ListYourRideScreen from '../screens/hosting/ListYourRideScreen';
+import HostVinScreen from '../screens/hosting/HostVinScreen';
+import HostRideDetailsScreen from '../screens/hosting/HostRideDetailsScreen';
+import HostPhotosScreen from '../screens/hosting/HostPhotosScreen';
+import HostDescribeScreen from '../screens/hosting/HostDescribeScreen';
 import ListRideLanding1Screen from '../screens/ListRideLanding1Screen';
 import ListRideLanding2Screen from '../screens/ListRideLanding2Screen';
 import ListRideLanding3Screen from '../screens/ListRideLanding3Screen';
@@ -29,7 +34,7 @@ const Stack = createNativeStackNavigator();
 const ListRideStack = () => {
   return (
     <Stack.Navigator
-      initialRouteName="ListRideLanding1Screen"
+      initialRouteName="ListYourRideScreen"
       screenOptions={{
         headerShown: false,
         gestureEnabled: true,
@@ -37,6 +42,11 @@ const ListRideStack = () => {
         animation: 'slide_from_right',
       }}
     >
+      <Stack.Screen name="ListYourRideScreen" component={ListYourRideScreen} />
+      <Stack.Screen name="HostVinScreen" component={HostVinScreen} />
+      <Stack.Screen name="HostRideDetailsScreen" component={HostRideDetailsScreen} />
+      <Stack.Screen name="HostPhotosScreen" component={HostPhotosScreen} />
+      <Stack.Screen name="HostDescribeScreen" component={HostDescribeScreen} />
       <Stack.Screen name="ListRideLanding1Screen" component={ListRideLanding1Screen} />
       <Stack.Screen name="EditYourRideScreen" component={EditYourRideScreen} />
       <Stack.Screen name="ListRideLanding2Screen" component={ListRideLanding2Screen} />

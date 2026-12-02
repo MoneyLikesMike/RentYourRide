@@ -242,6 +242,17 @@ export default function AppNavigator() {
           })).catch(() => {});
           return;
         }
+        if (typeof __DEV__ !== 'undefined' && __DEV__ && path.endsWith('/dev-list-ride')) {
+          const screen = parsed.searchParams.get('screen') || 'ListYourRideScreen';
+          navigationRef.navigate('ListRideStack', {
+            screen,
+            params: {
+              days: parsed.searchParams.get('days') || undefined,
+              tick: parsed.searchParams.get('tick') || String(Date.now()),
+            },
+          });
+          return;
+        }
         if (typeof __DEV__ !== 'undefined' && __DEV__ && path.endsWith('/dev-ui-kit')) {
           navigationRef.navigate('RedesignUiKit', {
             scene: parsed.searchParams.get('scene') || undefined,

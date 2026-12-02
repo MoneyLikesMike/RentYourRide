@@ -1,0 +1,185 @@
+import { useState } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import MapView, { Circle } from 'react-native-maps';
+import Button from '../../components/ui/Button';
+import TextField from '../../components/ui/TextField';
+import { fonts, palette, useThemeColors } from '../../constants/theme';
+import { useListings } from '../../context/ListingsContext';
+import { useSaveListingStep } from '../../hooks/useSaveListingStep';
+import { MAP_PROVIDER } from '../../utils/mapProvider';
+import { Chip, HostingStep, ScreenTitle } from './hostingSteps';
+
+const TYPES = [
+  ['Car', 'SEDAN', require('../../assets/hosting/type-car.png')],
+  ['SUV', 'SUV', require('../../assets/hosting/type-suv.png')],
+  ['Truck', 'TRUCK', require('../../assets/hosting/type-truck.png')],
+  ['Van', 'VAN', require('../../assets/hosting/type-van.png')],
+  ['RV', 'MOTORHOME', require('../../assets/hosting/type-rv.png')],
+  ['Moped', 'MOTORCYCLE', require('../../assets/hosting/type-moped.png')],
+];
+
+const FUELS = [
+  ['Gas', 'Gasoline'],
+  ['Diesel', 'Diesel'],
+  ['Hybrid', 'Hybrid'],
+  ['Electric', 'Electricity'],
+];
+
+const COLOURS = [
+  ['White', '#FFFFFF'],
+  ['Black', '#17252A'],
+  ['Grey', '#8E8E8E'],
+  ['Silver', '#C0C0C0'],
+  ['Blue', '#3B6FD8'],
+  ['Red', '#C2412D'],
+  ['Green', '#2E8B57'],
+  ['Other', '#E2E5E5'],
+];
+
+const ODOMETER = ['0-50K km', '50K-100K km', '100K-150K km', '150K-200K km', '200K+ km'];
+
+const WINNIPEG = { latitude: 49.8951, longitude: -97.1384 };
+
+export default function HostRideDetailsScreen({ navigation, route }) {
+  const colors = useThemeColors();
+  const { draft } = useListings();
+  const { saveStep, saving } = useSaveListingStep();
+  const vehicle = route.params?.vehicleData || draft.vehicleData || {};
+  const [rideType, setRideType] = useState(draft.vehicleType || 'SUV');
+  const [transmission, setTransmission] = useState(vehicle.transmission || 'Automatic');
+  const [fuelType, setFuelType] = useState(vehicle.fuelType || 'Gasoline');
+  const [color, setColor] = useState(vehicle.color || vehicle.colour || 'White');
+  const [plate, setPlate] = useState(draft.licensePlate || '');
+  const [odometer, setOdometer] = useState(vehicle.odometerReading || '50K-100K km');
+  const [neverSalvage, setNeverSalvage] = useState(vehicle.salvageTitle !== false);
+  const [address, setAddress] = useState(draft.pickupAddress || 'Winnipeg, MB');
+
+  const patch = () => ({
+    draftStep: 1,
+    vehicleType: rideType,
+    licensePlate: plate,
+    pickupAddress: address,
+    city: draft.city || 'Winnipeg',
+    latitude: draft.latitude || WINNIPEG.latitude,
+    longitude: draft.longitude || WINNIPEG.longitude,
+    vehicleData: {
+      ...vehicle,
+      transmission,
+      fuelType,
+      color,
+      odometerReading: odometer,
+      salvageTitle: neverSalvage,
+    },
+  });
+
+  const ready = plate.trim() && address.trim() && rideType && transmission && fuelType && color && odometer;
+
+  return (
+    <HostingStep
+      navigation={navigation}
+      step={1}
+      label="Your ride"
+      patch={patch()}
+      footer={(
+        <Button
+          label="Continue"
+          disabled={!ready}
+          loading={saving}
+          onPress={async () => {
+            const ok = await saveStep(patch());
+            if (ok) navigation.navigate('HostPhotosScreen');
+          }}
+        />
+      )}
+    >
+      <ScrollView style={styles.flex} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <ScreenTitle title="Tell us about it" subtitle="Guests see the type, and the plate stays on the agreement." />
+        <Text style={[styles.label, { color: colors.text }]}>Type</Text>
+        <View style={styles.types}>
+          {TYPES.map(([label, value, icon]) => {
+            const on = rideType === value;
+            return (
+              <Pressable key={value} onPress={() => setRideType(value)} style={[styles.type, { backgroundColor: on ? colors.tinted : colors.fill, borderColor: on ? palette.teal : 'transparent' }]}>
+                <Image source={icon} style={styles.typeIcon} />
+                <Text style={[styles.typeLabel, { color: colors.text }]}>{label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={[styles.label, { color: colors.text }]}>Transmission</Text>
+        <View style={[styles.segment, { backgroundColor: colors.fill }]}>
+          {['Automatic', 'Manual'].map((item) => (
+            <Pressable key={item} onPress={() => setTransmission(item)} style={[styles.segmentItem, transmission === item && { backgroundColor: palette.teal }]}>
+              <Text style={[styles.segmentText, { color: transmission === item ? palette.white : colors.text }]}>{item}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <Text style={[styles.label, { color: colors.text }]}>Fuel</Text>
+        <View style={styles.chips}>
+          {FUELS.map(([label, value]) => (
+            <Chip key={value} label={label} selected={fuelType === value} onPress={() => setFuelType(value)} />
+          ))}
+        </View>
+        <Text style={[styles.label, { color: colors.text }]}>Colour</Text>
+        <View style={styles.colours}>
+          {COLOURS.map(([name, swatch]) => (
+            <Pressable key={name} onPress={() => setColor(name)} style={styles.colour}>
+              <View style={[styles.swatch, { backgroundColor: swatch, borderColor: color === name ? palette.teal : colors.separator, borderWidth: color === name ? 2 : 1 }]} />
+              <Text style={[styles.colourName, { color: colors.textSecondary }]}>{name}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <TextField label="Licence plate" value={plate} autoCapitalize="characters" onChangeText={setPlate} helper="Never shown to guests. It goes on the rental agreement." />
+        <Text style={[styles.label, { color: colors.text }]}>Odometer</Text>
+        <View style={styles.chips}>
+          {ODOMETER.map((item) => (
+            <Chip key={item} label={item} selected={odometer === item} onPress={() => setOdometer(item)} />
+          ))}
+        </View>
+        <Pressable onPress={() => setNeverSalvage((value) => !value)} style={styles.checkRow}>
+          <View style={[styles.box, { borderColor: palette.teal, backgroundColor: neverSalvage ? palette.teal : 'transparent' }]}>
+            {neverSalvage ? <Text style={styles.tick}>✓</Text> : null}
+          </View>
+          <Text style={[styles.checkLabel, { color: colors.text }]}>It has never had a salvage or rebuilt title.</Text>
+        </Pressable>
+        <TextField label="Pickup address" value={address} onChangeText={setAddress} helper="Guests see the area until you accept." />
+        <View style={styles.mapWrap}>
+          <MapView
+            provider={MAP_PROVIDER}
+            style={styles.map}
+            region={{ ...WINNIPEG, latitudeDelta: 0.08, longitudeDelta: 0.08 }}
+            scrollEnabled={false}
+            pitchEnabled={false}
+            rotateEnabled={false}
+          >
+            <Circle center={WINNIPEG} radius={2500} fillColor="rgba(58,175,169,0.25)" strokeColor={palette.teal} />
+          </MapView>
+        </View>
+      </ScrollView>
+    </HostingStep>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  scroll: { paddingHorizontal: 20, paddingBottom: 24, gap: 12 },
+  label: { fontFamily: fonts.heavy, fontSize: 16, marginTop: 4 },
+  types: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  type: { width: '31%', borderRadius: 16, borderWidth: 1.5, alignItems: 'center', paddingVertical: 10, gap: 4 },
+  typeIcon: { width: 42, height: 28, resizeMode: 'contain' },
+  typeLabel: { fontFamily: fonts.heavy, fontSize: 13 },
+  segment: { flexDirection: 'row', borderRadius: 999, padding: 4 },
+  segmentItem: { flex: 1, borderRadius: 999, alignItems: 'center', paddingVertical: 10 },
+  segmentText: { fontFamily: fonts.heavy, fontSize: 15 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  colours: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  colour: { alignItems: 'center', width: 52, gap: 4 },
+  swatch: { width: 32, height: 32, borderRadius: 16 },
+  colourName: { fontFamily: fonts.semibold, fontSize: 11 },
+  checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  box: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  tick: { color: palette.white, fontFamily: fonts.heavy, fontSize: 14 },
+  checkLabel: { flex: 1, fontFamily: fonts.semibold, fontSize: 15 },
+  mapWrap: { height: 160, borderRadius: 18, overflow: 'hidden' },
+  map: { flex: 1 },
+});

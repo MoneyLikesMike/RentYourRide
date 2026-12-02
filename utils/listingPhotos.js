@@ -32,6 +32,9 @@ export function normalizeListingMedia(photo) {
     ...(photo.step != null ? { step: photo.step } : {}),
     ...(photo.label ? { label: photo.label } : {}),
     ...(photo.mimeType ? { mimeType: photo.mimeType } : {}),
+    ...(photo.slot ? { slot: photo.slot } : {}),
+    ...(photo.order != null ? { order: photo.order } : {}),
+    ...(photo.durationSec != null ? { durationSec: photo.durationSec } : {}),
   };
 }
 
@@ -120,6 +123,9 @@ export async function syncListingPhotos(listingId, photos) {
         name: `${isVideo ? 'video' : 'photo'}-${Date.now()}.${ext}`,
         type: mimeType,
         mediaType: type,
+        slot: normalized.slot,
+        order: normalized.order,
+        durationSec: normalized.durationSec,
       });
       if (res?.listing) lastListing = res.listing;
       const remoteUri = res?.uri || '';
@@ -127,6 +133,9 @@ export async function syncListingPhotos(listingId, photos) {
         uri: remoteUri || uri,
         type,
         ...(normalized.thumbnailUri ? { thumbnailUri: normalized.thumbnailUri } : {}),
+        ...(normalized.slot ? { slot: normalized.slot } : {}),
+        ...(normalized.order != null ? { order: normalized.order } : {}),
+        ...(normalized.durationSec != null ? { durationSec: normalized.durationSec } : {}),
       });
     } catch (err) {
       // Do not keep uploading after a hard reject (size/MIME/cap) — listing already
@@ -134,7 +143,7 @@ export async function syncListingPhotos(listingId, photos) {
       const msg =
         err?.message ||
         (isVideo
-          ? 'Could not upload video. Use a clip under 60 MB and 1 minute.'
+          ? 'Could not upload video. Use a clip under 50 MB and 30 seconds.'
           : 'Could not upload photo. Try again.');
       const e = new Error(msg);
       e.partialListing = lastListing

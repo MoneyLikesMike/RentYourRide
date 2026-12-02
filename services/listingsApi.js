@@ -84,9 +84,10 @@ export async function hostUploadListingPhoto(id, file) {
     name: file.name || 'photo.jpg',
     type: file.type || 'image/jpeg',
   });
-  if (file.mediaType) {
-    form.append('mediaType', file.mediaType);
-  }
+  if (file.mediaType) form.append('mediaType', file.mediaType);
+  if (file.slot) form.append('slot', file.slot);
+  if (file.order != null) form.append('order', String(file.order));
+  if (file.durationSec != null) form.append('durationSec', String(file.durationSec));
   return apiFetch(`/v1/host/listings/${encodeURIComponent(id)}/photos`, {
     method: 'POST',
     formData: form,
