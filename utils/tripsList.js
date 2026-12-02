@@ -1,4 +1,4 @@
-import { getHostNetEarnings } from './hostBookingEarnings';
+import { getHostNetEarnings, hostAfterTripDollars } from './hostBookingEarnings';
 import { listingCoverUri } from './listingPhotos';
 import { formatTripRangeShort, rideTimeZone, tripWallDate } from './tripLocalDate';
 
@@ -191,11 +191,19 @@ export function guestNeedsReview(booking) {
 
 export function hostEarnedDollars(booking) {
   if (booking?.status !== 'completed') return null;
-  if (booking?.hostReceiveCents != null && Number.isFinite(Number(booking.hostReceiveCents))) {
-    return Number(booking.hostReceiveCents) / 100;
-  }
-  const net = getHostNetEarnings(booking);
-  return Number.isFinite(net) ? net : null;
+  const trip = booking?.hostReceiveCents != null && Number.isFinite(Number(booking.hostReceiveCents))
+    ? Number(booking.hostReceiveCents) / 100
+    : getHostNetEarnings(booking);
+  if (!Number.isFinite(trip)) return null;
+  return trip + hostAfterTripDollars(booking);
+}
+
+/** Return day has passed and the host never closed the trip. */
+export function returnWasDue(booking, now = Date.now()) {
+  if (isPastTrip(booking)) return false;
+  const end = tripWallDate(booking?.bookingDates, 'end', booking?.listingSnapshot);
+  const today = todayWall(now, booking);
+  return !!(end && dayNumber(end) < dayNumber(today));
 }
 
 export function formatMoney(dollars) {

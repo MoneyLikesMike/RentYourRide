@@ -186,11 +186,31 @@ export class PayoutsService {
       };
     }
     const acct = await this.stripe.accounts.retrieve(user.stripeConnectAccountId);
+    const payoutLabel = await this.payoutDestinationLabel(user.stripeConnectAccountId);
     return {
       onboarded: acct.details_submitted === true,
       detailsSubmitted: acct.details_submitted === true,
       payoutsEnabled: acct.payouts_enabled === true,
+      payoutLabel,
     };
+  }
+
+  private async payoutDestinationLabel(accountId: string): Promise<string | null> {
+    if (!this.stripe) return null;
+    try {
+      const banks = await this.stripe.accounts.listExternalAccounts(accountId, { object: 'bank_account', limit: 1 });
+      const bank = banks.data[0] as Stripe.BankAccount | undefined;
+      if (bank?.last4) return `bank ending ${bank.last4}`;
+      const cards = await this.stripe.accounts.listExternalAccounts(accountId, { object: 'card', limit: 1 });
+      const card = cards.data[0] as Stripe.Card | undefined;
+      if (card?.last4) {
+        const brand = card.brand ? `${card.brand.charAt(0).toUpperCase()}${card.brand.slice(1)}` : 'Card';
+        return `${brand} ending ${card.last4}`;
+      }
+    } catch {
+      return null;
+    }
+    return null;
   }
 
   async summary(userId: string) {

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,11 +7,13 @@ import useTripBooking from '../components/trips/useTripBooking';
 import { fonts, palette, shadow, useThemeColors } from '../constants/theme';
 import { useGuestBookings } from '../context/GuestBookingsContext';
 import { openCrispChat } from '../services/crispChat';
-import { getHostEarningsBreakdown } from '../utils/hostBookingEarnings';
+import { getHostEarningsBreakdown, hostAfterTripDollars, hostAfterTripRows } from '../utils/hostBookingEarnings';
+import * as bookingsApi from '../services/bookingsApi';
+import { payoutsAccountStatus } from '../services/payoutsApi';
 import { openBookingChat } from '../utils/openBookingChat';
 import { navigateToUserProfile } from '../utils/navigateRootStack';
 import { rideTimeZone, tripWallDate } from '../utils/tripLocalDate';
-import { displayTitle, formatReplyLeft, isPastTrip, modelName, personName, replyRemainingMs, tripPhoto } from '../utils/tripsList';
+import { displayTitle, formatReplyLeft, isPastTrip, modelName, openTripNote, personName, replyRemainingMs, returnWasDue, tripPhoto } from '../utils/tripsList';
 import { backFromTrip } from '../utils/tripNavigation';
 import ClosedTrip from '../components/trips/ClosedTrip';
 import { formatAddressLine } from '../utils/formatAddress';
@@ -88,6 +90,22 @@ function tripStarted(status) {
   return STARTED.includes(status);
 }
 
+function payoutDetail(booking, payoutLabel) {
+  if (booking?.status !== 'completed') return 'Paid out the day after the trip ends';
+  const transferredAt = Number(booking?.hostTransferredAt);
+  const transferred = Boolean(booking?.hostTransferId) || (Number.isFinite(transferredAt) && transferredAt > 0);
+  if (!transferred) return 'Payout pending: finish payout setup';
+  const when = Number.isFinite(transferredAt) && transferredAt > 0
+    ? transferredAt
+    : Number(booking?.bookingDates?.end) + 24 * 60 * 60 * 1000;
+  const zone = rideTimeZone(booking?.bookingDates, booking?.listingSnapshot);
+  const date = Number.isFinite(when) && when > 0
+    ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: zone }).format(new Date(when))
+    : '';
+  const paid = date ? `Paid out ${date}` : 'Paid out';
+  return payoutLabel ? `${paid} · ${payoutLabel}` : paid;
+}
+
 export default function HostBookingDetailsScreen({ navigation, route }) {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
@@ -100,6 +118,19 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
   const tripNo = `RYR-${String(booking?.id || '4893').replace(/-/g, '').slice(0, 4).toUpperCase()}`;
   const extras = Array.isArray(booking?.extras) ? booking.extras : [];
   const earnings = useMemo(() => (booking ? getHostEarningsBreakdown(booking) : { serviceFee: 0, net: 0 }), [booking]);
+  const chargeRows = booking ? hostAfterTripRows(booking) : [];
+  const youEarn = earnings.net + (booking ? hostAfterTripDollars(booking) : 0);
+  const overdue = booking ? returnWasDue(booking) : false;
+  const [payoutLabel, setPayoutLabel] = useState('');
+  const [closing, setClosing] = useState(false);
+  useEffect(() => {
+    if (preview || booking?.status !== 'completed') return undefined;
+    let live = true;
+    payoutsAccountStatus()
+      .then((status) => { if (live && status?.payoutLabel) setPayoutLabel(status.payoutLabel); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [preview, booking?.status, booking?.id]);
   const days = Number(booking?.pricing?.tripDays || 2);
   const rate = Number(booking?.pricing?.pricePerDay || 0);
   const tripAmount = Number(booking?.pricing?.discountedTripSubtotal || rate * days);
@@ -139,8 +170,8 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
           </Pressable>
         </View>
         <View style={[styles.sheet, { backgroundColor: colors.background }]}>
-          <View style={[styles.chip, { backgroundColor: palette.mint }]}>
-            <Text style={[styles.chipLabel, { color: palette.deepTeal }]}>{chipFor(booking)}</Text>
+          <View style={[styles.chip, { backgroundColor: overdue ? palette.yellow : palette.mint }]}>
+            <Text style={[styles.chipLabel, { color: overdue ? palette.nightRoad : palette.deepTeal }]}>{overdue ? openTripNote(booking) : chipFor(booking)}</Text>
           </View>
           <Text style={[styles.title, { color: colors.text }]}>{`${guest}’s trip`}</Text>
           <Text style={[styles.meta, { color: colors.textSecondary }]}>{`${ride} · ${range(booking)} · Trip #${tripNo}`}</Text>
@@ -178,7 +209,7 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
             <Text style={[styles.section, { color: colors.text }]}>Handover</Text>
             <Row icon="key-outline" kicker="Pickup" title={when(booking, 'start')} detail={formatAddressLine(booking.pickupAddress) || 'At your pickup spot'} />
             <Row icon="location-outline" kicker="Return" title={when(booking, 'end')} detail={booking.dropoffAddress && booking.dropoffAddress !== booking.pickupAddress ? (formatAddressLine(booking.dropoffAddress) || 'Same spot') : 'Same spot'} />
-            {tripStarted(booking.status) || isPastTrip(booking) ? null : (
+            {tripStarted(booking.status) || isPastTrip(booking) || overdue ? null : (
               <View style={[styles.note, { backgroundColor: colors.fill }]}>
                 <Text style={[styles.noteText, { color: colors.text }]}>{`On the day, you and ${guest} do check-in together: photos, agreement, keys. It takes about 5 minutes.`}</Text>
               </View>
@@ -202,11 +233,19 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
             {extras.map((extra) => (
               <Money key={`earn-${extra.key || extra.label}`} label={EXTRA[extra.key]?.label || extra.label || 'Extra'} detail="Extras are paid to you in full" amount={cents(extra.amount)} />
             ))}
-            <View style={[styles.hairline, { backgroundColor: colors.separator }]} />
-            <Money label="You earn" detail="Paid out the day after the trip ends" amount={cents(earnings.net)} strong />
-            {booking?.afterTripCharges?.payoutStatus === 'pending' || booking?.afterTripCharges?.payoutStatus === 'support' ? (
-              <Text style={[styles.noteText, { color: colors.textSecondary }]}>Payout pending: finish payout setup</Text>
+            {chargeRows.length ? (
+              <>
+                <Text style={[styles.section, { color: colors.text }]}>After-trip charges</Text>
+                {chargeRows.map((row) => (
+                  <Money key={`${row.label}-${row.amount}`} label={row.label} amount={cents(row.amount)} />
+                ))}
+                {['pending', 'support'].includes(String(booking?.afterTripCharges?.payoutStatus || '')) ? (
+                  <Text style={[styles.noteText, { color: colors.textSecondary }]}>Payout pending</Text>
+                ) : null}
+              </>
             ) : null}
+            <View style={[styles.hairline, { backgroundColor: colors.separator }]} />
+            <Money label="You earn" detail={payoutDetail(booking, payoutLabel)} amount={cents(youEarn)} strong />
             <Text style={styles.link} onPress={() => navigation.navigate('PayoutsDashboardScreen')}>Payout details</Text>
           </View>
 
@@ -220,7 +259,7 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
           {booking.status === 'checkout_pending' ? (
             <Button label="Inspect the return" onPress={() => navigation.navigate('HostReturnInspectionScreen', { bookingId: booking.id })} />
           ) : null}
-          {!pending && !extension && !(booking.hostCheckInPhotos || []).length && ['confirmed', 'checkin_pending', 'active', 'extended', 'extension_declined'].includes(booking.status) ? (
+          {!pending && !extension && !overdue && !(booking.hostCheckInPhotos || []).length && ['confirmed', 'checkin_pending', 'active', 'extended', 'extension_declined'].includes(booking.status) ? (
             <Button label="Start check-in" onPress={() => navigation.navigate('HostCheckInScreen', { bookingId: booking.id })} />
           ) : null}
           {pending ? <Button label="Accept" onPress={async () => { await acceptGuestBooking(booking.id); backFromTrip(navigation); }} /> : null}
@@ -233,7 +272,20 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
             { text: 'Keep', style: 'cancel' },
             { text: 'Decline', style: 'destructive', onPress: async () => { await respondExtension(booking.id, false); backFromTrip(navigation); } },
           ])} /> : null}
-          {pending || tripStarted(booking.status) ? null : (
+          {overdue ? (
+            <Button label={closing ? 'Closing…' : 'Close this trip'} onPress={async () => {
+              if (closing) return;
+              setClosing(true);
+              try {
+                await bookingsApi.submitAfterTripCharges(booking.id, []);
+                navigation.replace('HostTripClosedScreen', { bookingId: booking.id, noCharges: true, hostCents: 0, items: [] });
+              } catch (err) {
+                setClosing(false);
+                Alert.alert('Could not close this trip', err?.message || 'Try again.');
+              }
+            }} />
+          ) : null}
+          {pending || tripStarted(booking.status) || overdue ? null : (
             <Pressable onPress={() => navigation.navigate('CancelTripScreen', { bookingId: booking.id })}>
               <Text style={[styles.cancel, { color: colors.error }]}>Cancel this booking</Text>
             </Pressable>

@@ -1429,6 +1429,10 @@ export class BookingsService {
   }
 
   async submitAfterTripCharges(hostId: string, bookingId: string, items: ChargeSelection[]) {
+    if (!items.length) {
+      const closed = await this.closeOverdueTripWithNoCharges(hostId, bookingId);
+      if (closed) return closed;
+    }
     const { booking, facts } = await this.chargeContext(hostId, bookingId);
     const existing = (booking.lifecycle?.afterTripCharges || null) as { status?: string } | null;
     const already = existing?.status === 'none'
@@ -1644,6 +1648,44 @@ export class BookingsService {
       );
     }
     return outcome;
+  }
+
+  /**
+   * A trip whose return day has passed can be closed with no charges even when
+   * it never reached checkout and the 24-hour charge window has shut.
+   */
+  private async closeOverdueTripWithNoCharges(hostId: string, bookingId: string) {
+    const booking = await this.bookingsRepo.findOne({ where: { id: bookingId } });
+    if (!booking) throw new NotFoundException('Booking not found');
+    if (booking.hostUserId !== hostId) throw new ForbiddenException();
+    const existing = (booking.lifecycle?.afterTripCharges || null) as { status?: string } | null;
+    const already = existing?.status === 'none'
+      || existing?.status === 'charged'
+      || existing?.status === 'declined'
+      || existing?.status === 'support'
+      || existing?.status === 'refunded'
+      || existing?.status === 'partially_refunded';
+    if (already) return { ...existing, alreadySent: true };
+    const closable = ['confirmed', 'checkin_pending', 'active', 'extended', 'extension_declined', 'checkout_pending'];
+    const due = Number((booking.bookingDates as { end?: number })?.end);
+    const overdue = closable.includes(booking.status) && Number.isFinite(due) && due > 0 && due < Date.now();
+    if (!overdue) return null;
+    const now = Date.now();
+    const life = { ...(booking.lifecycle ?? {}) } as Record<string, unknown>;
+    booking.status = 'completed';
+    if (life.hostCheckoutTripEndedAt == null) life.hostCheckoutTripEndedAt = now;
+    const record = {
+      items: [],
+      status: 'none' as const,
+      closedAt: now,
+      hostCents: 0,
+      guestCents: 0,
+      processingCents: 0,
+      tripFeeCents: 0,
+    };
+    booking.lifecycle = { ...life, afterTripCharges: record };
+    await this.bookingsRepo.save(booking);
+    return record;
   }
 
   private async chargeContext(hostId: string, bookingId: string) {

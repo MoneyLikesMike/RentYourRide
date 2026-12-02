@@ -34,6 +34,37 @@ export function getHostNetEarnings(booking) {
   return getHostEarningsBreakdown(booking).net;
 }
 
+/** Host share of after-trip charges, in dollars. A full refund counts as nothing. */
+export function hostAfterTripDollars(booking) {
+  const charges = booking?.afterTripCharges;
+  const status = String(charges?.status || '');
+  if (!charges || status === 'none' || status === 'refunded') return 0;
+  const direct = Number(charges.hostCents);
+  if (Number.isFinite(direct) && direct > 0) return direct / 100;
+  const items = Array.isArray(charges.items) ? charges.items : [];
+  const summed = items.reduce((sum, item) => sum + Math.max(0, Number(item?.hostCents) || 0), 0);
+  return summed / 100;
+}
+
+/** Fuel $20 and the $10 inconvenience fee as separate rows when the charge bundled them. */
+export function hostAfterTripRows(booking) {
+  const items = Array.isArray(booking?.afterTripCharges?.items) ? booking.afterTripCharges.items : [];
+  const rows = [];
+  items.forEach((item) => {
+    const hostCents = Number(item?.hostCents ?? item?.guestCents ?? 0);
+    if (!(hostCents > 0)) return;
+    const match = String(item?.detail || '').match(/\+\s*\$(\d+(?:\.\d+)?)/);
+    const fee = match ? Math.round(Number(match[1]) * 100) : 0;
+    if (fee > 0 && hostCents > fee) {
+      rows.push({ label: item.label || 'Charge', amount: (hostCents - fee) / 100 });
+      rows.push({ label: 'Inconvenience fee', amount: fee / 100 });
+    } else {
+      rows.push({ label: item.label || 'Charge', amount: hostCents / 100 });
+    }
+  });
+  return rows;
+}
+
 const DAY = 24 * 60 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
 
