@@ -31,6 +31,21 @@ import RefundArt from '../components/illustrations/RefundArt';
 import ReportSentArt from '../components/illustrations/ReportSentArt';
 import ReviewSentArt from '../components/illustrations/ReviewSentArt';
 import HostTripClosedArt from '../components/illustrations/HostTripClosedArt';
+import EarnArt from '../components/illustrations/EarnArt';
+import VinScanArt from '../components/illustrations/VinScanArt';
+import SmartPriceArt from '../components/illustrations/SmartPriceArt';
+import RequestAcceptedArt from '../components/illustrations/RequestAcceptedArt';
+import RequestDeclinedArt from '../components/illustrations/RequestDeclinedArt';
+import PayoutsReadyArt from '../components/illustrations/PayoutsReadyArt';
+import ListingLiveArt from '../components/illustrations/ListingLiveArt';
+import HostStepHeader from '../components/ui/HostStepHeader';
+import SwitchRow from '../components/ui/SwitchRow';
+import MoneyField from '../components/ui/MoneyField';
+import ChoiceChips from '../components/ui/ChoiceChips';
+import ExplainBox from '../components/ui/ExplainBox';
+import EarnLine from '../components/ui/EarnLine';
+import GuestCard from '../components/ui/GuestCard';
+import MonthCalendar from '../components/ui/MonthCalendar';
 import { fonts, radius, spacing, type as typeScale, useThemeColors } from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
 import { openBookingPush } from '../navigation/navigationRef';
@@ -92,6 +107,24 @@ const NOTIFICATION_TAPS = [
   { type: 'inspection_ready', trip: 'current', label: 'Michael returned your Section 3 QA Ride. Anything to charge?', role: 'host' },
 ];
 
+const HOST_SCENES = [
+  { key: 'earn', title: 'Earn estimate', subtitle: 'Hosts with an SUV like yours.', Art: EarnArt, artProps: { amount: '$1,240 a month' } },
+  { key: 'vin', title: 'VIN found', subtitle: '2017 Ford Escape.', Art: VinScanArt },
+  { key: 'smart', title: 'Smart price', subtitle: 'Below the big rental agencies.', Art: SmartPriceArt, artProps: { agencies: [{ label: 'Agency A', price: 72 }, { label: 'Agency B', price: 69 }, { label: 'Agency C', price: 66 }], you: 59 } },
+  { key: 'accepted', title: 'Trip confirmed', subtitle: 'Dec 4 – 6 is blocked.', Art: RequestAcceptedArt, chips: [{ label: 'Dec 4 – 6 blocked' }, { label: 'You earn $347.00' }] },
+  { key: 'declined', title: 'Request declined', subtitle: 'Amara isn\'t charged.', Art: RequestDeclinedArt },
+  { key: 'payouts', title: 'Payouts are set up', subtitle: 'Earnings go to your bank.', Art: PayoutsReadyArt, chips: [{ label: 'Verified by Stripe' }] },
+  { key: 'live', title: 'You\'re live', subtitle: 'Guests in Winnipeg can see it.', Art: ListingLiveArt, chips: [{ label: 'Instant book on' }] },
+];
+const HOST_TRIPS = [
+  { id: 'jordan', guestFirstName: 'Jordan', start: '2026-12-12', end: '2026-12-14' },
+  { id: 'priya', guestFirstName: 'Priya', start: '2026-12-14', end: '2026-12-16' },
+];
+const HOST_BLOCKED = ['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24'];
+const HOST_PRICES = Object.fromEntries(
+  Array.from({ length: 31 }, (_, index) => [`2026-12-${String(index + 1).padStart(2, '0')}`, 54 + ((index + 1) % 4) * 4]),
+);
+
 const PREVIEW_TABS = [
   { key: 'home', name: 'HomeTab' },
   { key: 'trips', name: 'RentalManagerScreen' },
@@ -120,6 +153,9 @@ export default function RedesignUiKitScreen({ navigation, route }) {
   const [role, setRole] = useState('guest');
   const [when, setWhen] = useState('upcoming');
   const [fuelOn, setFuelOn] = useState(true);
+  const [smartOn, setSmartOn] = useState(true);
+  const [dailyPrice, setDailyPrice] = useState('58');
+  const [notice, setNotice] = useState('30');
   const [sceneKey, setSceneKey] = useState(route?.params?.scene || null);
   const [playId, setPlayId] = useState(0);
 
@@ -147,10 +183,10 @@ export default function RedesignUiKitScreen({ navigation, route }) {
     navigation.replace(isAuthenticated ? 'MainTabs' : 'Welcome');
   };
 
-  const scene = TRIP_SCENES.find((item) => item.key === sceneKey);
+  const scene = [...TRIP_SCENES, ...HOST_SCENES].find((item) => item.key === sceneKey);
   const openScene = (key) => {
     setSceneKey(key);
-    if (key === 'complete' || key === 'approved' || key === 'review') {
+    if (key === 'complete' || key === 'approved' || key === 'review' || key === 'accepted' || key === 'live') {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     }
   };
@@ -401,6 +437,68 @@ export default function RedesignUiKitScreen({ navigation, route }) {
           />
           <StatChips chips={[{ label: '438 km' }, { label: 'Dec 26 – 27' }, { label: '$186' }]} />
           {TRIP_SCENES.map((item) => (
+            <Button key={item.key} label={item.title} variant="secondary" onPress={() => openScene(item.key)} />
+          ))}
+        </Animated.View>
+
+        <Animated.View style={[buttonsRise, styles.stack]}>
+          <TitleBlock title="Hosting" subtitle="Shared pieces and the seven scenes, in light and dark." />
+          <HostStepHeader step={4} total={8} label="Price" onBack={() => {}} onSaveExit={() => {}} />
+          <SwitchRow
+            title="Smart pricing"
+            detail="Stays below the big rental agencies in Winnipeg"
+            value={smartOn}
+            onValueChange={setSmartOn}
+            icon={<Ionicons name="trending-up" size={22} color={colors.text} />}
+          >
+            <MoneyField label="Never below" value={dailyPrice} onChangeText={setDailyPrice} suffix="/day" />
+          </SwitchRow>
+          <ChoiceChips
+            options={[
+              { key: '0', label: 'Right away' },
+              { key: '30', label: '30 min' },
+              { key: '60', label: '1 hour' },
+              { key: '180', label: '3 hours' },
+            ]}
+            value={notice}
+            onChange={setNotice}
+          />
+          <ExplainBox
+            title="Why go 24 hours?"
+            points={['Early flights and late arrivals can book', 'Shows up in more searches']}
+          />
+          <EarnLine
+            guests="$54 – $66 / day"
+            guestsDetail="Plus the 10% trip fee"
+            earn="$40.50 – $49.50 / day"
+            earnDetail="After the 25% Rent Your Ride fee"
+          />
+          <GuestCard
+            name="Amara"
+            rating="4.9"
+            trips={6}
+            joinedYear={2024}
+            verified={['Licence verified', 'Phone', 'Email']}
+            message="I'll be there at 10."
+            quote="Returned the ride clean and on time."
+            onMessage={() => {}}
+            onProfile={() => {}}
+          />
+          <MonthCalendar
+            month="2026-12"
+            today="2026-12-02"
+            trips={HOST_TRIPS}
+            blocked={HOST_BLOCKED}
+            prices={HOST_PRICES}
+          />
+          <MonthCalendar
+            size="small"
+            month="2026-12"
+            today="2026-12-02"
+            trips={HOST_TRIPS}
+            blocked={HOST_BLOCKED}
+          />
+          {HOST_SCENES.map((item) => (
             <Button key={item.key} label={item.title} variant="secondary" onPress={() => openScene(item.key)} />
           ))}
         </Animated.View>
