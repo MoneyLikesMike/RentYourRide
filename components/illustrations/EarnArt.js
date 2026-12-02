@@ -51,13 +51,6 @@ export default function EarnArt({ amount = '$1,240 a month' }) {
     const scale = bump ? 1.06 : 1;
     return { transform: [{ translateX: 206 }, { translateY: 104 }, { scale }, { translateX: -206 }, { translateY: -104 }] };
   });
-  const chipProps = useAnimatedProps(() => {
-    if (clock.reduced.value) return { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] };
-    const p = clock.now.value / LOOP;
-    const pop = p >= 0.64 && p < 0.72 ? 0.92 + ((p - 0.64) / 0.08) * 0.08 : 1;
-    return { opacity: 1, transform: [{ translateY: 0 }, { scale: pop }] };
-  });
-
   return (
     <SceneFrame spin={stage.spin} tw={stage.tw} sparks={SPARKS}>
       <AnimatedPath d="M70 182 H210" stroke={TEAL} strokeWidth={3} strokeLinecap="round" strokeDasharray="18 16" animatedProps={roadProps} />
@@ -75,10 +68,8 @@ export default function EarnArt({ amount = '$1,240 a month' }) {
         <Circle cx="226" cy="109" r="4.5" fill={YELLOW} />
       </AnimatedG>
       <G transform="translate(206 36)">
-        <AnimatedG animatedProps={chipProps}>
-          <Rect x="-68" y="-14" width="136" height="28" rx="14" fill={WHITE} />
-          <SvgText x="0" y="5" textAnchor="middle" fontFamily={fonts.heavy} fontSize="12" fill={DEEP}>{amount}</SvgText>
-        </AnimatedG>
+        <Rect x="-68" y="-14" width="136" height="28" rx="14" fill={WHITE} />
+        <SvgText x="0" y="5" textAnchor="middle" fontFamily={fonts.heavy} fontSize="12" fill={DEEP}>{amount}</SvgText>
       </G>
       <Ellipse cx="140" cy="177" rx="40" ry="4" fill={INK} opacity={0.1} />
       <AnimatedG animatedProps={bobProps}>
