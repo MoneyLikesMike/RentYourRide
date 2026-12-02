@@ -20,6 +20,7 @@ import { TeamModule } from './team/team.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { MailerliteModule } from './mailerlite/mailerlite.module';
 import { OpsModule } from './ops/ops.module';
+import { CityRequestsModule } from './city-requests/city-requests.module';
 
 @Module({
   imports: [
@@ -65,6 +66,7 @@ import { OpsModule } from './ops/ops.module';
     AdminModule,
     ArticlesModule,
     TeamModule,
+    CityRequestsModule,
   ],
 })
 export class AppModule {}

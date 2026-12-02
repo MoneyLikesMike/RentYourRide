@@ -12,19 +12,23 @@ import { AdminListingsService } from './admin-listings.service';
 import { AdminGuard } from '../common/admin.guard';
 import { AuthModule } from '../auth/auth.module';
 import { DiditModule } from '../didit/didit.module';
+import { CityRequestsModule } from '../city-requests/city-requests.module';
 import { BookingsModule } from '../bookings/bookings.module';
+import { AdminCityRequestsController } from './admin-city-requests.controller';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([UserEntity, BookingEntity, ListingEntity]),
     AuthModule,
     DiditModule,
+    CityRequestsModule,
     BookingsModule,
   ],
   controllers: [
     AdminUsersController,
     AdminBookingsController,
     AdminListingsController,
+    AdminCityRequestsController,
   ],
   providers: [
     AdminUsersService,

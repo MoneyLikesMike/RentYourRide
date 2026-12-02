@@ -17,6 +17,7 @@ export * from './notification-dispatch-log.entity';
 export * from './notification-dispatch-claim.entity';
 export * from './in-app-notification.entity';
 export * from './sms-outbox.entity';
+export * from './city-request.entity';
 
 import { UserEntity } from './user.entity';
 import { RefreshTokenEntity } from './refresh-token.entity';
@@ -37,6 +38,7 @@ import { NotificationDispatchLogEntity } from './notification-dispatch-log.entit
 import { NotificationDispatchClaimEntity } from './notification-dispatch-claim.entity';
 import { InAppNotificationEntity } from './in-app-notification.entity';
 import { SmsOutboxEntity } from './sms-outbox.entity';
+import { CityRequestEntity } from './city-request.entity';
 
 export const entities = [
   UserEntity,
@@ -58,4 +60,5 @@ export const entities = [
   NotificationDispatchClaimEntity,
   InAppNotificationEntity,
   SmsOutboxEntity,
+  CityRequestEntity,
 ];
