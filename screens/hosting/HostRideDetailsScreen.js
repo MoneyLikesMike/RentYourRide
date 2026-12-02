@@ -93,7 +93,7 @@ export default function HostRideDetailsScreen({ navigation, route }) {
       )}
     >
       <ScrollView style={styles.flex} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        <ScreenTitle title="Tell us about it" subtitle="Guests see the type, and the plate stays on the agreement." />
+        <ScreenTitle title="Tell us about it" subtitle="Guests filter by these, so get them right." />
         <Text style={[styles.label, { color: colors.text }]}>Type</Text>
         <View style={styles.types}>
           {TYPES.map(([label, value, icon]) => {
@@ -124,7 +124,11 @@ export default function HostRideDetailsScreen({ navigation, route }) {
         <View style={styles.colours}>
           {COLOURS.map(([name, swatch]) => (
             <Pressable key={name} onPress={() => setColor(name)} style={styles.colour}>
-              <View style={[styles.swatch, { backgroundColor: swatch, borderColor: color === name ? palette.teal : colors.separator, borderWidth: color === name ? 2 : 1 }]} />
+              <View style={[styles.swatch, {
+                backgroundColor: swatch,
+                borderColor: color === name ? palette.teal : name === 'Black' && colors.background === palette.nightRoad ? '#E7EEEE' : colors.separator,
+                borderWidth: color === name ? 2 : name === 'Black' && colors.background === palette.nightRoad ? 1.5 : 1,
+              }]} />
               <Text style={[styles.colourName, { color: colors.textSecondary }]}>{name}</Text>
             </Pressable>
           ))}
@@ -172,10 +176,10 @@ const styles = StyleSheet.create({
   segmentItem: { flex: 1, borderRadius: 999, alignItems: 'center', paddingVertical: 10 },
   segmentText: { fontFamily: fonts.heavy, fontSize: 15 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  colours: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  colour: { alignItems: 'center', width: 52, gap: 4 },
-  swatch: { width: 32, height: 32, borderRadius: 16 },
-  colourName: { fontFamily: fonts.semibold, fontSize: 11 },
+  colours: { flexDirection: 'row', justifyContent: 'space-between' },
+  colour: { alignItems: 'center', flex: 1, gap: 4 },
+  swatch: { width: 22, height: 22, borderRadius: 11 },
+  colourName: { fontFamily: fonts.semibold, fontSize: 9 },
   checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   box: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   tick: { color: palette.white, fontFamily: fonts.heavy, fontSize: 14 },

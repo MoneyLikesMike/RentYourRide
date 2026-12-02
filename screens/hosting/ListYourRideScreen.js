@@ -84,7 +84,7 @@ export default function ListYourRideScreen({ navigation, route }) {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   flex: { flex: 1 },
-  close: { paddingHorizontal: 20 },
+  close: { paddingHorizontal: 20, marginBottom: 16 },
   scroll: { paddingHorizontal: 20, paddingBottom: 16, gap: 14 },
   art: { alignItems: 'center' },
   stepper: {

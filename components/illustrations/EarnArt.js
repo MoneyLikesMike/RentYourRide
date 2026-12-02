@@ -54,9 +54,8 @@ export default function EarnArt({ amount = '$1,240 a month' }) {
   const chipProps = useAnimatedProps(() => {
     if (clock.reduced.value) return { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] };
     const p = clock.now.value / LOOP;
-    if (p < 0.64 || p > 0.98) return { opacity: 0, transform: [{ translateY: 8 }, { scale: 0.7 }] };
-    const shown = p >= 0.72;
-    return { opacity: shown ? 1 : (p - 0.64) / 0.08, transform: [{ translateY: shown ? 0 : 4 }, { scale: shown ? 1 : 0.85 }] };
+    const pop = p >= 0.64 && p < 0.72 ? 0.92 + ((p - 0.64) / 0.08) * 0.08 : 1;
+    return { opacity: 1, transform: [{ translateY: 0 }, { scale: pop }] };
   });
 
   return (
@@ -77,8 +76,8 @@ export default function EarnArt({ amount = '$1,240 a month' }) {
       </AnimatedG>
       <G transform="translate(206 36)">
         <AnimatedG animatedProps={chipProps}>
-          <Rect x="-58" y="-14" width="116" height="28" rx="14" fill={WHITE} />
-          <SvgText x="0" y="5" textAnchor="middle" fontFamily={fonts.heavy} fontSize="12.5" fill={DEEP}>{amount}</SvgText>
+          <Rect x="-68" y="-14" width="136" height="28" rx="14" fill={WHITE} />
+          <SvgText x="0" y="5" textAnchor="middle" fontFamily={fonts.heavy} fontSize="12" fill={DEEP}>{amount}</SvgText>
         </AnimatedG>
       </G>
       <Ellipse cx="140" cy="177" rx="40" ry="4" fill={INK} opacity={0.1} />

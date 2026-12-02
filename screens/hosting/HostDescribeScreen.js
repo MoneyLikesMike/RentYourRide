@@ -11,6 +11,21 @@ import { HostingStep, ScreenTitle } from './hostingSteps';
 
 const MAX = 1000;
 
+const FEATURE_LABELS = {
+  navigation: 'Navigation',
+  remoteStart: 'Remote start',
+  backUpCamera: 'Back-up camera',
+  audioInput: 'Audio input',
+  usb: 'USB',
+  bluetooth: 'Bluetooth',
+  petFriendly: 'Pet friendly',
+  convertible: 'Convertible',
+  sunroof: 'Sunroof',
+  heatedSeats: 'Heated seats',
+  snowTires: 'Snow tires',
+  allWheelDrive: 'All-wheel drive',
+};
+
 export default function HostDescribeScreen({ navigation }) {
   const colors = useThemeColors();
   const { draft } = useListings();
@@ -56,7 +71,7 @@ export default function HostDescribeScreen({ navigation }) {
       )}
     >
       <ScrollView style={styles.flex} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        <ScreenTitle title="Describe the ride" subtitle="What a guest should know before they book." />
+        <ScreenTitle title="Describe it" subtitle="What makes it great, what's included, and how handover works." />
         <View style={[styles.field, { backgroundColor: colors.fill }]}>
           <TextInput
             value={description}
@@ -75,7 +90,7 @@ export default function HostDescribeScreen({ navigation }) {
             return (
               <Pressable key={feature.key} onPress={() => toggle(feature.key)} style={[styles.feature, { backgroundColor: on ? colors.tinted : colors.fill, borderColor: on ? palette.teal : 'transparent' }]}>
                 <Image source={feature.icon} style={styles.icon} />
-                <Text style={[styles.featureLabel, { color: colors.text }]}>{feature.label}</Text>
+                <Text style={[styles.featureLabel, { color: colors.text }]}>{FEATURE_LABELS[feature.key] || feature.label}</Text>
                 {on ? <Ionicons name="checkmark-circle" size={16} color={palette.teal} /> : null}
               </Pressable>
             );
@@ -106,7 +121,7 @@ const styles = StyleSheet.create({
   section: { fontFamily: fonts.heavy, fontSize: 18, marginTop: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   feature: { width: '31%', minHeight: 92, borderRadius: 16, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', padding: 8, gap: 6 },
-  icon: { width: 28, height: 28, resizeMode: 'contain' },
-  featureLabel: { fontFamily: fonts.heavy, fontSize: 10, textAlign: 'center' },
+  icon: { width: 30, height: 30, resizeMode: 'contain' },
+  featureLabel: { fontFamily: fonts.heavy, fontSize: 11, textAlign: 'center' },
   note: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, marginTop: 4 },
 });
