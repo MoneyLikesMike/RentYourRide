@@ -1,18 +1,23 @@
 import {
   BadGatewayException,
+  Inject,
   Injectable,
   Logger,
+  NotFoundException,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DiditWebhookEventEntity } from '../entities/didit-webhook-event.entity';
 import { UsersService } from '../users/users.service';
 import { DIDIT_LICENSE_WORKFLOW_ID, DIDIT_VERIFICATION_API } from './didit.constants';
+import { diditSimulationAllowed } from './didit-simulation';
 import { verifyDiditWebhookSignature } from './didit-webhook.utils';
 import { NotificationsService } from '../notifications/notifications.service';
+import { BookingsService } from '../bookings/bookings.service';
 
 type DiditSessionResponse = {
   session_id: string;
@@ -141,9 +146,15 @@ export class DiditService {
     private readonly config: ConfigService,
     private readonly users: UsersService,
     private readonly notifications: NotificationsService,
+    private readonly moduleRef: ModuleRef,
     @InjectRepository(DiditWebhookEventEntity)
     private readonly webhookEvents: Repository<DiditWebhookEventEntity>,
   ) {}
+
+  /** Looked up at call time so Didit does not import Bookings (that cycle cannot boot). */
+  private savedRequests(): BookingsService {
+    return this.moduleRef.get(BookingsService, { strict: false });
+  }
 
   async createLicenseSession(userId: string, callbackUrl?: string) {
     const apiKey = this.config.get<string>('DIDIT_API_KEY');
@@ -294,6 +305,16 @@ export class DiditService {
     const user = await this.users.findById(userId);
     if (!user) return;
 
+    // A bedev licence simulation is an approved decision with no Didit session.
+    // An older Expired session must not put that licence back to expired.
+    if (
+      user.licenseVerified &&
+      (user.licenseVerificationStatus || '').toLowerCase() === 'approved' &&
+      user.diditSessionId === 'simulated'
+    ) {
+      return;
+    }
+
     const sessions = await this.listSessionsForVendor(userId);
     const picked = pickDiditSessionToReconcile(user.diditSessionId, sessions);
     const sessionId = picked?.session_id;
@@ -304,6 +325,16 @@ export class DiditService {
     const full = await this.retrieveSession(sessionId);
     const status = normalizeDiditStatus(full?.status || listStatus);
     if (!status) return;
+
+    // Profile load must not turn an approved licence back into expired or
+    // in progress. A newer Declined decision from Didit still revokes it.
+    if (
+      user.licenseVerified &&
+      (user.licenseVerificationStatus || '').toLowerCase() === 'approved' &&
+      status !== 'Declined'
+    ) {
+      return;
+    }
 
     await this.applyDiditStatus(userId, status, {
       sessionId,
@@ -388,6 +419,27 @@ export class DiditService {
     return null;
   }
 
+  /**
+   * Bedev only. Marks a licence approved or declined the same way a Didit
+   * webhook would, so a saved request is released or cancelled and the guest is told.
+   */
+  async simulateLicenceDecision(userId: string, decision: 'approved' | 'declined') {
+    if (!diditSimulationAllowed(this.config.get<string>('PUBLIC_BASE_URL'))) {
+      throw new NotFoundException();
+    }
+    await this.applyDiditStatus(userId, decision === 'approved' ? 'Approved' : 'Declined', {
+      notify: true,
+    });
+    if (decision === 'approved') {
+      await this.users.setLicenseVerified(userId, { sessionId: 'simulated' });
+    }
+    const user = await this.users.findById(userId);
+    return {
+      licenseVerified: !!user?.licenseVerified,
+      licenseVerificationStatus: user?.licenseVerificationStatus ?? null,
+    };
+  }
+
   private async dispatchStatus(event: DiditWebhookPayload) {
     const userId = this.vendorUserId(event);
     if (!userId) return;
@@ -458,6 +510,7 @@ export class DiditService {
         if (opts.notify !== false && !alreadyApproved) {
           this.notifications.licenseApproved(userId);
         }
+        await this.savedRequests().releaseAwaitingVerification(userId);
         break;
       }
       case 'Declined':
@@ -466,6 +519,7 @@ export class DiditService {
         if (opts.notify !== false && !alreadyDeclined) {
           this.notifications.licenseDenied(userId);
         }
+        await this.savedRequests().cancelAwaitingVerification(userId);
         break;
       case 'In Review':
         await this.users.setLicenseVerificationStatus(userId, 'pending_review', opts.sessionId);
@@ -474,9 +528,14 @@ export class DiditService {
         await this.users.setLicenseVerificationStatus(userId, 'resubmitted', opts.sessionId);
         break;
       case 'Expired':
-      case 'Kyc Expired':
+      case 'Kyc Expired': {
+        // An expired Didit session is not a new decision. It must not clear
+        // a licence that is already approved (webhook or profile reload).
+        const current = await this.users.findById(userId);
+        if (current?.licenseVerified) break;
         await this.users.setLicenseVerificationStatus(userId, 'expired', opts.sessionId);
         break;
+      }
       case 'In Progress':
         await this.users.setLicenseVerificationStatus(userId, 'in_progress', opts.sessionId);
         break;

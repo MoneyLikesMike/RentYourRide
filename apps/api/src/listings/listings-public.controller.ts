@@ -4,7 +4,6 @@ import type { Request } from 'express';
 import { albClientIp, IpRateLimiter } from '../common/ip-rate-limiter';
 import { GeocodeService } from '../geocode/geocode.service';
 import { withApproximateLocation } from './approximate-location';
-import { toPublicListingDto } from './public-listing.dto';
 import { ListingsService } from './listings.service';
 import { VinDecodeService } from './vin-decode.service';
 
@@ -62,10 +61,9 @@ export class ListingsPublicController {
       lng,
       Number.isFinite(radius) ? radius : undefined,
     );
+    const cards = await this.listings.toPublicCards(rows);
     // Search cards don't need blocked ranges; keep payload light + PII-free.
-    return rows.map((l) =>
-      withApproximateLocation(toPublicListingDto(l)),
-    );
+    return cards.map((dto) => withApproximateLocation(dto));
   }
 
   @Get('vin/:vin/status')

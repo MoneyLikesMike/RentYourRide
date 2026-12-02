@@ -96,7 +96,7 @@ export default function EmptyVehicleSearchScreen({ navigation, route }) {
   };
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: Math.max(insets.top, 54) }]}>
+    <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: Math.max(insets.top, 54), paddingBottom: insets.bottom + 80 }]}>
       <View style={styles.topBar}>
         <IconButton icon="back" onPress={() => navigation.goBack()} accessibilityLabel="Back" />
       </View>

@@ -95,6 +95,7 @@ function formatFreeCancelParts(bookingDates) {
   return {
     date: `${SHORT_MONTHS[until.getMonth()]} ${until.getDate()}`,
     time: timeStringFromMinutes(until.getHours() * 60 + until.getMinutes()),
+    ended: until.getTime() <= Date.now(),
   };
 }
 
@@ -796,15 +797,14 @@ export default function BookingCheckoutScreen({ navigation, route }) {
             alertTitle: 'Verify your account to book',
             sheet: true,
             forceSheet: true,
+            fromServer: true,
             continueIfLicencePending: true,
           });
-          if (!ok) {
-            Alert.alert('Could not send your request', e?.message || 'Verify your licence, then try again.');
-            return null;
-          }
+          if (!ok) return null;
           try {
             saved = await addGuestBooking(bookingPayload);
           } catch (retryError) {
+            if (verificationBlocked(retryError)) return null;
             Alert.alert(
               'Could not send your request',
               retryError?.message || 'This trip could not be saved. Try again.',
@@ -1105,10 +1105,14 @@ export default function BookingCheckoutScreen({ navigation, route }) {
                 <View style={styles.listRow}>
                   <ShieldIcon />
                   <View style={styles.listCopy}>
-                    <Text style={[styles.listTitle, { color: colors.text }]}>Free cancellation until {freeCancelParts.date}</Text>
-                    <Text style={[styles.listSub, { color: colors.textSecondary }]}>
-                      {`${freeCancelParts.time} · 24 hours before pickup`}
+                    <Text style={[styles.listTitle, { color: colors.text }]}>
+                      {freeCancelParts.ended ? 'Free cancellation has ended' : `Free cancellation until ${freeCancelParts.date}`}
                     </Text>
+                    {freeCancelParts.ended ? null : (
+                      <Text style={[styles.listSub, { color: colors.textSecondary }]}>
+                        {`${freeCancelParts.time} · 24 hours before pickup`}
+                      </Text>
+                    )}
                   </View>
                 </View>
               </>

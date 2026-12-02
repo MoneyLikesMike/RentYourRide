@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -22,6 +23,7 @@ import {
 import { BookingPhase } from './admin.mapper';
 import { AdminUsersService } from './admin-users.service';
 import { AuthService } from '../auth/auth.service';
+import { DiditService } from '../didit/didit.service';
 
 @ApiTags('admin/users')
 @ApiBearerAuth()
@@ -31,6 +33,7 @@ export class AdminUsersController {
   constructor(
     private readonly users: AdminUsersService,
     private readonly auth: AuthService,
+    private readonly didit: DiditService,
   ) {}
 
   @Get('licenses')
@@ -63,6 +66,19 @@ export class AdminUsersController {
   @Get(':id')
   getMember(@Param('id', ParseUUIDPipe) id: string) {
     return this.users.getMember(id);
+  }
+
+  @Post(':id/licence-simulation')
+  @HttpCode(200)
+  simulateLicence(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { decision?: string },
+  ) {
+    const decision = body?.decision;
+    if (decision !== 'approved' && decision !== 'declined') {
+      throw new BadRequestException('decision must be approved or declined');
+    }
+    return this.didit.simulateLicenceDecision(id, decision);
   }
 
   @Patch(':id')

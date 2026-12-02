@@ -103,9 +103,10 @@ export function navigateToEditProfile(navigation) {
  * @returns {Promise<boolean>} true if allowed to continue
  */
 export async function ensureIdentityVerified(navigation, options = {}) {
-  const { alertTitle = 'Verification required', sheet = false, deferToCheckout = false, forceSheet = false, continueIfLicencePending = false } = options;
+  const { alertTitle = 'Verification required', sheet = false, deferToCheckout = false, forceSheet = false, continueIfLicencePending = false, fromServer = false } = options;
   // Simulator/dev skips Didit unless the dev switch is on.
-  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+  // A refusal from the server still opens the Verify sheet, even when Skip checks is on.
+  if (typeof __DEV__ !== 'undefined' && __DEV__ && !fromServer) {
     const preview = getDevVerificationMode();
     // Skip means the simulator treats the guest as verified, including on Request to book.
     if (preview === 'skip') return true;

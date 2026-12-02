@@ -14,7 +14,8 @@ import { assertIdentityVerified } from '../common/user-verification';
 import {
   DATE_BLOCKING_BOOKING_STATUSES,
 } from '../bookings/booking-date-ranges';
-import { toPublicListingDto } from './public-listing.dto';
+import { honestHostRating } from '../common/listing-rating';
+import { toPublicListingDto, PublicListingDto } from './public-listing.dto';
 
 @Injectable()
 export class ListingsService {
@@ -208,8 +209,57 @@ export class ListingsService {
     return out;
   }
 
+  async toPublicCards(rows: ListingEntity[]): Promise<PublicListingDto[]> {
+    const trust = await this.hostTrustByHost(rows.map((row) => row.hostUserId));
+    return rows.map((row) => this.withCompletedTrips(toPublicListingDto(row), trust.get(row.hostUserId)));
+  }
+
+  /**
+   * Completed trips and guest-review ratings for a host. The listing columns
+   * stay at their defaults, so "new host" has to come from finished bookings.
+   */
+  private async hostTrustByHost(hostIds: string[]): Promise<Map<string, { trips: number; reviews: unknown[] }>> {
+    const unique = [...new Set(hostIds.filter(Boolean))];
+    const out = new Map<string, { trips: number; reviews: unknown[] }>();
+    if (!unique.length) return out;
+    const raw = (await this.bookings.query(
+      `SELECT host_user_id,
+              COUNT(*) FILTER (WHERE status = 'completed')::int AS trips,
+              jsonb_agg(lifecycle->'guestReview') FILTER (
+                WHERE jsonb_typeof(lifecycle->'guestReview') = 'object'
+                  AND (lifecycle->'guestReview'->>'rating') IS NOT NULL
+              ) AS reviews
+       FROM bookings
+       WHERE host_user_id = ANY($1::uuid[])
+       GROUP BY host_user_id`,
+      [unique],
+    )) as Array<{ host_user_id: string; trips: number; reviews: unknown[] | null }>;
+    for (const row of raw) {
+      out.set(row.host_user_id, {
+        trips: Number(row.trips) || 0,
+        reviews: Array.isArray(row.reviews) ? row.reviews.filter(Boolean) : [],
+      });
+    }
+    return out;
+  }
+
+  private withCompletedTrips(
+    dto: PublicListingDto,
+    trust: { trips: number; reviews: unknown[] } | undefined,
+  ): PublicListingDto {
+    if (!trust) return dto;
+    const reviews = trust.reviews.length ? trust.reviews : dto.guestReviews;
+    return {
+      ...dto,
+      hostTrips: trust.trips,
+      guestReviews: reviews,
+      hostRating: honestHostRating(reviews),
+    };
+  }
+
   async toPublicDetailDto(listing: ListingEntity) {
-    const dto = toPublicListingDto(listing);
+    const trust = await this.hostTrustByHost([listing.hostUserId]);
+    const dto = this.withCompletedTrips(toPublicListingDto(listing), trust.get(listing.hostUserId));
     const blockedRanges = await this.getBlockedRanges(listing.id, listing);
     return {
       ...dto,

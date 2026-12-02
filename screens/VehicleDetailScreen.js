@@ -728,7 +728,9 @@ export default function VehicleDetailScreen({ navigation, route }) {
             {hostPhotoUri ? (
               <Image source={{ uri: hostPhotoUri }} style={styles.hostAvatar} />
             ) : (
-              <View style={[styles.hostAvatar, { backgroundColor: colors.fill }]} />
+              <View style={[styles.hostAvatar, styles.hostInitial, { backgroundColor: palette.mint }]}>
+                <Text style={styles.hostInitialText}>{(hostName || 'H').trim().charAt(0).toUpperCase()}</Text>
+              </View>
             )}
             <View style={styles.infoCopy}>
               <Text style={[styles.infoTitle, { color: colors.text }]}>{`Hosted by ${hostName}`}</Text>
@@ -986,6 +988,8 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   hostAvatar: { width: 52, height: 52, borderRadius: 26 },
+  hostInitial: { alignItems: 'center', justifyContent: 'center' },
+  hostInitialText: { fontFamily: fonts.heavy, fontSize: 20, color: palette.teal },
   sectionTitle: { fontFamily: fonts.heavy, fontSize: 18, marginBottom: 12 },
   featureGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   featureTile: {
