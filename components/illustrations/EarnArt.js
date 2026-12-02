@@ -88,7 +88,7 @@ export default function EarnArt({ amount = '$1,240 a month' }) {
           <Wheels wheelProps={wheelProps} />
         </G>
       </AnimatedG>
-      {[1000, 2100, 3200].map((delay) => (
+      {reduce ? null : [1000, 2100, 3200].map((delay) => (
         <Coin key={delay} delay={delay} clock={clock} />
       ))}
     </SceneFrame>

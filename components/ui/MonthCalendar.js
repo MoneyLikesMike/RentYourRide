@@ -5,7 +5,14 @@ import { fonts, palette, useThemeColors } from '../../constants/theme';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 // Second trip in the Section 4 sample is #1F6F68. deepTeal (#2B7A78) is a different token.
-const TRIP_COLOURS = [palette.teal, '#1F6F68'];
+const SECOND_LIGHT = '#1F6F68';
+const SECOND_DARK = '#7FD3CC';
+
+function tripPaint(shade, night) {
+  if (shade % 2 === 0) return { fill: palette.teal, ink: palette.white };
+  if (night) return { fill: SECOND_DARK, ink: palette.nightRoad };
+  return { fill: SECOND_LIGHT, ink: palette.white };
+}
 const JOIN = -2;
 const GAP = 1;
 const RADIUS = 14;
@@ -70,13 +77,13 @@ export default function MonthCalendar({
               blocked={Boolean(date && blocked.includes(date))}
               price={date ? prices[date] : undefined}
               trip={date ? solidTrip(date, shaded) : null}
-              split={date ? splitOn(date, shaded) : null}
+              split={date ? splitOn(date, shaded, night) : null}
               joinLeft={date ? joins(date, col, shaded, -1) : false}
               joinRight={date ? joins(date, col, shaded, 1) : false}
               onPress={date && onDayPress ? () => onDayPress(date) : undefined}
             />
           ))}
-          {full ? <SplitNames week={week} trips={shaded} /> : null}
+          {full ? <SplitNames week={week} trips={shaded} night={night} /> : null}
         </View>
       ))}
     </View>
@@ -104,7 +111,7 @@ function DayCell({
   const roundLeft = split ? col === 0 : booked ? (col === 0 || date === trip.start) : true;
   const roundRight = split ? col === 6 : booked ? (col === 6 || date === trip.end) : true;
   const showName = full && booked && date === trip.start;
-  const colour = booked ? TRIP_COLOURS[trip.shade % TRIP_COLOURS.length] : null;
+  const paint = booked ? tripPaint(trip.shade, night) : null;
 
   const cellHeight = full ? 62 : 30;
   const face = {
@@ -113,7 +120,7 @@ function DayCell({
     borderBottomLeftRadius: roundLeft ? RADIUS : 0,
     borderTopRightRadius: roundRight ? RADIUS : 0,
     borderBottomRightRadius: roundRight ? RADIUS : 0,
-    backgroundColor: colour || (blocked ? colors.surface2 : colors.surface),
+    backgroundColor: paint?.fill || (blocked ? colors.surface2 : colors.surface),
     borderWidth: booked || split ? 0 : 1,
     borderColor: colors.separator,
   };
@@ -148,7 +155,7 @@ function DayCell({
         style={[
           styles.number,
           split ? styles.splitNumber : null,
-          { color: booked || split ? palette.white : blocked ? colors.textSecondary : colors.text },
+          { color: paint ? paint.ink : split ? split.returningInk : blocked ? colors.textSecondary : colors.text },
           blocked && !split && !booked ? styles.struck : null,
           !full && styles.numberSmall,
           !full && !split && styles.numberCentered,
@@ -168,16 +175,16 @@ function DayCell({
         </View>
       ) : null}
       {showName ? (
-        <Text style={styles.guestName} numberOfLines={1}>{trip.guestFirstName}</Text>
+        <Text style={[styles.guestName, { color: paint.ink }]} numberOfLines={1}>{trip.guestFirstName}</Text>
       ) : null}
       </View>
     </Pressable>
   );
 }
 
-function SplitNames({ week, trips }) {
+function SplitNames({ week, trips, night }) {
   return week.map((date, col) => {
-    const split = date ? splitOn(date, trips) : null;
+    const split = date ? splitOn(date, trips, night) : null;
     if (!split) return null;
     let end = col;
     while (end < 6 && week[end + 1] && week[end + 1] <= split.nextEnd) end += 1;
@@ -188,6 +195,7 @@ function SplitNames({ week, trips }) {
         style={[
           styles.splitName,
           {
+            color: split.nextInk,
             zIndex: 20,
             left: `${((col + 0.38) / 7) * 100}%`,
             width: `${(Math.max(span, 1.4) / 7) * 100}%`,
@@ -282,13 +290,17 @@ function solidTrip(date, trips) {
   return trips.find((trip) => date >= trip.start && date <= trip.end) || null;
 }
 
-function splitOn(date, trips) {
+function splitOn(date, trips, night = false) {
   const returning = trips.find((trip) => trip.end === date);
   const next = trips.find((trip) => trip.start === date && trip !== returning);
   if (!returning || !next) return null;
+  const back = tripPaint(returning.shade, night);
+  const onward = tripPaint(next.shade, night);
   return {
-    returning: TRIP_COLOURS[returning.shade % TRIP_COLOURS.length],
-    next: TRIP_COLOURS[next.shade % TRIP_COLOURS.length],
+    returning: back.fill,
+    returningInk: back.ink,
+    next: onward.fill,
+    nextInk: onward.ink,
     nextName: next.guestFirstName,
     nextEnd: next.end,
   };

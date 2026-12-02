@@ -76,12 +76,16 @@ export default function RequestAcceptedArt({ month = 'DEC', days = [4, 5, 6] }) 
           <Path d="M-6 .5l4 4L6.5-4.5" fill="none" stroke={WHITE} strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" />
         </AnimatedG>
       </G>
-      <AnimatedG animatedProps={keyProps}>
-        <Circle r="6" fill={YELLOW} stroke={INK} strokeWidth={1.4} />
-        <Circle r="2" fill={WHITE} />
-        <Path d="M5.5 0h8.5M11 0v3.2" stroke={INK} strokeWidth={2} strokeLinecap="round" />
-      </AnimatedG>
-      <ConfettiBurst now={clock.now} reduced={clock.reduced} start={2200} cx={226} cy={70} />
+      {reduce ? null : (
+        <AnimatedG animatedProps={keyProps}>
+          <Circle r="6" fill={YELLOW} stroke={INK} strokeWidth={1.4} />
+          <Circle r="2" fill={WHITE} />
+          <Path d="M5.5 0h8.5M11 0v3.2" stroke={INK} strokeWidth={2} strokeLinecap="round" />
+        </AnimatedG>
+      )}
+      {reduce ? null : (
+        <ConfettiBurst now={clock.now} reduced={clock.reduced} start={2200} cx={226} cy={70} />
+      )}
     </SceneFrame>
   );
 }

@@ -65,7 +65,7 @@ export default function PayoutsReadyArt() {
           <Path d="M-6 .5l4 4L6.5-4.5" fill="none" stroke={WHITE} strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" />
         </AnimatedG>
       </G>
-      {[600, 1400, 2200].map((delay) => (
+      {reduce ? null : [600, 1400, 2200].map((delay) => (
         <HopCoin key={delay} delay={delay} clock={coins} />
       ))}
     </SceneFrame>

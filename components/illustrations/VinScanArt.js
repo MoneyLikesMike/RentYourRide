@@ -65,10 +65,12 @@ export default function VinScanArt({
         {vin.split('').map((char, index) => (
           <VinChar key={`${char}-${index}`} char={char} index={index} clock={clock} />
         ))}
-        <AnimatedG animatedProps={beamProps}>
-          <Rect x="40" y="70" width="200" height="16" fill={YELLOW} opacity={0.18} />
-          <Rect x="40" y="76" width="200" height="4" fill={YELLOW} opacity={0.9} />
-        </AnimatedG>
+        {reduce ? null : (
+          <AnimatedG animatedProps={beamProps}>
+            <Rect x="40" y="70" width="200" height="16" fill={YELLOW} opacity={0.18} />
+            <Rect x="40" y="76" width="200" height="4" fill={YELLOW} opacity={0.9} />
+          </AnimatedG>
+        )}
         <Path d="M32 60v-10h10" fill="none" stroke={YELLOW} strokeWidth={3} strokeLinecap="round" />
         <Path d="M238 50h10v10" fill="none" stroke={YELLOW} strokeWidth={3} strokeLinecap="round" />
         <Path d="M248 96v10h-10" fill="none" stroke={YELLOW} strokeWidth={3} strokeLinecap="round" />
