@@ -19,8 +19,16 @@ describe('agreement record', () => {
     assert.equal(stamped.guestTermsAcceptedAt, 100);
     assert.equal(stamped.hostTermsAcceptedAt, 100);
     assert.equal(stamped.hostTermsAcceptedVia, 'instant_book');
+    assert.equal(stamped.hostTermsSource, 'legacy_instant');
     assert.equal(stamped.rentalTermsVersion, RENTAL_TERMS_VERSION);
     assert.equal(termsOnCreate(100, false).hostTermsAcceptedAt, undefined);
+  });
+
+  it('copies the listing instant-book stamp onto the booking', () => {
+    const stamped = termsOnCreate(500, true, { acceptedAt: 100, version: '2026-11-30' });
+    assert.equal(stamped.hostTermsAcceptedAt, 100);
+    assert.equal(stamped.hostAgreementTermsVersion, '2026-11-30');
+    assert.equal(stamped.hostTermsSource, undefined);
   });
 
   it('stamps host terms when a request is accepted', () => {

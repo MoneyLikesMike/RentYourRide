@@ -50,6 +50,7 @@ import {
   redactListingSnapshotForViewer,
   redactTripAddressForGuest,
 } from './booking-snapshot-access';
+import { resolveCreateBooking } from './booking-create-mode';
 import { getTripBillingDays } from './trip-billing-days';
 import {
   blockedYmdsFromAvailability,
@@ -426,16 +427,11 @@ export class BookingsService {
         }
       }
 
-      const instantBooking = Boolean(
-        body.instantBooking !== undefined
-          ? body.instantBooking
-          : listing.instantBooking,
-      );
-      const status: BookingStatus = holdForLicence
-        ? 'awaiting_verification'
-        : instantBooking
-          ? 'confirmed'
-          : 'pending_host';
+      const { instantBooking, status } = resolveCreateBooking({
+        listingInstantBooking: listing.instantBooking,
+        bodyInstantBooking: body.instantBooking,
+        holdForLicence,
+      });
 
       const pricingIn = (body.pricing as Record<string, unknown>) || {};
       const extras = (body.extras as { key?: string }[] | undefined) || [];
@@ -544,7 +540,13 @@ export class BookingsService {
       }
 
       const bookedAt = Date.now();
-      lifecycle = { ...lifecycle, ...termsOnCreate(bookedAt, instantBooking && !holdForLicence) };
+      lifecycle = {
+        ...lifecycle,
+        ...termsOnCreate(bookedAt, instantBooking && !holdForLicence, {
+          acceptedAt: listing.instantBookTermsAcceptedAt,
+          version: listing.instantBookTermsVersion,
+        }),
+      };
       if (status === 'pending_host') {
         lifecycle = { ...lifecycle, ...hostReplyClock(bookedAt) };
       }
@@ -889,7 +891,10 @@ export class BookingsService {
     const releasedAt = Date.now();
     lifecycle = {
       ...lifecycle,
-      ...termsOnCreate(Number(lifecycle.guestTermsAcceptedAt) || releasedAt, fresh.instantBooking),
+      ...termsOnCreate(Number(lifecycle.guestTermsAcceptedAt) || releasedAt, fresh.instantBooking, {
+        acceptedAt: listing?.instantBookTermsAcceptedAt,
+        version: listing?.instantBookTermsVersion,
+      }),
     };
     if (fresh.instantBooking) {
       fresh.status = 'confirmed';

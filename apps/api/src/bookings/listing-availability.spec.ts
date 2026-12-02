@@ -4,6 +4,7 @@ import { zonedWallTimeToUtc } from './booking-time';
 import {
   blockedRangesForListing,
   clearsTurnover,
+  withinWindow,
   earliestPickupMs,
   latestExtensionEndMs,
   legacyDayConflict,
@@ -107,6 +108,22 @@ describe('listing availability', () => {
     assert.match(tripRejection({ ...base, maxTripDays: 2 }, start, at('2026-06-17', '10:00'), now, [], []) || '', /longer than 2/);
     assert.match(tripRejection(base, start, at('2026-06-16', '10:00'), now, [], ['2026-06-15']) || '', /blocked day/);
     assert.equal(tripRejection(base, start, at('2026-06-16', '10:00'), now, [], ['2026-06-17']), null);
+  });
+
+  it('treats an until-before-from window as overnight', () => {
+    const overnight = { from: '18:00', until: '02:00' };
+    assert.equal(withinWindow(18 * 60, overnight), true);
+    assert.equal(withinWindow(1 * 60, overnight), true);
+    assert.equal(withinWindow(2 * 60, overnight), true);
+    assert.equal(withinWindow(10 * 60, overnight), false);
+    assert.equal(withinWindow(17 * 60 + 59, overnight), false);
+    const now = at('2026-06-01', '09:00');
+    const listing = {
+      ...base,
+      hours: { mode: 'same' as const, pickup: overnight, return: overnight },
+    };
+    assert.equal(tripRejection(listing, at('2026-06-15', '22:00'), at('2026-06-16', '01:00'), now, [], []), null);
+    assert.match(tripRejection(listing, at('2026-06-15', '10:00'), at('2026-06-16', '01:00'), now, [], []) || '', /Pickup/);
   });
 
   it('turnover 0, 2 hours, and next day', () => {

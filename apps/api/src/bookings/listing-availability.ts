@@ -114,11 +114,13 @@ function weekdayFromShort(short: string): WeekdayKey {
   return map[short.slice(0, 3)] || 'sun';
 }
 
-function withinWindow(minutes: number, window: ClockWindow | null | undefined): boolean {
+/** A window whose until is earlier than from runs overnight (18:00–02:00). */
+export function withinWindow(minutes: number, window: ClockWindow | null | undefined): boolean {
   if (!window) return false;
   const from = hm(window.from);
   const until = hm(window.until);
   if (from == null || until == null) return false;
+  if (until < from) return minutes >= from || minutes <= until;
   return minutes >= from && minutes <= until;
 }
 

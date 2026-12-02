@@ -14,6 +14,7 @@ const EXACT_SERVER_KEYS = new Set([
   'afterTripCharges',
   'reports',
   'hostTermsAcceptedVia',
+  'hostTermsSource',
   'rentalTermsVersion',
   'guestAgreementTermsVersion',
   'hostAgreementTermsVersion',
@@ -42,13 +43,38 @@ export function stripServerWrittenKeys(
   return next;
 }
 
-export function termsOnCreate(now: number, instant: boolean): Record<string, unknown> {
-  return {
+function termsInstantMs(value: Date | string | number | null | undefined, fallback: number): number {
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value) {
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return fallback;
+}
+
+/**
+ * Guest terms are stamped at booking time.
+ * Instant book copies the host's stamp from the listing. A legacy instant
+ * listing with no stamp uses the booking time and hostTermsSource legacy_instant.
+ */
+export function termsOnCreate(
+  now: number,
+  instant: boolean,
+  listingTerms?: { acceptedAt?: Date | string | number | null; version?: string | null },
+): Record<string, unknown> {
+  const guest = {
     guestTermsAcceptedAt: now,
     rentalTermsVersion: RENTAL_TERMS_VERSION,
-    ...(instant
-      ? { hostTermsAcceptedAt: now, hostTermsAcceptedVia: 'instant_book' }
-      : {}),
+  };
+  if (!instant) return guest;
+  const stamped = listingTerms?.acceptedAt != null;
+  return {
+    ...guest,
+    hostTermsAcceptedAt: stamped ? termsInstantMs(listingTerms?.acceptedAt, now) : now,
+    hostTermsAcceptedVia: 'instant_book',
+    hostAgreementTermsVersion: listingTerms?.version || RENTAL_TERMS_VERSION,
+    ...(stamped ? {} : { hostTermsSource: 'legacy_instant' }),
   };
 }
 

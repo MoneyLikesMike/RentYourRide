@@ -17,7 +17,7 @@ import {
   DATE_BLOCKING_BOOKING_STATUSES,
 } from '../bookings/booking-date-ranges';
 import { listingTimeZone, ymdInZone } from '../bookings/booking-time';
-import { RENTAL_TERMS_VERSION } from '../bookings/agreement-record';
+import { applyInstantBookTerms } from './instant-book-terms';
 import {
   NEW_LISTING_HOSTING_DEFAULTS,
   blockedRangesForListing,
@@ -368,7 +368,7 @@ export class ListingsService {
     if (body.draftStep != null || body.applyHostingDefaults) {
       this.fillHostingDefaults(listing, body);
     }
-    this.applyInstantBookTerms(listing, body);
+    applyInstantBookTerms(listing, body, false);
     if (listing.snoozedUntil) listing.active = false;
     try {
       const saved = await this.repo.save(listing);
@@ -383,6 +383,7 @@ export class ListingsService {
     const listing = await this.findForHost(hostUserId, id);
     // Host PATCH must not change verification — use publish()/unpublish()/softDelete().
     // Matches legacy UpdateRideDTO (no isVerified field).
+    const wasInstant = listing.instantBooking === true;
     const previousExtras = { ...(listing.extras || {}) };
     const {
       published: _published,
@@ -397,7 +398,7 @@ export class ListingsService {
     if (patch.draftStep === 4 || patch.draftStep === 6 || patch.applyHostingDefaults) {
       this.fillHostingDefaults(listing, patch);
     }
-    this.applyInstantBookTerms(listing, patch);
+    applyInstantBookTerms(listing, patch, wasInstant);
     if (Object.prototype.hasOwnProperty.call(patch, 'snoozedUntil')) {
       listing.snoozedUntil = patch.snoozedUntil ? new Date(patch.snoozedUntil) : null;
       listing.active = !listing.snoozedUntil;
@@ -581,13 +582,4 @@ export class ListingsService {
     if (listing.smartPricing == null && !sent('smartPricing')) listing.smartPricing = defaults.smartPricing;
   }
 
-  private applyInstantBookTerms(listing: ListingEntity, patch: HostListingWrite) {
-    if (patch.instantBooking === true) {
-      listing.instantBookTermsAcceptedAt = new Date();
-      listing.instantBookTermsVersion = RENTAL_TERMS_VERSION;
-    } else if (patch.instantBooking === false) {
-      listing.instantBookTermsAcceptedAt = null;
-      listing.instantBookTermsVersion = null;
-    }
-  }
 }
