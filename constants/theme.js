@@ -24,6 +24,7 @@ export const light = {
   surface: palette.white, // cards, sheets
   surface2: '#F4F6F6', // neutral chips (cancelled, declined)
   fill: '#EEF8F8', // input fields, secondary buttons, icon-button circles
+  tinted: palette.mint, // mint cards: explanations, earn line, icon tiles, verified badges
   text: palette.nightRoad,
   textSecondary: '#687175', // subtitles, field labels, helper text
   textTertiary: '#969D9F', // placeholders, chevrons, disabled
@@ -51,6 +52,7 @@ export const dark = {
   surface: '#1B3438',
   surface2: '#24383A',
   fill: '#24403F',
+  tinted: '#20484A', // teal at 16% over the dark surface
   text: palette.white,
   textSecondary: '#A9C4C3',
   textTertiary: '#7E9A99',

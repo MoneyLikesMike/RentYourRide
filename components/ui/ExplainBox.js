@@ -8,13 +8,15 @@ import { fonts, palette, useThemeColors } from '../../constants/theme';
 export default function ExplainBox({ title, points, icon = 'checkmark-circle' }) {
   const colors = useThemeColors();
 
+  const night = colors.background === palette.nightRoad;
+
   return (
-    <View style={styles.box}>
+    <View style={[styles.box, { backgroundColor: colors.tinted }]}>
       <View style={styles.head}>
         <View style={[styles.tile, { backgroundColor: colors.surface }]}>
           <Ionicons name={icon} size={18} color={palette.teal} />
         </View>
-        <Text style={styles.title}>{title}</Text>
+        <Text style={[styles.title, { color: night ? palette.teal : palette.deepTeal }]}>{title}</Text>
       </View>
       {points.map((point) => (
         <View key={point} style={styles.point}>
@@ -28,7 +30,6 @@ export default function ExplainBox({ title, points, icon = 'checkmark-circle' })
 
 const styles = StyleSheet.create({
   box: {
-    backgroundColor: palette.mint,
     borderRadius: 18,
     padding: 14,
     gap: 8,
@@ -49,7 +50,6 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: fonts.heavy,
     fontSize: 16,
-    color: palette.deepTeal,
   },
   point: {
     flexDirection: 'row',

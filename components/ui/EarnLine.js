@@ -2,59 +2,75 @@ import { StyleSheet, Text, View } from 'react-native';
 import { fonts, palette, useThemeColors } from '../../constants/theme';
 
 /**
- * Mint "Guests see / You earn" card on the price step.
+ * "Guests see / You earn" card on the price step.
+ * Two stacked rows: label and detail on the left, amount on the right.
  */
 export default function EarnLine({ guests, guestsDetail, earn, earnDetail }) {
   const colors = useThemeColors();
 
   return (
-    <View style={styles.card}>
-      <View style={styles.col}>
-        <Text style={[styles.label, { color: colors.textSecondary }]}>Guests see</Text>
-        <Text style={[styles.value, { color: colors.text }]}>{guests}</Text>
-        {guestsDetail ? (
-          <Text style={[styles.detail, { color: colors.textSecondary }]}>{guestsDetail}</Text>
-        ) : null}
+    <View style={[styles.card, { backgroundColor: colors.tinted }]}>
+      <Row
+        label="Guests see"
+        detail={guestsDetail}
+        amount={guests}
+        labelColor={colors.textSecondary}
+        amountColor={colors.text}
+        detailColor={colors.textSecondary}
+      />
+      <Row
+        label="You earn"
+        detail={earnDetail}
+        amount={earn}
+        labelColor={palette.teal}
+        amountColor={palette.teal}
+        detailColor={colors.textSecondary}
+      />
+    </View>
+  );
+}
+
+function Row({ label, detail, amount, labelColor, amountColor, detailColor }) {
+  return (
+    <View style={styles.row}>
+      <View style={styles.left}>
+        <Text style={[styles.label, { color: labelColor }]}>{label}</Text>
+        {detail ? <Text style={[styles.detail, { color: detailColor }]}>{detail}</Text> : null}
       </View>
-      <View style={[styles.rule, { backgroundColor: colors.separator }]} />
-      <View style={styles.col}>
-        <Text style={[styles.label, { color: colors.textSecondary }]}>You earn</Text>
-        <Text style={[styles.value, { color: palette.deepTeal }]}>{earn}</Text>
-        {earnDetail ? (
-          <Text style={[styles.detail, { color: colors.textSecondary }]}>{earnDetail}</Text>
-        ) : null}
-      </View>
+      <Text style={[styles.amount, { color: amountColor }]}>{amount}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    flexDirection: 'row',
-    backgroundColor: palette.mint,
     borderRadius: 18,
-    padding: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     gap: 12,
   },
-  col: {
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  left: {
     flex: 1,
     gap: 2,
   },
-  rule: {
-    width: 1,
-  },
   label: {
     fontFamily: fonts.heavy,
-    fontSize: 12,
-  },
-  value: {
-    fontFamily: fonts.heavy,
-    fontSize: 15,
-    lineHeight: 20,
+    fontSize: 13,
   },
   detail: {
     fontFamily: fonts.semibold,
-    fontSize: 13,
-    lineHeight: 17,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  amount: {
+    fontFamily: fonts.heavy,
+    fontSize: 14,
+    lineHeight: 18,
+    textAlign: 'right',
   },
 });

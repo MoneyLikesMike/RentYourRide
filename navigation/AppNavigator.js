@@ -245,6 +245,9 @@ export default function AppNavigator() {
         if (typeof __DEV__ !== 'undefined' && __DEV__ && path.endsWith('/dev-ui-kit')) {
           navigationRef.navigate('RedesignUiKit', {
             scene: parsed.searchParams.get('scene') || undefined,
+            section: parsed.searchParams.get('section') || undefined,
+            from: parsed.searchParams.get('from') || undefined,
+            reduceMotion: parsed.searchParams.get('reduceMotion') || undefined,
             tick: parsed.searchParams.get('tick') || String(Date.now()),
           });
           return;

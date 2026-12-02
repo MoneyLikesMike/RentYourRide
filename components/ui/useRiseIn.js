@@ -3,9 +3,15 @@ import { AccessibilityInfo, Animated, Easing } from 'react-native';
 import { motion } from '../../constants/theme';
 
 let cachedReduceMotion = false;
+let devReduceMotion = false;
+
+/** Dev UI kit only. Forces the reduced-motion path until cleared. */
+export function setDevReduceMotion(on) {
+  devReduceMotion = !!on;
+}
 
 export function useReduceMotion() {
-  const [reduce, setReduce] = useState(cachedReduceMotion);
+  const [reduce, setReduce] = useState(devReduceMotion || cachedReduceMotion);
 
   useEffect(() => {
     let mounted = true;
@@ -21,7 +27,7 @@ export function useReduceMotion() {
     };
   }, []);
 
-  return reduce;
+  return devReduceMotion || reduce;
 }
 
 /**

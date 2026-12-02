@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { fonts, palette, radius, useThemeColors } from '../../constants/theme';
 import Button from './Button';
-import Chip from './Chip';
 
 /**
  * Guest summary on a booking request or extension request.
@@ -40,7 +40,10 @@ export default function GuestCard({
       {verified.length ? (
         <View style={styles.chips}>
           {verified.map((label) => (
-            <Chip key={label} label={label} />
+            <View key={label} style={[styles.badge, { backgroundColor: colors.tinted }]}>
+              <Ionicons name={badgeIcon(label)} size={12} color={palette.teal} />
+              <Text style={styles.badgeText}>{label}</Text>
+            </View>
           ))}
         </View>
       ) : null}
@@ -61,6 +64,10 @@ export default function GuestCard({
       </View>
     </View>
   );
+}
+
+function badgeIcon(label) {
+  return /licence/i.test(label) ? 'shield-checkmark' : 'checkmark';
 }
 
 const styles = StyleSheet.create({
@@ -105,6 +112,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+  },
+  badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 26,
+    paddingHorizontal: 10,
+    borderRadius: radius.button,
+  },
+  badgeText: {
+    fontFamily: fonts.heavy,
+    fontSize: 12,
+    color: palette.teal,
   },
   bubble: {
     borderRadius: 16,

@@ -1,17 +1,21 @@
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Defs, Line, Pattern, Polygon, Rect } from 'react-native-svg';
+import Svg, { Defs, Line, LinearGradient, Pattern, Rect, Stop } from 'react-native-svg';
 import { fonts, palette, useThemeColors } from '../../constants/theme';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-const TRIP_SHADES = [palette.teal, palette.deepTeal];
-const SPLIT_ANGLE = 112;
+// Second trip in the Section 4 sample is #1F6F68. deepTeal (#2B7A78) is a different token.
+const TRIP_COLOURS = [palette.teal, '#1F6F68'];
+const JOIN = -2;
+const GAP = 1;
+const RADIUS = 14;
 
 /**
  * Host month. `size="full"` is the calendar screen (62pt cells).
  * `size="small"` is the read-only month on step 6 (30pt cells).
  *
  * `trips` are inclusive YYYY-MM-DD ranges. A day that ends one trip and
- * starts the next is drawn as a same-day split. `blocked` dates hatch.
+ * starts the next is a same-day split. `blocked` dates hatch.
  * Open days on the full calendar show `prices[date]`.
  */
 export default function MonthCalendar({
@@ -41,6 +45,7 @@ export default function MonthCalendar({
   const shaded = shadeTrips(trips);
   const full = size === 'full';
   const cellHeight = full ? 62 : 30;
+  const night = colors.background === palette.nightRoad;
 
   return (
     <View style={styles.wrap}>
@@ -57,26 +62,61 @@ export default function MonthCalendar({
             <DayCell
               key={date || `empty-${weekIndex}-${col}`}
               date={date}
+              col={col}
               colors={colors}
+              night={night}
               full={full}
               past={Boolean(date && today && date < today)}
               blocked={Boolean(date && blocked.includes(date))}
               price={date ? prices[date] : undefined}
+              trip={date ? solidTrip(date, shaded) : null}
               split={date ? splitOn(date, shaded) : null}
+              joinLeft={date ? joins(date, col, shaded, -1) : false}
+              joinRight={date ? joins(date, col, shaded, 1) : false}
               onPress={date && onDayPress ? () => onDayPress(date) : undefined}
             />
           ))}
-          <WeekBars week={week} trips={shaded} full={full} />
+          {full ? <SplitNames week={week} trips={shaded} /> : null}
         </View>
       ))}
     </View>
   );
 }
 
-function DayCell({ date, colors, full, past, blocked, price, split, onPress }) {
+function DayCell({
+  date,
+  col,
+  colors,
+  night,
+  full,
+  past,
+  blocked,
+  price,
+  trip,
+  split,
+  joinLeft,
+  joinRight,
+  onPress,
+}) {
   if (!date) return <View style={styles.cell} />;
   const day = Number(date.slice(-2));
-  const faded = past ? styles.faded : null;
+  const booked = Boolean(trip) && !split;
+  const roundLeft = split ? col === 0 : booked ? (col === 0 || date === trip.start) : true;
+  const roundRight = split ? col === 6 : booked ? (col === 6 || date === trip.end) : true;
+  const showName = full && booked && date === trip.start;
+  const colour = booked ? TRIP_COLOURS[trip.shade % TRIP_COLOURS.length] : null;
+
+  const cellHeight = full ? 62 : 30;
+  const face = {
+    height: cellHeight,
+    borderTopLeftRadius: roundLeft ? RADIUS : 0,
+    borderBottomLeftRadius: roundLeft ? RADIUS : 0,
+    borderTopRightRadius: roundRight ? RADIUS : 0,
+    borderBottomRightRadius: roundRight ? RADIUS : 0,
+    backgroundColor: colour || (blocked ? colors.surface2 : colors.surface),
+    borderWidth: booked || split ? 0 : 1,
+    borderColor: colors.separator,
+  };
 
   return (
     <Pressable
@@ -84,162 +124,151 @@ function DayCell({ date, colors, full, past, blocked, price, split, onPress }) {
       accessibilityLabel={date}
       disabled={!onPress}
       onPress={onPress}
-      style={[styles.cell, styles.cellClip, faded, split ? { backgroundColor: colors.surface } : null]}
+      style={[
+        styles.cell,
+        past ? styles.faded : null,
+        {
+          zIndex: col,
+          height: cellHeight,
+          marginLeft: joinLeft ? JOIN : GAP,
+          marginRight: joinRight ? JOIN : GAP,
+        },
+      ]}
     >
-      {split ? <SplitFill left={split.returning} right={split.next} /> : null}
-      {blocked && !split ? <HatchFill id={`hatch-${date}`} /> : null}
-      <View
+      <View style={[styles.face, face]}>
+      {split ? (
+        <SplitFill
+          id={`split-${date}`}
+          left={split.returning}
+          right={split.next}
+        />
+      ) : null}
+      {blocked && !split && !booked ? <HatchFill id={`hatch-${date}`} night={night} /> : null}
+      <Text
         style={[
-          styles.cellFace,
-          !split && !blocked ? { borderColor: colors.separator, backgroundColor: colors.surface } : null,
-          blocked && !split ? styles.blockedFace : null,
+          styles.number,
+          split ? styles.splitNumber : null,
+          { color: booked || split ? palette.white : blocked ? colors.textSecondary : colors.text },
+          blocked && !split && !booked ? styles.struck : null,
+          !full && styles.numberSmall,
+          !full && !split && styles.numberCentered,
         ]}
       >
-        <Text
-          style={[
-            styles.number,
-            { color: split || blocked ? palette.nightRoad : colors.text },
-            blocked ? styles.struck : null,
-            !full && styles.numberSmall,
-          ]}
-        >
-          {day}
-        </Text>
-        {full && !split && !blocked && price != null ? (
-          <Text style={[styles.price, { color: colors.textSecondary }]}>{`$${price}`}</Text>
-        ) : null}
-        {full && blocked && !split ? (
-          <Text style={[styles.blockedLabel, { color: colors.textSecondary }]}>Blocked</Text>
-        ) : null}
-        {split ? (
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>2</Text>
-          </View>
-        ) : null}
-        {full && split ? (
-          <Text style={styles.splitName} numberOfLines={1}>{split.nextName}</Text>
-        ) : null}
+        {day}
+      </Text>
+      {full && !split && !booked && !blocked && price != null ? (
+        <Text style={[styles.price, { color: colors.textSecondary }]}>{`$${price}`}</Text>
+      ) : null}
+      {full && blocked && !split && !booked ? (
+        <Text style={[styles.blockedLabel, { color: colors.textSecondary }]}>Blocked</Text>
+      ) : null}
+      {split ? (
+        <View style={[styles.badge, !full && styles.badgeSmall]}>
+          <Text style={[styles.badgeText, !full && styles.badgeTextSmall]}>2</Text>
+        </View>
+      ) : null}
+      {showName ? (
+        <Text style={styles.guestName} numberOfLines={1}>{trip.guestFirstName}</Text>
+      ) : null}
       </View>
     </Pressable>
   );
 }
 
-function WeekBars({ week, trips, full }) {
-  const bars = [];
-  trips.forEach((trip) => {
-    let start = -1;
-    week.forEach((date, col) => {
-      const on = date && date >= trip.start && date <= trip.end && !isSplitDay(date, trips);
-      if (on && start < 0) start = col;
-      const endOfRun = start >= 0 && (!on || col === 6);
-      if (endOfRun) {
-        const end = on && col === 6 ? 6 : col - 1;
-        if (end >= start) {
-          const roundLeft = start === 0 || week[start] === trip.start;
-          const roundRight = end === 6 || week[end] === trip.end;
-          const showName = week[start] === trip.start;
-          bars.push({
-            key: `${trip.id}-${start}`,
-            start,
-            span: end - start + 1,
-            color: TRIP_SHADES[trip.shade % TRIP_SHADES.length],
-            roundLeft,
-            roundRight,
-            name: showName ? trip.guestFirstName : '',
-          });
-        }
-        start = on && col !== end ? col : -1;
-      }
-    });
+function SplitNames({ week, trips }) {
+  return week.map((date, col) => {
+    const split = date ? splitOn(date, trips) : null;
+    if (!split) return null;
+    let end = col;
+    while (end < 6 && week[end + 1] && week[end + 1] <= split.nextEnd) end += 1;
+    const span = Math.max(1, end - col + 0.15);
+    return (
+      <Text
+        key={date}
+        style={[
+          styles.splitName,
+          {
+            zIndex: 20,
+            left: `${((col + 0.38) / 7) * 100}%`,
+            width: `${(Math.max(span, 1.4) / 7) * 100}%`,
+          },
+        ]}
+        numberOfLines={1}
+        ellipsizeMode="tail"
+      >
+        {split.nextName}
+      </Text>
+    );
   });
-  if (!bars.length) return null;
-  const top = full ? 30 : 16;
-  const height = full ? 22 : 10;
+}
 
+function MeasuredSvg({ children }) {
+  const [box, setBox] = useState({ w: 0, h: 0 });
   return (
-    <View style={styles.bars} pointerEvents="none">
-      {bars.map((bar) => (
-        <View
-          key={bar.key}
-          style={[
-            styles.bar,
-            {
-              left: `${(bar.start / 7) * 100}%`,
-              width: `${(bar.span / 7) * 100}%`,
-              top,
-              height,
-              backgroundColor: bar.color,
-              borderTopLeftRadius: bar.roundLeft ? 8 : 0,
-              borderBottomLeftRadius: bar.roundLeft ? 8 : 0,
-              borderTopRightRadius: bar.roundRight ? 8 : 0,
-              borderBottomRightRadius: bar.roundRight ? 8 : 0,
-            },
-          ]}
-        >
-          {full && bar.name ? (
-            <Text style={styles.barName} numberOfLines={1}>{bar.name}</Text>
-          ) : null}
-        </View>
-      ))}
+    <View
+      style={StyleSheet.absoluteFill}
+      pointerEvents="none"
+      onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout;
+        setBox((prev) => (prev.w === width && prev.h === height ? prev : { w: width, h: height }));
+      }}
+    >
+      {box.w > 0 ? (
+        <Svg width={box.w} height={box.h}>
+          {children(box.w, box.h)}
+        </Svg>
+      ) : null}
     </View>
   );
 }
 
-function HatchFill({ id }) {
+function HatchFill({ id, night }) {
+  const stripe = night ? 'rgba(255,255,255,0.09)' : '#D5DEDE';
   return (
-    <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
-      <Defs>
-        <Pattern id={id} patternUnits="userSpaceOnUse" width="6" height="6">
-          <Line x1="0" y1="6" x2="6" y2="0" stroke="#C9D3D4" strokeWidth="1.4" />
-        </Pattern>
-      </Defs>
-      <Rect width="100%" height="100%" fill={`url(#${id})`} />
-    </Svg>
+    <MeasuredSvg>
+      {(width, height) => [
+        <Defs key="defs">
+          <Pattern id={id} patternUnits="userSpaceOnUse" width="6" height="6">
+            <Line x1="0" y1="6" x2="6" y2="0" stroke={stripe} strokeWidth={night ? 1.5 : 1.2} />
+          </Pattern>
+        </Defs>,
+        <Rect key="fill" width={width} height={height} fill={`url(#${id})`} />,
+      ]}
+    </MeasuredSvg>
   );
 }
 
-function SplitFill({ left, right }) {
-  const width = 48;
-  const height = 62;
-  const leftPoly = halfPlane(width, height, SPLIT_ANGLE, 2.5, -1);
-  const rightPoly = halfPlane(width, height, SPLIT_ANGLE, 2.5, 1);
+function SplitFill({ id, left, right }) {
+  const points = cssGradientPoints(112);
   return (
-    <Svg style={StyleSheet.absoluteFill} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
-      <Polygon points={leftPoly} fill={left} />
-      <Polygon points={rightPoly} fill={right} />
-    </Svg>
+    <MeasuredSvg>
+      {(width, height) => [
+        <Defs key="defs">
+          <LinearGradient id={id} x1={points.x1} y1={points.y1} x2={points.x2} y2={points.y2}>
+            <Stop offset="0" stopColor={left} />
+            <Stop offset="0.44" stopColor={left} />
+            <Stop offset="0.44" stopColor={palette.white} />
+            <Stop offset="0.56" stopColor={palette.white} />
+            <Stop offset="0.56" stopColor={right} />
+            <Stop offset="1" stopColor={right} />
+          </LinearGradient>
+        </Defs>,
+        <Rect key="fill" width={width} height={height} fill={`url(#${id})`} />,
+      ]}
+    </MeasuredSvg>
   );
 }
 
-function halfPlane(width, height, angleDeg, gap, sign) {
+function cssGradientPoints(angleDeg) {
   const rad = (angleDeg * Math.PI) / 180;
-  const nx = -Math.sin(rad);
-  const ny = Math.cos(rad);
-  const ox = width / 2 + nx * gap * sign;
-  const oy = height / 2 + ny * gap * sign;
-  const f = (x, y) => ((x - ox) * nx + (y - oy) * ny) * sign;
-  const poly = [[0, 0], [width, 0], [width, height], [0, height]];
-  const out = [];
-  for (let i = 0; i < poly.length; i += 1) {
-    const cur = poly[i];
-    const prev = poly[(i + poly.length - 1) % poly.length];
-    const curIn = f(cur[0], cur[1]) >= 0;
-    const prevIn = f(prev[0], prev[1]) >= 0;
-    if (curIn) {
-      if (!prevIn) out.push(cross(prev, cur, f));
-      out.push(cur);
-    } else if (prevIn) {
-      out.push(cross(prev, cur, f));
-    }
-  }
-  return out.map((point) => point.join(',')).join(' ');
-}
-
-function cross(p, q, f) {
-  const fp = f(p[0], p[1]);
-  const fq = f(q[0], q[1]);
-  const t = fp / (fp - fq || 1);
-  return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+  const dx = Math.sin(rad);
+  const dy = -Math.cos(rad);
+  return {
+    x1: 0.5 - dx / 2,
+    y1: 0.5 - dy / 2,
+    x2: 0.5 + dx / 2,
+    y2: 0.5 + dy / 2,
+  };
 }
 
 function shadeTrips(trips) {
@@ -248,19 +277,40 @@ function shadeTrips(trips) {
     .map((trip, index) => ({ ...trip, shade: index % 2 }));
 }
 
+function solidTrip(date, trips) {
+  if (splitOn(date, trips)) return null;
+  return trips.find((trip) => date >= trip.start && date <= trip.end) || null;
+}
+
 function splitOn(date, trips) {
   const returning = trips.find((trip) => trip.end === date);
   const next = trips.find((trip) => trip.start === date && trip !== returning);
   if (!returning || !next) return null;
   return {
-    returning: TRIP_SHADES[returning.shade % TRIP_SHADES.length],
-    next: TRIP_SHADES[next.shade % TRIP_SHADES.length],
+    returning: TRIP_COLOURS[returning.shade % TRIP_COLOURS.length],
+    next: TRIP_COLOURS[next.shade % TRIP_COLOURS.length],
     nextName: next.guestFirstName,
+    nextEnd: next.end,
   };
 }
 
-function isSplitDay(date, trips) {
-  return Boolean(splitOn(date, trips));
+function joins(date, col, trips, direction) {
+  if ((direction < 0 && col === 0) || (direction > 0 && col === 6)) return false;
+  const neighbor = shiftDate(date, direction);
+  const here = covering(date, trips);
+  const there = covering(neighbor, trips);
+  if (!here.length || !there.length) return false;
+  return here.some((trip) => there.includes(trip));
+}
+
+function covering(date, trips) {
+  return trips.filter((trip) => date >= trip.start && date <= trip.end);
+}
+
+function shiftDate(date, days) {
+  const [year, month, day] = date.split('-').map(Number);
+  const next = new Date(year, month - 1, day + days);
+  return dateKey(next.getFullYear(), next.getMonth(), next.getDate());
 }
 
 function dateKey(year, monthIndex, day) {
@@ -269,10 +319,11 @@ function dateKey(year, monthIndex, day) {
 
 const styles = StyleSheet.create({
   wrap: {
-    gap: 4,
+    gap: 2,
   },
   weekdays: {
     flexDirection: 'row',
+    marginBottom: 4,
   },
   weekday: {
     flex: 1,
@@ -282,31 +333,18 @@ const styles = StyleSheet.create({
   },
   week: {
     flexDirection: 'row',
-    position: 'relative',
+    overflow: 'visible',
   },
   cell: {
     flex: 1,
-    margin: 1,
   },
-  cellClip: {
-    borderRadius: 14,
+  face: {
     overflow: 'hidden',
+    alignItems: 'center',
+    paddingTop: 4,
   },
   faded: {
     opacity: 0.4,
-  },
-  cellFace: {
-    flex: 1,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'transparent',
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    paddingTop: 4,
-    overflow: 'hidden',
-  },
-  blockedFace: {
-    backgroundColor: 'transparent',
   },
   number: {
     fontFamily: fonts.heavy,
@@ -314,6 +352,13 @@ const styles = StyleSheet.create({
   },
   numberSmall: {
     fontSize: 11,
+  },
+  numberCentered: {
+    marginTop: 2,
+  },
+  splitNumber: {
+    alignSelf: 'flex-start',
+    marginLeft: 6,
   },
   struck: {
     textDecorationLine: 'line-through',
@@ -339,32 +384,38 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  badgeSmall: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    top: 1,
+    right: 1,
+  },
   badgeText: {
     fontFamily: fonts.heavy,
     fontSize: 10,
     color: palette.nightRoad,
   },
-  splitName: {
+  badgeTextSmall: {
+    fontSize: 8,
+  },
+  guestName: {
     position: 'absolute',
     left: 2,
     right: 2,
-    bottom: 3,
+    bottom: 4,
     textAlign: 'center',
     fontFamily: fonts.heavy,
-    fontSize: 9,
+    fontSize: 10,
     color: palette.white,
   },
-  bars: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  bar: {
+  splitName: {
     position: 'absolute',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-  },
-  barName: {
+    bottom: 7,
+    textAlign: 'left',
     fontFamily: fonts.heavy,
-    fontSize: 11,
+    fontSize: 10,
+    lineHeight: 12,
     color: palette.white,
   },
 });

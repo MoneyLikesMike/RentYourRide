@@ -114,7 +114,11 @@ export function HostFace() {
 }
 
 export function CheckMark({ color = WHITE, tickProps }) {
-  return <AnimatedPath d="M-6 .5l4 4L6.5-4.5" fill="none" stroke={color} strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" strokeDasharray="24" animatedProps={tickProps} />;
+  const d = 'M-6 .5l4 4L6.5-4.5';
+  if (!tickProps) {
+    return <Path d={d} fill="none" stroke={color} strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" />;
+  }
+  return <AnimatedPath d={d} fill="none" stroke={color} strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" strokeDasharray="24" animatedProps={tickProps} />;
 }
 
 export function ConfettiBurst({ now, reduced, start, cx, cy }) {

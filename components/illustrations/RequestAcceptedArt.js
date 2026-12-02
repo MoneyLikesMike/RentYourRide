@@ -4,7 +4,6 @@ import { fonts } from '../../constants/theme';
 import { useReduceMotion } from '../ui/useRiseIn';
 import {
   AnimatedG,
-  CheckMark,
   ConfettiBurst,
   DEEP,
   INK,
@@ -74,7 +73,7 @@ export default function RequestAcceptedArt({ month = 'DEC', days = [4, 5, 6] }) 
       <G transform="translate(244 98)">
         <AnimatedG animatedProps={badgeProps}>
           <Circle r="13" fill={TEAL} stroke={WHITE} strokeWidth={3.5} />
-          <CheckMark />
+          <Path d="M-6 .5l4 4L6.5-4.5" fill="none" stroke={WHITE} strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" />
         </AnimatedG>
       </G>
       <AnimatedG animatedProps={keyProps}>

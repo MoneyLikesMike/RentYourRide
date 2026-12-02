@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Appearance, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -14,7 +14,7 @@ import InstantBolt from '../components/ui/InstantBolt';
 import RideCard from '../components/ui/RideCard';
 import Sheet from '../components/ui/Sheet';
 import TabBar from '../components/ui/TabBar';
-import { useRiseIn } from '../components/ui/useRiseIn';
+import { setDevReduceMotion, useRiseIn } from '../components/ui/useRiseIn';
 import Segmented from '../components/ui/Segmented';
 import TripCard from '../components/ui/TripCard';
 import ProgressBar4 from '../components/ui/ProgressBar4';
@@ -109,12 +109,12 @@ const NOTIFICATION_TAPS = [
 
 const HOST_SCENES = [
   { key: 'earn', title: 'Earn estimate', subtitle: 'Hosts with an SUV like yours.', Art: EarnArt, artProps: { amount: '$1,240 a month' } },
-  { key: 'vin', title: 'VIN found', subtitle: '2017 Ford Escape.', Art: VinScanArt },
-  { key: 'smart', title: 'Smart price', subtitle: 'Below the big rental agencies.', Art: SmartPriceArt, artProps: { agencies: [{ label: 'Agency A', price: 72 }, { label: 'Agency B', price: 69 }, { label: 'Agency C', price: 66 }], you: 59 } },
-  { key: 'accepted', title: 'Trip confirmed', subtitle: 'Dec 4 – 6 is blocked.', Art: RequestAcceptedArt, chips: [{ label: 'Dec 4 – 6 blocked' }, { label: 'You earn $347.00' }] },
-  { key: 'declined', title: 'Request declined', subtitle: 'Amara isn\'t charged.', Art: RequestDeclinedArt },
+  { key: 'vinScan', title: 'VIN found', subtitle: '2017 Ford Escape.', Art: VinScanArt },
+  { key: 'smartPrice', title: 'Smart price', subtitle: 'Below the big rental agencies.', Art: SmartPriceArt, artProps: { agencies: [{ label: 'Agency A', price: 72 }, { label: 'Agency B', price: 69 }, { label: 'Agency C', price: 66 }], you: 59 } },
+  { key: 'requestAccepted', title: 'Trip confirmed', subtitle: 'Dec 4 – 6 is blocked.', Art: RequestAcceptedArt, chips: [{ label: 'Dec 4 – 6 blocked' }, { label: 'You earn $347.00' }] },
+  { key: 'requestDeclined', title: 'Request declined', subtitle: 'Amara isn\'t charged.', Art: RequestDeclinedArt },
   { key: 'payouts', title: 'Payouts are set up', subtitle: 'Earnings go to your bank.', Art: PayoutsReadyArt, chips: [{ label: 'Verified by Stripe' }] },
-  { key: 'live', title: 'You\'re live', subtitle: 'Guests in Winnipeg can see it.', Art: ListingLiveArt, chips: [{ label: 'Instant book on' }] },
+  { key: 'listingLive', title: 'You\'re live', subtitle: 'Guests in Winnipeg can see it.', Art: ListingLiveArt, chips: [{ label: 'Instant book on' }] },
 ];
 const HOST_TRIPS = [
   { id: 'jordan', guestFirstName: 'Jordan', start: '2026-12-12', end: '2026-12-14' },
@@ -136,6 +136,9 @@ const PREVIEW_TABS = [
  * Dev-only gallery for the redesign building blocks, in light and dark.
  */
 export default function RedesignUiKitScreen({ navigation, route }) {
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    setDevReduceMotion(route?.params?.reduceMotion === '1');
+  }
   const colors = useThemeColors();
   const { isAuthenticated } = useAuth();
   const insets = useSafeAreaInsets();
@@ -158,6 +161,8 @@ export default function RedesignUiKitScreen({ navigation, route }) {
   const [notice, setNotice] = useState('30');
   const [sceneKey, setSceneKey] = useState(route?.params?.scene || null);
   const [playId, setPlayId] = useState(0);
+  const scrollRef = useRef(null);
+  const hostingY = useRef(0);
 
   useEffect(() => {
     if (route?.params?.scene) {
@@ -166,7 +171,23 @@ export default function RedesignUiKitScreen({ navigation, route }) {
     } else if (route?.params?.tick) {
       setSceneKey(null);
     }
-  }, [route?.params?.scene, route?.params?.tick]);
+  }, [route?.params?.scene, route?.params?.tick, route?.params?.reduceMotion]);
+
+  useEffect(() => () => {
+    if (typeof __DEV__ !== 'undefined' && __DEV__) setDevReduceMotion(false);
+  }, []);
+
+  useEffect(() => {
+    if (route?.params?.section !== 'hosting' || route?.params?.scene) return undefined;
+    const extra = Number(route.params.from) || 0;
+    const timer = setTimeout(() => {
+      scrollRef.current?.scrollTo({
+        y: Math.max(0, hostingY.current + extra - (insets.top + 16)),
+        animated: false,
+      });
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [insets.top, route?.params?.section, route?.params?.from, route?.params?.scene, route?.params?.tick]);
   const titleRise = useRiseIn(0);
   const fieldsRise = useRiseIn(1);
   const buttonsRise = useRiseIn(2);
@@ -186,7 +207,7 @@ export default function RedesignUiKitScreen({ navigation, route }) {
   const scene = [...TRIP_SCENES, ...HOST_SCENES].find((item) => item.key === sceneKey);
   const openScene = (key) => {
     setSceneKey(key);
-    if (key === 'complete' || key === 'approved' || key === 'review' || key === 'accepted' || key === 'live') {
+    if (key === 'complete' || key === 'approved' || key === 'review' || key === 'requestAccepted' || key === 'listingLive') {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     }
   };
@@ -227,6 +248,7 @@ export default function RedesignUiKitScreen({ navigation, route }) {
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={{
           paddingTop: insets.top + 12,
           paddingHorizontal: spacing.screen,
@@ -441,7 +463,12 @@ export default function RedesignUiKitScreen({ navigation, route }) {
           ))}
         </Animated.View>
 
-        <Animated.View style={[buttonsRise, styles.stack]}>
+        <Animated.View
+          style={[buttonsRise, styles.stack]}
+          onLayout={(event) => {
+            hostingY.current = event.nativeEvent.layout.y;
+          }}
+        >
           <TitleBlock title="Hosting" subtitle="Shared pieces and the seven scenes, in light and dark." />
           <HostStepHeader step={4} total={8} label="Price" onBack={() => {}} onSaveExit={() => {}} />
           <SwitchRow
@@ -453,6 +480,13 @@ export default function RedesignUiKitScreen({ navigation, route }) {
           >
             <MoneyField label="Never below" value={dailyPrice} onChangeText={setDailyPrice} suffix="/day" />
           </SwitchRow>
+          <SwitchRow
+            title="Delivery"
+            detail="You bring it to the guest and pick it up after"
+            value={false}
+            onValueChange={() => {}}
+            icon={<Ionicons name="car" size={22} color={colors.text} />}
+          />
           <ChoiceChips
             options={[
               { key: '0', label: 'Right away' },

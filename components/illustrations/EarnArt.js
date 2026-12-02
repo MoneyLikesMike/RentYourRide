@@ -142,7 +142,11 @@ function BookedDay({ slot, index, clock }) {
       transform: [{ translateX: x + 8 }, { translateY: y + 7 }, { scale }, { translateX: -(x + 8) }, { translateY: -(y + 7) }],
     };
   });
-  return <AnimatedRect x={x} y={y} width="16" height="14" rx="4" fill={TEAL} animatedProps={props} />;
+  return (
+    <AnimatedG animatedProps={props}>
+      <Rect x={x} y={y} width="16" height="14" rx="4" fill={TEAL} />
+    </AnimatedG>
+  );
 }
 
 function Coin({ delay, clock }) {

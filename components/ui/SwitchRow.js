@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { cloneElement, isValidElement, useEffect } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
@@ -24,6 +24,9 @@ export default function SwitchRow({
 }) {
   const colors = useThemeColors();
   const reduce = useReduceMotion();
+  const night = colors.background === palette.nightRoad;
+  const iconColor = night ? palette.teal : colors.text;
+  const paintedIcon = isValidElement(icon) ? cloneElement(icon, { color: iconColor }) : icon;
   const measured = useSharedValue(0);
   const open = useSharedValue(value ? 1 : 0);
   const tile = iconSize === 'tile';
@@ -43,10 +46,10 @@ export default function SwitchRow({
         <View
           style={[
             tile ? styles.tile : styles.box,
-            { backgroundColor: palette.mint },
+            { backgroundColor: colors.tinted },
           ]}
         >
-          {icon}
+          {paintedIcon}
         </View>
         <View style={styles.text}>
           <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
