@@ -1,12 +1,14 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, QueryFailedError, Repository } from 'typeorm';
+import { In, LessThanOrEqual, QueryFailedError, Repository } from 'typeorm';
 import { ListingEntity } from '../entities/listing.entity';
+import { ListingViewEntity } from '../entities/listing-view.entity';
 import { UserEntity } from '../entities/user.entity';
 import { BookingEntity } from '../entities/booking.entity';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -14,8 +16,21 @@ import { assertIdentityVerified } from '../common/user-verification';
 import {
   DATE_BLOCKING_BOOKING_STATUSES,
 } from '../bookings/booking-date-ranges';
+import { listingTimeZone, ymdInZone } from '../bookings/booking-time';
+import { RENTAL_TERMS_VERSION } from '../bookings/agreement-record';
+import {
+  NEW_LISTING_HOSTING_DEFAULTS,
+  blockedRangesForListing,
+  blockedYmdsFromAvailability,
+  calendarMonth,
+  listingZone,
+  ymdsToAvailabilityRanges,
+  type OccupiedTrip,
+} from '../bookings/listing-availability';
 import { honestHostRating } from '../common/listing-rating';
 import { toPublicListingDto, PublicListingDto } from './public-listing.dto';
+
+type HostListingWrite = Partial<ListingEntity> & { applyHostingDefaults?: boolean };
 
 @Injectable()
 export class ListingsService {
@@ -26,6 +41,8 @@ export class ListingsService {
     private readonly users: Repository<UserEntity>,
     @InjectRepository(BookingEntity)
     private readonly bookings: Repository<BookingEntity>,
+    @InjectRepository(ListingViewEntity)
+    private readonly views: Repository<ListingViewEntity>,
     private readonly notifications: NotificationsService,
   ) {}
 
@@ -175,38 +192,33 @@ export class ListingsService {
     listing?: ListingEntity,
   ): Promise<Array<{ start: string; end: string }>> {
     const row = listing ?? (await this.findPublic(listingId));
-    const out: Array<{ start: string; end: string }> = [];
+    const trips = await this.occupiedTrips(row.id);
+    return blockedRangesForListing(row, trips);
+  }
 
-    for (const r of row.availability ?? []) {
-      if (!r?.start || !r?.end) continue;
-      const startMs = Date.parse(r.start);
-      const endMs = Date.parse(r.end);
-      if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) continue;
-      out.push({
-        start: new Date(startMs).toISOString(),
-        end: new Date(endMs).toISOString(),
-      });
-    }
-
+  private async occupiedTrips(listingId: string): Promise<Array<OccupiedTrip & { id: string; guestFirstName: string }>> {
     const openBookings = await this.bookings.find({
       where: {
-        listingId: row.id,
+        listingId,
         status: In(DATE_BLOCKING_BOOKING_STATUSES),
       },
-      select: ['id', 'bookingDates', 'status'],
+      relations: ['guest'],
     });
+    const trips: Array<OccupiedTrip & { id: string; guestFirstName: string }> = [];
     for (const booking of openBookings) {
       const dates = booking.bookingDates as { start?: number; end?: number };
       const startMs = Number(dates?.start);
       const endMs = Number(dates?.end);
       if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) continue;
-      out.push({
-        start: new Date(startMs).toISOString(),
-        end: new Date(endMs).toISOString(),
+      const first = (booking.guest?.firstName || '').trim();
+      trips.push({
+        id: booking.id,
+        startMs,
+        endMs,
+        guestFirstName: first || 'Guest',
       });
     }
-
-    return out;
+    return trips;
   }
 
   async toPublicCards(rows: ListingEntity[]): Promise<PublicListingDto[]> {
@@ -310,7 +322,7 @@ export class ListingsService {
     return nested ? nested.toUpperCase() : null;
   }
 
-  async create(hostUserId: string, body: Partial<ListingEntity>): Promise<ListingEntity> {
+  async create(hostUserId: string, body: HostListingWrite): Promise<ListingEntity> {
     const host = await this.requireVerifiedHost(hostUserId);
     this.assertHostProfilePhoto(host);
     const vin = this.resolveVin(body as Partial<ListingEntity> & { vehicleData?: Record<string, unknown> | null });
@@ -339,7 +351,25 @@ export class ListingsService {
       licensePlate: body.licensePlate ?? null,
       licenseProvince: body.licenseProvince ?? null,
       vehicleData: body.vehicleData ?? null,
+      smartPricing: body.smartPricing ?? null,
+      hours: body.hours ?? null,
+      noticeMinutes: body.noticeMinutes ?? null,
+      turnoverMinutes: body.turnoverMinutes ?? null,
+      minTripDays: body.minTripDays ?? null,
+      maxTripDays: body.maxTripDays ?? null,
+      deliveryRadiusKm: body.deliveryRadiusKm ?? null,
+      deliveryEnabled: body.deliveryEnabled ?? null,
+      checkInInstructions: body.checkInInstructions ?? null,
+      checkOutInstructions: body.checkOutInstructions ?? null,
+      video: body.video ? { ...body.video, muted: true } : null,
+      snoozedUntil: body.snoozedUntil ? new Date(body.snoozedUntil) : null,
+      draftStep: body.draftStep ?? null,
     });
+    if (body.draftStep != null || body.applyHostingDefaults) {
+      this.fillHostingDefaults(listing, body);
+    }
+    this.applyInstantBookTerms(listing, body);
+    if (listing.snoozedUntil) listing.active = false;
     try {
       const saved = await this.repo.save(listing);
       this.notifications.newListingCreated(saved.id);
@@ -349,14 +379,29 @@ export class ListingsService {
     }
   }
 
-  async update(hostUserId: string, id: string, patch: Partial<ListingEntity>) {
+  async update(hostUserId: string, id: string, patch: HostListingWrite) {
     const listing = await this.findForHost(hostUserId, id);
     // Host PATCH must not change verification — use publish()/unpublish()/softDelete().
     // Matches legacy UpdateRideDTO (no isVerified field).
-    const { published: _published, ...safePatch } = patch as Partial<ListingEntity> & {
-      published?: boolean;
-    };
+    const previousExtras = { ...(listing.extras || {}) };
+    const {
+      published: _published,
+      applyHostingDefaults: _defaults,
+      ...safePatch
+    } = patch;
     Object.assign(listing, safePatch);
+    if (patch.extras && typeof patch.extras === 'object') {
+      listing.extras = { ...previousExtras, ...patch.extras };
+    }
+    if (patch.video) listing.video = { ...patch.video, muted: true };
+    if (patch.draftStep === 4 || patch.draftStep === 6 || patch.applyHostingDefaults) {
+      this.fillHostingDefaults(listing, patch);
+    }
+    this.applyInstantBookTerms(listing, patch);
+    if (Object.prototype.hasOwnProperty.call(patch, 'snoozedUntil')) {
+      listing.snoozedUntil = patch.snoozedUntil ? new Date(patch.snoozedUntil) : null;
+      listing.active = !listing.snoozedUntil;
+    }
     const resolvedVin = this.resolveVin(
       patch as Partial<ListingEntity> & { vehicleData?: Record<string, unknown> | null },
     );
@@ -412,17 +457,137 @@ export class ListingsService {
     hostUserId: string,
     listingId: string,
     uri: string,
-    meta?: { type?: 'image' | 'video' },
+    meta?: { type?: 'image' | 'video'; durationSec?: number | null; slot?: string; order?: number },
   ) {
     const listing = await this.findForHost(hostUserId, listingId);
     const photos = [...(listing.photos || [])];
-    const entry: { uri: string; type?: string } = { uri };
+    const entry: { uri: string; type?: string; slot?: string; order?: number } = { uri };
     if (meta?.type === 'video' || meta?.type === 'image') {
       entry.type = meta.type;
     }
+    if (meta?.slot) entry.slot = meta.slot;
+    if (meta?.order != null) entry.order = meta.order;
     photos.push(entry);
     listing.photos = photos;
+    if (meta?.type === 'video') {
+      listing.video = {
+        uri,
+        durationSec: meta.durationSec ?? null,
+        muted: true,
+      };
+    }
     await this.repo.save(listing);
     return listing;
+  }
+
+  async calendar(hostUserId: string, id: string, month: string) {
+    if (!/^\d{4}-\d{2}$/.test(month || '')) {
+      throw new BadRequestException('month must be YYYY-MM');
+    }
+    const listing = await this.findForHost(hostUserId, id);
+    const trips = await this.occupiedTrips(listing.id);
+    const tz = listingZone(listing);
+    return {
+      month,
+      days: calendarMonth({
+        listing,
+        month,
+        todayYmd: ymdInZone(Date.now(), tz),
+        price: Number(listing.pricePerDay) || null,
+        trips,
+      }),
+    };
+  }
+
+  async setBlockedDays(hostUserId: string, id: string, add: string[] = [], remove: string[] = []) {
+    const listing = await this.findForHost(hostUserId, id);
+    const tz = listingZone(listing);
+    const days = new Set(blockedYmdsFromAvailability(listing.availability, tz));
+    const booked = new Set<string>();
+    for (const trip of await this.occupiedTrips(listing.id)) {
+      const start = ymdInZone(trip.startMs, tz);
+      const end = ymdInZone(trip.endMs, tz);
+      let cursor = start;
+      let guard = 0;
+      while (cursor <= end && guard < 4000) {
+        booked.add(cursor);
+        const [year, month, day] = cursor.split('-').map(Number);
+        cursor = new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+        guard += 1;
+      }
+    }
+    for (const day of add) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+        throw new BadRequestException('Blocked days use YYYY-MM-DD');
+      }
+      if (booked.has(day)) {
+        throw new ConflictException('A trip already covers that day');
+      }
+      days.add(day);
+    }
+    for (const day of remove) days.delete(day);
+    listing.availability = ymdsToAvailabilityRanges([...days], tz);
+    await this.repo.save(listing);
+    return { availability: listing.availability, blockedDays: [...days].sort() };
+  }
+
+  /** Public listing detail. The host looking at their own ride is not counted. */
+  async recordView(listing: ListingEntity, viewerId?: string | null) {
+    if (viewerId && viewerId === listing.hostUserId) return;
+    const day = ymdInZone(Date.now(), listingTimeZone(listing));
+    await this.views.query(
+      `INSERT INTO listing_views (id, listing_id, day, count)
+       VALUES (gen_random_uuid(), $1, $2, 1)
+       ON CONFLICT (listing_id, day) DO UPDATE SET count = listing_views.count + 1`,
+      [listing.id, day],
+    );
+  }
+
+  async viewsThisWeek(listing: ListingEntity): Promise<number> {
+    const tz = listingTimeZone(listing);
+    const today = ymdInZone(Date.now(), tz);
+    const [year, month, day] = today.split('-').map(Number);
+    const start = new Date(Date.UTC(year, month - 1, day - 6)).toISOString().slice(0, 10);
+    const rows = await this.views.query(
+      `SELECT COALESCE(SUM(count), 0)::int AS views
+       FROM listing_views
+       WHERE listing_id = $1 AND day >= $2 AND day <= $3`,
+      [listing.id, start, today],
+    ) as Array<{ views: number }>;
+    return Number(rows[0]?.views) || 0;
+  }
+
+  async unsnoozeDue(now: Date): Promise<number> {
+    const due = await this.repo.find({
+      where: { snoozedUntil: LessThanOrEqual(now) },
+    });
+    for (const listing of due) {
+      listing.snoozedUntil = null;
+      listing.active = true;
+      await this.repo.save(listing);
+    }
+    return due.length;
+  }
+
+  private fillHostingDefaults(listing: ListingEntity, patch: HostListingWrite) {
+    const sent = (key: string) => Object.prototype.hasOwnProperty.call(patch, key);
+    const defaults = NEW_LISTING_HOSTING_DEFAULTS;
+    if (listing.hours == null && !sent('hours')) listing.hours = defaults.hours;
+    if (listing.noticeMinutes == null && !sent('noticeMinutes')) listing.noticeMinutes = defaults.noticeMinutes;
+    if (listing.turnoverMinutes == null && !sent('turnoverMinutes')) listing.turnoverMinutes = defaults.turnoverMinutes;
+    if (listing.minTripDays == null && !sent('minTripDays')) listing.minTripDays = defaults.minTripDays;
+    if (listing.maxTripDays == null && !sent('maxTripDays')) listing.maxTripDays = defaults.maxTripDays;
+    if (listing.deliveryRadiusKm == null && !sent('deliveryRadiusKm')) listing.deliveryRadiusKm = defaults.deliveryRadiusKm;
+    if (listing.smartPricing == null && !sent('smartPricing')) listing.smartPricing = defaults.smartPricing;
+  }
+
+  private applyInstantBookTerms(listing: ListingEntity, patch: HostListingWrite) {
+    if (patch.instantBooking === true) {
+      listing.instantBookTermsAcceptedAt = new Date();
+      listing.instantBookTermsVersion = RENTAL_TERMS_VERSION;
+    } else if (patch.instantBooking === false) {
+      listing.instantBookTermsAcceptedAt = null;
+      listing.instantBookTermsVersion = null;
+    }
   }
 }

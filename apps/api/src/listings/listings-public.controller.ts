@@ -1,6 +1,8 @@
-import { Controller, forwardRef, Get, Inject, Param, Query, Req } from '@nestjs/common';
+import { Controller, forwardRef, Get, Inject, Param, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
+import { OptionalJwtAuthGuard } from '../city-requests/optional-jwt.guard';
+import { UserEntity } from '../entities/user.entity';
 import { albClientIp, IpRateLimiter } from '../common/ip-rate-limiter';
 import { GeocodeService } from '../geocode/geocode.service';
 import { withApproximateLocation } from './approximate-location';
@@ -105,8 +107,15 @@ export class ListingsPublicController {
   }
 
   @Get(':id')
-  async detail(@Param('id') id: string) {
+  @UseGuards(OptionalJwtAuthGuard)
+  async detail(@Param('id') id: string, @Req() req: Request) {
     const l = await this.listings.findPublic(id);
+    const viewer = req.user as UserEntity | undefined;
+    try {
+      await this.listings.recordView(l, viewer?.id);
+    } catch {
+      /* A missed view must not hide the listing. */
+    }
     return withApproximateLocation(await this.listings.toPublicDetailDto(l));
   }
 }

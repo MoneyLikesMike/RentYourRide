@@ -1,0 +1,147 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { zonedWallTimeToUtc } from './booking-time';
+import {
+  blockedRangesForListing,
+  clearsTurnover,
+  earliestPickupMs,
+  latestExtensionEndMs,
+  legacyDayConflict,
+  tripRejection,
+  usesNewAvailability,
+  type AvailabilityListing,
+  type OccupiedTrip,
+} from './listing-availability';
+
+const TZ = 'America/Winnipeg';
+
+function at(ymd: string, hm: string, tz = TZ) {
+  const [hour, minute] = hm.split(':').map(Number);
+  return zonedWallTimeToUtc(ymd, hour * 60 + minute, tz);
+}
+
+const legacyListing: AvailabilityListing = {
+  city: 'Winnipeg',
+  hours: null,
+  noticeMinutes: null,
+  turnoverMinutes: null,
+  minTripDays: null,
+  maxTripDays: null,
+};
+
+const base: AvailabilityListing = {
+  city: 'Winnipeg',
+  hours: { mode: '24h' },
+  noticeMinutes: 0,
+  turnoverMinutes: 0,
+  minTripDays: 1,
+  maxTripDays: 30,
+};
+
+describe('listing availability', () => {
+  const trip: OccupiedTrip = {
+    id: 'a',
+    startMs: at('2026-06-10', '10:00'),
+    endMs: at('2026-06-12', '10:00'),
+  };
+
+  it('an existing listing with no new settings keeps whole-day overlap', () => {
+    assert.equal(usesNewAvailability(legacyListing), false);
+    const laterSameDay = at('2026-06-12', '16:00');
+    const end = at('2026-06-14', '10:00');
+    assert.equal(legacyDayConflict(laterSameDay, end, [trip], []), true);
+    assert.equal(tripRejection(legacyListing, laterSameDay, end, at('2026-06-01', '09:00'), [trip], []), 'Those dates are no longer available for this vehicle');
+    const ranges = blockedRangesForListing({ ...legacyListing, availability: [] }, [trip]);
+    assert.equal(ranges.length, 1);
+    assert.equal(ranges[0].start, new Date(trip.startMs).toISOString());
+    assert.equal(ranges[0].end, new Date(trip.endMs).toISOString());
+  });
+
+  it('24h hours allow any clock time, set hours and a closed Sunday do not', () => {
+    const start = at('2026-06-14', '09:00');
+    const end = at('2026-06-16', '18:00');
+    const now = at('2026-06-01', '09:00');
+    assert.equal(tripRejection({ ...base, hours: { mode: '24h' } }, start, end, now, [], []), null);
+    const same = {
+      ...base,
+      hours: {
+        mode: 'same' as const,
+        pickup: { from: '10:00', until: '18:00' },
+        return: { from: '08:00', until: '20:00' },
+      },
+    };
+    assert.match(tripRejection(same, start, end, now, [], []) || '', /Pickup/);
+    assert.equal(tripRejection(same, at('2026-06-14', '11:00'), at('2026-06-16', '18:00'), now, [], []), null);
+    const byDay = {
+      ...base,
+      hours: {
+        mode: 'byDay' as const,
+        byDay: {
+          sun: null,
+          mon: { from: '08:00', until: '20:00' },
+          tue: { from: '08:00', until: '20:00' },
+          wed: { from: '08:00', until: '20:00' },
+          thu: { from: '08:00', until: '20:00' },
+          fri: { from: '08:00', until: '20:00' },
+          sat: { from: '08:00', until: '20:00' },
+        },
+      },
+    };
+    assert.match(tripRejection(byDay, at('2026-06-14', '10:00'), at('2026-06-16', '10:00'), now, [], []) || '', /closed/);
+    assert.equal(tripRejection(byDay, at('2026-06-15', '10:00'), at('2026-06-17', '10:00'), now, [], []), null);
+  });
+
+  it('right away is immediate, and 30 minutes rounds up across midnight and DST', () => {
+    const now = at('2026-06-15', '23:50');
+    assert.equal(earliestPickupMs(now, 0, TZ), now);
+    const midnight = earliestPickupMs(now, 30, TZ);
+    assert.equal(midnight, at('2026-06-16', '00:30'));
+    const spring = at('2026-03-08', '01:50');
+    assert.equal(earliestPickupMs(spring, 30, TZ), at('2026-03-08', '03:30'));
+  });
+
+  it('trip length and blocked days refuse a trip that does not fit', () => {
+    const now = at('2026-06-01', '09:00');
+    const start = at('2026-06-14', '10:00');
+    assert.match(tripRejection({ ...base, minTripDays: 3 }, start, at('2026-06-15', '10:00'), now, [], []) || '', /at least 3/);
+    assert.match(tripRejection({ ...base, maxTripDays: 2 }, start, at('2026-06-17', '10:00'), now, [], []) || '', /longer than 2/);
+    assert.match(tripRejection(base, start, at('2026-06-16', '10:00'), now, [], ['2026-06-15']) || '', /blocked day/);
+    assert.equal(tripRejection(base, start, at('2026-06-16', '10:00'), now, [], ['2026-06-17']), null);
+  });
+
+  it('turnover 0, 2 hours, and next day', () => {
+    const returned = at('2026-06-12', '10:00');
+    assert.equal(clearsTurnover(returned, at('2026-06-12', '10:00'), 0, TZ), true);
+    assert.equal(clearsTurnover(returned, at('2026-06-12', '11:00'), 120, TZ), false);
+    assert.equal(clearsTurnover(returned, at('2026-06-12', '12:00'), 120, TZ), true);
+    assert.equal(clearsTurnover(returned, at('2026-06-12', '18:00'), -1, TZ), false);
+    assert.equal(clearsTurnover(returned, at('2026-06-13', '08:00'), -1, TZ), true);
+    const now = at('2026-06-01', '09:00');
+    const sameDay = tripRejection(
+      { ...base, turnoverMinutes: 120 },
+      at('2026-06-12', '11:30'),
+      at('2026-06-14', '10:00'),
+      now,
+      [trip],
+      [],
+    );
+    assert.match(sameDay || '', /time between trips/);
+    assert.equal(tripRejection(
+      { ...base, turnoverMinutes: 120 },
+      at('2026-06-12', '12:30'),
+      at('2026-06-14', '10:00'),
+      now,
+      [trip],
+      [],
+    ), null);
+  });
+
+  it('an extension that would hit the next trip buffer is refused', () => {
+    const next = at('2026-06-20', '14:00');
+    const listing = { ...base, turnoverMinutes: 120 };
+    const latest = latestExtensionEndMs(listing, at('2026-06-18', '10:00'), at('2026-06-16', '10:00'), [{ startMs: next, endMs: at('2026-06-22', '10:00') }], []);
+    assert.equal(latest, next - 2 * 60 * 60 * 1000);
+    assert.equal(tripRejection(listing, at('2026-06-16', '10:00'), at('2026-06-20', '12:00'), at('2026-06-01', '09:00'), [{ startMs: next, endMs: at('2026-06-22', '10:00') }], []), null);
+    assert.match(tripRejection(listing, at('2026-06-16', '10:00'), at('2026-06-20', '12:30'), at('2026-06-01', '09:00'), [{ startMs: next, endMs: at('2026-06-22', '10:00') }], []) || '', /time between trips/);
+  });
+});

@@ -7,6 +7,8 @@ import {
   Param,
   Patch,
   Post,
+  Put,
+  Query,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -18,13 +20,15 @@ import { diskStorage } from 'multer';
 import { mkdirSync, unlinkSync } from 'fs';
 import { uploadsSubdir } from '../common/uploads-path';
 import { ReqUser } from '../common/req-user.decorator';
+import { withApproximateLocation } from './approximate-location';
 import { ListingsService } from './listings.service';
 import { ConfigService } from '@nestjs/config';
 import { UserEntity } from '../entities/user.entity';
 
 /** Keep in sync with mobile `constants/listingMedia.js`. */
 const MAX_LISTING_VIDEOS = 1;
-const MAX_LISTING_VIDEO_BYTES = 60 * 1024 * 1024;
+const MAX_LISTING_VIDEO_BYTES = 50 * 1024 * 1024;
+const MAX_LISTING_VIDEO_SECONDS = 30;
 const VIDEO_MIME_ALLOW = new Set([
   'video/mp4',
   'video/quicktime',
@@ -63,10 +67,12 @@ export class HostListingsController {
   async mine(@ReqUser() user: UserEntity) {
     await this.listings.ensureHost(user);
     const rows = await this.listings.hostList(user.id);
-    return rows.map((l) => ({
+    const views = await Promise.all(rows.map((row) => this.listings.viewsThisWeek(row)));
+    return rows.map((l, index) => ({
       ...l.toDetailDto(),
       owned: true,
       active: l.active,
+      viewsThisWeek: views[index],
     }));
   }
 
@@ -117,6 +123,30 @@ export class HostListingsController {
     return listing.availability;
   }
 
+  @Get(':id/preview')
+  async preview(@ReqUser() user: UserEntity, @Param('id') id: string) {
+    const listing = await this.listings.findForHost(user.id, id);
+    return withApproximateLocation(await this.listings.toPublicDetailDto(listing));
+  }
+
+  @Get(':id/calendar')
+  async calendar(
+    @ReqUser() user: UserEntity,
+    @Param('id') id: string,
+    @Query('month') month: string,
+  ) {
+    return this.listings.calendar(user.id, id, month);
+  }
+
+  @Put(':id/blocked-days')
+  async blockedDays(
+    @ReqUser() user: UserEntity,
+    @Param('id') id: string,
+    @Body() body: { add?: string[]; remove?: string[] },
+  ) {
+    return this.listings.setBlockedDays(user.id, id, body?.add ?? [], body?.remove ?? []);
+  }
+
   @Get(':id/availability')
   async getAvail(@ReqUser() user: UserEntity, @Param('id') id: string) {
     const listing = await this.listings.findForHost(user.id, id);
@@ -139,7 +169,7 @@ export class HostListingsController {
           cb(null, `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`);
         },
       }),
-      // Multer ceiling; videos are re-checked at 60 MB below.
+      // Multer ceiling; videos are re-checked at 50 MB below.
       limits: { fileSize: 100 * 1024 * 1024 },
       fileFilter: (_req, file, cb) => {
         const mime = String(file.mimetype || '').toLowerCase();
@@ -165,7 +195,7 @@ export class HostListingsController {
     @ReqUser() user: UserEntity,
     @Param('id') id: string,
     @UploadedFile() file: Express.Multer.File,
-    @Body() body?: { mediaType?: string },
+    @Body() body?: { mediaType?: string; durationSec?: string; slot?: string; order?: string },
   ) {
     if (!file) {
       throw new BadRequestException('Choose a photo or video to upload.');
@@ -178,20 +208,26 @@ export class HostListingsController {
     if (type === 'video') {
       if (mime && !VIDEO_MIME_ALLOW.has(mime) && !mime.startsWith('video/')) {
         unlinkQuiet(file.path);
-        throw new BadRequestException('Use an MP4 or MOV video (up to 1 minute).');
+        throw new BadRequestException('Use an MP4 or MOV video (up to 30 seconds).');
       }
       if (file.size > MAX_LISTING_VIDEO_BYTES) {
         unlinkQuiet(file.path);
         throw new BadRequestException(
-          'That video is too large. Use a clip under 60 MB (about 1 minute).',
+          'That video is too large. Use a clip under 50 MB (up to 30 seconds).',
         );
       }
+      const durationSec = Number(body?.durationSec);
+      if (Number.isFinite(durationSec) && durationSec > MAX_LISTING_VIDEO_SECONDS) {
+        unlinkQuiet(file.path);
+        throw new BadRequestException('Listing videos are up to 30 seconds.');
+      }
       const existing = await this.listings.findForHost(user.id, id);
-      const videoCount = (existing.photos || []).filter((p: { type?: string; uri?: string }) => {
+      const photoVideos = (existing.photos || []).filter((p: { type?: string; uri?: string }) => {
         if (p?.type === 'video') return true;
         const u = String(p?.uri || '');
         return /\.(mp4|mov|m4v|webm)(\?|$)/i.test(u);
       }).length;
+      const videoCount = photoVideos || (existing.video?.uri ? 1 : 0);
       if (videoCount >= MAX_LISTING_VIDEOS) {
         unlinkQuiet(file.path);
         throw new BadRequestException(
@@ -205,7 +241,15 @@ export class HostListingsController {
     const base =
       this.config.get<string>('PUBLIC_BASE_URL') || `http://127.0.0.1:${Number(process.env.PORT) || 8080}`;
     const uri = `${base.replace(/\/$/, '')}/v1/uploads/listings/${file.filename}`;
-    const listing = await this.listings.appendPhoto(user.id, id, uri, { type });
+    const order = Number(body?.order);
+    const listing = await this.listings.appendPhoto(user.id, id, uri, {
+      type,
+      durationSec: type === 'video' && Number.isFinite(Number(body?.durationSec))
+        ? Number(body?.durationSec)
+        : null,
+      slot: body?.slot,
+      order: Number.isFinite(order) ? order : undefined,
+    });
     return { uri, listing: listing.toDetailDto() };
   }
 }

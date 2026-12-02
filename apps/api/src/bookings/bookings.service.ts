@@ -52,8 +52,14 @@ import {
 } from './booking-snapshot-access';
 import { getTripBillingDays } from './trip-billing-days';
 import {
+  blockedYmdsFromAvailability,
+  extensionCap,
+  listingZone,
+  tripRejection,
+  usesNewAvailability,
+} from './listing-availability';
+import {
   extensionDayCounts,
-  extensionLimit,
   quoteExtensionStay,
   type ExtensionObstacle,
 } from './extension-quote';
@@ -360,14 +366,6 @@ export class BookingsService {
         }
       }
 
-      const requestedRange = toDayRangeMs(startMs, endMs);
-      if (!requestedRange) {
-        throw new BadRequestException('Invalid booking date range');
-      }
-      if (requestedRange.end < requestedRange.start) {
-        throw new BadRequestException('End date must be on or after start date');
-      }
-
       const openRows = await manager.find(BookingEntity, {
         where: {
           listingId: listing.id,
@@ -386,23 +384,46 @@ export class BookingsService {
         return { kind: 'existing' as const, dto: presentBooking(exactDuplicate, guestId) };
       }
 
-      const bookingConflict = openRows.find((row) => {
-        const existing = bookingDatesToDayRange(
-          row.bookingDates as Record<string, unknown>,
+      if (usesNewAvailability(listing)) {
+        const trips = openRows.map((row) => ({
+          id: row.id,
+          startMs: Number((row.bookingDates as { start?: number })?.start),
+          endMs: Number((row.bookingDates as { end?: number })?.end),
+        })).filter((trip) => Number.isFinite(trip.startMs) && Number.isFinite(trip.endMs));
+        const reason = tripRejection(
+          listing,
+          startMs,
+          endMs,
+          Date.now(),
+          trips,
+          blockedYmdsFromAvailability(listing.availability, listingZone(listing)),
         );
-        return existing ? dayRangesOverlap(existing, requestedRange) : false;
-      });
-      if (bookingConflict) {
-        throw new ConflictException(
-          'Those dates are no longer available for this vehicle',
-        );
-      }
-
-      const hostBlocks = manualAvailabilityToDayRanges(listing.availability);
-      if (hostBlocks.some((block) => dayRangesOverlap(block, requestedRange))) {
-        throw new ConflictException(
-          'Those dates are blocked by the host for this vehicle',
-        );
+        if (reason) throw new ConflictException(reason);
+      } else {
+        const requestedRange = toDayRangeMs(startMs, endMs);
+        if (!requestedRange) {
+          throw new BadRequestException('Invalid booking date range');
+        }
+        if (requestedRange.end < requestedRange.start) {
+          throw new BadRequestException('End date must be on or after start date');
+        }
+        const bookingConflict = openRows.find((row) => {
+          const existing = bookingDatesToDayRange(
+            row.bookingDates as Record<string, unknown>,
+          );
+          return existing ? dayRangesOverlap(existing, requestedRange) : false;
+        });
+        if (bookingConflict) {
+          throw new ConflictException(
+            'Those dates are no longer available for this vehicle',
+          );
+        }
+        const hostBlocks = manualAvailabilityToDayRanges(listing.availability);
+        if (hostBlocks.some((block) => dayRangesOverlap(block, requestedRange))) {
+          throw new ConflictException(
+            'Those dates are blocked by the host for this vehicle',
+          );
+        }
       }
 
       const instantBooking = Boolean(
@@ -1491,11 +1512,30 @@ export class BookingsService {
       if (Number.isFinite(startMs)) obstacles.push({ startMs, kind: 'blocked' });
     }
     const extras = (listing.extras || {}) as { longestTrip?: unknown };
-    return extensionLimit({
+    const start = Number((booking.bookingDates as { start?: number })?.start);
+    const trips = rows
+      .filter((row) => row.id !== booking.id)
+      .map((row) => ({
+        id: row.id,
+        startMs: Number((row.bookingDates as { start?: number })?.start),
+        endMs: Number((row.bookingDates as { end?: number })?.end),
+      }))
+      .filter((trip) => Number.isFinite(trip.startMs) && Number.isFinite(trip.endMs));
+    const tz = listingZone(listing);
+    const blockedYmds = (listing.availability ?? []).flatMap((block) => {
+      const startMs = Date.parse(block?.start || '');
+      const endMs = Date.parse(block?.end || '');
+      if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return [];
+      return blockedYmdsFromAvailability([{ start: block.start, end: block.end }], tz);
+    });
+    return extensionCap({
+      listing: { ...listing, extras },
       currentEndMs: currentEnd,
       originalDays,
-      longestTrip: extras.longestTrip,
+      originalStartMs: start,
       obstacles,
+      trips,
+      blockedYmds: [...new Set(blockedYmds)],
     });
   }
 

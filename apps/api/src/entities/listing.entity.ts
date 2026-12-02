@@ -38,7 +38,7 @@ export class ListingEntity {
   vehicleType: string;
 
   @Column({ type: 'jsonb', default: [] })
-  photos: Array<{ uri?: string }>;
+  photos: Array<{ uri?: string; type?: string; slot?: string; order?: number }>;
 
   @Column({ name: 'price_per_day', type: 'decimal', precision: 12, scale: 2 })
   pricePerDay: string;
@@ -104,6 +104,63 @@ export class ListingEntity {
   @Column({ type: 'jsonb', nullable: true })
   vehicleData: Record<string, unknown> | null;
 
+  /** Null means today's behaviour. Defaults are applied only for the new hosting flow. */
+  @Column({ name: 'smart_pricing', type: 'jsonb', nullable: true })
+  smartPricing: {
+    enabled: boolean;
+    belowPct: 5 | 10 | 15;
+    minDaily: number | null;
+    maxDaily: number | null;
+  } | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  hours: {
+    mode: '24h' | 'same' | 'byDay';
+    pickup?: { from: string; until: string };
+    return?: { from: string; until: string };
+    byDay?: Record<string, { from: string; until: string } | null>;
+  } | null;
+
+  @Column({ name: 'notice_minutes', type: 'int', nullable: true })
+  noticeMinutes: number | null;
+
+  @Column({ name: 'turnover_minutes', type: 'int', nullable: true })
+  turnoverMinutes: number | null;
+
+  @Column({ name: 'min_trip_days', type: 'int', nullable: true })
+  minTripDays: number | null;
+
+  @Column({ name: 'max_trip_days', type: 'int', nullable: true })
+  maxTripDays: number | null;
+
+  @Column({ name: 'delivery_radius_km', type: 'int', nullable: true })
+  deliveryRadiusKm: number | null;
+
+  /** Null means delivery is on when deliveryPrice is above 0. */
+  @Column({ name: 'delivery_enabled', type: 'boolean', nullable: true })
+  deliveryEnabled: boolean | null;
+
+  @Column({ name: 'check_in_instructions', type: 'text', nullable: true })
+  checkInInstructions: string | null;
+
+  @Column({ name: 'check_out_instructions', type: 'text', nullable: true })
+  checkOutInstructions: string | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  video: { uri: string; durationSec: number | null; muted: true } | null;
+
+  @Column({ name: 'snoozed_until', type: 'timestamptz', nullable: true })
+  snoozedUntil: Date | null;
+
+  @Column({ name: 'draft_step', type: 'int', nullable: true })
+  draftStep: number | null;
+
+  @Column({ name: 'instant_book_terms_accepted_at', type: 'timestamptz', nullable: true })
+  instantBookTermsAcceptedAt: Date | null;
+
+  @Column({ name: 'instant_book_terms_version', type: 'varchar', length: 32, nullable: true })
+  instantBookTermsVersion: string | null;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 
@@ -150,6 +207,23 @@ export class ListingEntity {
       licenseProvince: this.licenseProvince ?? undefined,
       vehicleData: this.vehicleData ?? undefined,
       hostUserId: this.hostUserId,
+      smartPricing: this.smartPricing ?? null,
+      hours: this.hours ?? null,
+      noticeMinutes: this.noticeMinutes ?? null,
+      turnoverMinutes: this.turnoverMinutes ?? null,
+      minTripDays: this.minTripDays ?? null,
+      maxTripDays: this.maxTripDays ?? null,
+      deliveryRadiusKm: this.deliveryRadiusKm ?? null,
+      deliveryEnabled: this.deliveryEnabled ?? null,
+      checkInInstructions: this.checkInInstructions ?? '',
+      checkOutInstructions: this.checkOutInstructions ?? '',
+      video: this.video ?? null,
+      snoozedUntil: this.snoozedUntil ? new Date(this.snoozedUntil).toISOString() : null,
+      draftStep: this.draftStep ?? null,
+      instantBookTermsAcceptedAt: this.instantBookTermsAcceptedAt
+        ? new Date(this.instantBookTermsAcceptedAt).toISOString()
+        : null,
+      instantBookTermsVersion: this.instantBookTermsVersion ?? null,
     };
   }
 }

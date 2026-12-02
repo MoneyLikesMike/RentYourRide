@@ -2,6 +2,7 @@ export * from './user.entity';
 export * from './refresh-token.entity';
 export * from './password-reset-token.entity';
 export * from './listing.entity';
+export * from './listing-view.entity';
 export * from './favorite.entity';
 export * from './booking.entity';
 export * from './geocode-cache.entity';
@@ -23,6 +24,7 @@ import { UserEntity } from './user.entity';
 import { RefreshTokenEntity } from './refresh-token.entity';
 import { PasswordResetTokenEntity } from './password-reset-token.entity';
 import { ListingEntity } from './listing.entity';
+import { ListingViewEntity } from './listing-view.entity';
 import { FavoriteEntity } from './favorite.entity';
 import { BookingEntity } from './booking.entity';
 import { GeocodeCacheEntity } from './geocode-cache.entity';
@@ -46,6 +48,7 @@ export const entities = [
   PasswordResetTokenEntity,
   EmailVerificationTokenEntity,
   ListingEntity,
+  ListingViewEntity,
   FavoriteEntity,
   BookingEntity,
   BookingExtensionEntity,
