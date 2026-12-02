@@ -3,6 +3,7 @@ import {
   ConflictException,
   BadRequestException,
   Injectable,
+  OnModuleInit,
   UnauthorizedException,
   ForbiddenException,
   ServiceUnavailableException,
@@ -37,6 +38,7 @@ import { AppleAuthService } from './apple-auth.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { MailerliteService } from '../mailerlite/mailerlite.service';
 import { UsersService } from '../users/users.service';
+import { CURRENT_TERMS_VERSION, TERMS_ONBOARDING_PATCH_ID } from './terms';
 
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const ACCESS_TTL = '15m';
@@ -45,7 +47,7 @@ const PHONE_OTP_TTL_MS = 10 * 60 * 1000;
 const EMAIL_VERIFY_TTL_MS = 72 * 60 * 60 * 1000;
 
 @Injectable()
-export class AuthService {
+export class AuthService implements OnModuleInit {
   private readonly log = new Logger(AuthService.name);
 
   constructor(
@@ -67,6 +69,46 @@ export class AuthService {
     private readonly users: UsersService,
   ) {}
 
+  async onModuleInit() {
+    try {
+      const cols: unknown[] = await this.usersRepo.query(
+        `SELECT 1 FROM information_schema.columns
+         WHERE table_name = 'users' AND column_name = 'terms_accepted_at'`,
+      );
+      if (!cols?.length) {
+        this.log.warn('terms_accepted_at is missing; skipping sign-up backfill');
+        return;
+      }
+      await this.usersRepo.query(
+        `CREATE TABLE IF NOT EXISTS schema_patches (
+           id text PRIMARY KEY,
+           applied_at timestamptz NOT NULL DEFAULT now()
+         )`,
+      );
+      const inserted: unknown[] = await this.usersRepo.query(
+        `INSERT INTO schema_patches (id) VALUES ($1)
+         ON CONFLICT (id) DO NOTHING
+         RETURNING id`,
+        [TERMS_ONBOARDING_PATCH_ID],
+      );
+      if (!inserted?.length) return;
+      await this.usersRepo.query(
+        `UPDATE users
+         SET terms_accepted_at = created_at,
+             terms_version = $1,
+             onboarding_completed_at = created_at
+         WHERE terms_accepted_at IS NULL`,
+        [CURRENT_TERMS_VERSION],
+      );
+      this.log.log('Backfilled terms and finished sign-up for existing accounts');
+    } catch (err) {
+      this.log.error(
+        'Sign-up backfill failed',
+        err instanceof Error ? err.message : err,
+      );
+    }
+  }
+
   private jwtSecret(): string {
     return this.config.get<string>('JWT_SECRET') || 'dev-jwt-secret-change-me';
   }
@@ -76,7 +118,13 @@ export class AuthService {
     password: string;
     firstName: string;
     lastName: string;
+    acceptedTerms?: boolean;
   }) {
+    if (body.acceptedTerms !== true) {
+      throw new BadRequestException(
+        'Accept the Terms of Service and Privacy Policy to create an account',
+      );
+    }
     const email = body.email.trim().toLowerCase();
     const typoMsg = emailTypoUserMessage(email);
     if (typoMsg) {
@@ -103,6 +151,8 @@ export class AuthService {
       role: 'guest',
       referralCode,
       creditsBalance: '0',
+      termsAcceptedAt: new Date(),
+      termsVersion: CURRENT_TERMS_VERSION,
     });
     await this.usersRepo.save(user);
     await this.issueEmailVerification(user);
@@ -291,6 +341,13 @@ export class AuthService {
         fullName: [user.firstName, user.lastName].filter(Boolean).join(' ').trim(),
         role: user.role,
         emailVerified: !!user.emailVerified,
+        termsAcceptedAt: user.termsAcceptedAt
+          ? new Date(user.termsAcceptedAt).toISOString()
+          : null,
+        onboardingCompletedAt: user.onboardingCompletedAt
+          ? new Date(user.onboardingCompletedAt).toISOString()
+          : null,
+        voiceAvailable: this.sms.voiceConfigured(),
       },
       token: {
         accessToken,
@@ -398,10 +455,22 @@ export class AuthService {
     return flag === '1' || flag === 'true';
   }
 
+  async acceptTerms(userId: string) {
+    const user = await this.usersRepo.findOne({ where: { id: userId } });
+    if (!user) throw new UnauthorizedException('User not found');
+    if (!user.termsAcceptedAt) {
+      user.termsAcceptedAt = new Date();
+      user.termsVersion = CURRENT_TERMS_VERSION;
+      await this.usersRepo.save(user);
+    }
+    return { ok: true, user: user.toPublicDto() };
+  }
+
   async startPhoneVerification(
     userId: string,
     phoneNumber: string,
     clientIp?: string | null,
+    channel: 'sms' | 'call' = 'sms',
   ) {
     const normalized = this.normalizePhoneNumber(phoneNumber);
     assertAllowedPhoneForOtp(normalized);
@@ -415,6 +484,9 @@ export class AuthService {
     if (!user) {
       throw new UnauthorizedException('User not found');
     }
+    if (channel === 'call' && !this.sms.voiceConfigured()) {
+      throw new ServiceUnavailableException('Voice calls are not available right now.');
+    }
 
     const code = randomPhoneOtpCode();
     user.phone = normalized;
@@ -423,7 +495,10 @@ export class AuthService {
     user.otpExpiresAt = new Date(Date.now() + PHONE_OTP_TTL_MS);
     await this.usersRepo.save(user);
 
-    const smsResult = await this.sms.sendVerificationSms(normalized, code);
+    const smsResult =
+      channel === 'call'
+        ? await this.sms.sendVerificationCall(normalized, code)
+        : await this.sms.sendVerificationSms(normalized, code);
     const exposeCode = this.smsExposeCodeEnabled();
 
     if (!smsResult.sent) {
@@ -434,6 +509,8 @@ export class AuthService {
           phone: normalized,
           expiresInSeconds: PHONE_OTP_TTL_MS / 1000,
           smsSent: false,
+          channel,
+          voiceAvailable: this.sms.voiceConfigured(),
           devCode: code,
         };
       }
@@ -446,7 +523,9 @@ export class AuthService {
         );
       }
       throw new ServiceUnavailableException(
-        'Could not send verification text message. Phone SMS may not be configured on this server.',
+        channel === 'call'
+          ? 'Could not call with the verification code. Voice calls may not be configured on this server.'
+          : 'Could not send verification text message. Phone SMS may not be configured on this server.',
       );
     }
 
@@ -461,6 +540,8 @@ export class AuthService {
       phone: normalized,
       expiresInSeconds: PHONE_OTP_TTL_MS / 1000,
       smsSent: true,
+      channel,
+      voiceAvailable: this.sms.voiceConfigured(),
     };
   }
 
@@ -484,6 +565,9 @@ export class AuthService {
     user.phoneVerified = true;
     user.phoneOtpHash = null;
     user.otpExpiresAt = null;
+    if (!user.onboardingCompletedAt) {
+      user.onboardingCompletedAt = new Date();
+    }
     await this.usersRepo.save(user);
 
     return {

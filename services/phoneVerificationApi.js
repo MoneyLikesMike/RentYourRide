@@ -1,9 +1,9 @@
 import { apiFetch } from './apiClient';
 
-export async function startPhoneVerification(phoneNumber) {
+export async function startPhoneVerification(phoneNumber, channel = 'sms') {
   return apiFetch('/v1/auth/start-phone-verification', {
     method: 'POST',
-    json: { phoneNumber },
+    json: { phoneNumber, channel },
   });
 }
 

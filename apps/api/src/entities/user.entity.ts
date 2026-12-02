@@ -8,6 +8,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { Exclude } from 'class-transformer';
+import { voiceCallsConfigured } from '../auth/phone-voice';
 import { ListingEntity } from './listing.entity';
 
 @Entity('users')
@@ -56,6 +57,17 @@ export class UserEntity {
 
   @Column({ name: 'phone_verified', type: 'boolean', default: false })
   phoneVerified: boolean;
+
+  /** Set when the person agrees to the Terms of Service and Privacy Policy. */
+  @Column({ name: 'terms_accepted_at', type: 'timestamptz', nullable: true })
+  termsAcceptedAt: Date | null;
+
+  @Column({ name: 'terms_version', type: 'text', nullable: true })
+  termsVersion: string | null;
+
+  /** Set when sign-up phone verification succeeds. Empty means sign-up is unfinished. */
+  @Column({ name: 'onboarding_completed_at', type: 'timestamptz', nullable: true })
+  onboardingCompletedAt: Date | null;
 
   @Column({ name: 'email_verified', type: 'boolean', default: false })
   emailVerified: boolean;
@@ -155,6 +167,14 @@ export class UserEntity {
       phone: this.phone ?? '',
       phoneVerified: !!this.phoneVerified,
       emailVerified: !!this.emailVerified,
+      termsAcceptedAt: this.termsAcceptedAt
+        ? new Date(this.termsAcceptedAt).toISOString()
+        : null,
+      termsVersion: this.termsVersion ?? null,
+      onboardingCompletedAt: this.onboardingCompletedAt
+        ? new Date(this.onboardingCompletedAt).toISOString()
+        : null,
+      voiceAvailable: voiceCallsConfigured(),
       addressLine: this.addressLine ?? '',
       addressCity: this.addressCity ?? '',
       addressProvince: this.addressProvince ?? '',
@@ -173,6 +193,7 @@ export class UserEntity {
         pushNotif: this.notificationSettings?.pushNotif !== false,
       },
       createdAt: this.createdAt?.toISOString?.() ?? this.createdAt,
+      updatedAt: this.updatedAt?.toISOString?.() ?? this.updatedAt,
       hasPassword: !!this.passwordHash,
       googleConnected: !!this.googleSub,
       appleConnected: !!this.appleSub,

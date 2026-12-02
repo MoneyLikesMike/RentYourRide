@@ -2,6 +2,7 @@ import { BookingStatus } from '../entities/booking.entity';
 
 /** Bookings that are still in progress or upcoming — not history. */
 export const OPEN_BOOKING_STATUSES: BookingStatus[] = [
+  'awaiting_verification',
   'pending_host',
   'confirmed',
   'checkin_pending',

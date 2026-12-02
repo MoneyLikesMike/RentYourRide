@@ -1,7 +1,7 @@
 import { Body, Controller, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IsString, Length, MinLength, IsEmail, IsOptional } from 'class-validator';
+import { IsString, Length, MinLength, IsEmail, IsOptional, IsIn, Equals } from 'class-validator';
 import { AuthService } from './auth.service';
 import { clientIpFromRequest } from './phone-otp-policy';
 
@@ -20,6 +20,11 @@ export class RegisterDto {
   @IsString()
   @MinLength(1)
   lastName: string;
+
+  @Equals(true, {
+    message: 'Accept the Terms of Service and Privacy Policy to create an account',
+  })
+  acceptedTerms: boolean;
 }
 
 export class LoginDto {
@@ -57,6 +62,10 @@ export class ResetDto {
 export class StartPhoneVerificationDto {
   @IsString()
   phoneNumber: string;
+
+  @IsOptional()
+  @IsIn(['sms', 'call'])
+  channel?: 'sms' | 'call';
 }
 
 export class FinishPhoneVerificationDto {
@@ -103,6 +112,14 @@ export class AuthController {
   @Post('register')
   async register(@Body() body: RegisterDto) {
     return this.auth.register(body);
+  }
+
+  @UseGuards(AuthGuard('jwt'))
+  @ApiBearerAuth()
+  @Post('accept-terms')
+  @HttpCode(200)
+  async acceptTerms(@Req() req) {
+    return this.auth.acceptTerms(req.user.id);
   }
 
   @Post('login')
@@ -155,6 +172,7 @@ export class AuthController {
       req.user.id,
       body.phoneNumber,
       clientIpFromRequest(req),
+      body.channel === 'call' ? 'call' : 'sms',
     );
   }
 

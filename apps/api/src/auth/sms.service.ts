@@ -3,15 +3,18 @@ import { ConfigService } from '@nestjs/config';
 import {
   PinpointSMSVoiceV2Client,
   SendTextMessageCommand,
+  SendVoiceMessageCommand,
 } from '@aws-sdk/client-pinpoint-sms-voice-v2';
+import { spokenVerificationCode, voiceCallsConfigured } from './phone-voice';
 import { SmsCopy } from '../notifications/sms-copy';
 
 export type SmsSendResult = {
   sent: boolean;
   devLogged: boolean;
-  reason?:
+    reason?:
     | 'missing_aws_region'
     | 'missing_origination_number'
+    | 'voice_not_configured'
     | 'sns_publish_failed'
     | 'sns_spend_limit';
 };
@@ -32,6 +35,44 @@ export class SmsService {
 
   buildVerificationMessage(code: string): string {
     return SmsCopy.phoneOtp(code);
+  }
+
+  voiceConfigured(): boolean {
+    return voiceCallsConfigured();
+  }
+
+  async sendVerificationCall(phoneNumber: string, code: string): Promise<SmsSendResult> {
+    const message = spokenVerificationCode(code);
+    const region = this.config.get<string>('AWS_REGION');
+    const origination = this.config.get<string>('SMS_VOICE_ORIGINATION_IDENTITY')?.trim();
+    const e164 = normalizeSmsDestination(phoneNumber);
+
+    if (!region || !origination) {
+      this.log.warn(`[voice-dev] To ${phoneNumber}: ${message}`);
+      return { sent: false, devLogged: true, reason: 'voice_not_configured' };
+    }
+    if (!e164) {
+      return { sent: false, devLogged: false, reason: 'sns_publish_failed' };
+    }
+
+    const client = new PinpointSMSVoiceV2Client({ region });
+    try {
+      await client.send(
+        new SendVoiceMessageCommand({
+          DestinationPhoneNumber: e164,
+          OriginationIdentity: origination,
+          MessageBody: message,
+          MessageBodyTextType: 'TEXT',
+        }),
+      );
+      return { sent: true, devLogged: false };
+    } catch (err) {
+      this.log.warn(
+        `Voice call failed for ${e164}`,
+        err instanceof Error ? err.message : err,
+      );
+      return { sent: false, devLogged: false, reason: 'sns_publish_failed' };
+    }
   }
 
   async sendVerificationSms(phoneNumber: string, code: string): Promise<SmsSendResult> {
