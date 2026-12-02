@@ -22,6 +22,7 @@ JWT=$(echo "$SECRET" | jq -r '.jwtSecret // .JWT_SECRET // empty')
 PUB=$(echo "$SECRET" | jq -r '.PUBLIC_BASE_URL // empty')
 STRIPE=$(echo "$SECRET" | jq -r '.STRIPE_SECRET_KEY // empty')
 PHONENUMBER=$(echo "$SECRET" | jq -r '.PHONENUMBER // empty')
+VOICE_NUMBER=$(echo "$SECRET" | jq -r '.SMS_VOICE_ORIGINATION_IDENTITY // empty')
 GEOCODE_KEY=$(echo "$SECRET" | jq -r '.GOOGLE_GEOCODING_API_KEY // .GOOGLE_MAPS_KEY // empty')
 PLACES_KEY=$(echo "$SECRET" | jq -r '.GOOGLE_PLACES_API_KEY // empty')
 GOOGLE_OAUTH_WEB=$(echo "$SECRET" | jq -r '.GOOGLE_OAUTH_WEB_CLIENT_ID // empty')
@@ -53,6 +54,9 @@ if [ -n "$STRIPE" ] && [ "$STRIPE" != "null" ]; then
 fi
 if [ -n "$PHONENUMBER" ] && [ "$PHONENUMBER" != "null" ]; then
   echo "PHONENUMBER=${PHONENUMBER}" >> /tmp/nest-api.env
+fi
+if [ -n "$VOICE_NUMBER" ] && [ "$VOICE_NUMBER" != "null" ]; then
+  echo "SMS_VOICE_ORIGINATION_IDENTITY=${VOICE_NUMBER}" >> /tmp/nest-api.env
 fi
 if [ -n "$GEOCODE_KEY" ] && [ "$GEOCODE_KEY" != "null" ]; then
   echo "GOOGLE_GEOCODING_API_KEY=${GEOCODE_KEY}" >> /tmp/nest-api.env
