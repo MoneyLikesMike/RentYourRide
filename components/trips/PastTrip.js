@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import ServerPhoto from './ServerPhoto';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,9 +10,17 @@ import { listingFromBookingSnapshot } from '../../utils/bookingListing';
 import { navigateToUserProfile, navigateToVehicleDetail } from '../../utils/navigateRootStack';
 import { rideTimeZone, tripWallDate } from '../../utils/tripLocalDate';
 import { displayTitle, modelName, personName, tripPhoto } from '../../utils/tripsList';
+import { listPaymentMethods } from '../../services/paymentsApi';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const FUEL = { E: 'E', '1/4': '¼', '1/2': '½', '3/4': '¾', F: 'Full' };
+
+function agreementLine(booking, host) {
+  const hostSigned = booking?.hostAgreementSignedAt || booking?.hostCheckedInAt || (booking?.hostCheckInPhotos || []).length;
+  if (hostSigned) return `Signed by you and ${host}`;
+  if (booking?.hostTermsAcceptedAt) return `Signed by you · ${host} accepted the terms`;
+  return 'Signed by you';
+}
 
 function cents(value) {
   const n = Math.round(Number(value) * 100) / 100;
@@ -102,11 +110,28 @@ export default function PastTrip({ booking, navigation, part }) {
   const charges = booking.afterTripCharges;
   const chargeItems = Array.isArray(charges?.items) ? charges.items : [];
   const card = booking.selectedPaymentMethod || {};
-  const last4 = card.last4 || card.card?.last4;
-  const brand = String(card.brand || card.card?.brand || 'Card');
+  const [savedCard, setSavedCard] = useState(null);
+  const last4 = card.last4 || card.card?.last4 || savedCard?.last4;
+  const brand = String(card.brand || card.card?.brand || savedCard?.brand || 'Card');
   const cardName = last4 ? `${brand.charAt(0).toUpperCase()}${brand.slice(1)} ending ${last4}` : 'Card';
   const paidAt = clock(booking.lifecycle?.paymentCapturedAt || booking.createdAt, zone).split(' at ')[0];
   const lines = receiptLines(booking, days);
+
+  useEffect(() => {
+    const known = card.last4 || card.card?.last4;
+    if (known || !card.id) return undefined;
+    let live = true;
+    listPaymentMethods()
+      .then((rows) => {
+        if (!live) return;
+        const match = (Array.isArray(rows) ? rows : []).find((item) => item?.id && item.id === card.id);
+        if (match) setSavedCard(match);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [card.id, card.last4, card.card?.last4]);
 
   useEffect(() => {
     const y = part === 'bottom' ? 1400 : part === 'middle' ? 700 : 0;
@@ -238,7 +263,7 @@ export default function PastTrip({ booking, navigation, part }) {
             <LinkRow
               icon="document-text-outline"
               title="Rental agreement"
-              detail={`Signed by you and ${host}`}
+              detail={agreementLine(booking, host)}
               onPress={() => navigation.navigate('CompletedRentalAgreementScreen', { bookingId: booking.id })}
             />
             <LinkRow

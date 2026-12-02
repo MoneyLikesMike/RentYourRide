@@ -55,7 +55,12 @@ export async function devMakeTrip(options = {}) {
             timeZone: tz,
           },
           instantBooking: Boolean(listing.instantBooking),
-          selectedPaymentMethod: { id: card.id },
+          selectedPaymentMethod: {
+            id: card.id,
+            brand: card.brand,
+            last4: card.last4,
+            type: card.type || 'card',
+          },
           guestName: [me?.firstName, me?.lastName].filter(Boolean).join(' '),
         }, `dev_trip_${listing.id}_${Date.now()}`);
         break;

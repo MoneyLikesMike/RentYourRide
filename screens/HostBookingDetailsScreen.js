@@ -11,7 +11,7 @@ import { getHostEarningsBreakdown } from '../utils/hostBookingEarnings';
 import { openBookingChat } from '../utils/openBookingChat';
 import { navigateToUserProfile } from '../utils/navigateRootStack';
 import { rideTimeZone, tripWallDate } from '../utils/tripLocalDate';
-import { displayTitle, formatReplyLeft, modelName, personName, replyRemainingMs } from '../utils/tripsList';
+import { displayTitle, formatReplyLeft, isPastTrip, modelName, personName, replyRemainingMs, tripPhoto } from '../utils/tripsList';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -120,8 +120,8 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.hero}>
-          {booking.listingSnapshot?.coverImage || booking.listingSnapshot?.photoUri ? (
-            <Image source={{ uri: booking.listingSnapshot.coverImage || booking.listingSnapshot.photoUri }} style={styles.heroImage} />
+          {tripPhoto(booking) ? (
+            <Image source={{ uri: tripPhoto(booking) }} style={styles.heroImage} />
           ) : (
             <View style={[styles.heroImage, styles.placeholder, { backgroundColor: colors.fill }]}>
               <Ionicons name="car-sport" size={64} color={palette.teal} />
@@ -171,9 +171,11 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
             <Text style={[styles.section, { color: colors.text }]}>Handover</Text>
             <Row icon="key-outline" kicker="Pickup" title={when(booking, 'start')} detail={booking.pickupAddress || 'At your pickup spot'} />
             <Row icon="location-outline" kicker="Return" title={when(booking, 'end')} detail={booking.dropoffAddress && booking.dropoffAddress !== booking.pickupAddress ? booking.dropoffAddress : 'Same spot'} />
-            <View style={[styles.note, { backgroundColor: colors.fill }]}>
-              <Text style={[styles.noteText, { color: colors.text }]}>{`On the day, you and ${guest} do check-in together: photos, agreement, keys. It takes about 5 minutes.`}</Text>
-            </View>
+            {tripStarted(booking.status) || isPastTrip(booking) ? null : (
+              <View style={[styles.note, { backgroundColor: colors.fill }]}>
+                <Text style={[styles.noteText, { color: colors.text }]}>{`On the day, you and ${guest} do check-in together: photos, agreement, keys. It takes about 5 minutes.`}</Text>
+              </View>
+            )}
           </View>
 
           {extras.length ? (

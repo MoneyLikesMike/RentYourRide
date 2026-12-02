@@ -17,7 +17,7 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const REPLY_MS = 8 * 60 * 60 * 1000;
 
 export function isPastTrip(booking) {
-  return PAST.has(booking?.status);
+  return PAST.has(String(booking?.status || '').toLowerCase());
 }
 
 export function tripPhoto(booking) {
@@ -154,12 +154,28 @@ export function isPickupToday(booking, now) {
   return isSameWall(tripWallDate(booking?.bookingDates, 'start', booking?.listingSnapshot), todayWall(now, booking));
 }
 
-export function pastReason(booking) {
-  if (booking?.status === 'declined') return 'Declined by host · Not charged';
-  if (booking?.status !== 'cancelled') return '';
+export function pastReason(booking, viewer = 'guest') {
+  const status = String(booking?.status || '').toLowerCase();
+  if (status === 'declined') {
+    return viewer === 'host' ? 'Declined by you' : 'Declined by host · Not charged';
+  }
+  if (status !== 'cancelled') return '';
   const who = String(booking.cancelledBy || booking.cancelledByRole || '').toLowerCase();
+  if (viewer === 'host') {
+    if (who === 'host') return 'Cancelled by you';
+    return `Cancelled by ${personName(booking, 'guest')} · refunded`;
+  }
   if (who === 'host') return 'Cancelled by the host';
   return 'Cancelled by you · Refunded';
+}
+
+/** Year of the trip's return, in the ride's time zone. */
+export function tripEndYear(booking) {
+  const wall = tripWallDate(booking?.bookingDates, 'end', booking?.listingSnapshot)
+    || tripWallDate(booking?.bookingDates, 'start', booking?.listingSnapshot);
+  if (wall?.y) return wall.y;
+  const end = Number(booking?.bookingDates?.end) || Number(booking?.createdAt) || Date.now();
+  return new Date(end).getFullYear();
 }
 
 export function guestReviewRating(booking) {

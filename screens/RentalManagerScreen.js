@@ -48,6 +48,7 @@ import {
   reviewCandidate,
   splitGuestUpcoming,
   splitHostUpcoming,
+  tripEndYear,
   tripPhoto,
   guestReviewRating,
 } from '../utils/tripsList';
@@ -60,7 +61,8 @@ function withLifecycle(rows) {
     const created = typeof booking.createdAt === 'number'
       ? booking.createdAt
       : new Date(booking.createdAt || Date.now()).getTime();
-    return { ...booking, ...life, createdAt: created };
+    const status = booking.status;
+    return { ...booking, ...life, status, createdAt: created };
   });
 }
 
@@ -175,7 +177,7 @@ export default function RentalManagerScreen({ navigation }) {
   };
 
   const earnedYear = new Date(now).getFullYear();
-  const yearDone = hostBookings.filter((booking) => booking.status === 'completed' && monthYear(booking) === earnedYear);
+  const yearDone = hostBookings.filter((booking) => booking.status === 'completed' && tripEndYear(booking) === earnedYear);
   const yearRatings = yearDone.map(guestReviewRating).filter(Boolean);
   const yearTrips = yearDone.length;
   const hostRating = yearRatings.length
@@ -273,11 +275,6 @@ export default function RentalManagerScreen({ navigation }) {
       </ScrollView>
     </View>
   );
-}
-
-function monthYear(booking) {
-  const end = Number(booking?.bookingDates?.end) || Number(booking?.createdAt) || Date.now();
-  return new Date(end).getFullYear();
 }
 
 function Tab({ label, count, selected, onPress }) {
@@ -469,7 +466,7 @@ function PastRow({ booking, onOpen }) {
     <TripLine
       booking={booking}
       title={displayTitle(booking)}
-      detail={faded ? `${range} · ${pastReason(booking)}` : `${range} · Completed`}
+      detail={faded ? `${range} · ${pastReason(booking, 'guest')}` : `${range} · Completed`}
       chip={chip}
       faded={faded}
       onPress={() => onOpen(booking)}
@@ -593,9 +590,9 @@ function HostPast({
       {grouped.months.map((group) => {
         const shown = shownMonths[group.key] ? group.trips : group.trips.slice(0, 3);
         const hidden = group.trips.length - shown.length;
-        const total = earnedTotal(group.trips);
+        const total = monthCountLabel(group.trips);
         return (
-          <Section key={group.key} title={monthTitle(group)} count={`${total} · ${group.trips.length} ${group.trips.length === 1 ? 'trip' : 'trips'}`}>
+          <Section key={group.key} title={monthTitle(group)} count={total}>
             {shown.map((booking) => (
               <HostPastRow key={booking.id} booking={booking} onOpen={onOpen} />
             ))}
@@ -610,7 +607,7 @@ function HostPast({
       {grouped.earlierThisYear?.length ? (
         <Fold
           title={earlierTitle(grouped.earlierThisYear, grouped.earlierYear)}
-          detail={`${earnedTotal(grouped.earlierThisYear)} · ${grouped.earlierThisYear.length} trips`}
+          detail={monthCountLabel(grouped.earlierThisYear)}
           open={!!openGroups.hostEarlier}
           onPress={() => setOpenGroups((prev) => ({ ...prev, hostEarlier: !prev.hostEarlier }))}
         >
@@ -623,7 +620,7 @@ function HostPast({
         <Fold
           key={group.year}
           title={String(group.year)}
-          detail={`${earnedTotal(group.trips)} · ${group.trips.length} trips`}
+          detail={monthCountLabel(group.trips)}
           open={!!openGroups[`h${group.year}`]}
           onPress={() => setOpenGroups((prev) => ({ ...prev, [`h${group.year}`]: !prev[`h${group.year}`] }))}
         >
@@ -653,7 +650,7 @@ function HostPastRow({ booking, onOpen }) {
       leading="initial"
       booking={booking}
       title={`${modelName(booking)} · ${personName(booking, 'guest')}`}
-      detail={done ? `${range} · Completed` : `${range} · ${pastReason(booking)}`}
+      detail={done ? `${range} · Completed` : `${range} · ${pastReason(booking, 'host')}`}
       chip={chip}
       amount={amount}
       faded={!done}
@@ -852,6 +849,14 @@ function Fold({ title, detail, amount, open, onPress, children }) {
 function earnedTotal(trips) {
   const total = (trips || []).reduce((sum, booking) => sum + (hostEarnedDollars(booking) || 0), 0);
   return formatMoney(total) || '$0';
+}
+
+function monthCountLabel(trips) {
+  const rows = trips || [];
+  const done = rows.filter((booking) => booking.status === 'completed');
+  if (!done.length) return `${rows.length} cancelled`;
+  const n = done.length;
+  return `${earnedTotal(done)} · ${n} ${n === 1 ? 'trip' : 'trips'}`;
 }
 
 function RideChip({ label, selected, onPress }) {

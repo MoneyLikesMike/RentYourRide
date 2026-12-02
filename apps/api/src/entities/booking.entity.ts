@@ -121,10 +121,11 @@ export class BookingEntity {
       introMessage: this.introMessage ?? '',
       pricing: this.pricing,
       selectedPaymentMethod: this.selectedPaymentMethod ?? null,
-      status: this.status,
       lifecycle,
       // Flatten lifecycle so the mobile app can read check-in/out timestamps at top level.
+      // The booking status always wins over anything stored inside lifecycle.
       ...lifecycle,
+      status: this.status,
       createdAt: this.createdAt.getTime(),
     };
   }
