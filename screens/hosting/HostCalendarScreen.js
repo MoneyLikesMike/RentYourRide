@@ -23,13 +23,30 @@ function monthTitle(month) {
   return `${MONTHS[mon - 1]} ${year}`;
 }
 
+function zoneOffsetMinutes(ms, tz) {
+  const year = new Date(ms).getUTCFullYear();
+  const nthSunday = (monthIndex, n) => {
+    const first = new Date(Date.UTC(year, monthIndex, 1));
+    const date = 1 + ((7 - first.getUTCDay()) % 7) + (n - 1) * 7;
+    return Date.UTC(year, monthIndex, date, 8);
+  };
+  const dst = ms >= nthSunday(2, 2) && ms < nthSunday(10, 1);
+  if (tz === 'America/Regina') return -6 * 60;
+  if (tz === 'America/Toronto' || tz === 'America/Iqaluit') return (dst ? -4 : -5) * 60;
+  if (tz === 'America/Edmonton' || tz === 'America/Yellowknife') return (dst ? -6 : -7) * 60;
+  if (tz === 'America/Vancouver') return (dst ? -7 : -8) * 60;
+  if (tz === 'America/Halifax' || tz === 'America/Moncton') return (dst ? -3 : -4) * 60;
+  return (dst ? -5 : -6) * 60;
+}
+
 function clock(ms, tz) {
   if (!ms) return '';
-  return new Intl.DateTimeFormat('en-US', {
-    timeZone: tz || 'America/Winnipeg',
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(new Date(ms));
+  const shifted = new Date(ms + zoneOffsetMinutes(ms, tz || 'America/Winnipeg') * 60 * 1000);
+  let hour = shifted.getUTCHours();
+  const minute = String(shifted.getUTCMinutes()).padStart(2, '0');
+  const ampm = hour < 12 ? 'AM' : 'PM';
+  hour = hour % 12 || 12;
+  return `${hour}:${minute} ${ampm}`;
 }
 
 function dayTitle(date) {

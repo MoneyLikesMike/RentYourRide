@@ -20,7 +20,11 @@ function money(value, fallback) {
 
 function enabledPrice(block, fallback) {
   if (block && typeof block === 'object') {
-    return { on: block.enabled !== false && Number(block.price) > 0, price: money(block.price, fallback) };
+    const price = Number(block.price);
+    return {
+      on: block.enabled !== false && price > 0,
+      price: price > 0 ? money(block.price, fallback) : String(fallback),
+    };
   }
   return { on: false, price: String(fallback) };
 }
@@ -46,7 +50,7 @@ export default function HostExtrasScreen({ navigation, route }) {
       ? listing.deliveryEnabled === true
       : Number(listing.deliveryPrice) > 0;
     setDeliveryOn(delivery);
-    setDeliveryPrice(money(listing.deliveryPrice, 30));
+    setDeliveryPrice(Number(listing.deliveryPrice) > 0 ? money(listing.deliveryPrice, 30) : '30');
     setRadius(Number(listing.deliveryRadiusKm) || 15);
     const fuel = enabledPrice(listing.extras?.fuel, 80);
     const clean = enabledPrice(listing.extras?.cleaning, 50);
@@ -97,7 +101,10 @@ export default function HostExtrasScreen({ navigation, route }) {
           title="Delivery"
           detail="You bring it to the guest and pick it up after"
           value={deliveryOn}
-          onValueChange={setDeliveryOn}
+          onValueChange={(on) => {
+            setDeliveryOn(on);
+            if (on && !(Number(deliveryPrice) > 0)) setDeliveryPrice('30');
+          }}
           icon={<Ionicons name="car" size={22} color={palette.teal} />}
         >
           <View style={styles.strip}>
@@ -124,7 +131,10 @@ export default function HostExtrasScreen({ navigation, route }) {
           title="Prepaid fuel"
           detail="Guests return it at any fuel level"
           value={fuelOn}
-          onValueChange={setFuelOn}
+          onValueChange={(on) => {
+            setFuelOn(on);
+            if (on && !(Number(fuelPrice) > 0)) setFuelPrice('80');
+          }}
           icon={<Ionicons name="speedometer" size={22} color={palette.teal} />}
         >
           <Text style={[styles.help, { color: colors.textSecondary }]}>Guests don't stop for fuel on the way back. You fill it after, and this price is what a full tank costs. We also use it when a guest without prepaid fuel returns it low.</Text>
@@ -134,7 +144,10 @@ export default function HostExtrasScreen({ navigation, route }) {
           title="Unlimited kilometres"
           detail="No daily kilometre limit for the guest"
           value={kmOn}
-          onValueChange={setKmOn}
+          onValueChange={(on) => {
+            setKmOn(on);
+            if (on && !(Number(kmPrice) > 0)) setKmPrice('150');
+          }}
           icon={<Ionicons name="map" size={22} color={palette.teal} />}
         >
           <Text style={[styles.help, { color: colors.textSecondary }]}>
@@ -146,7 +159,10 @@ export default function HostExtrasScreen({ navigation, route }) {
           title="Prepaid cleaning"
           detail="Guests can skip cleaning before return"
           value={cleanOn}
-          onValueChange={setCleanOn}
+          onValueChange={(on) => {
+            setCleanOn(on);
+            if (on && !(Number(cleanPrice) > 0)) setCleanPrice('50');
+          }}
           icon={<Ionicons name="sparkles" size={22} color={palette.teal} />}
         >
           <Text style={[styles.help, { color: colors.textSecondary }]}>You clean it after the trip. The guest pays this instead of washing it themselves.</Text>
