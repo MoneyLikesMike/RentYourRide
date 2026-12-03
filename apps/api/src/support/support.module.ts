@@ -13,5 +13,6 @@ import { SupportService } from './support.service';
   ],
   controllers: [SupportController],
   providers: [SupportService],
+  exports: [SupportService],
 })
 export class SupportModule {}

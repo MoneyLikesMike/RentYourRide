@@ -50,6 +50,18 @@ export class ConversationEntity {
   @Column({ name: 'host_last_read_at', type: 'timestamptz', nullable: true })
   hostLastReadAt: Date | null;
 
+  @Column({ name: 'guest_archived_at', type: 'timestamptz', nullable: true })
+  guestArchivedAt: Date | null;
+
+  @Column({ name: 'host_archived_at', type: 'timestamptz', nullable: true })
+  hostArchivedAt: Date | null;
+
+  @Column({ name: 'guest_muted_at', type: 'timestamptz', nullable: true })
+  guestMutedAt: Date | null;
+
+  @Column({ name: 'host_muted_at', type: 'timestamptz', nullable: true })
+  hostMutedAt: Date | null;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 

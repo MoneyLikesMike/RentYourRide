@@ -1,0 +1,300 @@
+/** Pure helpers for inbox sections, archive, off-platform tips, and auto-message timing. */
+
+export const ARCHIVE_AFTER_MS = 90 * 24 * 60 * 60 * 1000;
+
+export const OFF_PLATFORM_RE =
+  /\b(e[-\s]?transfer|interac|cash|paypal|venmo|wire(?:\s+transfer)?)\b/i;
+
+export type InboxFilter = 'all' | 'unread' | 'hosting' | 'my_trips';
+
+export type BookingLite = {
+  status: string;
+  guestUserId: string;
+  hostUserId: string;
+  replyDeadline?: Date | string | number | null;
+  bookingDates?: { start?: number; end?: number } | Record<string, unknown> | null;
+  listingSnapshot?: Record<string, unknown> | null;
+  lifecycle?: Record<string, unknown> | null;
+};
+
+export type ConvLite = {
+  id: string;
+  guestUserId: string;
+  hostUserId: string;
+  guestArchivedAt?: Date | string | null;
+  hostArchivedAt?: Date | string | null;
+  lastMessageAt?: Date | string | null;
+  booking?: BookingLite | null;
+};
+
+export function isOffPlatformText(text: string): boolean {
+  return OFF_PLATFORM_RE.test(String(text || ''));
+}
+
+export function tripEndMs(booking: BookingLite | null | undefined): number {
+  if (!booking) return 0;
+  const life = (booking.lifecycle || {}) as Record<string, unknown>;
+  const hostReturn = Number(life.hostCheckoutTripEndedAt);
+  if (Number.isFinite(hostReturn) && hostReturn > 0) return hostReturn;
+  const guestOut = Number(life.guestCheckedOutAt);
+  if (Number.isFinite(guestOut) && guestOut > 0) return guestOut;
+  const end = Number((booking.bookingDates as { end?: number } | null)?.end);
+  return Number.isFinite(end) && end > 0 ? end : 0;
+}
+
+/** Auto-archived when trip ended > 90 days ago (and status is terminal). */
+export function isAutoArchived(booking: BookingLite | null | undefined, nowMs = Date.now()): boolean {
+  if (!booking) return false;
+  const terminal = ['completed', 'cancelled', 'declined', 'no_show'];
+  if (!terminal.includes(booking.status)) return false;
+  const end = tripEndMs(booking);
+  if (!end) return false;
+  return nowMs - end >= ARCHIVE_AFTER_MS;
+}
+
+export function isArchivedForUser(
+  conv: ConvLite,
+  userId: string,
+  nowMs = Date.now(),
+): boolean {
+  const isGuest = conv.guestUserId === userId;
+  const manual = isGuest ? conv.guestArchivedAt : conv.hostArchivedAt;
+  if (manual) return true;
+  return isAutoArchived(conv.booking, nowMs);
+}
+
+export function statusPill(
+  booking: BookingLite | null | undefined,
+  viewerUserId: string,
+): 'Request' | 'Your trip' | 'Booked' | 'Done' | 'Cancelled' {
+  const status = String(booking?.status || '');
+  if (status === 'pending_host' || status === 'awaiting_verification') return 'Request';
+  if (status === 'cancelled' || status === 'declined' || status === 'no_show') return 'Cancelled';
+  if (status === 'completed') return 'Done';
+  if (
+    status === 'active' ||
+    status === 'checkin_pending' ||
+    status === 'checkout_pending' ||
+    status === 'extended' ||
+    status === 'extension_pending' ||
+    status === 'extension_declined'
+  ) {
+    return booking?.guestUserId === viewerUserId ? 'Your trip' : 'Booked';
+  }
+  if (status === 'confirmed') {
+    return booking?.guestUserId === viewerUserId ? 'Your trip' : 'Booked';
+  }
+  return 'Booked';
+}
+
+export function needsReplySection(
+  booking: BookingLite | null | undefined,
+  viewerUserId: string,
+): boolean {
+  return (
+    !!booking &&
+    booking.hostUserId === viewerUserId &&
+    booking.status === 'pending_host'
+  );
+}
+
+export function upcomingSection(booking: BookingLite | null | undefined): boolean {
+  if (!booking) return false;
+  return [
+    'confirmed',
+    'checkin_pending',
+    'active',
+    'extended',
+    'extension_pending',
+    'extension_declined',
+    'checkout_pending',
+  ].includes(booking.status);
+}
+
+export function matchesInboxFilter(
+  conv: ConvLite,
+  viewerUserId: string,
+  filter: InboxFilter,
+  unreadCount: number,
+): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'unread') return unreadCount > 0;
+  if (filter === 'hosting') return conv.hostUserId === viewerUserId;
+  if (filter === 'my_trips') return conv.guestUserId === viewerUserId;
+  return true;
+}
+
+export function carLabel(booking: BookingLite | null | undefined): string {
+  const snap = (booking?.listingSnapshot || {}) as {
+    make?: string;
+    model?: string;
+    year?: number | string;
+    title?: string;
+  };
+  const model = [snap.make, snap.model].filter(Boolean).join(' ').trim();
+  if (model) return model.split(' ').slice(-1)[0] || model; // short car name like Escape
+  if (snap.title) return String(snap.title).split(' ').slice(0, 2).join(' ');
+  return 'Ride';
+}
+
+export function dateRangeLabel(booking: BookingLite | null | undefined): string {
+  const dates = booking?.bookingDates as { start?: number; end?: number } | null;
+  const start = Number(dates?.start);
+  const end = Number(dates?.end);
+  if (!start || !end) return '';
+  const fmt = (ms: number) =>
+    new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  return `${fmt(start)} – ${fmt(end)}`;
+}
+
+export type AutoMessageKind = 'booked' | 'day_before' | 'before_return' | 'after_checkout';
+
+export const DEFAULT_AUTO_MESSAGES: Record<
+  AutoMessageKind,
+  { enabled: boolean; text: string }
+> = {
+  booked: {
+    enabled: true,
+    text: "Hi {guest}! Thanks for booking my {car}. I'll send pickup details the day before.",
+  },
+  day_before: {
+    enabled: true,
+    text: 'Pickup is at {pickup_time} at {address}. {check_in_instructions}',
+  },
+  before_return: {
+    enabled: true,
+    text: 'Quick reminder: return by {return_time}. Please top up the fuel and take your check-out photos.',
+  },
+  after_checkout: {
+    enabled: false,
+    text: 'Thanks for taking care of the {car}, {guest}! A review would mean a lot.',
+  },
+};
+
+export function fillAutoPlaceholders(
+  template: string,
+  vars: Record<string, string>,
+): string {
+  return String(template || '').replace(/\{([a-z_]+)\}/gi, (_, key: string) => {
+    const v = vars[key];
+    return v != null && v !== '' ? v : '';
+  }).replace(/\s{2,}/g, ' ').trim();
+}
+
+/** Local 6 PM the calendar day before pickup (using booking start ms as UTC local stand-in if no tz). */
+export function dayBeforePickupSendMs(pickupMs: number, timeZone?: string): number {
+  if (!Number.isFinite(pickupMs) || pickupMs <= 0) return 0;
+  try {
+    const tz = timeZone || 'America/Winnipeg';
+    const d = new Date(pickupMs);
+    // Previous calendar day at 18:00 in tz
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    const parts = Object.fromEntries(fmt.formatToParts(d).map((p) => [p.type, p.value]));
+    const y = Number(parts.year);
+    const m = Number(parts.month);
+    const day = Number(parts.day);
+    // Build a date one day earlier at 18:00 local by iterating
+    const probe = new Date(Date.UTC(y, m - 1, day - 1, 18, 0, 0));
+    // Adjust with timezone offset approximation via formatter
+    const localAsUtc = new Date(
+      new Date(probe.toLocaleString('en-US', { timeZone: tz })).getTime(),
+    );
+    // Simpler: use pickup minus 1 day, set hours via UTC of formatted date
+    const dayBefore = pickupMs - 24 * 60 * 60 * 1000;
+    const asLocal = new Date(dayBefore);
+    // Set to 18:00 in that timezone by constructing ISO with offset unknown — use noon UTC then shift
+    const ymd = new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(asLocal);
+    // Parse YMD and find UTC instant for 18:00 in tz via binary search
+    const [yy, mm, dd] = ymd.split('-').map(Number);
+    let lo = Date.UTC(yy, mm - 1, dd - 1, 0, 0, 0);
+    let hi = Date.UTC(yy, mm - 1, dd + 1, 0, 0, 0);
+    for (let i = 0; i < 40; i++) {
+      const mid = Math.floor((lo + hi) / 2);
+      const h = Number(
+        new Intl.DateTimeFormat('en-US', {
+          timeZone: tz,
+          hour: 'numeric',
+          hour12: false,
+          day: 'numeric',
+        })
+          .formatToParts(new Date(mid))
+          .find((p) => p.type === 'hour')?.value || 0,
+      );
+      const dayNum = Number(
+        new Intl.DateTimeFormat('en-US', { timeZone: tz, day: 'numeric' }).format(new Date(mid)),
+      );
+      if (dayNum < dd - 0 && false) {
+        /* keep loop simple */
+      }
+      if (h < 18) lo = mid;
+      else hi = mid;
+    }
+    void localAsUtc;
+    return hi;
+  } catch {
+    return pickupMs - 24 * 60 * 60 * 1000;
+  }
+}
+
+export function beforeReturnSendMs(returnMs: number): number {
+  return Number.isFinite(returnMs) && returnMs > 0 ? returnMs - 2 * 60 * 60 * 1000 : 0;
+}
+
+export function afterCheckoutSendMs(checkoutMs: number): number {
+  return Number.isFinite(checkoutMs) && checkoutMs > 0 ? checkoutMs + 60 * 60 * 1000 : 0;
+}
+
+const TRIP_ENDED_FOR_BLOCK = new Set(['completed', 'cancelled', 'declined', 'no_show']);
+
+export function canBlockCounterpart(booking: BookingLite | null | undefined): boolean {
+  if (!booking) return false;
+  return TRIP_ENDED_FOR_BLOCK.has(booking.status);
+}
+
+/** Snippet around the first case-insensitive match for search results. */
+export function buildSearchHighlight(text: string, query: string, maxLen = 160): string {
+  const raw = String(text || '').replace(/\s+/g, ' ').trim();
+  const q = String(query || '').trim();
+  if (!raw) return '';
+  if (!q) return raw.length <= maxLen ? raw : `${raw.slice(0, maxLen - 1)}…`;
+  const lower = raw.toLowerCase();
+  const needle = q.toLowerCase();
+  const idx = lower.indexOf(needle);
+  if (idx < 0) {
+    return raw.length <= maxLen ? raw : `${raw.slice(0, maxLen - 1)}…`;
+  }
+  const pad = Math.floor((maxLen - needle.length) / 2);
+  const start = Math.max(0, idx - pad);
+  const end = Math.min(raw.length, idx + needle.length + pad);
+  let snippet = raw.slice(start, end);
+  if (start > 0) snippet = `…${snippet}`;
+  if (end < raw.length) snippet = `${snippet}…`;
+  return snippet;
+}
+
+export type InboxSortItem = {
+  replyDeadlineMs: number | null;
+  lastActivityMs: number;
+  bookingStatus: string | null;
+  viewerIsHost: boolean;
+};
+
+export function inboxSortKey(item: InboxSortItem): [number, number, number] {
+  const needsReply =
+    item.viewerIsHost && item.bookingStatus === 'pending_host' ? 0 : 1;
+  const deadline =
+    needsReply === 0 && item.replyDeadlineMs != null
+      ? item.replyDeadlineMs
+      : Number.MAX_SAFE_INTEGER;
+  return [needsReply, deadline, -item.lastActivityMs];
+}

@@ -354,6 +354,7 @@ export class BookingsService {
     if (listing.hostUserId === guestId) {
       throw new BadRequestException('Cannot book your own listing');
     }
+    await this.messaging.assertUsersNotBlocked(listing.hostUserId, guestId);
 
     const key = idempotencyKey?.trim() || null;
     const clientDates = body.bookingDates as Record<string, unknown>;
@@ -650,6 +651,7 @@ export class BookingsService {
       }
       if (result.status === 'confirmed') {
         this.notifications.bookingApproved(result.row.id);
+        void this.messaging.trySendAutoMessage(result.row.id, 'booked');
       } else {
         this.notifications.bookingCreated(result.row.id);
       }
@@ -809,6 +811,7 @@ export class BookingsService {
       { event: 'accepted' },
     );
     this.notifications.bookingApproved(b.id);
+    void this.messaging.trySendAutoMessage(b.id, 'booked');
     return presentBooking(b, userId);
   }
 
@@ -1036,8 +1039,10 @@ export class BookingsService {
     } catch {
       // The trip is saved. Chat can be opened from the trip.
     }
-    if (fresh.instantBooking) this.notifications.bookingApproved(fresh.id);
-    else this.notifications.bookingCreated(fresh.id);
+    if (fresh.instantBooking) {
+      this.notifications.bookingApproved(fresh.id);
+      void this.messaging.trySendAutoMessage(fresh.id, 'booked');
+    } else this.notifications.bookingCreated(fresh.id);
   }
 
   async patchLifecycle(userId: string, id: string, patch: Record<string, unknown>) {

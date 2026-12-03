@@ -18,11 +18,18 @@ import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
-import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import {
+  IsNumber,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 import { diskStorage } from 'multer';
 import { mkdirSync, unlinkSync } from 'fs';
 import { uploadsSubdir } from '../common/uploads-path';
 import { MessagingService } from './messaging.service';
+import { ArchiveBodyDto, MuteBodyDto, ReportBodyDto } from './messaging-host-settings.controller';
 
 class SendMessageDto {
   @IsString()
@@ -67,8 +74,16 @@ export class MessagingController {
   ) {}
 
   @Get()
-  async list(@Req() req) {
-    return this.messaging.listForUser(req.user.id);
+  async list(
+    @Req() req,
+    @Query('archived') archived?: string,
+    @Query('filter') filter?: 'all' | 'unread' | 'hosting' | 'my_trips',
+  ) {
+    const archivedOnly = archived === 'true' || archived === '1';
+    return this.messaging.listForUser(req.user.id, {
+      archived: archivedOnly,
+      filter: filter || 'all',
+    });
   }
 
   @Get('unread-count')
@@ -177,4 +192,63 @@ export class MessagingController {
   async read(@Req() req, @Param('id', ParseUUIDPipe) id: string) {
     return this.messaging.markRead(req.user.id, id);
   }
+
+  @Post(':id/archive')
+  async archive(
+    @Req() req,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: ArchiveBodyDto,
+  ) {
+    return this.messaging.setArchived(req.user.id, id, body.archived);
+  }
+
+  @Post(':id/mute')
+  async mute(
+    @Req() req,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: MuteBodyDto,
+  ) {
+    return this.messaging.setMuted(req.user.id, id, body.muted);
+  }
+
+  @Post(':id/report')
+  async report(
+    @Req() req,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: ReportBodyDto,
+  ) {
+    return this.messaging.reportConversation(req.user, id, body.message);
+  }
+
+  @Post(':id/block')
+  async block(@Req() req, @Param('id', ParseUUIDPipe) id: string) {
+    return this.messaging.blockCounterpart(req.user.id, id);
+  }
+
+  @Post(':id/messages/location')
+  async sendLocation(
+    @Req() req,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SendLocationDto,
+  ) {
+    return this.messaging.sendLocationMessage(req.user.id, id, body);
+  }
+}
+
+class SendLocationDto {
+  @IsNumber()
+  lat: number;
+
+  @IsNumber()
+  lng: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  label?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(512)
+  address?: string;
 }

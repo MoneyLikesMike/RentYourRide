@@ -5,12 +5,37 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { LessThan, Repository } from 'typeorm';
+import { In, LessThan, Repository } from 'typeorm';
+import { randomUUID } from 'crypto';
 import { ConversationEntity } from '../entities/conversation.entity';
 import { MessageEntity, MessageType } from '../entities/message.entity';
 import { BookingEntity } from '../entities/booking.entity';
 import { UserEntity } from '../entities/user.entity';
+import { UserBlockEntity } from '../entities/user-block.entity';
+import { AutoMessageSendEntity } from '../entities/auto-message-send.entity';
 import { NotificationsService } from '../notifications/notifications.service';
+import { PinpointService } from '../notifications/pinpoint.service';
+import { SupportService } from '../support/support.service';
+import { usersBlockedEitherWay } from './messaging-block';
+import {
+  AutoMessageKind,
+  BookingLite,
+  DEFAULT_AUTO_MESSAGES,
+  InboxFilter,
+  afterCheckoutSendMs,
+  beforeReturnSendMs,
+  buildSearchHighlight,
+  canBlockCounterpart,
+  carLabel,
+  dateRangeLabel,
+  dayBeforePickupSendMs,
+  fillAutoPlaceholders,
+  inboxSortKey,
+  isArchivedForUser,
+  isOffPlatformText,
+  matchesInboxFilter,
+  statusPill,
+} from './messaging-rules';
 
 const MAX_TEXT = 2000;
 const PREVIEW_LEN = 200;
@@ -33,6 +58,10 @@ export interface ConversationDto {
     listingCoverUri: string | null;
     guestUserId: string;
     hostUserId: string;
+    pickupAddress: string | null;
+    latitude: number | null;
+    longitude: number | null;
+    bookingDates: { start: number; end: number } | null;
   } | null;
   lastMessage: {
     text: string;
@@ -45,8 +74,24 @@ export interface ConversationDto {
   counterpartLastReadAt: number | null;
   /** True when booking is past host accept (photos allowed). */
   mediaUnlocked: boolean;
+  role: 'guest' | 'host';
+  statusPill: ReturnType<typeof statusPill>;
+  carLabel: string;
+  dateRangeLabel: string;
+  replyDeadlineMs: number | null;
+  muted: boolean;
+  archived: boolean;
+  bookingDates: { start: number; end: number } | null;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface MessageSearchHit {
+  conversationId: string;
+  bookingId: string | null;
+  counterpart: ConversationDto['counterpart'];
+  message: MessageDto;
+  highlight: string;
 }
 
 export interface MessageDto {
@@ -68,11 +113,20 @@ export class MessagingService {
     private readonly msgRepo: Repository<MessageEntity>,
     @InjectRepository(BookingEntity)
     private readonly bookingsRepo: Repository<BookingEntity>,
+    @InjectRepository(UserEntity)
+    private readonly usersRepo: Repository<UserEntity>,
+    @InjectRepository(UserBlockEntity)
+    private readonly blockRepo: Repository<UserBlockEntity>,
+    @InjectRepository(AutoMessageSendEntity)
+    private readonly autoSendRepo: Repository<AutoMessageSendEntity>,
     private readonly notifications: NotificationsService,
+    private readonly pinpoint: PinpointService,
+    private readonly support: SupportService,
   ) {}
 
   private preview(text: string, type: MessageType): string {
     if (type === 'image') return 'Photo';
+    if (type === 'location') return 'Location';
     const clean = (text || '').replace(/\s+/g, ' ').trim();
     if (type === 'system') return clean;
     if (clean.length <= PREVIEW_LEN) return clean;
@@ -107,6 +161,7 @@ export class MessagingService {
 
   private toConversationDto(
     conv: ConversationEntity,
+    viewerUserId: string,
     counterpart: UserEntity | null | undefined,
     unread: number,
     latest?: MessageEntity | null,
@@ -123,6 +178,23 @@ export class MessagingService {
       typeof snap.imageUri === 'string' ? snap.imageUri :
       null;
     const listingTitle = typeof snap.title === 'string' ? snap.title : (booking ? 'Rental' : '');
+    const isGuest = conv.guestUserId === viewerUserId;
+    const bookingLite: BookingLite | null = booking
+      ? {
+          status: booking.status,
+          guestUserId: booking.guestUserId,
+          hostUserId: booking.hostUserId,
+          replyDeadline: booking.replyDeadline,
+          bookingDates: booking.bookingDates as { start?: number; end?: number },
+          listingSnapshot: booking.listingSnapshot as Record<string, unknown>,
+          lifecycle: booking.lifecycle as Record<string, unknown>,
+        }
+      : null;
+    const dates = booking?.bookingDates as { start?: number; end?: number } | undefined;
+    const bookingDates =
+      dates?.start != null && dates?.end != null
+        ? { start: Number(dates.start), end: Number(dates.end) }
+        : null;
 
     return {
       id: conv.id,
@@ -148,6 +220,22 @@ export class MessagingService {
             listingCoverUri: cover ?? null,
             guestUserId: booking.guestUserId,
             hostUserId: booking.hostUserId,
+            pickupAddress:
+              (typeof booking.pickupAddress === 'string' && booking.pickupAddress) ||
+              (typeof snap.pickupAddress === 'string' ? snap.pickupAddress : null),
+            latitude:
+              typeof snap.latitude === 'number'
+                ? snap.latitude
+                : typeof snap.lat === 'number'
+                  ? snap.lat
+                  : null,
+            longitude:
+              typeof snap.longitude === 'number'
+                ? snap.longitude
+                : typeof snap.lng === 'number'
+                  ? snap.lng
+                  : null,
+            bookingDates,
           }
         : null,
       lastMessage: conv.lastMessageAt
@@ -169,6 +257,24 @@ export class MessagingService {
         return ts ? ts.getTime() : null;
       })(),
       mediaUnlocked: this.isMediaUnlocked(booking?.status),
+      role: isGuest ? 'guest' : 'host',
+      statusPill: statusPill(bookingLite, viewerUserId),
+      carLabel: carLabel(bookingLite),
+      dateRangeLabel: dateRangeLabel(bookingLite),
+      replyDeadlineMs: booking?.replyDeadline ? booking.replyDeadline.getTime() : null,
+      muted: !!(isGuest ? conv.guestMutedAt : conv.hostMutedAt),
+      archived: isArchivedForUser(
+        {
+          id: conv.id,
+          guestUserId: conv.guestUserId,
+          hostUserId: conv.hostUserId,
+          guestArchivedAt: conv.guestArchivedAt,
+          hostArchivedAt: conv.hostArchivedAt,
+          booking: bookingLite,
+        },
+        viewerUserId,
+      ),
+      bookingDates,
       createdAt: conv.createdAt.getTime(),
       updatedAt: conv.updatedAt.getTime(),
     };
@@ -188,7 +294,7 @@ export class MessagingService {
   ): Promise<ConversationEntity> {
     const conv = await this.convRepo.findOne({
       where: { id: conversationId },
-      relations: withBooking ? ['booking'] : undefined,
+      relations: withBooking ? ['booking', 'guest', 'host'] : undefined,
     });
     if (!conv) throw new NotFoundException('Conversation not found');
     if (conv.guestUserId !== userId && conv.hostUserId !== userId) {
@@ -218,14 +324,18 @@ export class MessagingService {
     }
   }
 
-  async listForUser(userId: string): Promise<ConversationDto[]> {
+  async listForUser(
+    userId: string,
+    opts: { archived?: boolean; filter?: InboxFilter } = {},
+  ): Promise<ConversationDto[]> {
+    const filter = opts.filter || 'all';
+    const wantArchived = opts.archived === true;
     const rows = await this.convRepo
       .createQueryBuilder('c')
       .leftJoinAndSelect('c.booking', 'booking')
       .leftJoinAndSelect('c.guest', 'guest')
       .leftJoinAndSelect('c.host', 'host')
       .where('c.guest_user_id = :uid OR c.host_user_id = :uid', { uid: userId })
-      .orderBy('COALESCE(c.last_message_at, c.created_at)', 'DESC')
       .getMany();
 
     const withCounts: ConversationDto[] = [];
@@ -234,22 +344,84 @@ export class MessagingService {
       const counterpart = isGuest ? conv.host : conv.guest;
       if (!counterpart) continue;
       const unread = await this.unreadCountFor(conv, userId);
+      const dto = this.toConversationDto(conv, userId, counterpart, unread, null);
+      if (dto.archived !== wantArchived) continue;
+      if (!matchesInboxFilter(
+        conv,
+        userId,
+        filter,
+        unread,
+      )) continue;
+      withCounts.push(dto);
+    }
+
+    for (const dto of withCounts) {
       const latest = await this.msgRepo.findOne({
-        where: { conversationId: conv.id },
+        where: { conversationId: dto.id },
         order: { createdAt: 'DESC' },
       });
-      withCounts.push(this.toConversationDto(conv, counterpart, unread, latest));
+      if (latest) {
+        dto.lastMessage = {
+          text: this.preview(latest.text, latest.type),
+          createdAt: latest.createdAt.getTime(),
+          senderUserId: latest.senderUserId,
+          type: latest.type,
+        };
+      }
     }
+
+    withCounts.sort((a, b) => {
+      const ka = inboxSortKey({
+        replyDeadlineMs: a.replyDeadlineMs,
+        lastActivityMs: a.lastMessage?.createdAt ?? a.updatedAt,
+        bookingStatus: a.bookingSnapshot?.status ?? null,
+        viewerIsHost: a.role === 'host',
+      });
+      const kb = inboxSortKey({
+        replyDeadlineMs: b.replyDeadlineMs,
+        lastActivityMs: b.lastMessage?.createdAt ?? b.updatedAt,
+        bookingStatus: b.bookingSnapshot?.status ?? null,
+        viewerIsHost: b.role === 'host',
+      });
+      if (ka[0] !== kb[0]) return ka[0] - kb[0];
+      if (ka[1] !== kb[1]) return ka[1] - kb[1];
+      return ka[2] - kb[2];
+    });
     return withCounts;
   }
 
   async unreadTotalForUser(userId: string): Promise<number> {
-    const rows = await this.convRepo
-      .createQueryBuilder('c')
-      .where('c.guest_user_id = :uid OR c.host_user_id = :uid', { uid: userId })
-      .getMany();
+    const rows = await this.convRepo.find({
+      where: [{ guestUserId: userId }, { hostUserId: userId }],
+      relations: ['booking'],
+    });
     let total = 0;
     for (const conv of rows) {
+      const booking = conv.booking;
+      const bookingLite = booking
+        ? {
+            status: booking.status,
+            guestUserId: booking.guestUserId,
+            hostUserId: booking.hostUserId,
+            bookingDates: booking.bookingDates as { start?: number; end?: number },
+            lifecycle: booking.lifecycle as Record<string, unknown>,
+          }
+        : null;
+      if (
+        isArchivedForUser(
+          {
+            id: conv.id,
+            guestUserId: conv.guestUserId,
+            hostUserId: conv.hostUserId,
+            guestArchivedAt: conv.guestArchivedAt,
+            hostArchivedAt: conv.hostArchivedAt,
+            booking: bookingLite,
+          },
+          userId,
+        )
+      ) {
+        continue;
+      }
       total += await this.unreadCountFor(conv, userId);
     }
     return total;
@@ -270,7 +442,7 @@ export class MessagingService {
       where: { conversationId: conv.id },
       order: { createdAt: 'DESC' },
     });
-    return this.toConversationDto(conv, counterpart, unread, latest);
+    return this.toConversationDto(conv, userId, counterpart, unread, latest);
   }
 
   async findOrCreateForBooking(userId: string, bookingId: string): Promise<ConversationDto> {
@@ -336,7 +508,7 @@ export class MessagingService {
       where: { conversationId: conv!.id },
       order: { createdAt: 'DESC' },
     });
-    return this.toConversationDto(conv!, counterpart, unread, latest);
+    return this.toConversationDto(conv!, userId, counterpart, unread, latest);
   }
 
   async listMessages(
@@ -379,18 +551,14 @@ export class MessagingService {
     if (clean.length > MAX_TEXT) {
       throw new BadRequestException(`Message must be under ${MAX_TEXT} characters`);
     }
+    const metadata = isOffPlatformText(clean) ? { flag: 'off_platform' } : null;
     const saved = await this.postMessage(conv, {
       senderUserId: userId,
       type: 'text',
       text: clean,
+      metadata,
     });
-    if (conv.bookingId) {
-      if (conv.hostUserId === userId) {
-        this.notifications.newMessageFromHost(conv.bookingId, clean);
-      } else if (conv.guestUserId === userId) {
-        this.notifications.newMessageFromGuest(conv.bookingId, clean);
-      }
-    }
+    this.notifyNewMessage(conv, userId, clean);
     return this.toMessageDto(saved);
   }
 
@@ -417,13 +585,35 @@ export class MessagingService {
       text: 'Photo',
       metadata: { imageUrl: url },
     });
-    if (conv.bookingId) {
-      if (conv.hostUserId === userId) {
-        this.notifications.newMessageFromHost(conv.bookingId, 'Sent a photo');
-      } else if (conv.guestUserId === userId) {
-        this.notifications.newMessageFromGuest(conv.bookingId, 'Sent a photo');
-      }
+    this.notifyNewMessage(conv, userId, 'Sent a photo');
+    return this.toMessageDto(saved);
+  }
+
+  async sendLocationMessage(
+    userId: string,
+    conversationId: string,
+    body: { lat: number; lng: number; label?: string; address?: string },
+  ): Promise<MessageDto> {
+    const conv = await this.requireConversationForUser(userId, conversationId, true);
+    await this.assertMediaUnlocked(conv);
+    const lat = Number(body.lat);
+    const lng = Number(body.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      throw new BadRequestException('Valid coordinates required');
     }
+    const label = String(body.label || body.address || 'Shared location').trim().slice(0, 200);
+    const saved = await this.postMessage(conv, {
+      senderUserId: userId,
+      type: 'location',
+      text: label,
+      metadata: {
+        lat,
+        lng,
+        label,
+        address: body.address ? String(body.address).trim().slice(0, 512) : null,
+      },
+    });
+    this.notifyNewMessage(conv, userId, 'Shared a location');
     return this.toMessageDto(saved);
   }
 
@@ -466,6 +656,9 @@ export class MessagingService {
     const saved = await this.msgRepo.save(msg);
     conv.lastMessageAt = saved.createdAt;
     conv.lastMessagePreview = this.preview(saved.text, saved.type);
+    if (payload.senderUserId) {
+      await this.clearRecipientArchive(conv, payload.senderUserId);
+    }
     if (payload.senderUserId === conv.guestUserId) {
       conv.guestLastReadAt = saved.createdAt;
     } else if (payload.senderUserId === conv.hostUserId) {
@@ -511,6 +704,412 @@ export class MessagingService {
       });
     } catch {
       // Never fail the booking action because of a messaging hiccup
+    }
+  }
+
+  private recipientMuted(conv: ConversationEntity, recipientUserId: string): boolean {
+    if (conv.guestUserId === recipientUserId) return !!conv.guestMutedAt;
+    if (conv.hostUserId === recipientUserId) return !!conv.hostMutedAt;
+    return false;
+  }
+
+  private async clearRecipientArchive(
+    conv: ConversationEntity,
+    senderUserId: string,
+  ): Promise<void> {
+    let changed = false;
+    if (senderUserId === conv.guestUserId && conv.hostArchivedAt) {
+      conv.hostArchivedAt = null;
+      changed = true;
+    } else if (senderUserId === conv.hostUserId && conv.guestArchivedAt) {
+      conv.guestArchivedAt = null;
+      changed = true;
+    }
+    if (changed) await this.convRepo.save(conv);
+  }
+
+  private notifyNewMessage(
+    conv: ConversationEntity,
+    senderUserId: string,
+    preview: string,
+  ): void {
+    if (!conv.bookingId) return;
+    const recipientId =
+      senderUserId === conv.hostUserId ? conv.guestUserId : conv.hostUserId;
+    if (this.recipientMuted(conv, recipientId)) return;
+    if (senderUserId === conv.hostUserId) {
+      this.notifications.newMessageFromHost(conv.bookingId, preview);
+    } else if (senderUserId === conv.guestUserId) {
+      this.notifications.newMessageFromGuest(conv.bookingId, preview);
+    }
+  }
+
+  async setArchived(userId: string, conversationId: string, archived: boolean) {
+    const conv = await this.requireConversationForUser(userId, conversationId, true);
+    const isGuest = conv.guestUserId === userId;
+    const now = archived ? new Date() : null;
+    if (isGuest) conv.guestArchivedAt = now;
+    else conv.hostArchivedAt = now;
+    await this.convRepo.save(conv);
+    const counterpart = isGuest ? conv.host : conv.guest;
+    const unread = await this.unreadCountFor(conv, userId);
+    return this.toConversationDto(conv, userId, counterpart, unread, null);
+  }
+
+  async setMuted(userId: string, conversationId: string, muted: boolean) {
+    const conv = await this.requireConversationForUser(userId, conversationId, true);
+    const isGuest = conv.guestUserId === userId;
+    const now = muted ? new Date() : null;
+    if (isGuest) conv.guestMutedAt = now;
+    else conv.hostMutedAt = now;
+    await this.convRepo.save(conv);
+    const counterpart = isGuest ? conv.host : conv.guest;
+    const unread = await this.unreadCountFor(conv, userId);
+    return this.toConversationDto(conv, userId, counterpart, unread, null);
+  }
+
+  async reportConversation(
+    user: UserEntity,
+    conversationId: string,
+    message: string,
+  ): Promise<{ caseNumber?: string }> {
+    const conv = await this.requireConversationForUser(user.id, conversationId, true);
+    const recent = await this.msgRepo.find({
+      where: { conversationId },
+      order: { createdAt: 'DESC' },
+      take: 20,
+    });
+    const lines = recent
+      .slice()
+      .reverse()
+      .map((m) => {
+        const who = m.senderUserId ? m.senderUserId.slice(0, 8) : 'system';
+        return `[${m.createdAt.toISOString()}] ${who}: ${m.text}`;
+      });
+    const transcript = lines.join('\n');
+    const body = `${message.trim()}\n\n--- Last messages ---\n${transcript}`;
+    try {
+      const result = await this.support.create(user, {
+        topic: 'Message report',
+        message: body.slice(0, 4000),
+        bookingId: conv.bookingId,
+      });
+      return { caseNumber: result.caseNumber };
+    } catch {
+      const subject = `Message report — ${user.email}`;
+      await this.pinpoint.sendSimpleEmail(
+        'support@rentyourride.ca',
+        subject,
+        body,
+        user.email,
+      );
+      return {};
+    }
+  }
+
+  async blockCounterpart(userId: string, conversationId: string) {
+    const conv = await this.requireConversationForUser(userId, conversationId, true);
+    const booking = conv.booking;
+    if (!booking || !canBlockCounterpart(booking)) {
+      throw new BadRequestException('You can only block after the trip has ended.');
+    }
+    const counterpartId =
+      conv.guestUserId === userId ? conv.hostUserId : conv.guestUserId;
+    const pairs = [
+      { blockerUserId: userId, blockedUserId: counterpartId },
+      { blockerUserId: counterpartId, blockedUserId: userId },
+    ];
+    for (const row of pairs) {
+      const exists = await this.blockRepo.findOne({ where: row });
+      if (!exists) await this.blockRepo.save(this.blockRepo.create(row));
+    }
+    return { blocked: true };
+  }
+
+  async assertUsersNotBlocked(hostUserId: string, guestUserId: string): Promise<void> {
+    if (await usersBlockedEitherWay(this.blockRepo, hostUserId, guestUserId)) {
+      throw new BadRequestException('Messaging is blocked between you and this person.');
+    }
+  }
+
+  async searchMessages(
+    userId: string,
+    opts: { q: string; type: 'everything' | 'photos' | 'places'; take?: number },
+  ): Promise<{ results: MessageSearchHit[] }> {
+    const take = Math.max(1, Math.min(80, opts.take ?? 40));
+    const q = String(opts.q || '').trim();
+    if (q.length < 2) {
+      return { results: [] };
+    }
+    const qb = this.msgRepo
+      .createQueryBuilder('m')
+      .innerJoin(ConversationEntity, 'c', 'c.id = m.conversation_id')
+      .where('(c.guest_user_id = :uid OR c.host_user_id = :uid)', { uid: userId })
+      .orderBy('m.created_at', 'DESC')
+      .take(take);
+
+    if (opts.type === 'photos') {
+      qb.andWhere('m.type = :t', { t: 'image' });
+    } else if (opts.type === 'places') {
+      qb.andWhere('m.type = :t', { t: 'location' });
+    } else {
+      qb.andWhere('m.type IN (:...types)', { types: ['text', 'system'] });
+      qb.andWhere('m.text ILIKE :pat', { pat: `%${q.replace(/[%_]/g, '\\$&')}%` });
+    }
+
+    const msgs = await qb.getMany();
+    const convIds = [...new Set(msgs.map((m) => m.conversationId))];
+    const convs = convIds.length
+      ? await this.convRepo.find({
+          where: { id: In(convIds) },
+          relations: ['guest', 'host', 'booking'],
+        })
+      : [];
+    const convById = new Map(convs.map((c) => [c.id, c]));
+
+    const results: MessageSearchHit[] = [];
+    for (const m of msgs) {
+      const conv = convById.get(m.conversationId);
+      if (!conv) continue;
+      const isGuest = conv.guestUserId === userId;
+      const counterpart = isGuest ? conv.host : conv.guest;
+      if (!counterpart) continue;
+      const dto = this.toMessageDto(m);
+      const counterpartDto = {
+        id: counterpart.id,
+        firstName: counterpart.firstName || '',
+        lastName: counterpart.lastName || '',
+        fullName:
+          [counterpart.firstName, counterpart.lastName].filter(Boolean).join(' ').trim() ||
+          counterpart.email ||
+          'User',
+        avatarUrl: counterpart.avatarUrl ?? null,
+      };
+      results.push({
+        conversationId: conv.id,
+        bookingId: conv.bookingId,
+        counterpart: counterpartDto,
+        message: dto,
+        highlight: buildSearchHighlight(m.text, q),
+      });
+    }
+    return { results };
+  }
+
+  private mergeHostSettings(
+    stored: UserEntity['hostMessagingSettings'],
+  ): {
+    autoMessages: Record<string, { enabled: boolean; text: string }>;
+    savedReplies: Array<{ id: string; title: string; text: string }>;
+  } {
+    const autoMessages = { ...DEFAULT_AUTO_MESSAGES };
+    const raw = stored?.autoMessages || {};
+    for (const key of Object.keys(DEFAULT_AUTO_MESSAGES) as AutoMessageKind[]) {
+      const row = raw[key];
+      if (row) {
+        autoMessages[key] = {
+          enabled: row.enabled ?? DEFAULT_AUTO_MESSAGES[key].enabled,
+          text: typeof row.text === 'string' && row.text.trim()
+            ? row.text
+            : DEFAULT_AUTO_MESSAGES[key].text,
+        };
+      }
+    }
+    const savedReplies = Array.isArray(stored?.savedReplies)
+      ? stored.savedReplies.filter((r) => r?.id && r?.title && r?.text)
+      : [];
+    return { autoMessages, savedReplies };
+  }
+
+  async getHostMessagingSettings(userId: string) {
+    const user = await this.usersRepo.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+    return this.mergeHostSettings(user.hostMessagingSettings);
+  }
+
+  async putHostMessagingSettings(
+    userId: string,
+    body: { autoMessages?: Record<string, { enabled?: boolean; text?: string }> },
+  ) {
+    const user = await this.usersRepo.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+    const current = this.mergeHostSettings(user.hostMessagingSettings);
+    const incoming = body.autoMessages || {};
+    for (const key of Object.keys(DEFAULT_AUTO_MESSAGES) as AutoMessageKind[]) {
+      const row = incoming[key];
+      if (!row) continue;
+      current.autoMessages[key] = {
+        enabled: row.enabled ?? current.autoMessages[key].enabled,
+        text:
+          typeof row.text === 'string' && row.text.trim()
+            ? row.text.trim()
+            : current.autoMessages[key].text,
+      };
+    }
+    user.hostMessagingSettings = {
+      ...user.hostMessagingSettings,
+      autoMessages: current.autoMessages,
+      savedReplies: current.savedReplies,
+    };
+    await this.usersRepo.save(user);
+    return current;
+  }
+
+  async createSavedReply(
+    userId: string,
+    body: { title: string; text: string },
+  ) {
+    const user = await this.usersRepo.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+    const merged = this.mergeHostSettings(user.hostMessagingSettings);
+    const row = {
+      id: randomUUID(),
+      title: body.title.trim(),
+      text: body.text.trim(),
+    };
+    merged.savedReplies = [...merged.savedReplies, row].slice(0, 40);
+    user.hostMessagingSettings = {
+      autoMessages: merged.autoMessages,
+      savedReplies: merged.savedReplies,
+    };
+    await this.usersRepo.save(user);
+    return merged;
+  }
+
+  async updateSavedReply(
+    userId: string,
+    replyId: string,
+    patch: { title?: string; text?: string },
+  ) {
+    const user = await this.usersRepo.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+    const merged = this.mergeHostSettings(user.hostMessagingSettings);
+    const idx = merged.savedReplies.findIndex((r) => r.id === replyId);
+    if (idx < 0) throw new NotFoundException('Saved reply not found');
+    if (patch.title != null) merged.savedReplies[idx].title = patch.title.trim();
+    if (patch.text != null) merged.savedReplies[idx].text = patch.text.trim();
+    user.hostMessagingSettings = {
+      autoMessages: merged.autoMessages,
+      savedReplies: merged.savedReplies,
+    };
+    await this.usersRepo.save(user);
+    return merged;
+  }
+
+  async deleteSavedReply(userId: string, replyId: string) {
+    const user = await this.usersRepo.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+    const merged = this.mergeHostSettings(user.hostMessagingSettings);
+    merged.savedReplies = merged.savedReplies.filter((r) => r.id !== replyId);
+    user.hostMessagingSettings = {
+      autoMessages: merged.autoMessages,
+      savedReplies: merged.savedReplies,
+    };
+    await this.usersRepo.save(user);
+    return merged;
+  }
+
+  /** Fire once per booking + kind (deduped). Skips past scheduled times except `booked`. */
+  async trySendAutoMessage(bookingId: string, kind: AutoMessageKind): Promise<void> {
+    try {
+      const booking = await this.bookingsRepo.findOne({
+        where: { id: bookingId },
+        relations: ['guest', 'host', 'listing'],
+      });
+      if (!booking) return;
+      if (['cancelled', 'declined'].includes(booking.status)) return;
+      const already = await this.autoSendRepo.findOne({ where: { bookingId, kind } });
+      if (already) return;
+
+      const host = await this.usersRepo.findOne({ where: { id: booking.hostUserId } });
+      if (!host) return;
+      const settings = this.mergeHostSettings(host.hostMessagingSettings);
+      const template = settings.autoMessages[kind];
+      if (!template?.enabled) return;
+
+      const now = Date.now();
+      const dates = booking.bookingDates as { start?: number; end?: number };
+      const startMs = Number(dates?.start);
+      const endMs = Number(dates?.end);
+      if (kind !== 'booked') {
+        let due = 0;
+        if (kind === 'day_before') due = dayBeforePickupSendMs(startMs);
+        else if (kind === 'before_return') due = beforeReturnSendMs(endMs);
+        else if (kind === 'after_checkout') {
+          const life = (booking.lifecycle || {}) as Record<string, unknown>;
+          const checkout = Number(life.guestCheckedOutAt) || endMs;
+          due = afterCheckoutSendMs(checkout);
+        }
+        if (due && now < due) return;
+        if (due && now - due > 7 * 24 * 60 * 60 * 1000) return;
+      }
+
+      let conv = await this.convRepo.findOne({ where: { bookingId } });
+      if (!conv) {
+        conv = await this.convRepo.save(
+          this.convRepo.create({
+            bookingId,
+            guestUserId: booking.guestUserId,
+            hostUserId: booking.hostUserId,
+          }),
+        );
+      }
+
+      const snap = (booking.listingSnapshot || {}) as Record<string, unknown>;
+      const car =
+        carLabel({
+          status: booking.status,
+          guestUserId: booking.guestUserId,
+          hostUserId: booking.hostUserId,
+          listingSnapshot: snap,
+        });
+      const vars: Record<string, string> = {
+        guest: booking.guest?.firstName || 'there',
+        car,
+        address: booking.pickupAddress || '',
+        pickup_time: startMs ? new Date(startMs).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '',
+        return_time: endMs ? new Date(endMs).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '',
+        check_in_instructions:
+          typeof snap.checkInInstructions === 'string' ? snap.checkInInstructions : '',
+      };
+      const text = fillAutoPlaceholders(template.text, vars);
+      if (!text.trim()) return;
+
+      await this.autoSendRepo.save(
+        this.autoSendRepo.create({ bookingId, kind, conversationId: conv.id }),
+      );
+      await this.postMessage(conv, {
+        senderUserId: booking.hostUserId,
+        type: 'text',
+        text,
+        metadata: { auto: true, kind },
+      });
+    } catch {
+      /* non-fatal */
+    }
+  }
+
+  async runScheduledAutoMessages(): Promise<void> {
+    const active = await this.bookingsRepo.find({
+      where: {
+        status: In([
+          'confirmed',
+          'checkin_pending',
+          'active',
+          'checkout_pending',
+          'extended',
+          'extension_pending',
+          'extension_declined',
+          'completed',
+        ]),
+      },
+    });
+    for (const b of active) {
+      await this.trySendAutoMessage(b.id, 'day_before');
+      await this.trySendAutoMessage(b.id, 'before_return');
+      if (b.status === 'completed') {
+        await this.trySendAutoMessage(b.id, 'after_checkout');
+      }
     }
   }
 }

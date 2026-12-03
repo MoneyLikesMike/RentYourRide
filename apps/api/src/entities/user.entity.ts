@@ -158,6 +158,16 @@ export class UserEntity {
     pushNotif?: boolean;
   } | null;
 
+  /** Host automatic messages + saved replies (05g). */
+  @Column({ name: 'host_messaging_settings', type: 'jsonb', nullable: true })
+  hostMessagingSettings: {
+    autoMessages?: Record<
+      string,
+      { enabled?: boolean; text?: string }
+    >;
+    savedReplies?: Array<{ id: string; title: string; text: string }>;
+  } | null;
+
   @OneToMany(() => ListingEntity, (l) => l.host)
   listings?: ListingEntity[];
 

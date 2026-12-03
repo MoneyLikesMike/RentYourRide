@@ -21,6 +21,8 @@ export * from './sms-outbox.entity';
 export * from './city-request.entity';
 export * from './credit-ledger.entity';
 export * from './support-case.entity';
+export * from './user-block.entity';
+export * from './auto-message-send.entity';
 
 import { UserEntity } from './user.entity';
 import { RefreshTokenEntity } from './refresh-token.entity';
@@ -45,6 +47,8 @@ import { SmsOutboxEntity } from './sms-outbox.entity';
 import { CityRequestEntity } from './city-request.entity';
 import { CreditLedgerEntity } from './credit-ledger.entity';
 import { SupportCaseEntity } from './support-case.entity';
+import { UserBlockEntity } from './user-block.entity';
+import { AutoMessageSendEntity } from './auto-message-send.entity';
 
 export const entities = [
   UserEntity,
@@ -70,4 +74,6 @@ export const entities = [
   CityRequestEntity,
   CreditLedgerEntity,
   SupportCaseEntity,
+  UserBlockEntity,
+  AutoMessageSendEntity,
 ];
