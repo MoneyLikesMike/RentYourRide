@@ -3,19 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import Stripe from 'stripe';
 import { emailTypoUserMessage } from '../common/email-domain-typos';
 import { UsersService } from '../users/users.service';
+import { customAccountCreateParams, externalAccount, representativeParams, PRODUCT_DESCRIPTION, RENTAL_MCC, toE164 } from './custom-account';
 import { PayoutSetupDto } from './payout-setup.dto';
-
-/** Automobile rental — the merchant category Stripe expects for our hosts. */
-const RENTAL_MCC = '7512';
-
-/** Phone numbers come in as national digits; Stripe wants E.164. */
-function toE164(raw: string): string {
-  const digits = (raw || '').replace(/\D/g, '');
-  if (!digits) return '';
-  if (digits.length === 11 && digits.startsWith('1')) return `+${digits}`;
-  if (digits.length === 10) return `+1${digits}`;
-  return raw.startsWith('+') ? raw : `+${digits}`;
-}
 
 @Injectable()
 export class PayoutsService {
@@ -62,7 +51,7 @@ export class PayoutsService {
    * Stripe still owns terms acceptance and any identity documents it decides to
    * ask for, so the caller is handed a link only when something is still due.
    */
-  async submitPayoutDetails(userId: string, dto: PayoutSetupDto) {
+  async submitPayoutDetails(userId: string, dto: PayoutSetupDto, ip = '') {
     const typoMsg = emailTypoUserMessage(dto.email);
     if (typoMsg) throw new BadRequestException(typoMsg);
 
@@ -76,104 +65,65 @@ export class PayoutsService {
       };
     }
 
-    const holderName = `${dto.firstName} ${dto.lastName}`.trim();
-    const [year, month, day] = dto.dateOfBirth.split('-').map(Number);
-
     let accountId = user.stripeConnectAccountId;
-    if (!accountId) {
-      const acct = await this.stripe.accounts.create({
-        type: 'express',
-        country: dto.country,
-        email: dto.email || user.email,
-        business_type: 'individual',
-        capabilities: { transfers: { requested: true } },
-      });
-      accountId = acct.id;
-      await this.users.setStripeConnectAccountId(userId, accountId);
+    if (accountId) {
+      const existing = await this.stripe.accounts.retrieve(accountId);
+      if (existing.type === 'express') {
+        const link = await this.stripe.accountLinks.create({
+          account: accountId,
+          refresh_url: dto.refreshUrl || 'https://bedev.rentyourride.ca',
+          return_url: dto.returnUrl || 'https://bedev.rentyourride.ca',
+          type: existing.details_submitted ? 'account_update' : 'account_onboarding',
+        });
+        return {
+          url: link.url,
+          express: true,
+          detailsSubmitted: existing.details_submitted === true,
+          payoutsEnabled: existing.payouts_enabled === true,
+          requiresOnboarding: true,
+        };
+      }
     }
 
-    try {
+    if (!accountId) {
+      const created = await this.stripe.accounts.create(customAccountCreateParams(dto, ip) as never);
+      accountId = created.id;
+      await this.users.setStripeConnectAccountId(userId, accountId);
+      const representative = representativeParams(dto);
+      if (representative) await this.stripe.accounts.createPerson(accountId, representative as never);
+    } else {
+      const businessType = dto.businessType === 'company' ? 'company' : 'individual';
       await this.stripe.accounts.update(accountId, {
         email: dto.email,
-        business_type: 'individual',
-        business_profile: {
-          mcc: RENTAL_MCC,
-          product_description:
-            dto.businessDescription ||
-            'Renting my personal vehicle to guests through RentYourRide.',
-        },
-        individual: {
-          first_name: dto.firstName,
-          last_name: dto.lastName,
-          email: dto.email,
-          phone: toE164(dto.phone),
-          dob: { day, month, year },
-          address: {
-            line1: dto.addressLine1,
-            line2: dto.addressLine2 || undefined,
-            city: dto.city,
-            state: dto.region,
-            postal_code: dto.postalCode.replace(/\s+/g, ''),
-            country: dto.country,
-          },
-        },
-      });
-
-      const routingNumber =
-        dto.bankCountry === 'CA'
-          ? `${dto.transitNumber ?? ''}-${dto.institutionNumber ?? ''}`
-          : (dto.routingNumber ?? '');
-      if (routingNumber.replace(/\D/g, '').length < 3) {
-        throw new BadRequestException('Bank routing details are incomplete.');
-      }
-
-      await this.stripe.accounts.createExternalAccount(accountId, {
-        external_account: {
-          object: 'bank_account',
-          country: dto.bankCountry,
-          currency: dto.currency.toLowerCase(),
-          account_holder_name: holderName,
-          account_holder_type: 'individual',
-          routing_number: routingNumber,
-          account_number: dto.accountNumber,
-        },
-        default_for_currency: true,
-      });
-    } catch (err) {
-      if (err instanceof BadRequestException) throw err;
-      const stripeError = err as Stripe.errors.StripeError;
-      // Bad bank numbers are worth stopping for — the host can fix those here.
-      // Anything else (already-attached account, or an account Stripe has
-      // locked for API edits) falls through so they can finish on Stripe.
-      const param = stripeError?.param ?? '';
-      const isBankFieldProblem =
-        stripeError?.code !== 'bank_account_exists' &&
-        /account_number|routing_number|external_account/.test(param);
-      if (isBankFieldProblem) {
-        throw new BadRequestException(
-          stripeError?.message || 'Please check your bank details.',
-        );
+        business_type: businessType,
+        business_profile: { mcc: RENTAL_MCC, product_description: PRODUCT_DESCRIPTION },
+        ...(businessType === 'individual' ? { individual: customAccountCreateParams({ ...dto, tosAccepted: true }, ip).individual } : {}),
+      } as never);
+      try {
+        await this.stripe.accounts.createExternalAccount(accountId, {
+          external_account: externalAccount(dto),
+          default_for_currency: true,
+        });
+      } catch (err) {
+        const stripeError = err as Stripe.errors.StripeError;
+        if (stripeError?.code !== 'bank_account_exists') {
+          const param = stripeError?.param ?? '';
+          if (/account_number|routing_number|external_account/.test(param)) {
+            throw new BadRequestException(stripeError?.message || 'Please check your bank details.');
+          }
+        }
       }
     }
 
     const acct = await this.stripe.accounts.retrieve(accountId);
-    const requiresOnboarding = acct.details_submitted !== true;
-    let url: string | null = null;
-    if (requiresOnboarding) {
-      const link = await this.stripe.accountLinks.create({
-        account: accountId,
-        refresh_url: dto.refreshUrl || 'http://localhost:5173',
-        return_url: dto.returnUrl || 'http://localhost:5173',
-        type: 'account_onboarding',
-      });
-      url = link.url;
-    }
-
     return {
-      url,
+      url: null,
+      express: false,
       detailsSubmitted: acct.details_submitted === true,
       payoutsEnabled: acct.payouts_enabled === true,
-      requiresOnboarding,
+      requiresOnboarding: false,
+      currentlyDue: acct.requirements?.currently_due ?? [],
+      eventuallyDue: acct.requirements?.eventually_due ?? [],
     };
   }
 

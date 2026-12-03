@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsEmail,
   IsIn,
   IsNotEmpty,
@@ -99,4 +100,70 @@ export class PayoutSetupDto {
   @IsOptional()
   @IsString()
   returnUrl?: string;
+
+  @IsOptional()
+  @IsIn(['individual', 'company'])
+  businessType?: 'individual' | 'company';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  companyName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  businessNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  companyAddressLine1?: string;
+
+  @IsOptional()
+  @IsString()
+  companyCity?: string;
+
+  @IsOptional()
+  @IsString()
+  companyRegion?: string;
+
+  @IsOptional()
+  @IsString()
+  companyPostalCode?: string;
+
+  @IsOptional()
+  @IsString()
+  roleTitle?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  owner?: boolean;
+
+  @IsOptional()
+  ownershipPercent?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  director?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  executive?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  ownersProvided?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  directorsProvided?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  executivesProvided?: boolean;
+
+  /** The 13b checkbox. Required when creating a Custom account. */
+  @IsOptional()
+  @IsBoolean()
+  tosAccepted?: boolean;
 }

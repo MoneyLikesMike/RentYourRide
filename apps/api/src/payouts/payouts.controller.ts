@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
+import type { Request } from 'express';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ReqUser } from '../common/req-user.decorator';
@@ -26,8 +27,10 @@ export class PayoutsController {
   }
 
   @Post('connect/setup')
-  async setup(@ReqUser() user: UserEntity, @Body() body: PayoutSetupDto) {
-    return this.payouts.submitPayoutDetails(user.id, body);
+  async setup(@ReqUser() user: UserEntity, @Body() body: PayoutSetupDto, @Req() req: Request) {
+    const forwarded = req.headers['x-forwarded-for'];
+    const ip = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0]?.trim() || req.ip || '';
+    return this.payouts.submitPayoutDetails(user.id, body, ip);
   }
 
   @Get('account-status')

@@ -82,6 +82,26 @@ function dayTitle(date) {
   return `${weekday}, ${SHORT_MONTHS[month - 1]} ${day}`;
 }
 
+function titleWord(word) {
+  if (/^\d+$/.test(word)) return word;
+  return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+}
+
+function rideLabel(listing) {
+  const vehicle = listing?.vehicleData && typeof listing.vehicleData === 'object' ? listing.vehicleData : {};
+  const parts = [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).map(String);
+  const raw = parts.length ? parts.join(' ') : listing?.title;
+  if (!raw) return 'Your ride';
+  return String(raw).trim().split(/\s+/).map(titleWord).join(' ');
+}
+
+function coverUri(listing) {
+  const photos = Array.isArray(listing?.photos) ? listing.photos : [];
+  const photo = photos.find((item) => item?.cover && item.uri && item.type !== 'video')
+    || photos.find((item) => item?.uri && item.type !== 'video');
+  return photo?.uri || null;
+}
+
 function tripComingUp(trip, all, tz) {
   const name = trip.guestFirstName || 'Guest';
   const range = trip.start === trip.end ? shortDate(trip.start) : `${shortDate(trip.start)} – ${shortDate(trip.end)}`;
@@ -124,6 +144,7 @@ export default function HostCalendarScreen({ navigation, route }) {
   const [month, setMonth] = useState(`${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`);
   const [days, setDays] = useState([]);
   const [selected, setSelected] = useState(null);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
   const tz = current?.timeZone || 'America/Winnipeg';
 
   const load = useCallback(() => {
@@ -141,7 +162,8 @@ export default function HostCalendarScreen({ navigation, route }) {
   const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const selectedDay = days.find((day) => day.date === selected);
   const bufferHours = current?.turnoverMinutes === -1 ? null : Math.round((current?.turnoverMinutes ?? 120) / 60);
-  const photo = (current?.photos || []).find((item) => item?.uri && item.type !== 'video')?.uri;
+  const photo = coverUri(current);
+  const name = rideLabel(current);
 
   const toggle = async (date) => {
     const day = days.find((item) => item.date === date);
@@ -167,18 +189,13 @@ export default function HostCalendarScreen({ navigation, route }) {
       <ScreenHeader title="Calendar" onBack={() => navigation.goBack()} accessibilityLabel="Back" />
       <HostingScroll contentContainerStyle={styles.scroll}>
         <Pressable
-          accessibilityLabel={current?.title || 'Your ride'}
-          onPress={() => {
-            if (rides.length < 2) return;
-            const index = rides.findIndex((item) => item.id === listingId);
-            const next = rides[(index + 1) % rides.length];
-            setListingId(next.id);
-          }}
+          accessibilityLabel={name}
+          onPress={() => setSwitcherOpen(true)}
           style={[styles.switcher, { backgroundColor: colors.fill }]}
         >
           {photo ? <Image source={{ uri: photo }} style={styles.photo} /> : <View style={[styles.photo, { backgroundColor: colors.tinted }]} />}
-          <Text style={[styles.rideName, { color: colors.text }]} numberOfLines={1}>{current?.title || 'Your ride'}</Text>
-          <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+          <Text style={[styles.rideName, { color: colors.text }]} numberOfLines={1}>{name}</Text>
+          <Ionicons name="chevron-down" size={18} color={colors.textSecondary} />
         </Pressable>
         <View style={styles.monthRow}>
           <Pressable accessibilityLabel="Previous month" onPress={() => setMonth((value) => shiftMonth(value, -1))}><Text style={styles.arrow}>‹</Text></Pressable>
@@ -228,6 +245,28 @@ export default function HostCalendarScreen({ navigation, route }) {
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
         <Button label="Done" onPress={() => navigation.goBack()} />
       </View>
+      <Sheet visible={switcherOpen} onClose={() => setSwitcherOpen(false)} title="Your rides">
+        <View style={styles.sheet}>
+          {(rides.length ? rides : [current].filter(Boolean)).map((item) => {
+            const itemPhoto = coverUri(item);
+            const selectedRide = item.id === listingId;
+            return (
+              <Pressable
+                key={item.id}
+                accessibilityLabel={rideLabel(item)}
+                onPress={() => {
+                  setListingId(item.id);
+                  setSwitcherOpen(false);
+                }}
+                style={[styles.switcher, { backgroundColor: selectedRide ? colors.tinted : colors.fill }]}
+              >
+                {itemPhoto ? <Image source={{ uri: itemPhoto }} style={styles.photo} /> : <View style={[styles.photo, { backgroundColor: colors.tinted }]} />}
+                <Text style={[styles.rideName, { color: colors.text }]} numberOfLines={1}>{rideLabel(item)}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </Sheet>
       <Sheet visible={!!selectedDay} onClose={() => setSelected(null)} title={selected ? dayTitle(selected) : ''}>
         {selectedDay ? (
           <DaySheet
