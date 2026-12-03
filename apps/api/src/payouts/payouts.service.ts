@@ -159,12 +159,14 @@ export class PayoutsService {
     const currentlyDue = acct.requirements?.currently_due ?? [];
     const pastDue = acct.requirements?.past_due ?? [];
     const express = acct.type === 'express';
+    const rows = requirementRows(currentlyDue, pastDue);
     let updateUrl: string | null = null;
-    if (express && (currentlyDue.length || pastDue.length)) {
+    const returnToApp = 'https://bedev.rentyourride.ca/v1/payouts/return';
+    if (rows.some((row) => row.kind === 'stripe')) {
       const link = await this.stripe.accountLinks.create({
         account: acct.id,
-        refresh_url: 'https://bedev.rentyourride.ca',
-        return_url: 'https://bedev.rentyourride.ca',
+        refresh_url: returnToApp,
+        return_url: returnToApp,
         type: acct.details_submitted ? 'account_update' : 'account_onboarding',
       });
       updateUrl = link.url;
@@ -180,7 +182,7 @@ export class PayoutsService {
       deadline: acct.requirements?.current_deadline ?? null,
       disabledReason: acct.requirements?.disabled_reason ?? null,
       payoutsPaused: pastDue.length > 0,
-      rows: requirementRows(currentlyDue, pastDue),
+      rows,
       updateUrl,
       bankLast4: last4,
     };

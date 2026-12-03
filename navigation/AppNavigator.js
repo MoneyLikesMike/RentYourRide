@@ -306,6 +306,10 @@ export default function AppNavigator() {
           });
           return;
         }
+        if (path === '/payouts' || path.endsWith('/payouts')) {
+          navigationRef.navigate('GetPaidStack', { screen: 'HostPayoutMoreScreen' });
+          return;
+        }
         if (!token) return;
         if (path === '/reset-password' || path.endsWith('/reset-password')) {
           navigationRef.navigate('ResetPasswordScreen', { token });

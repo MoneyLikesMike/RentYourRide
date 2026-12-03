@@ -1,12 +1,13 @@
-import { useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import Button from '../../components/ui/Button';
 import { HostingScroll } from '../../components/ui/HostingScroll';
 import ScreenHeader from '../../components/ui/ScreenHeader';
 import TextField from '../../components/ui/TextField';
 import { fonts, palette, useThemeColors } from '../../constants/theme';
-import { submitPayoutDocument, submitPayoutSin } from '../../services/payoutsApi';
+import { payoutRequirements, submitPayoutDocument, submitPayoutSin } from '../../services/payoutsApi';
 
 function deadlineLabel(unix) {
   if (!unix) return '';
@@ -16,11 +17,16 @@ function deadlineLabel(unix) {
 
 export default function HostPayoutMoreScreen({ navigation, route }) {
   const colors = useThemeColors();
-  const rows = route.params?.rows || [];
-  const express = route.params?.express === true;
-  const updateUrl = route.params?.updateUrl;
-  const paused = route.params?.payoutsPaused === true;
-  const due = deadlineLabel(route.params?.deadline);
+  const [loaded, setLoaded] = useState(route.params || {});
+  const rows = loaded.rows || [];
+  const updateUrl = loaded.updateUrl;
+  const paused = loaded.payoutsPaused === true;
+  const due = deadlineLabel(loaded.deadline);
+  useFocusEffect(useCallback(() => {
+    payoutRequirements().then((body) => {
+      if (body) setLoaded(body);
+    }).catch(() => {});
+  }, []));
   const [sin, setSin] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -59,9 +65,7 @@ export default function HostPayoutMoreScreen({ navigation, route }) {
       <HostingScroll contentContainerStyle={styles.scroll}>
         {paused ? <Text style={[styles.body, { color: colors.text }]}>Payouts are paused until this is done.</Text> : null}
         {due ? <Text style={[styles.body, { color: colors.textSecondary }]}>{`Due by ${due}. After that, payouts pause until it's done.`}</Text> : null}
-        {express ? (
-          <Text style={[styles.body, { color: colors.textSecondary }]}>Stripe hosts the rest of this update. Rent Your Ride cannot collect it here.</Text>
-        ) : rows.map((row) => (
+        {rows.map((row) => (
           <View key={row.key} style={[styles.card, { backgroundColor: colors.fill }]}>
             <Text style={[styles.label, { color: colors.text }]}>{row.label}</Text>
             <Text style={[styles.body, { color: colors.textSecondary }]}>Needed</Text>
@@ -78,20 +82,13 @@ export default function HostPayoutMoreScreen({ navigation, route }) {
                 <Button label="Send to Stripe" variant="secondary" onPress={sendSin} />
               </>
             ) : null}
-            {row.kind === 'other' ? (
-              <Pressable onPress={() => Linking.openURL('mailto:support@rentyourride.ca?subject=Payout%20requirement')}>
-                <Text style={styles.link}>Contact support</Text>
-              </Pressable>
+            {row.kind === 'stripe' && updateUrl ? (
+              <Button label="Continue with Stripe" onPress={() => Linking.openURL(updateUrl)} />
             ) : null}
           </View>
         ))}
         {note ? <Text style={[styles.body, { color: colors.textSecondary }]}>{note}</Text> : null}
       </HostingScroll>
-      {express && updateUrl ? (
-        <View style={styles.footer}>
-          <Button label="Update on Stripe" onPress={() => Linking.openURL(updateUrl)} />
-        </View>
-      ) : null}
     </View>
   );
 }

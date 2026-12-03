@@ -1,4 +1,4 @@
-import { Controller, Headers, Logger, Post, Req } from '@nestjs/common';
+import { Controller, Get, Header, Headers, Logger, Post, Req } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { RawBodyRequest } from '@nestjs/common/interfaces';
 import { Request } from 'express';
@@ -16,6 +16,13 @@ export class StripeWebhookController {
   ) {
     const key = this.config.get<string>('STRIPE_SECRET_KEY');
     this.stripe = key ? new Stripe(key) : null;
+  }
+
+  @Get('payouts/return')
+  @Header('Content-Type', 'text/html; charset=utf-8')
+  returnToApp() {
+    const href = 'com.rentyourride.ios://payouts';
+    return `<!doctype html><meta http-equiv="refresh" content="0;url=${href}"><p><a href="${href}">Return to Rent Your Ride</a></p>`;
   }
 
   @Post('webhooks/stripe')

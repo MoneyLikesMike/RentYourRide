@@ -9,7 +9,14 @@ describe('payout requirement rows', () => {
       ['individual.verification.additional_document'],
     );
     assert.deepEqual(rows.map((row) => row.key), ['id', 'sin', 'address', 'company.tax_id']);
-    assert.equal(rows[3].kind, 'other');
+    assert.equal(rows[3].kind, 'stripe');
+  });
+
+  it('sends a liveness check to Stripe instead of an upload', () => {
+    const rows = requirementRows(['individual.verification.proof_of_liveness'], []);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].kind, 'stripe');
+    assert.equal(rows[0].label, 'A quick identity check');
   });
 
   it('returns nothing when Stripe is not asking', () => {

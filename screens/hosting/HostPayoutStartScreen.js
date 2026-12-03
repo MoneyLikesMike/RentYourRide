@@ -16,7 +16,6 @@ export default function HostPayoutStartScreen({ navigation }) {
       if (body?.express) {
         if (due) {
           navigation.replace('HostPayoutMoreScreen', {
-            express: true,
             updateUrl: body.updateUrl,
             rows: body.rows,
             payoutsPaused: body.payoutsPaused,
@@ -28,7 +27,8 @@ export default function HostPayoutStartScreen({ navigation }) {
         return;
       }
       if (due) {
-        navigation.replace('HostPayoutMoreScreen', {
+          navigation.replace('HostPayoutMoreScreen', {
+          updateUrl: body.updateUrl,
           rows: body.rows,
           payoutsPaused: body.payoutsPaused,
           deadline: body.deadline,

@@ -2,13 +2,18 @@ export type RequirementRow = {
   key: string;
   label: string;
   status: 'needed' | 'done';
-  kind: 'document' | 'sin' | 'address' | 'other';
+  kind: 'document' | 'sin' | 'address' | 'stripe';
   field?: string;
 };
 
-const ID = /verification\.document|individual\.verification\.document/;
+const ID = /verification\.document(?!.*additional)|individual\.verification\.document$/;
 const SIN = /id_number|ssn_last_4|\.ssn$/;
-const ADDRESS_DOC = /additional_document|proof_of_liveness|address\.document/;
+const ADDRESS_DOC = /additional_document|address\.document/;
+
+function stripeLabel(field: string) {
+  if (field.includes('proof_of_liveness')) return 'A quick identity check';
+  return 'Stripe needs more information';
+}
 
 export function requirementRows(currentlyDue: string[] = [], pastDue: string[] = []): RequirementRow[] {
   const due = [...new Set([...currentlyDue, ...pastDue])];
@@ -25,7 +30,7 @@ export function requirementRows(currentlyDue: string[] = [], pastDue: string[] =
   if (take(SIN).length) rows.push({ key: 'sin', label: 'Social Insurance Number', status: 'needed', kind: 'sin' });
   if (take(ADDRESS_DOC).length) rows.push({ key: 'address', label: 'Proof of address', status: 'needed', kind: 'address' });
   due.forEach((field) => {
-    rows.push({ key: field, label: 'Stripe needs more information', status: 'needed', kind: 'other', field });
+    rows.push({ key: field, label: stripeLabel(field), status: 'needed', kind: 'stripe', field });
   });
   return rows;
 }
