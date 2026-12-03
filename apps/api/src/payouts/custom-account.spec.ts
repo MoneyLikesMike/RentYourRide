@@ -75,8 +75,15 @@ describe('custom connected account payloads', () => {
     assert.equal(params.company?.tax_id, '123456789');
     assert.equal('individual' in params, false);
     assert.equal(params.external_account.account_holder_type, 'company');
+    assert.equal(params.business_profile.support_phone, '+12045550100');
     const person = representativeParams(dto);
+    assert.equal(person?.first_name, 'Ada');
+    assert.equal(person?.email, 'ada@example.com');
+    assert.equal(person?.phone, '+12045550100');
+    assert.deepEqual(person?.dob, { day: 12, month: 4, year: 1990 });
+    assert.equal(person?.address.line1, '1 Main St');
     assert.deepEqual(person?.relationship, {
+      representative: true,
       title: 'Owner',
       owner: true,
       percent_ownership: 100,

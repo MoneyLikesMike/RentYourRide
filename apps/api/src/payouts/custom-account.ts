@@ -41,6 +41,7 @@ function person(dto: PayoutSetupDto) {
   const [year, month, day] = dto.dateOfBirth.split('-').map(Number);
   const relationship = dto.businessType === 'company'
     ? {
+        representative: true,
         title: dto.roleTitle,
         owner: dto.owner === true,
         percent_ownership: dto.owner ? Number(dto.ownershipPercent) || undefined : undefined,
@@ -97,6 +98,7 @@ export function customAccountCreateParams(
       mcc: RENTAL_MCC,
       product_description: PRODUCT_DESCRIPTION,
       url: payoutBusinessUrl(urlInput),
+      ...(businessType === 'company' ? { support_phone: toE164(dto.phone) } : {}),
     },
     tos_acceptance: {
       date: Math.floor(now.getTime() / 1000),
