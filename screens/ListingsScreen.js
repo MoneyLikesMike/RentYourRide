@@ -28,6 +28,7 @@ import { navigateRootStack, navigateToVehicleDetail } from '../utils/navigateRoo
 import { startListRideFlow } from '../utils/verificationGates';
 import { payoutRequirements } from '../services/payoutsApi';
 import { useThemeColors } from '../constants/theme';
+import { rideLabel } from '../utils/rideLabel';
 
 const BASE_WIDTH = 375;
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -562,7 +563,7 @@ export default function ListingsScreen({ navigation }) {
               const done = Math.max(0, Number(item.draftStep) - 1);
               return (
                 <TouchableOpacity key={item.id} style={styles.draftCard} onPress={() => goToDraft(item)} activeOpacity={0.88}>
-                  <Text style={styles.draftTitle}>{item.title || 'Your ride'}</Text>
+                  <Text style={styles.draftTitle}>{rideLabel(item)}</Text>
                   <Text style={styles.draftMeta}>{`Draft · ${done} of 8 steps done · Continue`}</Text>
                 </TouchableOpacity>
               );

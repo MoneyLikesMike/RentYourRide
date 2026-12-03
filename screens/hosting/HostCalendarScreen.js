@@ -9,6 +9,7 @@ import MonthCalendar from '../../components/ui/MonthCalendar';
 import ScreenHeader from '../../components/ui/ScreenHeader';
 import Sheet from '../../components/ui/Sheet';
 import { fonts, palette, useThemeColors } from '../../constants/theme';
+import { rideLabel } from '../../utils/rideLabel';
 import { useListings } from '../../context/ListingsContext';
 import * as listingsApi from '../../services/listingsApi';
 import { useHostingListing } from './useHostingListing';
@@ -82,18 +83,6 @@ function dayTitle(date) {
   return `${weekday}, ${SHORT_MONTHS[month - 1]} ${day}`;
 }
 
-function titleWord(word) {
-  if (/^\d+$/.test(word)) return word;
-  return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
-}
-
-function rideLabel(listing) {
-  const vehicle = listing?.vehicleData && typeof listing.vehicleData === 'object' ? listing.vehicleData : {};
-  const parts = [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).map(String);
-  const raw = parts.length ? parts.join(' ') : listing?.title;
-  if (!raw) return 'Your ride';
-  return String(raw).trim().split(/\s+/).map(titleWord).join(' ');
-}
 
 function coverUri(listing) {
   const photos = Array.isArray(listing?.photos) ? listing.photos : [];
