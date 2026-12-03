@@ -13,6 +13,10 @@ export default function HostPayoutStartScreen({ navigation, route }) {
     payoutRequirements().then((body) => {
       if (!live) return;
       const due = (body?.currentlyDue?.length || 0) + (body?.pastDue?.length || 0);
+      const listingParams = {
+        inListing: route.params?.inListing === true,
+        listingId: route.params?.listingId,
+      };
       if (body?.express) {
         if (due) {
           navigation.replace('HostPayoutMoreScreen', {
@@ -20,9 +24,10 @@ export default function HostPayoutStartScreen({ navigation, route }) {
             rows: body.rows,
             payoutsPaused: body.payoutsPaused,
             deadline: body.deadline,
+            ...listingParams,
           });
         } else {
-          navigation.replace('HostPayoutReadyScreen', { last4: body.bankLast4, inListing: route.params?.inListing === true, listingId: route.params?.listingId });
+          navigation.replace('HostPayoutReadyScreen', { last4: body.bankLast4, ...listingParams });
         }
         return;
       }
@@ -32,6 +37,7 @@ export default function HostPayoutStartScreen({ navigation, route }) {
           rows: body.rows,
           payoutsPaused: body.payoutsPaused,
           deadline: body.deadline,
+          ...listingParams,
         });
         return;
       }

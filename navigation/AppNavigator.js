@@ -54,7 +54,7 @@ import GuestRentalAgreementSignScreen from '../screens/GuestRentalAgreementSignS
 import GuestCheckoutTripCompleteScreen from '../screens/GuestCheckoutTripCompleteScreen';
 import HostCheckoutTripCompleteScreen from '../screens/HostCheckoutTripCompleteScreen';
 import GuestHostReviewScreen from '../screens/GuestHostReviewScreen';
-import ReviewSentScreen from '../screens/ReviewSentScreen';
+import LegacyReviewSentScreen from '../screens/ReviewSentScreen';
 import HostGuestReviewScreen from '../screens/HostGuestReviewScreen';
 import GuestCheckInReminderScreen from '../screens/GuestCheckInReminderScreen';
 import HostCheckInScreen from '../screens/HostCheckInScreen';
@@ -388,7 +388,7 @@ export default function AppNavigator() {
         <Stack.Screen name="HostCancelledScreen" component={HostCancelledScreen} options={fullScreen} />
         <Stack.Screen name="GuestCheckoutScreen" component={GuestCheckoutScreen} options={fullScreen} />
         <Stack.Screen name="GuestCheckoutTripCompleteScreen" component={GuestCheckoutTripCompleteScreen} options={fullScreen} />
-        <Stack.Screen name="ReviewSentScreen" component={ReviewSentScreen} options={fullScreen} />
+        <Stack.Screen name="ReviewSentScreen" component={LegacyReviewSentScreen} options={fullScreen} />
         <Stack.Screen name="ForgotPasswordScreen" component={ForgotPasswordScreen} />
         <Stack.Screen name="ResetLinkSentScreen" component={ResetLinkSentScreen} />
         <Stack.Screen name="ResetLinkExpiredScreen" component={ResetLinkExpiredScreen} />

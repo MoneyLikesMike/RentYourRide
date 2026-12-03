@@ -10,6 +10,8 @@ import TextField from '../../components/ui/TextField';
 import { fonts, palette, radius, shadow, useThemeColors } from '../../constants/theme';
 import { deviceTimeZone, formatZoneDate } from '../../utils/guestPickupTimes';
 import { payoutRequirements, payoutsSummary, submitPayoutDocument, submitPayoutSin } from '../../services/payoutsApi';
+import { hostPreviewListing } from '../../services/listingsApi';
+import { navigateToListingPreview } from '../../utils/navigateRootStack';
 
 function deadlineLabel(unix) {
   if (!unix) return '';
@@ -40,6 +42,7 @@ export default function HostPayoutMoreScreen({ navigation, route }) {
   const colors = useThemeColors();
   const night = colors.background === palette.nightRoad;
   const preview = route.params?.preview === true || route.params?.preview === '1';
+  const inListing = route.params?.inListing === true && !preview;
   const [loaded, setLoaded] = useState(preview ? {
     rows: DEV_PAYOUT_ROWS,
     updateUrl: 'https://connect.stripe.com',
@@ -158,6 +161,14 @@ export default function HostPayoutMoreScreen({ navigation, route }) {
             );
           })}
         </View>
+        {inListing ? (
+          <Button label="Preview your listing" variant="secondary" onPress={async () => {
+            const id = route.params?.listingId;
+            if (!id) return;
+            const body = await hostPreviewListing(id);
+            navigateToListingPreview(navigation, body, id);
+          }} />
+        ) : null}
         {waiting ? (
           <Text style={[styles.body, { color: colors.textSecondary }]}>
             {`Your ${waiting} is safe and waiting. It's sent as soon as Stripe confirms you.`}

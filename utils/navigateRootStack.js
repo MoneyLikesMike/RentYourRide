@@ -93,6 +93,16 @@ export function navigateToVehicleDetailFromRoot(navigation, listing) {
   navigateToVehicleDetail(navigation, listing);
 }
 
+/** Guest listing layout for a draft, with the Preview pill and Publish. */
+export function navigateToListingPreview(navigation, listing, listingId) {
+  const params = { listing, preview: true, listingId: listingId || listing?.id };
+  if (navigateInNearestStack(navigation, 'VehicleDetailScreen', params)) return;
+  const root = navigation.getParent?.();
+  if (root?.navigate) {
+    root.navigate('ListRideStack', { screen: 'VehicleDetailScreen', params });
+  }
+}
+
 /** After saving on Edit hub (ListRideStack), return to Profile → Listings. */
 export function navigateToListingsFromRoot(navigation) {
   const root = navigation.getParent?.();

@@ -5,7 +5,7 @@ import Chip from '../../components/ui/Chip';
 import ScreenHeader from '../../components/ui/ScreenHeader';
 import { fonts, useThemeColors } from '../../constants/theme';
 import { hostListListings } from '../../services/listingsApi';
-import { navigateToVehicleDetailFromRoot } from '../../utils/navigateRootStack';
+import { navigateToListingPreview } from '../../utils/navigateRootStack';
 
 export default function HostPayoutReadyScreen({ navigation, route }) {
   const colors = useThemeColors();
@@ -18,7 +18,7 @@ export default function HostPayoutReadyScreen({ navigation, route }) {
       const listing = (Array.isArray(rows) ? rows : []).find((item) => item?.id === route.params?.listingId)
         || (Array.isArray(rows) ? rows : []).find((item) => item?.id);
       if (listing) {
-        navigateToVehicleDetailFromRoot(navigation, listing);
+        navigateToListingPreview(navigation, listing, route.params?.listingId || listing.id);
         return;
       }
     } catch { /* Leave the ready screen either way. */ }
