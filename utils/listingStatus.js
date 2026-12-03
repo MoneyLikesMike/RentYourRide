@@ -7,9 +7,6 @@
  */
 export function listingStatus(listing) {
   if (!listing) return 'draft';
-  if (listing.status === 'draft' || listing.status === 'listed' || listing.status === 'snoozed' || listing.status === 'unpublished') {
-    return listing.status;
-  }
   const snoozedUntil = listing.snoozedUntil ? new Date(listing.snoozedUntil).getTime() : 0;
   if (listing.published === true && Number.isFinite(snoozedUntil) && snoozedUntil > Date.now()) {
     return 'snoozed';
