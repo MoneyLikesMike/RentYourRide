@@ -281,7 +281,8 @@ export default function ListingsScreen({ navigation }) {
       if (isAuthenticated && isReady) {
         payoutRequirements().then((body) => {
           const due = (body?.currentlyDue?.length || 0) + (body?.pastDue?.length || 0);
-          setPayoutDue(due ? body : null);
+          const unfinished = !body?.express && !body?.payoutsEnabled && !body?.bankLast4;
+          setPayoutDue(due || unfinished ? { ...body, unfinished } : null);
         }).catch(() => setPayoutDue(null));
       }
       if (!canUseListingsHub) {
@@ -550,10 +551,10 @@ export default function ListingsScreen({ navigation }) {
             {payoutDue ? (
               <TouchableOpacity
                 style={[styles.payoutBanner, { backgroundColor: theme.warningTint }]}
-                onPress={() => navigateRootStack(navigation, 'GetPaidStack', { screen: 'HostPayoutMoreScreen', params: { rows: payoutDue.rows, express: payoutDue.express, updateUrl: payoutDue.updateUrl, payoutsPaused: payoutDue.payoutsPaused, deadline: payoutDue.deadline } })}
+                onPress={() => navigateRootStack(navigation, 'GetPaidStack', payoutDue.unfinished ? undefined : { screen: 'HostPayoutMoreScreen', params: { rows: payoutDue.rows, express: payoutDue.express, updateUrl: payoutDue.updateUrl, payoutsPaused: payoutDue.payoutsPaused, deadline: payoutDue.deadline } })}
               >
                 <Text style={[styles.payoutBannerText, { color: theme.text }]}>
-                  {payoutDue.payoutsPaused ? 'Payouts are paused · Stripe needs one more thing.' : `Finish payout setup · ${payoutDue.rows?.[0]?.label || 'Stripe needs one more thing'}.`}
+                  {payoutDue.payoutsPaused ? 'Payouts are paused · Stripe needs one more thing.' : payoutDue.unfinished ? 'Finish payout setup' : `Finish payout setup · ${payoutDue.rows?.[0]?.label || 'Stripe needs one more thing'}.`}
                 </Text>
               </TouchableOpacity>
             ) : null}

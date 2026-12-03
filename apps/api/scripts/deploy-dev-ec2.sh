@@ -20,7 +20,8 @@ SECRET=$(aws secretsmanager get-secret-value --secret-id ryr-dev-secrets --regio
 DB_URL=$(echo "$SECRET" | jq -r .DATABASE_URL)
 JWT=$(echo "$SECRET" | jq -r '.jwtSecret // .JWT_SECRET // empty')
 PUB=$(echo "$SECRET" | jq -r '.PUBLIC_BASE_URL // empty')
-STRIPE=$(echo "$SECRET" | jq -r '.STRIPE_SECRET_KEY // empty')
+STRIPE=$(echo "$SECRET" | jq -r '.STRIPE_SECRET_KEY // .stripeSecretKey // empty')
+STRIPE_WEBHOOK=$(echo "$SECRET" | jq -r '.STRIPE_WEBHOOK_SECRET // .stripeWebhookSecret // empty')
 PHONENUMBER=$(echo "$SECRET" | jq -r '.PHONENUMBER // empty')
 VOICE_NUMBER=$(echo "$SECRET" | jq -r '.SMS_VOICE_ORIGINATION_IDENTITY // empty')
 GEOCODE_KEY=$(echo "$SECRET" | jq -r '.GOOGLE_GEOCODING_API_KEY // .GOOGLE_MAPS_KEY // empty')
@@ -51,6 +52,9 @@ UPLOADS_DIR=/home/ec2-user/rentyourride-uploads
 ENV
 if [ -n "$STRIPE" ] && [ "$STRIPE" != "null" ]; then
   echo "STRIPE_SECRET_KEY=${STRIPE}" >> /tmp/nest-api.env
+fi
+if [ -n "$STRIPE_WEBHOOK" ] && [ "$STRIPE_WEBHOOK" != "null" ]; then
+  echo "STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK}" >> /tmp/nest-api.env
 fi
 if [ -n "$PHONENUMBER" ] && [ "$PHONENUMBER" != "null" ]; then
   echo "PHONENUMBER=${PHONENUMBER}" >> /tmp/nest-api.env

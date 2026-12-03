@@ -7,6 +7,8 @@ import ScreenHeader from '../../components/ui/ScreenHeader';
 import TextField from '../../components/ui/TextField';
 import { fonts, useThemeColors } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
+import { hostListListings } from '../../services/listingsApi';
+import { navigateToVehicleDetailFromRoot } from '../../utils/navigateRootStack';
 
 const PROVINCES = ['AB', 'BC', 'MB', 'NB', 'NL', 'NS', 'NT', 'NU', 'ON', 'PE', 'QC', 'SK', 'YT'];
 
@@ -107,7 +109,17 @@ export default function HostPayoutDetailsScreen({ navigation }) {
       </HostingScroll>
       <View style={styles.footer}>
         <Button label="Continue to bank details" disabled={!ready} onPress={() => navigation.navigate('HostPayoutBankScreen', { draft })} />
-        <Button label="I'll do this later" variant="secondary" onPress={() => navigation.goBack()} />
+        <Button label="I'll do this later" variant="secondary" onPress={async () => {
+          try {
+            const rows = await hostListListings();
+            const listing = (Array.isArray(rows) ? rows : []).find((item) => item?.id);
+            if (listing) {
+              navigateToVehicleDetailFromRoot(navigation, listing);
+              return;
+            }
+          } catch { /* Preview still leaves this form. */ }
+          navigation.goBack();
+        }} />
       </View>
     </View>
   );

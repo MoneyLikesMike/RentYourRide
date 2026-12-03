@@ -27,3 +27,12 @@ Stripe’s response:
 - `payouts_enabled`: false
 
 Nothing is currently due. Payouts stay off while Stripe finishes that verification. The website has no public host page, so the URL is `https://rentyourride.ca` until the host’s first listing is published, then `https://rentyourride.ca/find-your-car/<id>`. Individuals are titled Owner. A business uses the title from Your role.
+
+Checked again the same morning, once verification had finished:
+
+- `requirements.currently_due`: empty
+- `requirements.eventually_due`: empty
+- `requirements.past_due`: empty
+- `requirements.pending_verification`: empty
+- `requirements.disabled_reason`: none
+- `payouts_enabled`: true
