@@ -9,8 +9,10 @@ import Sheet from '../../components/ui/Sheet';
 import TextField from '../../components/ui/TextField';
 import { fonts, palette, radius, shadow, useThemeColors } from '../../constants/theme';
 import { useGuestBookings } from '../../context/GuestBookingsContext';
-import { acceptBooking, declineBooking, getBooking } from '../../services/bookingsApi';
+import { acceptBooking, declineBooking, getBooking, listBookings } from '../../services/bookingsApi';
 import { hostEarnLines } from '../../utils/hostEarnLines';
+import { calendarFit, extraRows, guestStats, hostQuote, verifiedChips } from '../../utils/hostTripCopy';
+import { formatZoneWhen } from '../../utils/guestPickupTimes';
 import { formatReplyLeft, replyRemainingMs } from '../../utils/tripsList';
 const REASONS = [
   "The dates don't work any more",
@@ -35,11 +37,13 @@ export default function HostRequestScreen({ navigation, route }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [hostBookings, setHostBookings] = useState([]);
   const booking = fresh || getBookingById(bookingId);
 
   useEffect(() => {
     if (!bookingId) return undefined;
     getBooking(bookingId).then(setFresh).catch(() => {});
+    listBookings('host').then((rows) => setHostBookings(Array.isArray(rows) ? rows : [])).catch(() => {});
     const timer = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(timer);
   }, [bookingId]);
@@ -48,6 +52,16 @@ export default function HostRequestScreen({ navigation, route }) {
   const urgent = left != null && left < 60 * 60 * 1000;
   const earned = useMemo(() => (booking ? hostEarnLines(booking) : null), [booking]);
   const guest = firstName(booking);
+  const fit = booking ? calendarFit(booking, hostBookings) : { kind: 'free', text: 'Your calendar is free' };
+  const stats = booking ? guestStats(booking, hostBookings) : { rating: null, trips: null };
+  const quote = booking ? hostQuote(booking, hostBookings) : '';
+  const when = (ms) => (ms ? formatZoneWhen(Number(ms), booking?.bookingDates?.timeZone) : null);
+  const pickup = when(booking?.bookingDates?.start);
+  const dropoff = when(booking?.bookingDates?.end);
+  const pickupClock = String(booking?.bookingDates?.startTime || '').trim() || pickup?.time || '';
+  const returnClock = String(booking?.bookingDates?.endTime || '').trim() || dropoff?.time || '';
+  const deliveryFee = Number(booking?.pricing?.selectedDeliveryFee || booking?.pricing?.deliveryFee || 0);
+  const rows = booking ? extraRows(booking) : [];
   const accept = async () => {
     setBusy(true);
     setError('');
@@ -97,13 +111,54 @@ export default function HostRequestScreen({ navigation, route }) {
         <Text style={[styles.body, { color: colors.textSecondary }]}>
           {`If you don't reply, the request is cancelled and ${guest} isn't charged.`}
         </Text>
-        <GuestCard name={booking.guestName || 'Guest'} message={booking.introMessage || ''} />
+        <GuestCard
+          name={booking.guestName || 'Guest'}
+          message={booking.introMessage || ''}
+          rating={stats.rating}
+          trips={stats.trips}
+          metaLine={stats.rating == null ? 'New guest' : ''}
+          verified={verifiedChips(booking)}
+          quote={quote}
+        />
         <View style={[styles.card, { backgroundColor: colors.surface }, night ? null : shadow.card]}>
           <Text style={[styles.section, { color: colors.text }]}>The trip</Text>
           <Text style={[styles.body, { color: colors.textSecondary }]}>{`${earned?.days || 1} day${earned?.days === 1 ? '' : 's'}`}</Text>
-          <Text style={[styles.body, { color: colors.text }]}>{booking.deliveryEnabled ? `Delivered to ${booking.dropoffAddress || 'the guest'}` : (booking.pickupAddress || 'Pickup at your ride')}</Text>
-          <Text style={[styles.body, { color: palette.deepTeal }]}>Your calendar is free</Text>
+          <Text style={[styles.rowLabel, { color: colors.text }]}>Pickup</Text>
+          <Text style={[styles.body, { color: colors.text }]}>
+            {pickup ? `${pickup.weekdayLong}, ${pickup.monthShort} ${pickup.day}${pickupClock ? ` · ${pickupClock}` : ''}` : 'Pickup time'}
+          </Text>
+          <Text style={[styles.body, { color: colors.textSecondary }]}>
+            {booking.deliveryEnabled
+              ? `Delivered to ${booking.dropoffAddress || 'the guest'}`
+              : (booking.pickupAddress || 'Pickup at your ride')}
+          </Text>
+          <Text style={[styles.rowLabel, { color: colors.text }]}>Return</Text>
+          <Text style={[styles.body, { color: colors.text }]}>
+            {dropoff ? `${dropoff.weekdayLong}, ${dropoff.monthShort} ${dropoff.day}${returnClock ? ` · ${returnClock}` : ''}` : 'Return time'}
+          </Text>
+          {booking.deliveryEnabled ? (
+            <Text style={[styles.body, { color: colors.textSecondary }]}>{`You pick it up from ${guest} at the same address`}</Text>
+          ) : null}
+          {booking.deliveryEnabled ? (
+            <Text style={[styles.body, { color: colors.text }]}>
+              {deliveryFee > 0
+                ? `Delivery both ways. You drop it off and pick it up. ${guest} pays the $${deliveryFee.toFixed(2)} delivery fee.`
+                : 'Delivery both ways. You drop it off and pick it up.'}
+            </Text>
+          ) : null}
+          <Text style={[styles.body, { color: fit.kind === 'conflict' ? palette.error : palette.deepTeal }]}>{fit.text}</Text>
         </View>
+        {rows.length ? (
+          <View style={[styles.card, { backgroundColor: colors.surface }, night ? null : shadow.card]}>
+            <Text style={[styles.section, { color: colors.text }]}>Extras she added</Text>
+            {rows.map((row) => (
+              <View key={row.label}>
+                <Text style={[styles.body, { color: colors.text }]}>{row.amount ? `${row.label} · ${row.amount}` : row.label}</Text>
+                <Text style={[styles.body, { color: colors.textSecondary }]}>{row.note}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
         {earned ? (
           <View style={[styles.card, { backgroundColor: colors.surface }, night ? null : shadow.card]}>
             <Text style={[styles.section, { color: colors.text }]}>You earn</Text>
@@ -114,7 +169,7 @@ export default function HostRequestScreen({ navigation, route }) {
         {error ? <Text style={styles.conflict}>{error}</Text> : null}
         <Text style={[styles.body, { color: colors.textSecondary }]}>Accepting means you agree to the rental agreement for this trip.</Text>
         <Button label="Decline" variant="outline" onPress={() => setSheet(true)} />
-        <Button label="Accept" onPress={accept} loading={busy} />
+        <Button label="Accept" onPress={accept} loading={busy} disabled={fit.kind === 'conflict'} />
       </HostingScroll>
       <Sheet visible={sheet} onClose={() => setSheet(false)} title={`Decline ${guest}'s request?`}>
         <Text style={[styles.body, { color: colors.textSecondary }]}>{`${guest} isn't charged. Only Rent Your Ride sees the reason.`}</Text>
@@ -141,6 +196,7 @@ const styles = StyleSheet.create({
   ringText: { fontFamily: fonts.heavy, fontSize: 16 },
   card: { borderRadius: radius.card, padding: 14, gap: 8 },
   section: { fontFamily: fonts.heavy, fontSize: 18 },
+  rowLabel: { fontFamily: fonts.heavy, fontSize: 14, marginTop: 4 },
   body: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 21 },
   conflict: { fontFamily: fonts.heavy, fontSize: 14, color: palette.error },
   reason: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },

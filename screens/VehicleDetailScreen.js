@@ -35,6 +35,8 @@ import { askForAccount } from '../utils/guestIntent';
 import { getListing, hostPublishListing } from '../services/listingsApi';
 import { isRemoteListingId } from '../utils/listingId';
 import { ensureIdentityVerified } from '../utils/verificationGates';
+import { rideLabel } from '../utils/rideLabel';
+import { extraChips, pickupHoursLine } from '../utils/hostTripCopy';
 import {
   bookingOverlapsListingBlocks,
   resolveListingCalendarData,
@@ -241,7 +243,7 @@ export default function VehicleDetailScreen({ navigation, route }) {
     };
   }, [routeListing?.id, mergeRemoteListings]);
 
-  const title = listing.title || 'Vehicle';
+  const title = rideLabel(listing);
   const photos = Array.isArray(listing.photos) && listing.photos.length > 0 ? listing.photos : [];
   const photoUrls = useMemo(() => listingPhotoUrls(photos), [photos]);
   const pricePerDay = Number(listing.pricePerDay) || 89;
@@ -827,6 +829,28 @@ export default function VehicleDetailScreen({ navigation, route }) {
             </View>
           )}
 
+          {extraChips(listing).length ? (
+            <View>
+              <View style={styles.sectionHead}>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>Extras</Text>
+                {previewing ? <Text style={styles.editLink} onPress={() => { beginEditListing(route.params?.listingId || listing.id); navigation.navigate('HostExtrasScreen', { listingId: route.params?.listingId || listing.id, edit: true }); }}>Edit</Text> : null}
+              </View>
+              <View style={styles.extraRow}>
+                {extraChips(listing).map((chip) => (
+                  <View key={chip.label} style={[styles.extraChip, { backgroundColor: colors.fill }]}>
+                    <Text style={[styles.extraChipText, { color: colors.text }]}>{`${chip.label} · $${Math.round(chip.price)}`}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          ) : null}
+
+          <View style={styles.sectionHead}>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Pickup hours</Text>
+            {previewing ? <Text style={styles.editLink} onPress={() => { beginEditListing(route.params?.listingId || listing.id); navigation.navigate('HostHoursScreen', { listingId: route.params?.listingId || listing.id, edit: true }); }}>Edit</Text> : null}
+          </View>
+          <Text style={[styles.about, { color: colors.textSecondary }]}>{pickupHoursLine(listing)}</Text>
+
           <View style={styles.sectionHead}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>Pickup & drop-off</Text>
             {previewing ? <Text style={styles.editLink} onPress={() => { beginEditListing(route.params?.listingId || listing.id); navigation.navigate('HostHoursScreen', { listingId: route.params?.listingId || listing.id, edit: true }); }}>Edit</Text> : null}
@@ -1104,4 +1128,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   continueLabel: { fontFamily: fonts.heavy, fontSize: 17, color: palette.white },
+  extraRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  extraChip: { borderRadius: radius.button, paddingHorizontal: 12, paddingVertical: 8 },
+  extraChipText: { fontFamily: fonts.heavy, fontSize: 14 },
 });

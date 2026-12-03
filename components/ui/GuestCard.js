@@ -15,12 +15,13 @@ export default function GuestCard({
   verified = [],
   message,
   quote,
+  metaLine,
   onMessage,
   onProfile,
 }) {
   const colors = useThemeColors();
   const letter = initial || (name ? name.charAt(0).toUpperCase() : '?');
-  const meta = [
+  const meta = metaLine || [
     rating != null ? `★ ${rating}` : null,
     trips != null ? `${trips} trips as a guest` : null,
     joinedYear ? `Joined ${joinedYear}` : null,
@@ -67,7 +68,10 @@ export default function GuestCard({
 }
 
 function badgeIcon(label) {
-  return /licence/i.test(label) ? 'shield-checkmark' : 'checkmark';
+  if (/licence/i.test(label)) return 'shield-checkmark';
+  if (/phone/i.test(label)) return 'call';
+  if (/email/i.test(label)) return 'mail';
+  return 'checkmark';
 }
 
 const styles = StyleSheet.create({

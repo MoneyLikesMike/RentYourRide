@@ -82,7 +82,7 @@ export default function HostReviewGuestScreen({ navigation, route }) {
           })}
         </View>
         <TextField label="Public review" value={publicReview} onChangeText={setPublicReview} hint="Other hosts see this" />
-        <TextField label="Private note" value={privateNote} onChangeText={setPrivateNote} hint={`Only ${guest} sees this`} />
+        <TextField label={`Private note (only ${guest} sees this)`} value={privateNote} onChangeText={setPrivateNote} />
         <Text style={[styles.kicker, { color: colors.textSecondary }]}>Reviews are shared when you both have reviewed, or after 14 days.</Text>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Button label="Submit review" onPress={submit} loading={busy} />

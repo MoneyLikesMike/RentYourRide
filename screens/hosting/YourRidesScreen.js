@@ -12,6 +12,7 @@ import { useListings } from '../../context/ListingsContext';
 import { listBookings } from '../../services/bookingsApi';
 import { payoutRequirements, payoutsSummary } from '../../services/payoutsApi';
 import { listingCardUri } from '../../utils/listingPhotos';
+import { deviceTimeZone, formatZoneWhen } from '../../utils/guestPickupTimes';
 import { navigateRootStack } from '../../utils/navigateRootStack';
 import { rideLabel } from '../../utils/rideLabel';
 import { getHostNetEarnings } from '../../utils/hostBookingEarnings';
@@ -27,6 +28,13 @@ const NEXT_STEP = [
   'HostHoursScreen',
   'HostBookingModeScreen',
 ];
+
+function untilLabel(value) {
+  const ms = new Date(value).getTime();
+  if (!Number.isFinite(ms)) return '';
+  const when = formatZoneWhen(ms, deviceTimeZone());
+  return `${when.monthShort} ${when.day}`;
+}
 
 function priceLine(listing) {
   const prices = listing?.dailyPrices && typeof listing.dailyPrices === 'object'
@@ -136,16 +144,33 @@ export default function YourRidesScreen({ navigation }) {
           const done = Math.min(8, Number(listing.draftStep) || 0);
           return (
             <Pressable key={listing.id} accessibilityRole="button" onPress={() => openRide(listing)} style={[styles.card, { backgroundColor: colors.surface }, night ? null : shadow.card]}>
-              {photo ? <Image source={{ uri: photo }} style={styles.photo} /> : <View style={[styles.photo, { backgroundColor: colors.fill }]} />}
+              {photo ? <Image source={{ uri: photo }} style={styles.photo} /> : (
+                <View style={[styles.photo, styles.mint]}>
+                  <Ionicons name="car-outline" size={28} color={palette.deepTeal} />
+                </View>
+              )}
               <View style={styles.copy}>
                 <Text style={[styles.name, { color: colors.text }]}>{rideLabel(listing)}</Text>
                 <Text style={[styles.meta, { color: colors.textSecondary }]}>{priceLine(listing)}</Text>
                 {status === 'draft' ? (
-                  <Text style={[styles.meta, { color: colors.textSecondary }]}>{`${done} of 8 steps done · Continue`}</Text>
+                  <View style={styles.draft}>
+                    <View style={[styles.pill, { backgroundColor: colors.fill }]}>
+                      <Text style={[styles.chip, { color: colors.text }]}>Draft</Text>
+                    </View>
+                    <View style={[styles.track, { backgroundColor: colors.fill }]}>
+                      <View style={[styles.bar, { width: `${(done / 8) * 100}%` }]} />
+                    </View>
+                    <Text style={[styles.meta, { color: colors.textSecondary }]}>{`${done} of 8 steps done · Continue`}</Text>
+                  </View>
                 ) : (
-                  <Text style={[styles.chip, { color: status === 'snoozed' ? palette.yellow : palette.deepTeal }]}>
-                    {status === 'snoozed' ? `Snoozed until ${String(listing.snoozedUntil).slice(0, 10)}` : listing.instantBooking ? 'Listed · Instant book' : 'Listed'}
-                  </Text>
+                  <View style={[styles.pill, { backgroundColor: status === 'snoozed' ? colors.warningTint : colors.tinted }]}>
+                    {status === 'listed' && listing.instantBooking ? <Ionicons name="flash" size={14} color={palette.teal} /> : null}
+                    <Text style={[styles.chip, { color: status === 'snoozed' ? colors.text : palette.deepTeal }]}>
+                      {status === 'snoozed'
+                        ? `Snoozed until ${untilLabel(listing.snoozedUntil)}`
+                        : listing.instantBooking ? 'Listed · Instant book' : 'Listed'}
+                    </Text>
+                  </View>
                 )}
               </View>
             </Pressable>
@@ -171,6 +196,11 @@ const styles = StyleSheet.create({
   payouts: { fontFamily: fonts.heavy, fontSize: 15, color: palette.teal, marginTop: 6 },
   card: { borderRadius: radius.card, padding: 12, flexDirection: 'row', gap: 12, alignItems: 'center' },
   photo: { width: 92, height: 70, borderRadius: 14 },
+  mint: { backgroundColor: palette.mint, alignItems: 'center', justifyContent: 'center' },
+  draft: { gap: 6 },
+  pill: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: radius.button, paddingHorizontal: 10, paddingVertical: 4 },
+  track: { height: 4, borderRadius: 999, overflow: 'hidden' },
+  bar: { height: 4, backgroundColor: palette.teal },
   copy: { flex: 1, gap: 4 },
   name: { fontFamily: fonts.heavy, fontSize: 16 },
   meta: { fontFamily: fonts.regular, fontSize: 14 },
