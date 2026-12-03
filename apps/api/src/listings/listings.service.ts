@@ -665,13 +665,20 @@ export class ListingsService {
     const today = ymdInZone(Date.now(), listingTimeZone(listing));
     listing.dailyPrices = dailyPriceMap({
       dates: nextDates(today, 60),
-      agencyLowest: suggestion.agencyLowest,
+      rateBase: suggestion.rateBase,
+      applyBelow: suggestion.applyBelow,
       belowPct: below,
       minDaily,
       maxDaily,
       province: provinceCode(listing.pickupAddress, listing.city),
     });
-    const discounts = discountsFor(below);
+    const discounts = discountsFor({
+      hostWeekly: Number(listing.weeklyDiscount),
+      hostMonthly: Number(listing.monthlyDiscount),
+      belowPct: below,
+      providerWeekly: suggestion.providerWeekly,
+      providerMonthly: suggestion.providerMonthly,
+    });
     listing.weeklyDiscount = String(discounts.weekly);
     listing.monthlyDiscount = String(discounts.monthly);
   }

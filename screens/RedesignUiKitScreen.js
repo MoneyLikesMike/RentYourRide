@@ -110,7 +110,7 @@ const NOTIFICATION_TAPS = [
 const HOST_SCENES = [
   { key: 'earn', title: 'Earn estimate', subtitle: 'Hosts with an SUV like yours.', Art: EarnArt, artProps: { amount: '$1,240 a month' } },
   { key: 'vinScan', title: 'VIN found', subtitle: '2017 Ford Escape.', Art: VinScanArt },
-  { key: 'smartPrice', title: 'Smart price', subtitle: 'Below the big rental agencies.', Art: SmartPriceArt, artProps: { agencies: [{ label: 'Agency A', price: 72 }, { label: 'Agency B', price: 69 }, { label: 'Agency C', price: 66 }], you: 59 } },
+  { key: 'smartPrice', title: 'Smart price', subtitle: "We don't have enough nearby prices yet.", Art: SmartPriceArt },
   { key: 'requestAccepted', title: 'Trip confirmed', subtitle: 'Dec 4 – 6 is blocked.', Art: RequestAcceptedArt, chips: [{ label: 'Dec 4 – 6 blocked' }, { label: 'You earn $347.00' }] },
   { key: 'requestDeclined', title: 'Request declined', subtitle: 'Amara isn\'t charged.', Art: RequestDeclinedArt },
   { key: 'payouts', title: 'Payouts are set up', subtitle: 'Earnings go to your bank.', Art: PayoutsReadyArt, chips: [{ label: 'Verified by Stripe' }] },

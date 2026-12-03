@@ -1,29 +1,28 @@
 import { useAnimatedProps } from 'react-native-reanimated';
 import Svg, { G, Path, Rect, Text as SvgText } from 'react-native-svg';
-import { fonts } from '../../constants/theme';
+import { fonts, palette, useThemeColors } from '../../constants/theme';
 import { useReduceMotion } from '../ui/useRiseIn';
-import { AnimatedG, AnimatedRect, DEEP, INK, MINT, TEAL, YELLOW } from './sceneParts';
+import { AnimatedG, AnimatedRect, DEEP, INK, TEAL, YELLOW } from './sceneParts';
 import { popAt, useSceneClock } from './sceneMotion';
 import { SCENE_H, SCENE_W } from './SceneSvg';
 
-const GREY = '#C9D3D4';
 const BASE = 158;
 const TOP = 46;
-const DEFAULT_AGENCIES = [
-  { label: 'Agency A', price: 72 },
-  { label: 'Agency B', price: 69 },
-  { label: 'Agency C', price: 66 },
-];
 
 /**
- * Agency bars grow, then your teal bar grows and breathes under the dashed line.
- * Plays once, then the teal bar breathes. `agencies` supplies the labels — never a rental company name.
+ * Bars for a real rate source only. Pass nothing and the chart stays hidden.
+ * `agencies` labels are "Low / Median / High" or "Agency A / B / C" from the provider. Never a company name.
  */
 export default function SmartPriceArt({
-  agencies = DEFAULT_AGENCIES,
-  you = 59,
-  chip = 'Guests save 11–18%',
+  agencies,
+  you,
+  chip = '',
 }) {
+  const colors = useThemeColors();
+  const night = colors.background === palette.nightRoad;
+  const grey = night ? colors.textTertiary : colors.textSecondary;
+  const ink = night ? colors.text : DEEP;
+  if (!agencies?.length || !Number.isFinite(Number(you))) return null;
   const reduce = useReduceMotion();
   const clock = useSceneClock(3600, false, reduce);
   const breathe = useSceneClock(2600, true, reduce);
@@ -41,8 +40,8 @@ export default function SmartPriceArt({
 
   return (
     <Svg width={SCENE_W} height={SCENE_H} viewBox="0 0 300 190">
-      <Rect x="8" y="6" width="284" height="178" rx="22" fill={MINT} opacity={0.55} />
-      <Path d={`M24 ${BASE} H276`} stroke="#B7C6C7" strokeWidth={1.5} />
+      <Rect x="8" y="6" width="284" height="178" rx="22" fill={colors.tinted} />
+      <Path d={`M24 ${BASE} H276`} stroke={colors.separator} strokeWidth={1.5} />
       {agencies.map((agency, index) => (
         <AgencyBar
           key={agency.label}
@@ -50,21 +49,25 @@ export default function SmartPriceArt({
           index={index}
           height={agency.price * scale}
           clock={clock}
+          fill={grey}
+          ink={ink}
         />
       ))}
-      <YouBar height={you * scale} price={you} clock={clock} breathe={breathe} />
+      <YouBar height={you * scale} price={you} clock={clock} breathe={breathe} ink={ink} />
       <AnimatedPathLine y={BASE - lowest} lineProps={lineProps} />
-      <G transform="translate(150 24)">
-        <AnimatedG animatedProps={chipProps}>
-          <Rect x="-70" y="-13" width="140" height="26" rx="13" fill={YELLOW} />
-          <SvgText x="0" y="5" textAnchor="middle" fontFamily={fonts.heavy} fontSize="12" fill={INK}>{chip}</SvgText>
-        </AnimatedG>
-      </G>
+      {chip ? (
+        <G transform="translate(150 24)">
+          <AnimatedG animatedProps={chipProps}>
+            <Rect x="-70" y="-13" width="140" height="26" rx="13" fill={YELLOW} />
+            <SvgText x="0" y="5" textAnchor="middle" fontFamily={fonts.heavy} fontSize="12" fill={INK}>{chip}</SvgText>
+          </AnimatedG>
+        </G>
+      ) : null}
     </Svg>
   );
 }
 
-function AgencyBar({ agency, index, height, clock }) {
+function AgencyBar({ agency, index, height, clock, fill, ink }) {
   const x = 34 + index * 62;
   const y = BASE - height;
   const barProps = useAnimatedProps(() => {
@@ -78,16 +81,16 @@ function AgencyBar({ agency, index, height, clock }) {
   });
   return (
     <G>
-      <AnimatedRect x={x} y={y} width="44" height={height} rx="10" fill={GREY} animatedProps={barProps} />
+      <AnimatedRect x={x} y={y} width="44" height={height} rx="10" fill={fill} animatedProps={barProps} />
       <AnimatedG animatedProps={labelProps}>
-        <SvgText x={x + 22} y={y - 6} textAnchor="middle" fontFamily={fonts.heavy} fontSize="12" fill="#5E7175">{`$${agency.price}`}</SvgText>
+        <SvgText x={x + 22} y={y - 6} textAnchor="middle" fontFamily={fonts.heavy} fontSize="12" fill={ink}>{`$${agency.price}`}</SvgText>
       </AnimatedG>
-      <SvgText x={x + 22} y={BASE + 16} textAnchor="middle" fontFamily={fonts.bold} fontSize="10" fill="#5E7175">{agency.label}</SvgText>
+      <SvgText x={x + 22} y={BASE + 16} textAnchor="middle" fontFamily={fonts.bold} fontSize="10" fill={ink}>{agency.label}</SvgText>
     </G>
   );
 }
 
-function YouBar({ height, price, clock, breathe }) {
+function YouBar({ height, price, clock, breathe, ink }) {
   const x = 34 + 3 * 62;
   const y = BASE - height;
   const barProps = useAnimatedProps(() => {
@@ -106,9 +109,9 @@ function YouBar({ height, price, clock, breathe }) {
     <G>
       <AnimatedRect x={x} y={y} width="44" height={height} rx="10" fill={TEAL} animatedProps={barProps} />
       <AnimatedG animatedProps={labelProps}>
-        <SvgText x={x + 22} y={y - 8} textAnchor="middle" fontFamily={fonts.display} fontSize="15" fill={DEEP}>{`$${price}`}</SvgText>
+        <SvgText x={x + 22} y={y - 8} textAnchor="middle" fontFamily={fonts.heavy} fontSize="15" fill={ink}>{`$${price}`}</SvgText>
       </AnimatedG>
-      <SvgText x={x + 22} y={BASE + 16} textAnchor="middle" fontFamily={fonts.heavy} fontSize="10.5" fill={DEEP}>You</SvgText>
+      <SvgText x={x + 22} y={BASE + 16} textAnchor="middle" fontFamily={fonts.heavy} fontSize="10.5" fill={ink}>You</SvgText>
     </G>
   );
 }

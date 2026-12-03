@@ -16,15 +16,36 @@ import { useHostingListing } from './useHostingListing';
 
 const KM = ['100', '200', '300', '400'];
 
+function DiscountRow({ colors, title, detail, value }) {
+  return (
+    <View style={styles.discount}>
+      <View style={styles.discountCopy}>
+        <Text style={[styles.read, { color: colors.text }]}>{title}</Text>
+        <Text style={[styles.help, { color: colors.textSecondary }]}>{detail}</Text>
+      </View>
+      <View style={[styles.pill, { backgroundColor: colors.fill }]}>
+        <Text style={[styles.read, { color: colors.text }]}>{value}</Text>
+      </View>
+    </View>
+  );
+}
+
 function money(value) {
   const number = Number(value);
   if (!Number.isFinite(number)) return '';
   return Number.isInteger(number) ? String(number) : number.toFixed(2);
 }
 
-function weekSpan(agency, below, min, max) {
-  const prices = [1, 1.08, 1.12].map((demand) => Math.round(Math.min(max, Math.max(min, agency * (1 - below / 100) * demand))));
-  return [Math.min(...prices), Math.max(...prices)];
+function smartDay(rateBase, applyBelow, below, demand, min, max) {
+  const raw = (applyBelow ? rateBase * (1 - below / 100) : rateBase) * demand;
+  return Math.round(Math.min(max, Math.max(min, raw)));
+}
+
+function keptDiscount(current, floor, belowPct) {
+  const value = Number(current);
+  if (!Number.isFinite(value) || value <= floor) return floor;
+  if (value === belowPct) return floor;
+  return value;
 }
 
 export default function HostPriceScreen({ navigation, route }) {
@@ -65,10 +86,18 @@ export default function HostPriceScreen({ navigation, route }) {
       .catch(() => {});
   }, [listing?.id, listing?.city, listing?.vehicleType, listing?.pricePerDay]);
 
-  const agency = suggestion?.agencyLowest || Number(daily) || 59;
-  const min = Number(minDaily) || Math.round(agency * 0.75);
-  const max = Number(maxDaily) || Math.round(agency * 1.5);
-  const [low, high] = weekSpan(agency, below, min, max);
+  const hostDaily = Number(daily) || Number(listing?.pricePerDay) || 40;
+  const applyBelow = suggestion?.applyBelow === true;
+  const rateBase = suggestion?.rateBase || hostDaily;
+  const min = Number(minDaily) || Math.round(rateBase * 0.75);
+  const max = Number(maxDaily) || Math.round(rateBase * 1.5);
+  const [low, high] = [1, 1.08, 1.12].reduce((span, demand) => {
+    const price = smartDay(rateBase, applyBelow, below, demand, min, max);
+    return [Math.min(span[0], price), Math.max(span[1], price)];
+  }, [Infinity, 0]);
+  const you = smartDay(rateBase, applyBelow, below, 1, min, max);
+  const weeklyShown = keptDiscount(listing?.weeklyDiscount, 10, below);
+  const monthlyShown = keptDiscount(listing?.monthlyDiscount, 25, below);
   const guestLow = smart ? low : Number(daily) || 0;
   const guestHigh = smart ? high : Number(daily) || 0;
 
@@ -76,8 +105,8 @@ export default function HostPriceScreen({ navigation, route }) {
     draftStep: 5,
     pricePerDay: smart ? agency : Number(daily) || 40,
     smartPricing: smart ? { enabled: true, belowPct: below, minDaily: min, maxDaily: max } : { enabled: false, belowPct: below, minDaily: min, maxDaily: max },
-    weeklyDiscount: smart ? below : Number(weekly) || 0,
-    monthlyDiscount: smart ? below : Number(monthly) || 0,
+    weeklyDiscount: smart ? weeklyShown : Number(weekly) || 0,
+    monthlyDiscount: smart ? monthlyShown : Number(monthly) || 0,
     dailyKm: `${km} km/day`,
     extras: { kmOverageFee: Number(extraKm) || 0 },
   };
@@ -101,29 +130,44 @@ export default function HostPriceScreen({ navigation, route }) {
           switchLabel="Smart pricing switch"
           icon={<Ionicons name="pricetag" size={22} color={palette.teal} />}
         >
-          <SmartPriceArt you={low} chip={`${below}% below`} />
+          {suggestion?.bars?.length ? (
+            <View>
+              {suggestion.barTitle ? <Text style={[styles.help, { color: colors.textSecondary }]}>{suggestion.barTitle}</Text> : null}
+              <SmartPriceArt agencies={suggestion.bars} you={you} chip={applyBelow ? `${below}% below` : ''} />
+            </View>
+          ) : (
+            <Text style={[styles.help, { color: colors.textSecondary }]}>{suggestion?.message || 'Similar rides load in a moment.'}</Text>
+          )}
           <Text style={[styles.week, { color: colors.text }]}>{`Your price this week $${low} – $${high}`}</Text>
-          <Pressable accessibilityLabel="How it works" onPress={() => navigation.navigate('HostSmartPriceScreen', { below, suggestion, minDaily: min, maxDaily: max })}>
+          <Pressable accessibilityLabel="How it works" onPress={() => navigation.navigate('HostSmartPriceScreen', { below, suggestion, minDaily: min, maxDaily: max, rateBase, applyBelow, weeklyShown, monthlyShown })}>
             <Text style={styles.link}>How it works</Text>
           </Pressable>
-          <MoneyField label="Never below" value={minDraft ?? (minDaily || money(min))} onChangeText={(text) => { setMinDraft(text); setMinDaily(text); }} inputRef={minRef} accessoryID="price-min" />
-          <MoneyField label="Never above" value={maxDraft ?? (maxDaily || money(max))} onChangeText={(text) => { setMaxDraft(text); setMaxDaily(text); }} inputRef={maxRef} accessoryID="price-max" />
+          <View style={styles.limits}>
+            <View style={styles.limit}>
+              <MoneyField label="Never below" value={minDraft ?? (minDaily || money(min))} onChangeText={(text) => { setMinDraft(text); setMinDaily(text); }} inputRef={minRef} accessoryID="price-min" />
+            </View>
+            <View style={styles.limit}>
+              <MoneyField label="Never above" value={maxDraft ?? (maxDaily || money(max))} onChangeText={(text) => { setMaxDraft(text); setMaxDaily(text); }} inputRef={maxRef} accessoryID="price-max" />
+            </View>
+          </View>
         </SwitchRow>
         {smart ? null : (
           <View style={styles.block}>
             <MoneyField label="Daily price" value={daily} onChangeText={setDaily} inputRef={dailyRef} accessoryID="price-daily" />
             <Text style={[styles.help, { color: colors.textSecondary }]}>
-              {suggestion
-                ? `Similar rides in ${listing?.city || 'Winnipeg'}: $${suggestion.rydComparable.low} – $${suggestion.rydComparable.high} on Rent Your Ride, $${suggestion.rangeLow} – $${suggestion.rangeHigh} at rental agencies.`
-                : 'Similar rides load in a moment.'}
+              {suggestion?.basis === 'comparables'
+                ? `Similar rides near you: $${suggestion.rydComparable.low} – $${suggestion.rydComparable.high}.`
+                : suggestion?.message || 'Similar rides load in a moment.'}
             </Text>
           </View>
         )}
         <Text style={[styles.section, { color: colors.text }]}>Longer trips cost less</Text>
-        <Text style={[styles.help, { color: colors.textSecondary }]}>Weekly · 7+ days</Text>
-        {smart ? <Text style={[styles.read, { color: colors.text }]}>{`Smart · ${below}%`}</Text> : <MoneyField label="Weekly discount" value={weekly} onChangeText={setWeekly} suffix="%" inputRef={weeklyRef} accessoryID="price-weekly" />}
-        <Text style={[styles.help, { color: colors.textSecondary }]}>Monthly · 30+ days</Text>
-        {smart ? <Text style={[styles.read, { color: colors.text }]}>{`Smart · ${below}%`}</Text> : <MoneyField label="Monthly discount" value={monthly} onChangeText={setMonthly} suffix="%" inputRef={monthlyRef} accessoryID="price-monthly" />}
+        {smart ? (
+          <DiscountRow colors={colors} title="Weekly · 7+ days" detail="For trips of 7 days or more" value={`${weeklyShown}%`} />
+        ) : <MoneyField label="Weekly discount" value={weekly} onChangeText={setWeekly} suffix="%" inputRef={weeklyRef} accessoryID="price-weekly" />}
+        {smart ? (
+          <DiscountRow colors={colors} title="Monthly · 30+ days" detail="For trips of 30 days or more" value={`${monthlyShown}%`} />
+        ) : <MoneyField label="Monthly discount" value={monthly} onChangeText={setMonthly} suffix="%" inputRef={monthlyRef} accessoryID="price-monthly" />}
         <Text style={[styles.section, { color: colors.text }]}>Kilometres</Text>
         <View style={styles.chips}>
           {KM.map((item) => (
@@ -155,6 +199,11 @@ const styles = StyleSheet.create({
   section: { fontFamily: fonts.heavy, fontSize: 18, marginTop: 8 },
   help: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20 },
   read: { fontFamily: fonts.heavy, fontSize: 16 },
+  limits: { flexDirection: 'row', gap: 8 },
+  limit: { flex: 1 },
+  discount: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  discountCopy: { flex: 1, gap: 2 },
+  pill: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   block: { gap: 8 },
 });

@@ -7,6 +7,10 @@
 
 export interface RateQuote {
   agencyLowest: number;
+  /** Present only when a real provider returned rates. Never invented samples. */
+  agencies?: Array<{ label: string; price: number }>;
+  weeklyRate?: number | null;
+  monthlyRate?: number | null;
 }
 
 export interface RateQuery {
@@ -96,36 +100,133 @@ export function comparableAgencyLowest(prices: number[]): number | null {
 }
 
 export function clampDailyPrice(input: {
-  agencyLowest: number;
+  rateBase: number;
+  /** Zero when the base is the host's own price. */
   belowPct: number;
   demand: number;
   minDaily: number;
   maxDaily: number;
 }): number {
-  const raw = input.agencyLowest * (1 - input.belowPct / 100) * input.demand;
+  const raw = input.rateBase * (1 - input.belowPct / 100) * input.demand;
   const clamped = Math.min(input.maxDaily, Math.max(input.minDaily, raw));
   return Math.round(clamped);
 }
 
-export function suggestionFromPrices(prices: number[], hostPrice: number) {
-  const comparable = prices.filter((price) => Number.isFinite(price) && price > 0);
-  const agency = comparableAgencyLowest(comparable);
-  const agencyLowest = agency == null ? hostPrice : agency;
-  const suggestedDaily = Math.round(agencyLowest);
-  const low = comparable.length ? Math.min(...comparable) : hostPrice;
-  const high = comparable.length ? Math.max(...comparable) : hostPrice;
+export const NO_NEARBY_PRICES =
+  "We don't have enough nearby prices yet. Smart pricing starts from your price and adjusts for weekends and holidays.";
+
+export function comparableSpread(prices: number[]): { low: number; median: number; high: number } | null {
+  const mid = median(prices);
+  const nums = prices.filter((value) => Number.isFinite(value) && value > 0);
+  if (mid == null || !nums.length) return null;
+  return { low: Math.round(Math.min(...nums)), median: Math.round(mid), high: Math.round(Math.max(...nums)) };
+}
+
+function rangeAround(base: number) {
+  return { rangeLow: Math.round(base * 0.75), rangeHigh: Math.round(base * 1.5) };
+}
+
+/** Comparables, a provider quote, or the host's own price. No invented agency rates. */
+export function suggestionFromPrices(prices: number[], hostPrice: number, quote?: RateQuote | null) {
+  const host = hostPrice > 0 ? hostPrice : 40;
+  if (quote?.agencies?.length) {
+    const rateBase = Math.round(quote.agencyLowest);
+    const spread = comparableSpread(prices);
+    return {
+      basis: 'provider' as const,
+      applyBelow: true,
+      rateBase,
+      suggestedDaily: rateBase,
+      ...rangeAround(rateBase),
+      agencyLowest: rateBase,
+      bars: quote.agencies.map((bar) => ({ label: bar.label, price: Math.round(bar.price) })),
+      barTitle: null as string | null,
+      rydComparable: spread
+        ? { low: spread.low, high: spread.high }
+        : { low: Math.round(host), high: Math.round(host) },
+      message: null as string | null,
+      providerWeekly: quote.weeklyRate ?? null,
+      providerMonthly: quote.monthlyRate ?? null,
+    };
+  }
+  const spread = comparableSpread(prices);
+  if (!spread) {
+    const suggestedDaily = Math.round(host);
+    return {
+      basis: 'host' as const,
+      applyBelow: false,
+      rateBase: suggestedDaily,
+      suggestedDaily,
+      ...rangeAround(suggestedDaily),
+      agencyLowest: null as number | null,
+      bars: null as Array<{ label: string; price: number }> | null,
+      barTitle: null as string | null,
+      rydComparable: { low: suggestedDaily, high: suggestedDaily },
+      message: NO_NEARBY_PRICES,
+      providerWeekly: null as number | null,
+      providerMonthly: null as number | null,
+    };
+  }
+  const rateBase = Math.round(spread.median * 1.15);
   return {
-    suggestedDaily,
-    rangeLow: Math.round(suggestedDaily * 0.75),
-    rangeHigh: Math.round(suggestedDaily * 1.5),
-    agencyLowest: suggestedDaily,
-    rydComparable: { low: Math.round(low), high: Math.round(high) },
+    basis: 'comparables' as const,
+    applyBelow: true,
+    rateBase,
+    suggestedDaily: rateBase,
+    ...rangeAround(rateBase),
+    agencyLowest: rateBase,
+    bars: [
+      { label: 'Low', price: spread.low },
+      { label: 'Median', price: spread.median },
+      { label: 'High', price: spread.high },
+    ],
+    barTitle: 'Similar rides near you',
+    rydComparable: { low: spread.low, high: spread.high },
+    message: null as string | null,
+    providerWeekly: null as number | null,
+    providerMonthly: null as number | null,
   };
 }
 
-export function discountsFor(belowPct: number): { weekly: number; monthly: number } {
-  const pct = belowPct === 5 || belowPct === 15 ? belowPct : 10;
-  return { weekly: pct, monthly: pct };
+function hostFloor(host: number | null | undefined, floor: number, belowPct?: number): number {
+  const value = Number(host);
+  if (!Number.isFinite(value) || value <= floor) return floor;
+  if (belowPct != null && value === belowPct) return floor;
+  return Math.round(value);
+}
+
+function providerDiscount(
+  providerRate: number | null | undefined,
+  undiscounted: number | null | undefined,
+  belowPct: number | undefined,
+  host: number | null | undefined,
+  floor: number,
+): number {
+  if (providerRate && providerRate > 0 && undiscounted && undiscounted > 0 && belowPct != null) {
+    const target = providerRate * (1 - belowPct / 100);
+    const pct = Math.round(100 * (1 - target / undiscounted));
+    return Math.max(0, Math.min(90, pct), hostFloor(host, 0, belowPct));
+  }
+  return hostFloor(host, floor, belowPct);
+}
+
+/**
+ * Until a provider sends weekly and monthly rates: 10% weekly and 25% monthly,
+ * or the host's own discount when it is higher and was not copied from belowPct.
+ */
+export function discountsFor(input: {
+  hostWeekly?: number | null;
+  hostMonthly?: number | null;
+  belowPct?: number;
+  providerWeekly?: number | null;
+  providerMonthly?: number | null;
+  undiscountedWeekly?: number | null;
+  undiscountedMonthly?: number | null;
+} = {}): { weekly: number; monthly: number } {
+  return {
+    weekly: providerDiscount(input.providerWeekly, input.undiscountedWeekly, input.belowPct, input.hostWeekly, 10),
+    monthly: providerDiscount(input.providerMonthly, input.undiscountedMonthly, input.belowPct, input.hostMonthly, 25),
+  };
 }
 
 export function nextDates(startYmd: string, count: number): string[] {
@@ -134,7 +235,8 @@ export function nextDates(startYmd: string, count: number): string[] {
 
 export function dailyPriceMap(input: {
   dates: string[];
-  agencyLowest: number;
+  rateBase: number;
+  applyBelow: boolean;
   belowPct: number;
   minDaily: number;
   maxDaily: number;
@@ -143,8 +245,8 @@ export function dailyPriceMap(input: {
   const prices: Record<string, number> = {};
   for (const date of input.dates) {
     prices[date] = clampDailyPrice({
-      agencyLowest: input.agencyLowest,
-      belowPct: input.belowPct,
+      rateBase: input.rateBase,
+      belowPct: input.applyBelow ? input.belowPct : 0,
       demand: demandFactor(date, input.province),
       minDaily: input.minDaily,
       maxDaily: input.maxDaily,
