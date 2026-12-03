@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import MapView, { Circle } from 'react-native-maps';
 import Button from '../../components/ui/Button';
 import TextField from '../../components/ui/TextField';
@@ -44,15 +44,16 @@ export default function HostRideDetailsScreen({ navigation, route }) {
   const colors = useThemeColors();
   const { draft } = useListings();
   const { saveStep, saving } = useSaveListingStep();
-  const vehicle = route.params?.vehicleData || draft.vehicleData || {};
-  const [rideType, setRideType] = useState(draft.vehicleType || 'SUV');
+  const saved = route.params?.listing;
+  const vehicle = route.params?.vehicleData || saved?.vehicleData || draft.vehicleData || {};
+  const [rideType, setRideType] = useState(saved?.vehicleType || draft.vehicleType || 'SUV');
   const [transmission, setTransmission] = useState(vehicle.transmission || 'Automatic');
   const [fuelType, setFuelType] = useState(vehicle.fuelType || 'Gasoline');
   const [color, setColor] = useState(vehicle.color || vehicle.colour || 'White');
-  const [plate, setPlate] = useState(draft.licensePlate || '');
+  const [plate, setPlate] = useState(saved?.licensePlate || draft.licensePlate || '');
   const [odometer, setOdometer] = useState(vehicle.odometerReading || '50K-100K km');
-  const [neverSalvage, setNeverSalvage] = useState(vehicle.salvageTitle !== false);
-  const [address, setAddress] = useState(draft.pickupAddress || 'Winnipeg, MB');
+  const [neverSalvage, setNeverSalvage] = useState(vehicle.salvageTitle === false);
+  const [address, setAddress] = useState(saved?.pickupAddress || draft.pickupAddress || 'Winnipeg, MB');
 
   const patch = () => ({
     draftStep: 1,
@@ -68,11 +69,11 @@ export default function HostRideDetailsScreen({ navigation, route }) {
       fuelType,
       color,
       odometerReading: odometer,
-      salvageTitle: neverSalvage,
+      salvageTitle: !neverSalvage,
     },
   });
 
-  const ready = plate.trim() && address.trim() && rideType && transmission && fuelType && color && odometer;
+  const ready = plate.trim() && address.trim() && rideType && transmission && fuelType && color && odometer && neverSalvage;
 
   return (
     <HostingStep
@@ -86,7 +87,7 @@ export default function HostRideDetailsScreen({ navigation, route }) {
           disabled={!ready}
           loading={saving}
           onPress={async () => {
-            const ok = await saveStep(patch());
+            const ok = await saveStep({ ...patch(), draftStep: 2 });
             if (ok) navigation.navigate('HostPhotosScreen');
           }}
         />
@@ -146,6 +147,14 @@ export default function HostRideDetailsScreen({ navigation, route }) {
           </View>
           <Text style={[styles.checkLabel, { color: colors.text }]}>It has never had a salvage or rebuilt title.</Text>
         </Pressable>
+        {neverSalvage ? null : (
+          <Text style={[styles.salvageNote, { color: colors.textSecondary }]}>
+            Rides with a salvage or rebuilt title can't be listed right now.{' '}
+            <Text style={styles.salvageLink} onPress={() => Linking.openURL('mailto:support@rentyourride.ca?subject=Salvage%20title').catch(() => {})}>
+              Contact support
+            </Text>
+          </Text>
+        )}
         <TextField label="Pickup address" value={address} onChangeText={setAddress} helper="Guests see the area until you accept." />
         <View style={styles.mapWrap}>
           <MapView
@@ -184,6 +193,8 @@ const styles = StyleSheet.create({
   box: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   tick: { color: palette.white, fontFamily: fonts.heavy, fontSize: 14 },
   checkLabel: { flex: 1, fontFamily: fonts.semibold, fontSize: 15 },
+  salvageNote: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20 },
+  salvageLink: { fontFamily: fonts.heavy, color: palette.teal },
   mapWrap: { height: 160, borderRadius: 18, overflow: 'hidden' },
   map: { flex: 1 },
 });

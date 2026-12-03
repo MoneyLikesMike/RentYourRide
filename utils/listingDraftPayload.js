@@ -26,7 +26,9 @@ export function draftToListingBody(draft) {
   if (draft.kmOverageFee != null) extras.kmOverageFee = draft.kmOverageFee;
 
   const vehicleData =
-    draft.vehicleData && typeof draft.vehicleData === 'object' ? draft.vehicleData : null;
+    draft.vehicleData && typeof draft.vehicleData === 'object'
+      ? Object.fromEntries(Object.entries(draft.vehicleData).filter(([key]) => key !== 'fieldOptions'))
+      : null;
   const vinRaw =
     (typeof draft.vin === 'string' && draft.vin.trim()) ||
     (vehicleData && typeof vehicleData.vin === 'string' && vehicleData.vin.trim()) ||

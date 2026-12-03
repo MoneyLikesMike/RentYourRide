@@ -238,6 +238,7 @@ export default function ListingsScreen({ navigation }) {
     canUseListingsHub,
     clearEditListingSession,
     refreshMyListingsFromApi,
+    beginEditListing,
   } = useListings();
   const { isAuthenticated, isReady } = useAuth();
   const [tab, setTab] = useState('active'); // 'active' | 'deactivated'
@@ -286,10 +287,15 @@ export default function ListingsScreen({ navigation }) {
     }, [canUseListingsHub, navigation, isAuthenticated, isReady, refreshMyListingsFromApi])
   );
 
+  const drafts = useMemo(
+    () => myListings.filter((l) => l.published !== true && l.draftStep != null && l.active !== false),
+    [myListings],
+  );
   const activeListings = useMemo(
     () =>
       myListings.filter((l) => {
         if (l.active === false) return false;
+        if (l.published !== true && l.draftStep != null) return false;
         // Hide empty wizard shells ("My vehicle" with no decoded vehicle) from ACTIVE.
         const title = String(l.title || '').trim().toLowerCase();
         const vd = l.vehicleData && typeof l.vehicleData === 'object' ? l.vehicleData : null;
@@ -331,6 +337,25 @@ export default function ListingsScreen({ navigation }) {
       });
     },
     [navigation, markSwipeHintDone]
+  );
+
+  const goToDraft = useCallback(
+    (listing) => {
+      beginEditListing(listing.id);
+      const step = Number(listing.draftStep) || 1;
+      const screen = step >= 3
+        ? 'HostDescribeScreen'
+        : step === 2
+          ? 'HostPhotosScreen'
+          : listing.licensePlate || listing.vehicleType
+            ? 'HostRideDetailsScreen'
+            : 'HostVinScreen';
+      navigateRootStack(navigation, 'ListRideStack', {
+        screen,
+        params: { listingId: listing.id, listing, vehicleData: listing.vehicleData },
+      });
+    },
+    [beginEditListing, navigation],
   );
 
   const goListNew = useCallback(() => {
@@ -506,9 +531,23 @@ export default function ListingsScreen({ navigation }) {
         contentContainerStyle={[
           styles.listContent,
           { paddingBottom: listPadBottom },
-          data.length === 0 && styles.listEmptyGrow,
+          data.length === 0 && drafts.length === 0 && styles.listEmptyGrow,
         ]}
+        ListHeaderComponent={tab === 'active' ? (
+          <View>
+            {drafts.map((item) => {
+              const done = Math.max(0, Number(item.draftStep) - 1);
+              return (
+                <TouchableOpacity key={item.id} style={styles.draftCard} onPress={() => goToDraft(item)} activeOpacity={0.88}>
+                  <Text style={styles.draftTitle}>{item.title || 'Your ride'}</Text>
+                  <Text style={styles.draftMeta}>{`Draft · ${done} of 8 steps done · Continue`}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        ) : null}
         ListEmptyComponent={
+          data.length === 0 && drafts.length > 0 ? null : (
           <View style={styles.emptyWrap}>
             <Text style={styles.emptyTitle}>
               {tab === 'active' ? 'No active listings' : 'No deactivated listings'}
@@ -517,6 +556,7 @@ export default function ListingsScreen({ navigation }) {
               {tab === 'active' ? 'List a vehicle with the + button to see it here.' : 'Deactivated vehicles appear here.'}
             </Text>
           </View>
+          )
         }
         showsVerticalScrollIndicator={false}
       />
@@ -812,5 +852,26 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.NUNITO_SEMIBOLD,
     fontSize: 16 * scale,
     color: '#fff',
+  },
+  draftCard: {
+    marginHorizontal: 16 * scale,
+    marginBottom: 12 * scale,
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(32, 42, 68, 0.12)',
+    paddingHorizontal: 16 * scale,
+    paddingVertical: 14 * scale,
+  },
+  draftTitle: {
+    fontFamily: FONTS.NUNITO_SEMIBOLD,
+    fontSize: 16 * scale,
+    color: COLORS.DARK_NAVY || '#17252A',
+  },
+  draftMeta: {
+    marginTop: 4 * scale,
+    fontFamily: FONTS.NUNITO_SEMIBOLD,
+    fontSize: 14 * scale,
+    color: COLORS.GREENY_BLUE_TWO,
   },
 });

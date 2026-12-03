@@ -8,7 +8,7 @@ import { fonts, palette, useThemeColors } from '../../constants/theme';
 import { useSaveListingStep } from '../../hooks/useSaveListingStep';
 import * as listingsApi from '../../services/listingsApi';
 import { isValidVin, normalizeVin } from '../../utils/vinListingFlow';
-import { HostingStep, ScreenTitle } from './hostingSteps';
+import { Chip, HostingStep, ScreenTitle } from './hostingSteps';
 
 function foundLine(vehicle) {
   return [vehicle?.trim, vehicle?.driveType, vehicle?.engine || vehicle?.displacement].filter(Boolean).join(' · ');
@@ -53,13 +53,18 @@ export default function HostVinScreen({ navigation, route }) {
         setVehicle(null);
         return;
       }
-      setVehicle({ ...decoded, vin: next });
+      const options = Array.isArray(decoded.fieldOptions?.trim) ? decoded.fieldOptions.trim.filter(Boolean) : [];
+      const trim = options.length === 1 ? options[0] : '';
+      setVehicle({ ...decoded, vin: next, trim });
     } catch (err) {
       setError(err?.message || 'Could not look up this VIN.');
     } finally {
       setLooking(false);
     }
   };
+
+  const trimOptions = Array.isArray(vehicle?.fieldOptions?.trim) ? vehicle.fieldOptions.trim.filter(Boolean) : [];
+  const needsTrim = trimOptions.length > 1 && !vehicle?.trim;
 
   const save = async (andContinue) => {
     const patch = {
@@ -79,7 +84,7 @@ export default function HostVinScreen({ navigation, route }) {
       label="Your ride"
       patch={{ draftStep: 1, vin: normalizeVin(vin), vehicleData: vehicle }}
       footer={(
-        <Button label="Continue" disabled={!vehicle} loading={saving} onPress={() => save(true)} />
+        <Button label="Continue" disabled={!vehicle || needsTrim} loading={saving} onPress={() => save(true)} />
       )}
     >
       <ScrollView style={styles.flex} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
@@ -126,6 +131,21 @@ export default function HostVinScreen({ navigation, route }) {
             </View>
           </View>
         ) : null}
+        {trimOptions.length > 1 ? (
+          <View style={styles.trims}>
+            <Text style={[styles.trimTitle, { color: colors.text }]}>Which trim?</Text>
+            <View style={styles.trimRow}>
+              {[...trimOptions, 'Not sure'].map((option) => (
+                <Chip
+                  key={option}
+                  label={option}
+                  selected={vehicle?.trim === option}
+                  onPress={() => setVehicle((current) => ({ ...current, trim: option }))}
+                />
+              ))}
+            </View>
+          </View>
+        ) : null}
       </ScrollView>
     </HostingStep>
   );
@@ -149,4 +169,7 @@ const styles = StyleSheet.create({
   meta: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18 },
   found: { position: 'absolute', top: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
   foundText: { fontFamily: fonts.heavy, fontSize: 12, color: palette.teal },
+  trims: { gap: 8 },
+  trimTitle: { fontFamily: fonts.heavy, fontSize: 16 },
+  trimRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

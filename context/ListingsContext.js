@@ -366,19 +366,20 @@ export function ListingsProvider({ children }) {
       try {
         const created = await listingsApi.hostCreateListing(draftToListingBody(d));
         const id = created?.id;
-        if (id) {
-          setDraft((prev) => {
-            if (prev?.serverListingId && isRemoteListingId(prev.serverListingId)) {
-              return prev;
-            }
-            return { ...prev, serverListingId: id };
-          });
-          mergeRemoteListings([{ ...created, owned: true }]);
+        if (!id) {
+          throw new Error('The server did not return a draft.');
         }
-        return id ?? null;
+        setDraft((prev) => {
+          if (prev?.serverListingId && isRemoteListingId(prev.serverListingId)) {
+            return prev;
+          }
+          return { ...prev, serverListingId: id };
+        });
+        mergeRemoteListings([{ ...created, owned: true }]);
+        return id;
       } catch (e) {
-        console.warn('[Listings] ensureServerDraftListing failed', e?.message || e);
-        return null;
+        console.warn('[Listings] ensureServerDraftListing failed', e?.status, e?.message, e?.body);
+        throw e;
       } finally {
         ensureDraftCreatePromiseRef.current = null;
       }
@@ -396,7 +397,6 @@ export function ListingsProvider({ children }) {
       let listingId = resolveRemoteListingId(nextDraft);
       if (!listingId) {
         listingId = await ensureServerDraftListing(nextDraft);
-        if (!listingId) return { ok: true, listingId: null };
       }
 
       try {

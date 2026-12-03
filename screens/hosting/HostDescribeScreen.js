@@ -6,7 +6,6 @@ import { CAR_FEATURES } from '../DescribeYourRideScreen';
 import { fonts, palette, type, useThemeColors } from '../../constants/theme';
 import { useListings } from '../../context/ListingsContext';
 import { useSaveListingStep } from '../../hooks/useSaveListingStep';
-import { navigateToListingsFromRoot } from '../../utils/navigateRootStack';
 import { HostingStep, ScreenTitle } from './hostingSteps';
 
 const MAX = 1000;
@@ -26,14 +25,15 @@ const FEATURE_LABELS = {
   allWheelDrive: 'All-wheel drive',
 };
 
-export default function HostDescribeScreen({ navigation }) {
+export default function HostDescribeScreen({ navigation, route }) {
   const colors = useThemeColors();
   const { draft } = useListings();
   const { saveStep, saving } = useSaveListingStep();
-  const [description, setDescription] = useState(draft.description || '');
-  const [features, setFeatures] = useState(() => new Set(draft.carFeatures || []));
-  const [checkIn, setCheckIn] = useState(draft.checkInInstructions || '');
-  const [checkOut, setCheckOut] = useState(draft.checkOutInstructions || '');
+  const saved = route.params?.listing;
+  const [description, setDescription] = useState(saved?.description || draft.description || '');
+  const [features, setFeatures] = useState(() => new Set(saved?.carFeatures || draft.carFeatures || []));
+  const [checkIn, setCheckIn] = useState(saved?.checkInInstructions || draft.checkInInstructions || '');
+  const [checkOut, setCheckOut] = useState(saved?.checkOutInstructions || draft.checkOutInstructions || '');
 
   const patch = {
     draftStep: 3,
@@ -64,8 +64,8 @@ export default function HostDescribeScreen({ navigation }) {
           loading={saving}
           disabled={!description.trim()}
           onPress={async () => {
-            const ok = await saveStep(patch);
-            if (ok) navigateToListingsFromRoot(navigation);
+            const ok = await saveStep({ ...patch, draftStep: 4 });
+            if (!ok) return;
           }}
         />
       )}
