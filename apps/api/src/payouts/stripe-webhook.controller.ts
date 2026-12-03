@@ -1,4 +1,4 @@
-import { Controller, Headers, Post, Req } from '@nestjs/common';
+import { Controller, Headers, Logger, Post, Req } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { RawBodyRequest } from '@nestjs/common/interfaces';
 import { Request } from 'express';
@@ -7,6 +7,7 @@ import { PayoutsService } from './payouts.service';
 
 @Controller()
 export class StripeWebhookController {
+  private readonly log = new Logger(StripeWebhookController.name);
   private stripe: Stripe | null;
 
   constructor(
@@ -23,6 +24,7 @@ export class StripeWebhookController {
     if (!this.stripe || !secret || !signature) return { ok: false };
     const raw = req.rawBody ?? Buffer.from('');
     const event = this.stripe.webhooks.constructEvent(raw, signature, secret);
+    this.log.log(`Stripe event ${event.type}`);
     if (event.type === 'account.updated') {
       const account = event.data.object as Stripe.Account;
       await this.payouts.handleAccountUpdated(
