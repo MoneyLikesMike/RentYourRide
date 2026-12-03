@@ -103,6 +103,13 @@ export type PublicListingDto = {
   vehicleData?: Record<string, unknown>;
   /** "an hour", "3 hours". Omitted until the host has 3 answered requests. */
   hostReplyTime?: string;
+  hours?: ListingEntity['hours'];
+  noticeMinutes?: number | null;
+  turnoverMinutes?: number | null;
+  minTripDays?: number | null;
+  maxTripDays?: number | null;
+  deliveryRadiusKm?: number | null;
+  deliveryEnabled?: boolean | null;
 };
 
 /**
@@ -152,6 +159,13 @@ export function toPublicListingDto(listing: ListingEntity): PublicListingDto {
     hostJoinedYear: h?.createdAt ? h.createdAt.getFullYear() : undefined,
     hostBio: sanitizeHostBioForDisplay(h?.aboutBio),
     vehicleData,
+    hours: listing.hours ?? null,
+    noticeMinutes: listing.noticeMinutes ?? null,
+    turnoverMinutes: listing.turnoverMinutes ?? null,
+    minTripDays: listing.minTripDays ?? null,
+    maxTripDays: listing.maxTripDays ?? null,
+    deliveryRadiusKm: listing.deliveryRadiusKm ?? null,
+    deliveryEnabled: listing.deliveryEnabled ?? null,
   };
 }
 

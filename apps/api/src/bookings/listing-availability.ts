@@ -379,6 +379,8 @@ export type CalendarTrip = {
   guestFirstName: string;
   start: string;
   end: string;
+  startMs: number;
+  endMs: number;
   role: 'pickup' | 'return' | 'middle';
 };
 
@@ -418,6 +420,8 @@ export function calendarMonth(input: {
         guestFirstName: trip.guestFirstName,
         start,
         end,
+        startMs: trip.startMs,
+        endMs: trip.endMs,
         role,
       });
     }

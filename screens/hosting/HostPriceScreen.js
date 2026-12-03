@@ -123,7 +123,7 @@ export default function HostPriceScreen({ navigation, route }) {
       label="Price"
       patch={patch}
       resumeScreen="HostPriceScreen"
-      footer={<Button label="Continue" loading={saving} onPress={async () => { await saveStep(patch, { screen: 'HostPriceScreen' }); }} />}
+      footer={<Button label="Continue" loading={saving} onPress={async () => { const ok = await saveStep(patch, { screen: 'HostPriceScreen' }); if (ok) navigation.navigate('HostExtrasScreen'); }} />}
     >
       <HostingScroll contentContainerStyle={styles.scroll}>
         <ScreenTitle title="Set your price" subtitle="Smart pricing stays under the rental agencies, inside the limits you set." />

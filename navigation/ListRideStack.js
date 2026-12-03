@@ -8,6 +8,10 @@ import HostPhotosScreen from '../screens/hosting/HostPhotosScreen';
 import HostDescribeScreen from '../screens/hosting/HostDescribeScreen';
 import HostPriceScreen from '../screens/hosting/HostPriceScreen';
 import HostSmartPriceScreen from '../screens/hosting/HostSmartPriceScreen';
+import HostExtrasScreen from '../screens/hosting/HostExtrasScreen';
+import HostHoursScreen from '../screens/hosting/HostHoursScreen';
+import HostCalendarScreen from '../screens/hosting/HostCalendarScreen';
+import HostBookingModeScreen from '../screens/hosting/HostBookingModeScreen';
 import ListRideLanding1Screen from '../screens/ListRideLanding1Screen';
 import ListRideLanding2Screen from '../screens/ListRideLanding2Screen';
 import ListRideLanding3Screen from '../screens/ListRideLanding3Screen';
@@ -51,6 +55,10 @@ const ListRideStack = () => {
       <Stack.Screen name="HostDescribeScreen" component={HostDescribeScreen} />
       <Stack.Screen name="HostPriceScreen" component={HostPriceScreen} />
       <Stack.Screen name="HostSmartPriceScreen" component={HostSmartPriceScreen} />
+      <Stack.Screen name="HostExtrasScreen" component={HostExtrasScreen} />
+      <Stack.Screen name="HostHoursScreen" component={HostHoursScreen} />
+      <Stack.Screen name="HostCalendarScreen" component={HostCalendarScreen} />
+      <Stack.Screen name="HostBookingModeScreen" component={HostBookingModeScreen} />
       <Stack.Screen name="ListRideLanding1Screen" component={ListRideLanding1Screen} />
       <Stack.Screen name="EditYourRideScreen" component={EditYourRideScreen} />
       <Stack.Screen name="ListRideLanding2Screen" component={ListRideLanding2Screen} />

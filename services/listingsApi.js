@@ -109,6 +109,18 @@ export async function getHostListingAvailability(id) {
   });
 }
 
+export async function hostCalendar(id, month) {
+  const qs = new URLSearchParams({ month });
+  return apiFetch(`/v1/host/listings/${encodeURIComponent(id)}/calendar?${qs}`, { method: 'GET' });
+}
+
+export async function hostBlockedDays(id, body) {
+  return apiFetch(`/v1/host/listings/${encodeURIComponent(id)}/blocked-days`, {
+    method: 'PUT',
+    json: body,
+  });
+}
+
 export async function hostListingAvailability(id, availability) {
   return apiFetch(`/v1/host/listings/${encodeURIComponent(id)}/availability`, {
     method: 'PATCH',

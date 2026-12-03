@@ -66,6 +66,13 @@ export function draftToListingBody(draft) {
     vehicleData,
   };
   if (draft.draftStep != null) body.draftStep = draft.draftStep;
+  if (draft.hours != null) body.hours = draft.hours;
+  if (draft.noticeMinutes != null || draft.noticeMinutes === 0) body.noticeMinutes = draft.noticeMinutes;
+  if (draft.turnoverMinutes != null) body.turnoverMinutes = draft.turnoverMinutes;
+  if (draft.minTripDays != null) body.minTripDays = draft.minTripDays;
+  if (draft.maxTripDays != null) body.maxTripDays = draft.maxTripDays;
+  if (draft.deliveryRadiusKm != null) body.deliveryRadiusKm = draft.deliveryRadiusKm;
+  if (draft.deliveryEnabled != null) body.deliveryEnabled = draft.deliveryEnabled;
   if (draft.smartPricing && typeof draft.smartPricing === 'object') {
     body.smartPricing = draft.smartPricing;
   }

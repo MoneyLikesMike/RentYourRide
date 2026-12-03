@@ -33,6 +33,7 @@ import {
   isTodayDate,
 } from '../utils/bookingDatesDefaults';
 import { pickedDate } from '../utils/carTime';
+import { coversWholeDay, dayClosed, offeredTimes, usesNewAvailability } from '../utils/guestPickupTimes';
 
 const { width: screenWidth } = Dimensions.get('window');
 const scale = uiScale;
@@ -331,7 +332,11 @@ const CalendarScreen = ({ navigation, route }) => {
 
   const handleDatePress = (day) => {
     const date = new Date(viewYear, viewMonth, day);
-    const isBlockedForBooking = blockedRanges.some((r) => isInRange(date, r.start, r.end));
+    const listingForRules = route.params?.listing;
+    const newRules = usesNewAvailability(listingForRules);
+    const isBlockedForBooking = newRules
+      ? blockedRanges.some((r) => coversWholeDay(date, r, listingForRules?.timeZone)) || dayClosed(listingForRules, date)
+      : blockedRanges.some((r) => isInRange(date, r.start, r.end));
     if (isBooking) {
       const todayStartMs = startOfDay(new Date());
       if (startOfDay(date) < todayStartMs) return;
@@ -352,7 +357,20 @@ const CalendarScreen = ({ navigation, route }) => {
           alertTripLengthInvalid(requestedDays, minBookingDays, maxBookingDays);
           return;
         }
-        if (hasBlockedOverlap(blockedRanges, s, e)) {
+        if (hasBlockedOverlap(
+          newRules
+            ? blockedRanges.filter((r) => {
+              const cursor = new Date(s);
+              while (cursor <= e) {
+                if (coversWholeDay(cursor, r, listingForRules?.timeZone)) return true;
+                cursor.setDate(cursor.getDate() + 1);
+              }
+              return false;
+            })
+            : blockedRanges,
+          s,
+          e,
+        )) {
           Alert.alert(
             'Dates unavailable',
             'Your trip includes dates blocked by the host. Choose a range that avoids the red blocked days.',
@@ -506,8 +524,13 @@ const CalendarScreen = ({ navigation, route }) => {
     const inSelectionMiddle =
       inSelectionRange && !isSelectionStart && !isSelectionEnd;
 
+    const listingForRules = route.params?.listing;
+    const newRules = usesNewAvailability(listingForRules);
     const blockedRange = blockedRanges.find((r) => isInRange(date, r.start, r.end));
-    const inBlockedRange = !!blockedRange;
+    const wholeDay = newRules
+      ? blockedRanges.some((r) => coversWholeDay(date, r, listingForRules?.timeZone)) || dayClosed(listingForRules, date)
+      : !!blockedRange;
+    const inBlockedRange = wholeDay;
     const isBlockedStart = blockedRange && isSameDay(date, blockedRange.start);
     const isBlockedEnd = blockedRange && isSameDay(date, blockedRange.end);
     const inBlockedMiddle = inBlockedRange && !isBlockedStart && !isBlockedEnd;
@@ -564,10 +587,19 @@ const CalendarScreen = ({ navigation, route }) => {
       ? minutes >= openMinutes && minutes <= closeMinutes
       : minutes >= openMinutes || minutes <= closeMinutes;
   });
+  const newRules = usesNewAvailability(route.params?.listing);
   const pickerDate = timePickerField === 'end' ? selectionEnd || selectionStart : selectionStart;
-  const pickerTimes = (allowedTimes.length ? allowedTimes : TIME_OPTIONS).filter(
-    (t) => !isPastTimeForDate(pickerDate, t),
-  );
+  const pickerTimes = newRules
+    ? offeredTimes({
+      listing: route.params?.listing,
+      date: pickerDate,
+      kind: timePickerField === 'end' ? 'return' : 'pickup',
+      blockedRanges,
+      times: TIME_OPTIONS,
+    })
+    : (allowedTimes.length ? allowedTimes : TIME_OPTIONS).filter(
+      (t) => !isPastTimeForDate(pickerDate, t),
+    );
   const pickerValue = timePickerField === 'end' ? tripEndTime : tripStartTime;
 
   if (isBooking) {
@@ -684,6 +716,7 @@ const CalendarScreen = ({ navigation, route }) => {
                 <Picker
                   selectedValue={pickerTimes.includes(pickerValue) ? pickerValue : pickerTimes[0]}
                   onValueChange={(value) => {
+                    if (!value) return;
                     if (timePickerField === 'start') {
                       setTripStartTime(value);
                       if (getTimeToMinutes(tripEndTime) <= getTimeToMinutes(value)) {
