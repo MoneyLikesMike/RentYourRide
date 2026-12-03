@@ -3,6 +3,16 @@ import type { PayoutSetupDto } from './payout-setup.dto';
 
 export const RENTAL_MCC = '7512';
 export const PRODUCT_DESCRIPTION = 'Renting my vehicle to guests on Rent Your Ride';
+export const PLATFORM_URL = 'https://rentyourride.ca';
+
+/** Host profile page if the site has one, else the first live listing, else the homepage. */
+export function payoutBusinessUrl(input?: { profileUrl?: string | null; publishedListingId?: string | null }) {
+  const profile = input?.profileUrl?.trim();
+  if (profile) return profile;
+  const listingId = input?.publishedListingId?.trim();
+  if (listingId) return `${PLATFORM_URL}/find-your-car/${encodeURIComponent(listingId)}`;
+  return PLATFORM_URL;
+}
 
 export function toE164(raw: string): string {
   const digits = (raw || '').replace(/\D/g, '');
@@ -37,7 +47,7 @@ function person(dto: PayoutSetupDto) {
         director: dto.director === true,
         executive: dto.executive === true,
       }
-    : undefined;
+    : { title: 'Owner' };
   return {
     first_name: dto.firstName,
     last_name: dto.lastName,
@@ -67,8 +77,13 @@ export function externalAccount(dto: PayoutSetupDto) {
   };
 }
 
-/** Custom connected account create params. No business_profile.url. Transfers only. */
-export function customAccountCreateParams(dto: PayoutSetupDto, ip: string, now = new Date()) {
+/** Custom connected account create params. Transfers only. URL and title are filled in, not asked. */
+export function customAccountCreateParams(
+  dto: PayoutSetupDto,
+  ip: string,
+  now = new Date(),
+  urlInput?: { profileUrl?: string | null; publishedListingId?: string | null },
+) {
   if (!dto.tosAccepted) throw new BadRequestException('Agree to the Stripe terms to finish.');
   if (!ip) throw new BadRequestException('Could not record the terms acceptance.');
   const businessType = dto.businessType === 'company' ? 'company' : 'individual';
@@ -78,7 +93,11 @@ export function customAccountCreateParams(dto: PayoutSetupDto, ip: string, now =
     email: dto.email,
     business_type: businessType,
     capabilities: { transfers: { requested: true } },
-    business_profile: { mcc: RENTAL_MCC, product_description: PRODUCT_DESCRIPTION },
+    business_profile: {
+      mcc: RENTAL_MCC,
+      product_description: PRODUCT_DESCRIPTION,
+      url: payoutBusinessUrl(urlInput),
+    },
     tos_acceptance: {
       date: Math.floor(now.getTime() / 1000),
       ip,

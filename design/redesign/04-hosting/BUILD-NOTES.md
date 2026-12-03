@@ -13,3 +13,17 @@ Stripe’s response:
 - `payouts_enabled`: false
 
 Screens 13a–13d were not built. Those two fields are due at signup, which is more than answers 18–23 and 27 allow the form to collect.
+
+## Answer 28 — signup fields filled in (3 Dec 2026)
+
+A second test Custom individual account was created with the same 13a–13b fields, plus `business_profile.url` `https://rentyourride.ca` and `individual.relationship.title` `Owner`. The product description stayed. No SIN and no ID document were sent.
+
+Stripe’s response:
+
+- `requirements.currently_due`: empty
+- `requirements.eventually_due`: empty
+- `requirements.past_due`: empty
+- `requirements.disabled_reason`: `requirements.pending_verification`
+- `payouts_enabled`: false
+
+Nothing is currently due. Payouts stay off while Stripe finishes that verification. The website has no public host page, so the URL is `https://rentyourride.ca` until the host’s first listing is published, then `https://rentyourride.ca/find-your-car/<id>`. Individuals are titled Owner. A business uses the title from Your role.

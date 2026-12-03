@@ -1,9 +1,12 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { InjectRepository } from '@nestjs/typeorm';
 import Stripe from 'stripe';
+import { Repository } from 'typeorm';
 import { emailTypoUserMessage } from '../common/email-domain-typos';
+import { ListingEntity } from '../entities/listing.entity';
 import { UsersService } from '../users/users.service';
-import { customAccountCreateParams, externalAccount, representativeParams, PRODUCT_DESCRIPTION, RENTAL_MCC, toE164 } from './custom-account';
+import { customAccountCreateParams, externalAccount, payoutBusinessUrl, representativeParams, PRODUCT_DESCRIPTION, RENTAL_MCC } from './custom-account';
 import { PayoutSetupDto } from './payout-setup.dto';
 
 @Injectable()
@@ -13,6 +16,8 @@ export class PayoutsService {
   constructor(
     private readonly config: ConfigService,
     private readonly users: UsersService,
+    @InjectRepository(ListingEntity)
+    private readonly listings: Repository<ListingEntity>,
   ) {
     const key = this.config.get<string>('STRIPE_SECRET_KEY');
     this.stripe = key ? new Stripe(key) : null;
@@ -85,8 +90,9 @@ export class PayoutsService {
       }
     }
 
+    const urlInput = { publishedListingId: await this.firstLiveListingId(userId) };
     if (!accountId) {
-      const created = await this.stripe.accounts.create(customAccountCreateParams(dto, ip) as never);
+      const created = await this.stripe.accounts.create(customAccountCreateParams(dto, ip, new Date(), urlInput) as never);
       accountId = created.id;
       await this.users.setStripeConnectAccountId(userId, accountId);
       const representative = representativeParams(dto);
@@ -96,8 +102,8 @@ export class PayoutsService {
       await this.stripe.accounts.update(accountId, {
         email: dto.email,
         business_type: businessType,
-        business_profile: { mcc: RENTAL_MCC, product_description: PRODUCT_DESCRIPTION },
-        ...(businessType === 'individual' ? { individual: customAccountCreateParams({ ...dto, tosAccepted: true }, ip).individual } : {}),
+        business_profile: { mcc: RENTAL_MCC, product_description: PRODUCT_DESCRIPTION, url: payoutBusinessUrl(urlInput) },
+        ...(businessType === 'individual' ? { individual: customAccountCreateParams({ ...dto, tosAccepted: true }, ip, new Date(), urlInput).individual } : {}),
       } as never);
       try {
         await this.stripe.accounts.createExternalAccount(accountId, {
@@ -125,6 +131,27 @@ export class PayoutsService {
       currentlyDue: acct.requirements?.currently_due ?? [],
       eventuallyDue: acct.requirements?.eventually_due ?? [],
     };
+  }
+
+  /** Point the profile URL at the first live listing, or the homepage when none is live. */
+  async refreshBusinessUrl(userId: string) {
+    if (!this.stripe) return;
+    const user = await this.users.requireById(userId);
+    if (!user.stripeConnectAccountId) return;
+    const acct = await this.stripe.accounts.retrieve(user.stripeConnectAccountId);
+    if (acct.type === 'express') return;
+    const url = payoutBusinessUrl({ publishedListingId: await this.firstLiveListingId(userId) });
+    await this.stripe.accounts.update(user.stripeConnectAccountId, {
+      business_profile: { mcc: RENTAL_MCC, product_description: PRODUCT_DESCRIPTION, url },
+    });
+  }
+
+  private async firstLiveListingId(userId: string) {
+    const row = await this.listings.findOne({
+      where: { hostUserId: userId, published: true },
+      order: { createdAt: 'ASC' },
+    });
+    return row?.id;
   }
 
   async accountStatus(userId: string) {

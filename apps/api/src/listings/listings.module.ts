@@ -12,11 +12,13 @@ import { VinDecodeService } from './vin-decode.service';
 import { ListingsPublicController } from './listings-public.controller';
 import { HostListingsController } from './host-listings.controller';
 import { GeocodeModule } from '../geocode/geocode.module';
+import { PayoutsModule } from '../payouts/payouts.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([ListingEntity, ListingViewEntity, UserEntity, BookingEntity]),
     forwardRef(() => GeocodeModule),
+    PayoutsModule,
   ],
   controllers: [ListingsPublicController, HostListingsController],
   providers: [ListingsService, VinDecodeService, ListingUnsnoozeScheduler, SmartPriceScheduler, OptionalJwtAuthGuard],

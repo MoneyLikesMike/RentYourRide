@@ -37,6 +37,7 @@ import {
 } from '../bookings/listing-availability';
 import { honestHostRating } from '../common/listing-rating';
 import { toPublicListingDto, PublicListingDto } from './public-listing.dto';
+import { PayoutsService } from '../payouts/payouts.service';
 
 type HostListingWrite = Partial<ListingEntity> & { applyHostingDefaults?: boolean };
 
@@ -52,6 +53,7 @@ export class ListingsService {
     @InjectRepository(ListingViewEntity)
     private readonly views: Repository<ListingViewEntity>,
     private readonly notifications: NotificationsService,
+    private readonly payouts: PayoutsService,
   ) {}
 
   private async requireVerifiedHost(hostUserId: string): Promise<UserEntity> {
@@ -469,6 +471,13 @@ export class ListingsService {
     listing.published = published;
     if (published) listing.active = true;
     await this.repo.save(listing);
+    if (published) {
+      try {
+        await this.payouts.refreshBusinessUrl(hostUserId);
+      } catch {
+        /* Publishing still succeeds if Stripe cannot take the new URL yet. */
+      }
+    }
     return listing;
   }
 

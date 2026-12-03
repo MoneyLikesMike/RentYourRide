@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { customAccountCreateParams, representativeParams, PRODUCT_DESCRIPTION } from './custom-account';
+import { customAccountCreateParams, payoutBusinessUrl, representativeParams, PLATFORM_URL, PRODUCT_DESCRIPTION } from './custom-account';
 import { PayoutSetupDto } from './payout-setup.dto';
 
 function individual(): PayoutSetupDto {
@@ -28,12 +28,23 @@ function individual(): PayoutSetupDto {
 describe('custom connected account payloads', () => {
   const now = new Date('2026-12-03T15:00:00Z');
 
-  it('builds an individual account with transfers only and no profile url', () => {
+  it('builds an individual account with transfers only and the automatic profile fields', () => {
     const params = customAccountCreateParams(individual(), '203.0.113.8', now);
     assert.equal(params.type, 'custom');
     assert.deepEqual(params.capabilities, { transfers: { requested: true } });
-    assert.deepEqual(params.business_profile, { mcc: '7512', product_description: PRODUCT_DESCRIPTION });
-    assert.equal('url' in params.business_profile, false);
+    assert.deepEqual(params.business_profile, {
+      mcc: '7512',
+      product_description: PRODUCT_DESCRIPTION,
+      url: PLATFORM_URL,
+    });
+    assert.equal(params.individual?.relationship?.title, 'Owner');
+    const listingId = '11111111-2222-3333-4444-555555555555';
+    const live = customAccountCreateParams(individual(), '203.0.113.8', now, { publishedListingId: listingId });
+    assert.equal(live.business_profile.url, payoutBusinessUrl({ publishedListingId: listingId }));
+    assert.equal(
+      payoutBusinessUrl({ profileUrl: 'https://rentyourride.ca/hosts/ada' }),
+      'https://rentyourride.ca/hosts/ada',
+    );
     assert.deepEqual(params.tos_acceptance, {
       date: Math.floor(now.getTime() / 1000),
       ip: '203.0.113.8',
