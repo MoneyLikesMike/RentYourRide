@@ -12,19 +12,22 @@ export function monthlyEarn(days) {
   return `$${amount.toLocaleString('en-US')} a month`;
 }
 
-export function useSaveAndExit(navigation, patch) {
+export function useSaveAndExit(navigation, patch, options) {
   const { saveStep, saving } = useSaveListingStep();
   const exit = async () => {
-    const ok = await saveStep(patch);
+    const ok = await saveStep(patch, options);
     if (ok) navigateToListingsFromRoot(navigation);
   };
   return { exit, saving };
 }
 
-export function HostingStep({ navigation, step, label, patch, children, footer }) {
+export function HostingStep({ navigation, step, label, patch, children, footer, resumeScreen, uploadOnExit }) {
   const insets = useSafeAreaInsets();
   const colors = useThemeColors();
-  const { exit } = useSaveAndExit(navigation, patch);
+  const { exit } = useSaveAndExit(navigation, patch, {
+    screen: resumeScreen,
+    uploadPhotos: !!uploadOnExit,
+  });
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: insets.top + 8 }]}>
@@ -52,6 +55,8 @@ export function Chip({ label, selected, onPress }) {
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: !!selected }}
       onPress={onPress}
       style={[
         styles.chip,

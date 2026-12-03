@@ -417,7 +417,7 @@ export function ListingsProvider({ children }) {
             setDraft((prev) => ({ ...prev, availability: savedRanges }));
           }
         }
-        return { ok: true, listingId };
+        return { ok: true, listingId, listing: row };
       } catch (e) {
         throw e;
       }

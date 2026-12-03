@@ -54,6 +54,12 @@ function replayGuestIntent(intent) {
       navigationRef.navigate('ListRideStack');
     }, 50);
   }
+  if (intent.kind === 'hostStep' && intent.screen) {
+    setTimeout(() => {
+      if (!navigationRef.isReady()) return;
+      navigationRef.navigate('ListRideStack', { screen: intent.screen });
+    }, 50);
+  }
 }
 
 export function resetToMainTabs() {

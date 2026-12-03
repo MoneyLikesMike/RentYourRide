@@ -25,13 +25,26 @@ function nextMissing(photos) {
 }
 
 function stills(photos) {
-  return photos.filter((photo) => photo?.type !== 'video');
+  return (Array.isArray(photos) ? photos : []).filter((photo) => photo?.type !== 'video' && photo?.uri);
 }
 
-function orderedStills(photos) {
-  return [...stills(photos)]
-    .sort((a, b) => (a.order ?? 99) - (b.order ?? 99))
-    .map((photo, index) => ({ ...photo, order: index }));
+function photoKey(photo) {
+  return photo?.slot ? `slot:${photo.slot}` : `extra:${photo?.uri}`;
+}
+
+function withSingleCover(photos) {
+  const list = stills(photos);
+  if (!list.length) return [];
+  const marked = list.find((photo) => photo.cover);
+  const winner = marked || list.find((photo) => photo.slot === 'front') || list[0];
+  const key = photoKey(winner);
+  return list.map((photo) => ({ ...photo, cover: photoKey(photo) === key }));
+}
+
+function slotState(label, photo) {
+  const parts = [`${label} photo`, photo ? 'added' : 'empty'];
+  if (photo?.cover) parts.push('cover');
+  return parts.join(', ');
 }
 
 export default function HostPhotosScreen({ navigation, route }) {
@@ -40,18 +53,19 @@ export default function HostPhotosScreen({ navigation, route }) {
   const { saveStep, saving } = useSaveListingStep();
   const saved = route.params?.listing;
   const seed = Array.isArray(saved?.photos) ? saved.photos : draft.photos;
-  const [photos, setPhotos] = useState(() => stills(Array.isArray(seed) ? seed : []));
-  const [video, setVideo] = useState(saved?.video || draft.video || null);
+  const seedVideo = saved?.video || draft.video || (Array.isArray(seed) ? seed.find((item) => item?.type === 'video') : null);
+  const [photos, setPhotos] = useState(() => withSingleCover(seed));
+  const [video, setVideo] = useState(seedVideo?.uri ? { ...seedVideo, muted: true, type: 'video' } : null);
   const [dragFrom, setDragFrom] = useState(null);
   const [sheet, setSheet] = useState(null);
   const [cameraStep, setCameraStep] = useState(null);
   const cameraRef = useRef(null);
   const [permission, requestPermission] = useCameraPermissions();
 
-  const guidedCount = GUIDED.filter((step) => photos.some((photo) => photo.slot === step.slot)).length;
-  const missing = nextMissing(photos);
-  const extras = stills(photos).filter((photo) => !photo.slot).sort((a, b) => (a.order || 0) - (b.order || 0));
-  const cover = orderedStills(photos)[0];
+  const shown = withSingleCover(photos);
+  const guidedCount = GUIDED.filter((step) => shown.some((photo) => photo.slot === step.slot)).length;
+  const missing = nextMissing(shown);
+  const extras = shown.filter((photo) => !photo.slot).sort((a, b) => (a.order || 0) - (b.order || 0));
 
   const putGuided = (step, asset) => {
     setPhotos((current) => {
@@ -129,24 +143,55 @@ export default function HostPhotosScreen({ navigation, route }) {
     setVideo({ uri: asset.uri, durationSec, muted: true, type: 'video' });
   };
 
-  const makeCover = (uri) => {
+  const makeCover = (photo) => {
+    setPhotos((current) => current.map((item) => ({ ...item, cover: photoKey(item) === photoKey(photo) })));
+    setSheet(null);
+  };
+
+  const removePhoto = (photo) => {
+    setPhotos((current) => current.filter((item) => photoKey(item) !== photoKey(photo)));
+    setSheet(null);
+  };
+
+  const replaceExtra = async (photo) => {
+    setSheet(null);
+    const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permissionResult.granted) return;
+    const result = await ImagePicker.launchImageLibraryAsync({ quality: 0.7, mediaTypes: ['images'] });
+    const asset = result.assets?.[0];
+    if (result.canceled || !asset) return;
+    setPhotos((current) => current.map((item) => (
+      photoKey(item) === photoKey(photo) ? { ...item, uri: asset.uri, type: 'image' } : item
+    )));
+  };
+
+  const moveExtra = (from, to) => {
     setPhotos((current) => {
-      const min = current.reduce((lowest, photo) => Math.min(lowest, photo.order ?? 0), 0);
-      return current.map((photo) => (photo.uri === uri ? { ...photo, order: min - 1 } : photo));
+      const guided = current.filter((item) => item.slot);
+      const extraPhotos = current.filter((item) => !item.slot).sort((a, b) => (a.order || 0) - (b.order || 0));
+      const [moved] = extraPhotos.splice(from, 1);
+      if (!moved) return current;
+      extraPhotos.splice(to, 0, moved);
+      return [...guided, ...extraPhotos.map((item, index) => ({ ...item, order: 100 + index }))];
     });
     setDragFrom(null);
   };
 
-  const onGuidedPress = (step) => {
-    if (dragFrom != null && step.slot === 'front') {
-      const extra = extras[dragFrom];
-      if (extra) makeCover(extra.uri);
+  const onGuidedPress = (step, photo) => {
+    if (!photo) {
+      setSheet({ mode: 'guided', step });
       return;
     }
-    setSheet({ mode: 'guided', step });
+    setSheet({ mode: 'edit-guided', step, photo });
   };
 
-  const images = orderedStills(photos);
+  const images = shown.map((photo) => ({
+    uri: photo.uri,
+    type: 'image',
+    slot: photo.slot || null,
+    order: photo.order ?? 0,
+    cover: photo.cover === true,
+  }));
   const patch = {
     draftStep: 2,
     photos: video ? [...images, { ...video, type: 'video', muted: true }] : images,
@@ -159,6 +204,8 @@ export default function HostPhotosScreen({ navigation, route }) {
       step={2}
       label="Photos and video"
       patch={patch}
+      resumeScreen="HostPhotosScreen"
+      uploadOnExit
       footer={(
         <View style={styles.footerBlock}>
           <Button
@@ -166,8 +213,12 @@ export default function HostPhotosScreen({ navigation, route }) {
             disabled={guidedCount < 6}
             loading={saving}
             onPress={async () => {
-              const ok = await saveStep({ ...patch, draftStep: 3 }, { uploadPhotos: true });
-              if (ok) navigation.navigate('HostDescribeScreen');
+              const savedStep = await saveStep({ ...patch, draftStep: 3 }, { uploadPhotos: true, screen: 'HostPhotosScreen' });
+              if (!savedStep) return;
+              const remote = savedStep.listing?.photos;
+              if (Array.isArray(remote) && remote.length) setPhotos(withSingleCover(remote));
+              if (savedStep.listing?.video?.uri) setVideo({ ...savedStep.listing.video, muted: true, type: 'video' });
+              navigation.navigate('HostDescribeScreen');
             }}
           />
           <Text style={[styles.count, { color: colors.textSecondary }]}>{`${guidedCount} of 6 guided photos taken`}</Text>
@@ -178,13 +229,19 @@ export default function HostPhotosScreen({ navigation, route }) {
         <ScreenTitle title="Show it off" subtitle="Six guided photos, then add as many extras as you like." />
         <View style={styles.grid}>
           {GUIDED.map((step, index) => {
-            const photo = photos.find((item) => item.slot === step.slot);
+            const photo = shown.find((item) => item.slot === step.slot);
             const active = missing?.slot === step.slot;
             return (
-              <Pressable key={step.slot} style={styles.cell} onPress={() => onGuidedPress(step)} accessibilityLabel={`${index + 1}. ${step.label}`}>
+              <Pressable
+                key={step.slot}
+                style={styles.cell}
+                onPress={() => onGuidedPress(step, photo)}
+                onLongPress={() => photo && setSheet({ mode: 'edit-guided', step, photo })}
+                accessibilityLabel={slotState(step.label, photo)}
+              >
                 <View style={[styles.tile, { backgroundColor: colors.tinted, borderColor: active ? palette.yellow : 'transparent', borderStyle: photo ? 'solid' : 'dashed' }]}>
                   {photo ? <Image source={{ uri: photo.uri }} style={styles.shot} /> : <Image source={step.stencil} style={[styles.stencil, index > 3 && styles.faded]} />}
-                  {photo && cover?.uri === photo.uri ? <Text style={styles.cover}>Cover</Text> : null}
+                  {photo?.cover ? <Text style={styles.cover}>Cover</Text> : null}
                   {photo ? <View style={styles.tick}><Ionicons name="checkmark" size={12} color={palette.white} /></View> : null}
                 </View>
                 <Text style={[styles.caption, { color: colors.text }]}>{`${index + 1}. ${step.label}`}</Text>
@@ -206,14 +263,25 @@ export default function HostPhotosScreen({ navigation, route }) {
         <View style={styles.extras}>
           {extras.map((photo, index) => (
             <Pressable
-              key={photo.uri}
-              accessibilityLabel={`Extra photo ${index + 1}`}
+              key={`${photo.uri}-${index}`}
+              accessibilityLabel={photo.cover ? `Extra photo ${index + 1}, cover` : `Extra photo ${index + 1}`}
               onLongPress={() => setDragFrom(index)}
-              onPress={() => (dragFrom == null ? null : makeCover(photo.uri))}
+              onPress={() => {
+                if (dragFrom == null) {
+                  setSheet({ mode: 'edit-extra', photo });
+                  return;
+                }
+                if (dragFrom === index) {
+                  setDragFrom(null);
+                  setSheet({ mode: 'edit-extra', photo });
+                  return;
+                }
+                moveExtra(dragFrom, index);
+              }}
               style={[styles.extra, dragFrom === index && styles.dragging]}
             >
               <Image source={{ uri: photo.uri }} style={styles.extraImage} />
-              {cover?.uri === photo.uri ? <Text style={styles.cover}>Cover</Text> : null}
+              {photo.cover ? <Text style={styles.cover}>Cover</Text> : null}
             </Pressable>
           ))}
           <Pressable onPress={() => setSheet({ mode: 'extras' })} accessibilityLabel="Add more photos" style={[styles.extra, styles.add, { borderColor: palette.teal, backgroundColor: colors.tinted }]}>
@@ -242,18 +310,23 @@ export default function HostPhotosScreen({ navigation, route }) {
             <Text style={[styles.help, { color: colors.textSecondary }]}>Up to 30 seconds. It plays without sound at the top of your listing.</Text>
           </View>
         </View>
-        <Pressable onPress={() => setSheet({ mode: 'video' })} style={[styles.videoBtn, { backgroundColor: colors.fill }]}>
+        <Pressable accessibilityLabel={video ? 'Replace video' : 'Add a video'} onPress={() => setSheet({ mode: 'video' })} style={[styles.videoBtn, { backgroundColor: colors.fill }]}>
           <Text style={[styles.videoBtnText, { color: colors.text }]}>{video ? 'Replace video' : 'Add a video'}</Text>
         </Pressable>
-        <Text style={[styles.help, { color: colors.textSecondary }]}>Long-press an extra, then tap 1. Front. That photo becomes the cover.</Text>
+        <Text style={[styles.help, { color: colors.textSecondary }]}>Tap a photo to make it the cover, replace it or remove it.</Text>
       </ScrollView>
-      <Sheet visible={!!sheet} onClose={() => setSheet(null)} title={sheet?.mode === 'video' ? 'Add a video' : 'Add a photo'}>
+      <Sheet
+        visible={!!sheet}
+        onClose={() => setSheet(null)}
+        title={sheet?.mode === 'video' ? 'Add a video' : sheet?.mode === 'edit-guided' ? sheet.step.label : sheet?.mode === 'edit-extra' ? 'Photo' : 'Add a photo'}
+      >
         {sheet?.mode === 'video' ? (
           <View style={styles.sheetActions}>
             <Button label="Record" onPress={() => pickVideo(true)} />
             <Button label="Camera roll" variant="dark" onPress={() => pickVideo(false)} />
           </View>
-        ) : (
+        ) : null}
+        {sheet?.mode === 'guided' || sheet?.mode === 'extras' ? (
           <View style={styles.sheetActions}>
             <Button label="Take photo" onPress={() => (sheet?.mode === 'guided' ? openCamera(sheet.step) : addExtras(true))} />
             <Button
@@ -262,7 +335,22 @@ export default function HostPhotosScreen({ navigation, route }) {
               onPress={() => (sheet?.mode === 'guided' ? pickGuided(sheet.step) : addExtras(false))}
             />
           </View>
-        )}
+        ) : null}
+        {sheet?.mode === 'edit-guided' ? (
+          <View style={styles.sheetActions}>
+            <Button label="Retake" onPress={() => openCamera(sheet.step)} />
+            <Button label="Choose another" variant="dark" onPress={() => pickGuided(sheet.step)} />
+            <Button label="Remove" variant="dark" onPress={() => removePhoto(sheet.photo)} />
+            <Button label="Make cover" variant="dark" onPress={() => makeCover(sheet.photo)} />
+          </View>
+        ) : null}
+        {sheet?.mode === 'edit-extra' ? (
+          <View style={styles.sheetActions}>
+            <Button label="Make cover" onPress={() => makeCover(sheet.photo)} />
+            <Button label="Replace" variant="dark" onPress={() => replaceExtra(sheet.photo)} />
+            <Button label="Remove" variant="dark" onPress={() => removePhoto(sheet.photo)} />
+          </View>
+        ) : null}
       </Sheet>
       <Modal visible={!!cameraStep} animationType="slide" onRequestClose={() => setCameraStep(null)}>
         <View style={styles.camera}>

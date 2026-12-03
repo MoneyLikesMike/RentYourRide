@@ -38,7 +38,7 @@ export class ListingEntity {
   vehicleType: string;
 
   @Column({ type: 'jsonb', default: [] })
-  photos: Array<{ uri?: string; type?: string; slot?: string; order?: number }>;
+  photos: Array<{ uri?: string; type?: string; slot?: string | null; order?: number; cover?: boolean }>;
 
   @Column({ name: 'price_per_day', type: 'decimal', precision: 12, scale: 2 })
   pricePerDay: string;

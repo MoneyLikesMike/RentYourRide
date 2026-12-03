@@ -2,6 +2,8 @@ import { useCallback, useState } from 'react';
 import { Alert } from 'react-native';
 import { useListings } from '../context/ListingsContext';
 import { useAuth } from '../context/AuthContext';
+import { navigationRef } from '../navigation/navigationRef';
+import { setGuestIntent } from '../utils/guestIntent';
 
 /**
  * Save a list-ride wizard step to draft + API (when signed in).
@@ -16,13 +18,23 @@ export function useSaveListingStep() {
       setSaving(true);
       try {
         if (isAuthenticated && isReady) {
-          await saveRemoteListingPatch(patch, options);
-        } else {
-          setDraftListing(patch);
+          const saved = await saveRemoteListingPatch(patch, options);
+          return saved?.ok ? saved : { ok: true };
         }
-        return true;
+        setDraftListing(patch);
+        return { ok: true };
       } catch (e) {
         const status = Number(e?.status);
+        if (status === 401) {
+          setDraftListing(patch);
+          if (options.screen) {
+            setGuestIntent({ kind: 'hostStep', screen: options.screen, reason: 'list' });
+          }
+          if (navigationRef.isReady()) {
+            navigationRef.navigate('AuthScreen', { tab: 'login' });
+          }
+          return false;
+        }
         const rawMessage = typeof e?.message === 'string' ? e.message : '';
         const normalized = rawMessage.toLowerCase();
         const duplicateVin =

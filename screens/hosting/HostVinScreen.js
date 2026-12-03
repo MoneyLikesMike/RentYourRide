@@ -73,7 +73,7 @@ export default function HostVinScreen({ navigation, route }) {
       vehicleData: vehicle,
       title: vehicle ? [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') : undefined,
     };
-    const ok = await saveStep(patch);
+    const ok = await saveStep(patch, { screen: 'HostVinScreen' });
     if (ok && andContinue) navigation.navigate('HostRideDetailsScreen', { vehicleData: vehicle });
   };
 
@@ -83,6 +83,7 @@ export default function HostVinScreen({ navigation, route }) {
       step={1}
       label="Your ride"
       patch={{ draftStep: 1, vin: normalizeVin(vin), vehicleData: vehicle }}
+      resumeScreen="HostVinScreen"
       footer={(
         <Button label="Continue" disabled={!vehicle || needsTrim} loading={saving} onPress={() => save(true)} />
       )}

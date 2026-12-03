@@ -18,6 +18,7 @@ import {
 } from '../bookings/booking-date-ranges';
 import { listingTimeZone, ymdInZone } from '../bookings/booking-time';
 import { applyInstantBookTerms } from './instant-book-terms';
+import { replaceListingPhotos } from './listing-photos';
 import {
   NEW_LISTING_HOSTING_DEFAULTS,
   blockedRangesForListing,
@@ -306,7 +307,11 @@ export class ListingsService {
   async vinTaken(vin: string): Promise<boolean> {
     const normalized = vin.trim().toUpperCase();
     if (!normalized) return false;
-    const found = await this.repo.findOne({ where: { vin: normalized } });
+    const found = await this.repo
+      .createQueryBuilder('listing')
+      .where('listing.vin = :vin', { vin: normalized })
+      .andWhere('(listing.active = TRUE OR listing.published = TRUE)')
+      .getOne();
     return !!found;
   }
 
@@ -332,7 +337,7 @@ export class ListingsService {
       title: body.title || 'My vehicle',
       description: body.description ?? '',
       vehicleType: body.vehicleType || 'SEDAN',
-      photos: body.photos ?? [],
+      photos: replaceListingPhotos(body.photos ?? []),
       pricePerDay: String(body.pricePerDay ?? '40'),
       weeklyDiscount: body.weeklyDiscount ?? null,
       monthlyDiscount: body.monthlyDiscount ?? null,
@@ -388,9 +393,13 @@ export class ListingsService {
     const {
       published: _published,
       applyHostingDefaults: _defaults,
+      photos: incomingPhotos,
       ...safePatch
     } = patch;
     Object.assign(listing, safePatch);
+    if (Array.isArray(incomingPhotos)) {
+      listing.photos = replaceListingPhotos(incomingPhotos);
+    }
     if (patch.extras && typeof patch.extras === 'object') {
       listing.extras = { ...previousExtras, ...patch.extras };
     }
@@ -429,6 +438,12 @@ export class ListingsService {
     const listing = await this.findForHost(hostUserId, id);
     listing.active = false;
     listing.published = false;
+    // The VIN unique index blocks the same car from being listed again.
+    listing.vin = null;
+    if (listing.vehicleData && typeof listing.vehicleData === 'object') {
+      const { vin: _removed, ...rest } = listing.vehicleData;
+      listing.vehicleData = rest;
+    }
     await this.repo.save(listing);
     return { ok: true };
   }

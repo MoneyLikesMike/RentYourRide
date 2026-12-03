@@ -58,13 +58,14 @@ export default function HostDescribeScreen({ navigation, route }) {
       step={3}
       label="Describe it"
       patch={patch}
+      resumeScreen="HostDescribeScreen"
       footer={(
         <Button
           label="Continue"
           loading={saving}
           disabled={!description.trim()}
           onPress={async () => {
-            const ok = await saveStep({ ...patch, draftStep: 4 });
+            const ok = await saveStep({ ...patch, draftStep: 4 }, { screen: 'HostDescribeScreen' });
             if (!ok) return;
           }}
         />
@@ -74,6 +75,7 @@ export default function HostDescribeScreen({ navigation, route }) {
         <ScreenTitle title="Describe it" subtitle="What makes it great, what's included, and how handover works." />
         <View style={[styles.field, { backgroundColor: colors.fill }]}>
           <TextInput
+            accessibilityLabel="Description"
             value={description}
             onChangeText={(text) => setDescription(text.slice(0, MAX))}
             placeholder="A quiet SUV, great in winter, easy to park."
@@ -88,7 +90,14 @@ export default function HostDescribeScreen({ navigation, route }) {
           {CAR_FEATURES.map((feature) => {
             const on = features.has(feature.key);
             return (
-              <Pressable key={feature.key} onPress={() => toggle(feature.key)} style={[styles.feature, { backgroundColor: on ? colors.tinted : colors.fill, borderColor: on ? palette.teal : 'transparent' }]}>
+              <Pressable
+                key={feature.key}
+                accessibilityRole="button"
+                accessibilityLabel={FEATURE_LABELS[feature.key] || feature.label}
+                accessibilityState={{ selected: on }}
+                onPress={() => toggle(feature.key)}
+                style={[styles.feature, { backgroundColor: on ? colors.tinted : colors.fill, borderColor: on ? palette.teal : 'transparent' }]}
+              >
                 <Image source={feature.icon} style={styles.icon} />
                 <Text style={[styles.featureLabel, { color: colors.text }]}>{FEATURE_LABELS[feature.key] || feature.label}</Text>
                 {on ? <Ionicons name="checkmark-circle" size={16} color={palette.teal} /> : null}
@@ -99,12 +108,12 @@ export default function HostDescribeScreen({ navigation, route }) {
         <Text style={[styles.section, { color: colors.text }]}>Check-in instructions</Text>
         <Text style={[type.helper, { color: colors.textSecondary }]}>Where to find the ride and the keys</Text>
         <View style={[styles.field, { backgroundColor: colors.fill }]}>
-          <TextInput value={checkIn} onChangeText={setCheckIn} multiline placeholder="The ride is in spot 12. Keys are in the lockbox." placeholderTextColor={colors.textTertiary} style={[styles.input, { color: colors.text }]} />
+          <TextInput accessibilityLabel="Check-in instructions" value={checkIn} onChangeText={setCheckIn} multiline placeholder="The ride is in spot 12. Keys are in the lockbox." placeholderTextColor={colors.textTertiary} style={[styles.input, { color: colors.text }]} />
         </View>
         <Text style={[styles.section, { color: colors.text }]}>Check-out instructions</Text>
         <Text style={[type.helper, { color: colors.textSecondary }]}>Where to leave it</Text>
         <View style={[styles.field, { backgroundColor: colors.fill }]}>
-          <TextInput value={checkOut} onChangeText={setCheckOut} multiline placeholder="Leave it in the same spot and lock the keys in the box." placeholderTextColor={colors.textTertiary} style={[styles.input, { color: colors.text }]} />
+          <TextInput accessibilityLabel="Check-out instructions" value={checkOut} onChangeText={setCheckOut} multiline placeholder="Leave it in the same spot and lock the keys in the box." placeholderTextColor={colors.textTertiary} style={[styles.input, { color: colors.text }]} />
         </View>
         <Text style={[styles.note, { color: colors.textSecondary }]}>Guests see check-in and check-out instructions after you accept, and again on the day of the trip.</Text>
       </ScrollView>

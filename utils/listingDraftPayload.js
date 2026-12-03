@@ -39,7 +39,14 @@ export function draftToListingBody(draft) {
     title: draft.title || 'My vehicle',
     description: draft.description ?? '',
     vehicleType: draft.vehicleType || 'SEDAN',
-    photos: draft.photos ?? [],
+    photos: (Array.isArray(draft.photos) ? draft.photos : [])
+      .filter((photo) => photo && typeof photo === 'object' && photo.type !== 'video' && photo.uri)
+      .map((photo, index) => ({
+        uri: photo.uri,
+        slot: photo.slot || null,
+        order: photo.order ?? index,
+        cover: photo.cover === true,
+      })),
     pricePerDay: draft.pricePerDay != null && draft.pricePerDay !== '' ? Number(draft.pricePerDay) : 40,
     weeklyDiscount: draft.weeklyDiscount ?? null,
     monthlyDiscount: draft.monthlyDiscount ?? null,

@@ -81,13 +81,14 @@ export default function HostRideDetailsScreen({ navigation, route }) {
       step={1}
       label="Your ride"
       patch={patch()}
+      resumeScreen="HostRideDetailsScreen"
       footer={(
         <Button
           label="Continue"
           disabled={!ready}
           loading={saving}
           onPress={async () => {
-            const ok = await saveStep({ ...patch(), draftStep: 2 });
+            const ok = await saveStep({ ...patch(), draftStep: 2 }, { screen: 'HostRideDetailsScreen' });
             if (ok) navigation.navigate('HostPhotosScreen');
           }}
         />
@@ -100,7 +101,7 @@ export default function HostRideDetailsScreen({ navigation, route }) {
           {TYPES.map(([label, value, icon]) => {
             const on = rideType === value;
             return (
-              <Pressable key={value} onPress={() => setRideType(value)} style={[styles.type, { backgroundColor: on ? colors.tinted : colors.fill, borderColor: on ? palette.teal : 'transparent' }]}>
+              <Pressable key={value} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }} onPress={() => setRideType(value)} style={[styles.type, { backgroundColor: on ? colors.tinted : colors.fill, borderColor: on ? palette.teal : 'transparent' }]}>
                 <Image source={icon} style={styles.typeIcon} />
                 <Text style={[styles.typeLabel, { color: colors.text }]}>{label}</Text>
               </Pressable>
@@ -110,7 +111,7 @@ export default function HostRideDetailsScreen({ navigation, route }) {
         <Text style={[styles.label, { color: colors.text }]}>Transmission</Text>
         <View style={[styles.segment, { backgroundColor: colors.fill }]}>
           {['Automatic', 'Manual'].map((item) => (
-            <Pressable key={item} onPress={() => setTransmission(item)} style={[styles.segmentItem, transmission === item && { backgroundColor: palette.teal }]}>
+            <Pressable key={item} accessibilityRole="button" accessibilityLabel={item} accessibilityState={{ selected: transmission === item }} onPress={() => setTransmission(item)} style={[styles.segmentItem, transmission === item && { backgroundColor: palette.teal }]}>
               <Text style={[styles.segmentText, { color: transmission === item ? palette.white : colors.text }]}>{item}</Text>
             </Pressable>
           ))}
@@ -124,7 +125,7 @@ export default function HostRideDetailsScreen({ navigation, route }) {
         <Text style={[styles.label, { color: colors.text }]}>Colour</Text>
         <View style={styles.colours}>
           {COLOURS.map(([name, swatch]) => (
-            <Pressable key={name} onPress={() => setColor(name)} style={styles.colour}>
+            <Pressable key={name} accessibilityRole="button" accessibilityLabel={`${name} colour`} accessibilityState={{ selected: color === name }} onPress={() => setColor(name)} style={styles.colour}>
               <View style={[styles.swatch, {
                 backgroundColor: swatch,
                 borderColor: color === name ? palette.teal : name === 'Black' && colors.background === palette.nightRoad ? '#E7EEEE' : colors.separator,
@@ -141,7 +142,7 @@ export default function HostRideDetailsScreen({ navigation, route }) {
             <Chip key={item} label={item} selected={odometer === item} onPress={() => setOdometer(item)} />
           ))}
         </View>
-        <Pressable onPress={() => setNeverSalvage((value) => !value)} style={styles.checkRow}>
+        <Pressable accessibilityRole="checkbox" accessibilityLabel="It has never had a salvage or rebuilt title." accessibilityState={{ checked: neverSalvage }} onPress={() => setNeverSalvage((value) => !value)} style={styles.checkRow}>
           <View style={[styles.box, { borderColor: palette.teal, backgroundColor: neverSalvage ? palette.teal : 'transparent' }]}>
             {neverSalvage ? <Text style={styles.tick}>✓</Text> : null}
           </View>

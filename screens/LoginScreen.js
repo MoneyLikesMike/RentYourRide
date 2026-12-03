@@ -15,6 +15,7 @@ import { useRiseIn } from '../components/ui/useRiseIn';
 import { fonts, spacing, useThemeColors } from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
 import { navigationRef, resetToMainTabs } from '../navigation/navigationRef';
+import { peekGuestIntent } from '../utils/guestIntent';
 import { signupRoute } from '../navigation/signupRoute';
 import { ApiError } from '../services/authApi';
 
@@ -65,6 +66,10 @@ export default function LoginScreen() {
           'Account restored',
           'Signing in cancelled your scheduled account deletion. Your account is active again.',
         );
+      }
+      if (peekGuestIntent()?.kind === 'hostStep') {
+        resetToMainTabs();
+        return;
       }
       const next = signupRoute(data?.user);
       if (next === 'phone' && navigationRef.isReady()) {

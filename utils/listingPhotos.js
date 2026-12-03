@@ -34,6 +34,7 @@ export function normalizeListingMedia(photo) {
     ...(photo.mimeType ? { mimeType: photo.mimeType } : {}),
     ...(photo.slot ? { slot: photo.slot } : {}),
     ...(photo.order != null ? { order: photo.order } : {}),
+    ...(photo.cover === true ? { cover: true } : { cover: false }),
     ...(photo.durationSec != null ? { durationSec: photo.durationSec } : {}),
   };
 }
@@ -50,7 +51,7 @@ export function listingPhotoUrls(photos) {
 function firstStillPhoto(photos) {
   if (!Array.isArray(photos) || !photos.length) return null;
   const images = photos.filter((p) => !isListingVideo(p));
-  return images[0] || photos[0];
+  return images.find((photo) => photo && typeof photo === 'object' && photo.cover) || images[0] || photos[0];
 }
 
 /** Prefer first image for cards/covers so video URIs are not used as static Image sources. */
@@ -135,6 +136,7 @@ export async function syncListingPhotos(listingId, photos) {
         ...(normalized.thumbnailUri ? { thumbnailUri: normalized.thumbnailUri } : {}),
         ...(normalized.slot ? { slot: normalized.slot } : {}),
         ...(normalized.order != null ? { order: normalized.order } : {}),
+        cover: normalized.cover === true,
         ...(normalized.durationSec != null ? { durationSec: normalized.durationSec } : {}),
       });
     } catch (err) {

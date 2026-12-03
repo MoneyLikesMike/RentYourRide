@@ -14,6 +14,7 @@ import { honestHostRating } from '../common/listing-rating';
 import { ListingEntity } from '../entities/listing.entity';
 import { UserEntity } from '../entities/user.entity';
 import { listingTimeZone } from '../bookings/booking-time';
+import { orderPhotosForGuests } from './listing-photos';
 
 /** Nested vehicleData keys safe for public browse. */
 export const PUBLIC_VEHICLE_DATA_KEYS = [
@@ -129,7 +130,7 @@ export function toPublicListingDto(listing: ListingEntity): PublicListingDto {
     title: listing.title,
     description: listing.description ?? '',
     vehicleType: listing.vehicleType,
-    photos: listing.photos ?? [],
+    photos: orderPhotosForGuests(listing.photos),
     pricePerDay: Number(listing.pricePerDay),
     weeklyDiscount: listing.weeklyDiscount ?? '',
     monthlyDiscount: listing.monthlyDiscount ?? '',
