@@ -480,7 +480,13 @@ export class ListingsService {
     }
     const listing = await this.findForHost(hostUserId, id);
     listing.published = published;
-    if (published) listing.active = true;
+    if (published) {
+      listing.active = true;
+      listing.draftStep = null;
+      listing.snoozedUntil = null;
+    } else {
+      listing.active = false;
+    }
     await this.repo.save(listing);
     if (published) {
       try {
@@ -553,7 +559,7 @@ export class ListingsService {
         month,
         todayYmd: ymdInZone(Date.now(), tz),
         price: Number(listing.pricePerDay) || null,
-        dailyPrices: listing.smartPricing?.enabled ? listing.dailyPrices : null,
+        dailyPrices: this.normalizeSmartPricing(listing)?.enabled ? listing.dailyPrices : null,
         trips,
       }),
     };
@@ -668,8 +674,30 @@ export class ListingsService {
     }).map((row) => Number(row.pricePerDay));
   }
 
+  private normalizeSmartPricing(listing: ListingEntity) {
+    const raw = listing.smartPricing as unknown;
+    if (raw == null) return null;
+    if (raw === true) {
+      listing.smartPricing = { enabled: true, belowPct: 10, minDaily: null, maxDaily: null };
+      return listing.smartPricing;
+    }
+    if (raw === false) {
+      listing.smartPricing = { enabled: false, belowPct: 10, minDaily: null, maxDaily: null };
+      return listing.smartPricing;
+    }
+    if (typeof raw === 'object' && raw && typeof (raw as { enabled?: unknown }).enabled === 'boolean') {
+      return listing.smartPricing;
+    }
+    listing.smartPricing = { enabled: true, belowPct: 10, minDaily: null, maxDaily: null };
+    return listing.smartPricing;
+  }
+
   private async refreshSmartPrices(listing: ListingEntity) {
-    if (!listing.smartPricing?.enabled) return;
+    const smart = this.normalizeSmartPricing(listing);
+    if (!smart?.enabled) {
+      listing.dailyPrices = null;
+      return;
+    }
     const hostPrice = Number(listing.pricePerDay) || 40;
     const year = Number((listing.vehicleData as { year?: unknown } | null)?.year);
     const prices = await this.comparablePrices(
@@ -679,15 +707,14 @@ export class ListingsService {
       listing.id,
     );
     const suggestion = suggestionFromPrices(prices, hostPrice);
-    const below = listing.smartPricing.belowPct === 5 || listing.smartPricing.belowPct === 15
-      ? listing.smartPricing.belowPct
-      : 10;
-    const minDaily = listing.smartPricing.minDaily ?? suggestion.rangeLow;
-    const maxDaily = listing.smartPricing.maxDaily ?? suggestion.rangeHigh;
+    const below = smart.belowPct === 5 || smart.belowPct === 15 ? smart.belowPct : 10;
+    const minDaily = smart.minDaily ?? Math.round(hostPrice * 0.75);
+    const maxDaily = smart.maxDaily ?? Math.round(hostPrice * 1.5);
     const today = ymdInZone(Date.now(), listingTimeZone(listing));
+    // Guest-facing day prices use the host's saved pricePerDay as the counter base.
     listing.dailyPrices = dailyPriceMap({
       dates: nextDates(today, 60),
-      rateBase: suggestion.rateBase,
+      rateBase: hostPrice,
       applyBelow: suggestion.applyBelow,
       belowPct: below,
       minDaily,

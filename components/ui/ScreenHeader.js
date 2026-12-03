@@ -16,11 +16,18 @@ export default function ScreenHeader({
   const colors = useThemeColors();
 
   return (
-    <View style={[styles.wrap, { paddingTop: insets.top }]}>
-      <View style={styles.row}>
+    <View style={[styles.wrap, { paddingTop: insets.top }]} accessible={false}>
+      <View style={styles.row} accessible={false}>
         <IconButton icon={icon} onPress={onBack} accessibilityLabel={accessibilityLabel} />
         {title ? (
-          <Text style={[styles.title, { color: colors.text }]} pointerEvents="none">{title}</Text>
+          <Text
+            style={[styles.title, { color: colors.text }]}
+            pointerEvents="none"
+            accessible
+            accessibilityRole="header"
+          >
+            {title}
+          </Text>
         ) : null}
       </View>
     </View>
@@ -34,12 +41,17 @@ const styles = StyleSheet.create({
   row: {
     height: 44,
     justifyContent: 'center',
+    alignItems: 'flex-start',
   },
   title: {
     position: 'absolute',
     left: 48,
     right: 48,
+    top: 0,
+    bottom: 0,
     textAlign: 'center',
+    textAlignVertical: 'center',
+    lineHeight: 44,
     fontFamily: fonts.heavy,
     fontSize: 16,
   },

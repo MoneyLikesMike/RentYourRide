@@ -16,6 +16,7 @@ import { deviceTimeZone, formatZoneWhen } from '../../utils/guestPickupTimes';
 import { navigateRootStack } from '../../utils/navigateRootStack';
 import { rideLabel } from '../../utils/rideLabel';
 import { getHostNetEarnings } from '../../utils/hostBookingEarnings';
+import { listingPriceSummary, listingStatus, listingStatusLabel } from '../../utils/listingStatus';
 import { startListRideFlow } from '../../utils/verificationGates';
 
 const NEXT_STEP = [
@@ -37,22 +38,7 @@ function untilLabel(value) {
 }
 
 function priceLine(listing) {
-  const prices = listing?.dailyPrices && typeof listing.dailyPrices === 'object'
-    ? Object.values(listing.dailyPrices).map(Number).filter((value) => value > 0)
-    : [];
-  if (listing?.smartPricing && prices.length) {
-    const min = Math.round(Math.min(...prices));
-    const max = Math.round(Math.max(...prices));
-    return min === max ? `Smart price · $${min} a day` : `Smart price · $${min}–$${max} a day`;
-  }
-  const daily = Number(listing?.pricePerDay);
-  return Number.isFinite(daily) && daily > 0 ? `$${Math.round(daily)} a day` : 'Set a price';
-}
-
-function statusOf(listing) {
-  if (listing?.published === true && listing?.snoozedUntil) return 'snoozed';
-  if (listing?.published === true && listing?.active !== false) return 'listed';
-  return 'draft';
+  return listingPriceSummary(listing);
 }
 
 export default function YourRidesScreen({ navigation }) {
@@ -107,7 +93,7 @@ export default function YourRidesScreen({ navigation }) {
   };
 
   const openRide = (listing) => {
-    if (statusOf(listing) === 'draft') {
+    if (listingStatus(listing) === 'draft') {
       openDraft(listing);
       return;
     }
@@ -127,7 +113,7 @@ export default function YourRidesScreen({ navigation }) {
         <Text style={[styles.title, { color: colors.text }]}>Your rides</Text>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Earnings, payouts and the rides guests can book.</Text>
         {banner ? (
-          <Pressable accessibilityRole="button" onPress={() => navigateRootStack(navigation, 'GetPaidStack', { screen: 'HostPayoutMoreScreen' })} style={[styles.banner, { backgroundColor: colors.warningTint }]}>
+          <Pressable accessibilityRole="button" onPress={() => navigation.navigate('GetPaidLandingScreen')} style={[styles.banner, { backgroundColor: colors.warningTint }]}>
             <Text style={[styles.bannerText, { color: colors.text }]}>{banner}</Text>
           </Pressable>
         ) : null}
@@ -135,12 +121,12 @@ export default function YourRidesScreen({ navigation }) {
           <Text style={styles.earnLabel}>{`Earned in ${monthName}`}</Text>
           <Text style={styles.earnAmount}>{`$${earned.toFixed(2)}`}</Text>
           <Text style={styles.earnMeta}>{`${trips} trip${trips === 1 ? '' : 's'}`}</Text>
-          <Pressable accessibilityRole="button" onPress={() => navigation.getParent()?.navigate('RentalManagerScreen', { screen: 'PayoutsDashboardScreen' })}>
+          <Pressable accessibilityRole="button" onPress={() => navigation.navigate('PayoutsDashboardScreen')}>
             <Text style={styles.payouts}>Payouts</Text>
           </Pressable>
         </View>
         {listings.map((listing) => {
-          const status = statusOf(listing);
+          const status = listingStatus(listing);
           const photo = listingCardUri(listing.photos);
           const done = Math.min(8, Number(listing.draftStep) || 0);
           return (
@@ -164,12 +150,12 @@ export default function YourRidesScreen({ navigation }) {
                     <Text style={[styles.meta, { color: colors.textSecondary }]}>{`${done} of 8 steps done · Continue`}</Text>
                   </View>
                 ) : (
-                  <View style={[styles.pill, { backgroundColor: status === 'snoozed' ? colors.warningTint : colors.tinted }]}>
+                  <View style={[styles.pill, { backgroundColor: status === 'snoozed' ? colors.warningTint : status === 'unpublished' ? colors.fill : colors.tinted }]}>
                     {status === 'listed' && listing.instantBooking ? <Ionicons name="flash" size={14} color={palette.teal} /> : null}
-                    <Text style={[styles.chip, { color: status === 'snoozed' ? colors.text : palette.deepTeal }]}>
+                    <Text style={[styles.chip, { color: status === 'snoozed' || status === 'unpublished' ? colors.text : palette.deepTeal }]}>
                       {status === 'snoozed'
                         ? `Snoozed until ${untilLabel(listing.snoozedUntil)}`
-                        : listing.instantBooking ? 'Listed · Instant book' : 'Listed'}
+                        : listingStatusLabel(listing)}
                     </Text>
                   </View>
                 )}

@@ -37,6 +37,7 @@ import { isRemoteListingId } from '../utils/listingId';
 import { ensureIdentityVerified } from '../utils/verificationGates';
 import { rideLabel } from '../utils/rideLabel';
 import { extraChips, pickupHoursLine } from '../utils/hostTripCopy';
+import { listingStatus } from '../utils/listingStatus';
 import {
   bookingOverlapsListingBlocks,
   resolveListingCalendarData,
@@ -199,6 +200,7 @@ export default function VehicleDetailScreen({ navigation, route }) {
     const live = listings.find((l) => String(l.id) === String(id));
     return { ...routeListing, ...(live || {}), ...(fetchedListing || {}) };
   }, [routeListing, listings, fetchedListing]);
+  const publishedPreview = previewing && (listingStatus(listing) === 'listed' || listingStatus(listing) === 'snoozed');
   const listingIdentityKey = useMemo(
     () =>
       listing?.id != null && listing.id !== ''
@@ -534,7 +536,7 @@ export default function VehicleDetailScreen({ navigation, route }) {
         >
           <Ionicons name="share-outline" size={18} color={iconColor(onPhoto)} />
         </Pressable>
-        {listing?.id != null && listing.id !== '' ? (
+        {!previewing && listing?.id != null && listing.id !== '' ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={favorited ? 'Remove from saved' : 'Save ride'}
@@ -845,44 +847,48 @@ export default function VehicleDetailScreen({ navigation, route }) {
             </View>
           ) : null}
 
-          <View style={styles.sectionHead}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Pickup hours</Text>
-            {previewing ? <Text style={styles.editLink} onPress={() => { beginEditListing(route.params?.listingId || listing.id); navigation.navigate('HostHoursScreen', { listingId: route.params?.listingId || listing.id, edit: true }); }}>Edit</Text> : null}
-          </View>
-          <Text style={[styles.about, { color: colors.textSecondary }]}>{pickupHoursLine(listing)}</Text>
-
-          <View style={styles.sectionHead}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Pickup & drop-off</Text>
-            {previewing ? <Text style={styles.editLink} onPress={() => { beginEditListing(route.params?.listingId || listing.id); navigation.navigate('HostHoursScreen', { listingId: route.params?.listingId || listing.id, edit: true }); }}>Edit</Text> : null}
-          </View>
-          <View style={styles.mapWrap}>
-            <MapView
-              key={listingIdentityKey}
-              provider={MAP_PROVIDER}
-              style={styles.map}
-              userInterfaceStyle={night ? 'dark' : 'light'}
-              initialRegion={initialMapRegion}
-              showsUserLocation={false}
-              scrollEnabled={false}
-              zoomEnabled={false}
-              pitchEnabled={false}
-              rotateEnabled={false}
-            >
-              <Circle
-                center={{ latitude: mapLatitude, longitude: mapLongitude }}
-                radius={350}
-                strokeColor={palette.teal}
-                fillColor="rgba(58, 175, 169, 0.18)"
-                strokeWidth={2}
-              />
-            </MapView>
-            <View style={styles.mapChip}>
-              <Text style={[styles.mapChipText, { color: night ? palette.white : palette.nightRoad }]}>{cityBadgeLabel}</Text>
+          <View style={styles.sectionBlock}>
+            <View style={styles.sectionHead}>
+              <Text style={[styles.sectionTitle, styles.sectionTitleFlush, { color: colors.text }]}>Pickup hours</Text>
+              {previewing ? <Text style={[styles.editLink, styles.sectionTitleFlush]} onPress={() => { beginEditListing(route.params?.listingId || listing.id); navigation.navigate('HostHoursScreen', { listingId: route.params?.listingId || listing.id, edit: true }); }}>Edit</Text> : null}
             </View>
+            <Text style={[styles.about, { color: colors.textSecondary }]}>{pickupHoursLine(listing)}</Text>
           </View>
-          <Text style={[styles.mapNote, { color: colors.textSecondary }]}>
-            You'll get the exact address once your booking is confirmed.
-          </Text>
+
+          <View style={styles.sectionBlock}>
+            <View style={styles.sectionHead}>
+              <Text style={[styles.sectionTitle, styles.sectionTitleFlush, { color: colors.text }]}>Pickup & drop-off</Text>
+              {previewing ? <Text style={[styles.editLink, styles.sectionTitleFlush]} onPress={() => { beginEditListing(route.params?.listingId || listing.id); navigation.navigate('HostHoursScreen', { listingId: route.params?.listingId || listing.id, edit: true }); }}>Edit</Text> : null}
+            </View>
+            <View style={styles.mapWrap}>
+              <MapView
+                key={listingIdentityKey}
+                provider={MAP_PROVIDER}
+                style={styles.map}
+                userInterfaceStyle={night ? 'dark' : 'light'}
+                initialRegion={initialMapRegion}
+                showsUserLocation={false}
+                scrollEnabled={false}
+                zoomEnabled={false}
+                pitchEnabled={false}
+                rotateEnabled={false}
+              >
+                <Circle
+                  center={{ latitude: mapLatitude, longitude: mapLongitude }}
+                  radius={350}
+                  strokeColor={palette.teal}
+                  fillColor="rgba(58, 175, 169, 0.18)"
+                  strokeWidth={2}
+                />
+              </MapView>
+              <View style={styles.mapChip}>
+                <Text style={[styles.mapChipText, { color: night ? palette.white : palette.nightRoad }]}>{cityBadgeLabel}</Text>
+              </View>
+            </View>
+            <Text style={[styles.mapNote, { color: colors.textSecondary }]}>
+              You'll get the exact address once your booking is confirmed.
+            </Text>
+          </View>
         </View>
       </Animated.ScrollView>
 
@@ -931,8 +937,8 @@ export default function VehicleDetailScreen({ navigation, route }) {
         </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={previewing ? 'Publish' : 'Continue'}
-          onPress={previewing ? async () => {
+          accessibilityLabel={publishedPreview ? 'Done' : previewing ? 'Publish' : 'Continue'}
+          onPress={publishedPreview ? () => navigation.goBack() : previewing ? async () => {
             const ok = await ensureIdentityVerified(navigation, { alertTitle: 'Verify your account to list' });
             if (!ok) return;
             const published = await hostPublishListing(route.params?.listingId || listing.id);
@@ -940,7 +946,7 @@ export default function VehicleDetailScreen({ navigation, route }) {
           } : proceedToCheckout}
           style={styles.continueBtn}
         >
-          <Text maxFontSizeMultiplier={1.2} style={styles.continueLabel}>{previewing ? 'Publish' : 'Continue'}</Text>
+          <Text maxFontSizeMultiplier={1.2} style={styles.continueLabel}>{publishedPreview ? 'Done' : previewing ? 'Publish' : 'Continue'}</Text>
         </Pressable>
       </View>
     </View>
@@ -1043,6 +1049,8 @@ const styles = StyleSheet.create({
   hostInitial: { alignItems: 'center', justifyContent: 'center' },
   hostInitialText: { fontFamily: fonts.heavy, fontSize: 20, color: palette.teal },
   sectionTitle: { fontFamily: fonts.heavy, fontSize: 18, marginBottom: 12 },
+  sectionTitleFlush: { marginBottom: 0 },
+  sectionBlock: { gap: 8 },
   sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   editLink: { fontFamily: fonts.heavy, fontSize: 15, color: palette.teal, marginBottom: 12 },
   previewPill: { position: 'absolute', top: 110, alignSelf: 'center', backgroundColor: palette.yellow, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },

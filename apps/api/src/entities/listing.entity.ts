@@ -13,6 +13,7 @@ import { honestHostRating } from '../common/listing-rating';
 import { UserEntity } from './user.entity';
 import { listingTimeZone } from '../bookings/booking-time';
 import { listingDisplayTitle } from '../listings/listing-display-title';
+import { listingStatus, normalizeSmartPricingDto } from '../listings/listing-status';
 
 @Entity('listings')
 export class ListingEntity {
@@ -212,8 +213,9 @@ export class ListingEntity {
       licenseProvince: this.licenseProvince ?? undefined,
       vehicleData: this.vehicleData ?? undefined,
       hostUserId: this.hostUserId,
-      smartPricing: this.smartPricing ?? null,
+      smartPricing: normalizeSmartPricingDto(this.smartPricing),
       dailyPrices: this.dailyPrices ?? null,
+      status: listingStatus(this),
       hours: this.hours ?? null,
       noticeMinutes: this.noticeMinutes ?? null,
       turnoverMinutes: this.turnoverMinutes ?? null,

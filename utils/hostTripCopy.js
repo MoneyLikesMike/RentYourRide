@@ -180,20 +180,4 @@ export function extraChips(listing) {
   return chips;
 }
 
-export function priceSummary(listing) {
-  const prices = listing?.dailyPrices && typeof listing.dailyPrices === 'object'
-    ? Object.values(listing.dailyPrices).map(Number).filter((value) => value > 0)
-    : [];
-  const smart = listing?.smartPricing?.enabled !== false && listing?.smartPricing;
-  if (smart && prices.length) {
-    const min = Math.round(Math.min(...prices));
-    const max = Math.round(Math.max(...prices));
-    return min === max ? `Smart pricing · $${min} a day` : `Smart pricing · $${min}–$${max} a day`;
-  }
-  const bounds = listing?.smartPricing;
-  if (smart && Number(bounds?.minDaily) > 0 && Number(bounds?.maxDaily) > 0) {
-    return `Smart pricing · $${Math.round(bounds.minDaily)}–$${Math.round(bounds.maxDaily)} a day`;
-  }
-  const daily = Number(listing?.pricePerDay);
-  return daily > 0 ? `$${Math.round(daily)} a day` : 'Set a price';
-}
+export { listingPriceSummary as priceSummary } from './listingStatus';

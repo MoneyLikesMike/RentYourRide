@@ -90,6 +90,26 @@ export default function MonthCalendar({
   );
 }
 
+function dayAccessibilityLabel(date, { blocked, price, trip, split, past }) {
+  const [year, month, day] = date.split('-').map(Number);
+  const when = new Date(year, month - 1, day);
+  const weekday = when.toLocaleDateString('en-CA', { weekday: 'long' });
+  const monthLong = when.toLocaleDateString('en-CA', { month: 'long' });
+  const head = `${weekday}, ${monthLong} ${day}`;
+  if (past) return `${head}, past`;
+  if (split) {
+    const names = [split.returningName, split.nextName].filter(Boolean).join(' and ');
+    return names ? `${head}, booked by ${names}` : `${head}, booked`;
+  }
+  if (trip) {
+    const name = trip.guestFirstName || 'a guest';
+    return `${head}, booked by ${name}`;
+  }
+  if (blocked) return `${head}, blocked`;
+  if (price != null) return `${head}, $${price}, open`;
+  return `${head}, open`;
+}
+
 function DayCell({
   date,
   col,
@@ -128,7 +148,7 @@ function DayCell({
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : 'text'}
-      accessibilityLabel={date}
+      accessibilityLabel={dayAccessibilityLabel(date, { blocked, price, trip, split, past })}
       disabled={!onPress}
       onPress={onPress}
       style={[
@@ -299,6 +319,7 @@ function splitOn(date, trips, night = false) {
   return {
     returning: back.fill,
     returningInk: back.ink,
+    returningName: returning.guestFirstName,
     next: onward.fill,
     nextInk: onward.ink,
     nextName: next.guestFirstName,

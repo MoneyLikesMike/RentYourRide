@@ -78,6 +78,11 @@ import RentalHistoryScreen from '../screens/RentalHistoryScreen';
 import PayoutsDashboardScreen from '../screens/PayoutsDashboardScreen';
 import PayoutEmptyStateScreen from '../screens/PayoutEmptyStateScreen';
 import GetPaidStack from './GetPaidStack';
+import HostPayoutBankScreen from '../screens/hosting/HostPayoutBankScreen';
+import HostPayoutDetailsScreen from '../screens/hosting/HostPayoutDetailsScreen';
+import HostPayoutMoreScreen from '../screens/hosting/HostPayoutMoreScreen';
+import HostPayoutReadyScreen from '../screens/hosting/HostPayoutReadyScreen';
+import HostPayoutStartScreen from '../screens/hosting/HostPayoutStartScreen';
 import EmptyVehicleSearchScreen from '../screens/EmptyVehicleSearchScreen';
 import SearchResultsScreen from '../screens/SearchResultsScreen';
 import ListRideStack from './ListRideStack';
@@ -129,6 +134,12 @@ function ProfileStack() {
       <ProfileStackNav.Screen name="FavouritesScreen" component={FavouritesScreen} />
       <ProfileStackNav.Screen name="ListingsScreen" component={ListingsScreen} />
       <ProfileStackNav.Screen name="YourRidesScreen" component={YourRidesScreen} />
+      <ProfileStackNav.Screen name="PayoutsDashboardScreen" component={PayoutsDashboardScreen} />
+      <ProfileStackNav.Screen name="GetPaidLandingScreen" component={HostPayoutStartScreen} />
+      <ProfileStackNav.Screen name="HostPayoutDetailsScreen" component={HostPayoutDetailsScreen} />
+      <ProfileStackNav.Screen name="HostPayoutBankScreen" component={HostPayoutBankScreen} />
+      <ProfileStackNav.Screen name="HostPayoutReadyScreen" component={HostPayoutReadyScreen} />
+      <ProfileStackNav.Screen name="HostPayoutMoreScreen" component={HostPayoutMoreScreen} />
       <ProfileStackNav.Screen name="ReferralsCreditsScreen" component={ReferralsCreditsScreen} />
       <ProfileStackNav.Screen name="InviteFriendScreen" component={InviteFriendScreen} />
       <ProfileStackNav.Screen name="ReferHostScreen" component={ReferHostScreen} />
@@ -337,12 +348,15 @@ export default function AppNavigator() {
           return;
         }
         if (path === '/payouts' || path.endsWith('/payouts')) {
-          // Start routes to Ready / Details / More from live Stripe status.
+          // Payouts live on the Profile stack so Back returns to Your rides / Profile.
           const screen = parsed.searchParams.get('screen') || 'GetPaidLandingScreen';
-          navigationRef.navigate('GetPaidStack', {
-            screen,
+          navigationRef.navigate('MainTabs', {
+            screen: 'ProfileScreen',
             params: {
-              tick: parsed.searchParams.get('tick') || String(Date.now()),
+              screen,
+              params: {
+                tick: parsed.searchParams.get('tick') || String(Date.now()),
+              },
             },
           });
           return;

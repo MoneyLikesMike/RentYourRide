@@ -8,12 +8,13 @@ import { HostingScroll } from '../../components/ui/HostingScroll';
 import Sheet from '../../components/ui/Sheet';
 import { fonts, palette, radius, shadow, useThemeColors } from '../../constants/theme';
 import { useListings } from '../../context/ListingsContext';
-import { hostDeleteListing, hostPatchListing, hostPreviewListing } from '../../services/listingsApi';
+import { hostDeleteListing, hostPatchListing, hostPreviewListing, hostPublishListing, hostUnpublishListing } from '../../services/listingsApi';
 import { listBookings } from '../../services/bookingsApi';
 import { rideLabel } from '../../utils/rideLabel';
 import { formatListingVehicleType, formatVinBodyStyle } from '../../utils/listingCardMeta';
 import { listingCardUri } from '../../utils/listingPhotos';
 import { extraChips, pickupHoursLine, priceSummary } from '../../utils/hostTripCopy';
+import { listingStatus, listingStatusLabel } from '../../utils/listingStatus';
 import { deviceTimeZone, formatZoneWhen } from '../../utils/guestPickupTimes';
 
 function plusDays(days) {
@@ -33,11 +34,11 @@ function daysBookedThisMonth(rows, listingId) {
   const now = new Date();
   const month = now.getMonth();
   const year = now.getFullYear();
-  const skip = new Set(['cancelled', 'declined']);
+  const count = new Set(['confirmed', 'active', 'completed']);
   const seen = new Set();
   (Array.isArray(rows) ? rows : []).forEach((booking) => {
     if (String(booking.listingId) !== String(listingId)) return;
-    if (skip.has(String(booking.status || ''))) return;
+    if (!count.has(String(booking.status || ''))) return;
     const start = Number(booking.bookingDates?.start);
     const end = Number(booking.bookingDates?.end);
     if (!start || !end) return;
@@ -66,7 +67,8 @@ export default function ManageRideScreen({ navigation, route }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [bookedDays, setBookedDays] = useState(0);
-  const snoozed = !!listing?.snoozedUntil;
+  const status = listingStatus(listing);
+  const snoozed = status === 'snoozed';
 
   useFocusEffect(useCallback(() => {
     refreshMyListingsFromApi();
@@ -87,6 +89,20 @@ export default function ManageRideScreen({ navigation, route }) {
       setSnooze(false);
     } catch (err) {
       setError(err?.message || 'Could not update snooze.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const setPublished = async (published) => {
+    setBusy(true);
+    setError('');
+    try {
+      if (published) await hostPublishListing(listingId);
+      else await hostUnpublishListing(listingId);
+      await refreshMyListingsFromApi();
+    } catch (err) {
+      setError(err?.message || 'Could not update listing.');
     } finally {
       setBusy(false);
     }
@@ -175,19 +191,40 @@ export default function ManageRideScreen({ navigation, route }) {
         </View>
         <Text style={[styles.name, { color: colors.text }]}>{rideLabel(listing)}</Text>
         <View style={[styles.card, { backgroundColor: colors.surface }, night ? null : shadow.card]}>
-          <View style={styles.switchRow}>
-            <Pressable accessibilityRole="button" onPress={() => (snoozed ? setSnoozedUntil(null) : null)} style={[styles.switch, { backgroundColor: snoozed ? colors.fill : colors.tinted }]}>
-              <Text style={[styles.switchText, { color: colors.text }]}>Listed</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={() => (snoozed ? null : setSnooze(true))} style={[styles.switch, { backgroundColor: snoozed ? colors.tinted : colors.fill }]}>
-              <Text style={[styles.switchText, { color: colors.text }]}>Snoozed</Text>
-            </Pressable>
-          </View>
-          <Text style={[styles.body, { color: colors.textSecondary }]}>
-            {snoozed
-              ? `Hidden from search until ${untilLabel(listing.snoozedUntil)}. Existing trips stay booked.`
-              : 'Guests can find and book it.'}
-          </Text>
+          {status === 'unpublished' || status === 'draft' ? (
+            <>
+              <View style={[styles.switch, { backgroundColor: colors.fill, alignSelf: 'stretch' }]}>
+                <Text style={[styles.switchText, { color: colors.text }]}>{listingStatusLabel(listing, { instantBook: false })}</Text>
+              </View>
+              <Text style={[styles.body, { color: colors.textSecondary }]}>
+                {status === 'draft' ? 'Finish listing this ride before guests can find it.' : 'Hidden from search. Existing trips stay booked.'}
+              </Text>
+              {status === 'unpublished' ? (
+                <Button label="Publish" onPress={() => setPublished(true)} loading={busy} />
+              ) : null}
+            </>
+          ) : (
+            <>
+              <View style={styles.switchRow}>
+                <Pressable accessibilityRole="button" onPress={() => (snoozed ? setSnoozedUntil(null) : null)} style={[styles.switch, { backgroundColor: snoozed ? colors.fill : colors.tinted }]}>
+                  <Text style={[styles.switchText, { color: colors.text }]}>Listed</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" onPress={() => (snoozed ? null : setSnooze(true))} style={[styles.switch, { backgroundColor: snoozed ? colors.tinted : colors.fill }]}>
+                  <Text style={[styles.switchText, { color: colors.text }]}>Snoozed</Text>
+                </Pressable>
+              </View>
+              <Text style={[styles.body, { color: colors.textSecondary }]}>
+                {snoozed
+                  ? `Hidden from search until ${untilLabel(listing.snoozedUntil)}. Existing trips stay booked.`
+                  : 'Guests can find and book it.'}
+              </Text>
+              {status === 'listed' ? (
+                <Pressable accessibilityRole="button" onPress={() => setPublished(false)} disabled={busy}>
+                  <Text style={[styles.body, { color: palette.error }]}>Unpublish</Text>
+                </Pressable>
+              ) : null}
+            </>
+          )}
         </View>
         <View style={styles.stats}>
           {[
@@ -237,7 +274,7 @@ const styles = StyleSheet.create({
   hero: { height: 240 },
   heroPhoto: { width: '100%', height: 240, alignItems: 'center', justifyContent: 'center' },
   mint: { backgroundColor: palette.mint },
-  float: { position: 'absolute', width: 36, height: 36, borderRadius: 18, backgroundColor: palette.white, alignItems: 'center', justifyContent: 'center' },
+  float: { position: 'absolute', width: 40, height: 40, borderRadius: 20, backgroundColor: palette.white, alignItems: 'center', justifyContent: 'center', zIndex: 2 },
   name: { fontFamily: fonts.display, fontSize: 28, lineHeight: 32, paddingHorizontal: 20 },
   card: { marginHorizontal: 20, borderRadius: radius.card, padding: 14, gap: 10 },
   switchRow: { flexDirection: 'row', gap: 8 },

@@ -545,7 +545,15 @@ export default function ListingsScreen({ navigation }) {
             {payoutDue ? (
               <TouchableOpacity
                 style={[styles.payoutBanner, { backgroundColor: theme.warningTint }]}
-                onPress={() => navigateRootStack(navigation, 'GetPaidStack', payoutDue.unfinished ? undefined : { screen: 'HostPayoutMoreScreen', params: { rows: payoutDue.rows, express: payoutDue.express, updateUrl: payoutDue.updateUrl, payoutsPaused: payoutDue.payoutsPaused, deadline: payoutDue.deadline } })}
+                onPress={() => (payoutDue.unfinished
+                  ? navigation.navigate('GetPaidLandingScreen')
+                  : navigation.navigate('HostPayoutMoreScreen', {
+                    rows: payoutDue.rows,
+                    express: payoutDue.express,
+                    updateUrl: payoutDue.updateUrl,
+                    payoutsPaused: payoutDue.payoutsPaused,
+                    deadline: payoutDue.deadline,
+                  }))}
               >
                 <Text style={[styles.payoutBannerText, { color: theme.text }]}>
                   {payoutDue.payoutsPaused ? 'Finish payout setup · Payouts are paused until this is done.' : payoutDue.unfinished ? 'Finish payout setup' : `Finish payout setup · ${payoutDue.rows?.[0]?.label || 'Stripe needs one more thing'}.`}

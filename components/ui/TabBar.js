@@ -25,20 +25,19 @@ function nestedRouteName(route) {
 }
 
 function popSelectedTab(navigation, route, root) {
+  if (!root) return;
   const child = route.state;
-  if (!child?.routes?.length || !root) return;
-  const atRoot = child.index === 0 && child.routes.length === 1 && child.routes[0].name === root;
+  const atRoot = !child?.routes?.length
+    || (child.index === 0 && child.routes.length === 1 && child.routes[0].name === root);
   if (atRoot) return;
-  if (child.routes[0].name === root && child.key) {
+  if (child?.key && child.routes?.[0]?.name === root) {
     navigation.dispatch({
       ...StackActions.popToTop(),
       target: child.key,
     });
     return;
   }
-  navigation.navigate(route.name, {
-    state: { index: 0, routes: [{ name: root }] },
-  });
+  navigation.navigate(route.name, { screen: root });
 }
 
 const HIDDEN_ROUTES = new Set([
@@ -77,7 +76,6 @@ const HIDDEN_ROUTES = new Set([
   'HostVehicleConditionPhotosScreen',
   'HostConditionPhotoReviewScreen',
   'CompletedRentalAgreementScreen',
-  'PayoutsDashboardScreen',
   'TripStartedScreen',
 ]);
 

@@ -74,7 +74,10 @@ function blockedRuns(dates) {
     if (last && nextDay(last.end) === date) last.end = date;
     else runs.push({ start: date, end: date });
   });
-  return runs.map((run) => (run.start === run.end ? shortDate(run.start) : `${shortDate(run.start)} – ${shortDate(run.end)}`));
+  return runs.map((run) => {
+    const range = run.start === run.end ? shortDate(run.start) : `${shortDate(run.start)} – ${shortDate(run.end)}`;
+    return `Blocked · ${range}`;
+  });
 }
 
 function dayTitle(date) {

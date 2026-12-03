@@ -30,23 +30,32 @@ export default function IconButton({
   };
 
   return (
-    <Animated.View style={{ transform: [{ scale }] }}>
+    <Animated.View
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      style={[styles.wrap, { transform: [{ scale }] }]}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
         onPress={onPress}
         onPressIn={() => animateTo(0.94)}
         onPressOut={() => animateTo(1)}
-        hitSlop={4}
+        hitSlop={8}
         style={[styles.button, { backgroundColor: colors.fill }]}
       >
-        <Ionicons name={name} size={20} color={colors.text} />
+        <Ionicons name={name} size={20} color={colors.text} importantForAccessibility="no" />
       </Pressable>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
+  wrap: {
+    width: size.iconButton,
+    height: size.iconButton,
+    alignSelf: 'flex-start',
+  },
   button: {
     width: size.iconButton,
     height: size.iconButton,
