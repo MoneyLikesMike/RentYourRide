@@ -194,8 +194,7 @@ export function ListingsProvider({ children }) {
             ...(existing || {}),
             ...row,
             id,
-            active: row.active === true,
-            published: row.published === true,
+            active: Object.prototype.hasOwnProperty.call(row, 'active') ? row.active === true : existing?.active !== false,
             draftStep: Object.prototype.hasOwnProperty.call(row, 'draftStep') ? row.draftStep : existing?.draftStep,
           };
           const explicitOwned =
@@ -236,8 +235,7 @@ export function ListingsProvider({ children }) {
             ...row,
             id,
             owned: true,
-            active: row.active === true,
-            published: row.published === true,
+            active: Object.prototype.hasOwnProperty.call(row, 'active') ? row.active === true : true,
             draftStep: Object.prototype.hasOwnProperty.call(row, 'draftStep') ? row.draftStep : map.get(id)?.draftStep,
             hostUserId: row.hostUserId || authUserId,
           });
