@@ -287,21 +287,39 @@ export class PayoutsService {
   async summary(userId: string) {
     await this.users.requireById(userId);
     if (!this.stripe) {
-      return { pendingAmount: 0, currency: 'cad', transfers: [] };
+      return { pendingAmount: 0, currency: 'cad', payouts: [] };
     }
     const user = await this.users.requireById(userId);
     if (!user.stripeConnectAccountId) {
-      return { pendingAmount: 0, currency: 'cad', transfers: [] };
+      return { pendingAmount: 0, currency: 'cad', payouts: [] };
     }
-    const balance = await this.stripe.balance.retrieve({
-      stripeAccount: user.stripeConnectAccountId,
-    });
+    const accountId = user.stripeConnectAccountId;
+    const [balance, payoutList, banks] = await Promise.all([
+      this.stripe.balance.retrieve({ stripeAccount: accountId }),
+      this.stripe.payouts.list({ limit: 20 }, { stripeAccount: accountId }).catch(() => null),
+      this.stripe.accounts
+        .listExternalAccounts(accountId, { object: 'bank_account', limit: 1 })
+        .catch(() => null),
+    ]);
     const pending =
-      balance.pending?.find((b) => b.currency === 'cad')?.amount ?? 0;
+      balance.pending?.find((b) => b.currency === 'cad')?.amount
+      ?? balance.pending?.[0]?.amount
+      ?? 0;
+    const bankLast4 = (banks?.data?.[0] as Stripe.BankAccount | undefined)?.last4 ?? null;
+    const payouts = (payoutList?.data ?? []).map((payout) => ({
+      id: payout.id,
+      date: new Date(payout.created * 1000).toISOString(),
+      amount: (payout.amount || 0) / 100,
+      currency: (payout.currency || 'cad').toLowerCase(),
+      bankLast4: bankLast4,
+      status: payout.status || 'pending',
+    }));
     return {
       pendingAmount: pending / 100,
-      currency: 'cad',
-      transfers: [],
+      currency: (balance.pending?.find((b) => b.currency === 'cad')?.currency
+        || balance.pending?.[0]?.currency
+        || 'cad').toLowerCase(),
+      payouts,
     };
   }
 }

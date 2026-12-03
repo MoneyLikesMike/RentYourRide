@@ -18,33 +18,69 @@ import { payoutsSummary } from '../services/payoutsApi';
 const scale = uiScale;
 const TAB_CLEARANCE = 96 * scale;
 
+function formatMoney(amount, currency = 'cad') {
+  const value = Number(amount);
+  if (!Number.isFinite(value)) return '$0.00';
+  return `$${value.toFixed(2)} ${String(currency || 'cad').toUpperCase()}`;
+}
+
+function formatPayoutDate(value) {
+  const ms = new Date(value).getTime();
+  if (!Number.isFinite(ms)) return '';
+  return new Date(ms).toLocaleDateString('en-CA', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+function statusLabel(status) {
+  const key = String(status || '').toLowerCase();
+  if (key === 'paid') return 'Paid';
+  if (key === 'in_transit') return 'In transit';
+  if (key === 'canceled' || key === 'cancelled') return 'Cancelled';
+  if (key === 'failed') return 'Failed';
+  return 'Pending';
+}
+
 export default function PayoutsDashboardScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const { isAuthenticated, isReady } = useAuth();
-  const [stripeBalance, setStripeBalance] = useState(null);
+  const [pendingAmount, setPendingAmount] = useState(null);
+  const [currency, setCurrency] = useState('cad');
+  const [payouts, setPayouts] = useState([]);
   const [loaded, setLoaded] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
       if (!isAuthenticated || !isReady) {
-        setStripeBalance(null);
+        setPendingAmount(null);
+        setPayouts([]);
         setLoaded(true);
         return undefined;
       }
       (async () => {
         try {
           const data = await payoutsSummary();
-          if (!cancelled && data && typeof data.pendingAmount === 'number') {
-            setStripeBalance({
-              pendingAmount: data.pendingAmount,
-              currency: typeof data.currency === 'string' ? data.currency : 'cad',
-            });
-          } else if (!cancelled) {
-            setStripeBalance(null);
+          if (cancelled) return;
+          if (data && typeof data.pendingAmount === 'number') {
+            setPendingAmount(data.pendingAmount);
+            setCurrency(typeof data.currency === 'string' ? data.currency : 'cad');
+          } else {
+            setPendingAmount(null);
           }
+          const rows = Array.isArray(data?.payouts)
+            ? data.payouts
+            : Array.isArray(data?.transfers)
+              ? data.transfers
+              : [];
+          setPayouts(rows);
         } catch {
-          if (!cancelled) setStripeBalance(null);
+          if (!cancelled) {
+            setPendingAmount(null);
+            setPayouts([]);
+          }
         } finally {
           if (!cancelled) setLoaded(true);
         }
@@ -54,6 +90,9 @@ export default function PayoutsDashboardScreen({ navigation }) {
       };
     }, [isAuthenticated, isReady]),
   );
+
+  const showPending = loaded && pendingAmount != null && isAuthenticated;
+  const showEmpty = loaded && payouts.length === 0;
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -88,24 +127,41 @@ export default function PayoutsDashboardScreen({ navigation }) {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.lead}>
-          Pending balance from Stripe Connect. Earnings charts arrive with the Payouts redesign.
-        </Text>
-
-        {loaded && stripeBalance && isAuthenticated ? (
+        {showPending ? (
           <View style={styles.apiBanner}>
-            <Text style={styles.apiBannerLabel}>Stripe Connect · pending balance</Text>
+            <Text style={styles.apiBannerLabel}>Pending balance</Text>
             <Text style={styles.apiBannerValue}>
-              ${stripeBalance.pendingAmount.toFixed(2)} {stripeBalance.currency.toUpperCase()}
+              {formatMoney(pendingAmount, currency)}
             </Text>
           </View>
         ) : null}
 
-        {loaded && !stripeBalance ? (
+        {payouts.length ? (
+          <View style={styles.list}>
+            <Text style={styles.listTitle}>Recent payouts</Text>
+            {payouts.map((row) => (
+              <View key={row.id || `${row.date}-${row.amount}`} style={styles.row}>
+                <View style={styles.rowCopy}>
+                  <Text style={styles.rowDate}>{formatPayoutDate(row.date)}</Text>
+                  <Text style={styles.rowMeta}>
+                    {[
+                      row.bankLast4 ? `Bank ending ${row.bankLast4}` : null,
+                      statusLabel(row.status),
+                    ].filter(Boolean).join(' · ')}
+                  </Text>
+                </View>
+                <Text style={styles.rowAmount}>
+                  {formatMoney(row.amount, row.currency || currency)}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+
+        {showEmpty ? (
           <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>No payouts yet</Text>
             <Text style={styles.emptyBody}>
-              When trips complete, pending and paid-out amounts will show up here.
+              Your payouts will show here after your first trip.
             </Text>
           </View>
         ) : null}
@@ -154,13 +210,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20 * scale,
     paddingTop: 8 * scale,
   },
-  lead: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13 * scale,
-    lineHeight: 19 * scale,
-    color: 'rgb(140, 140, 140)',
-    marginBottom: 18 * scale,
-  },
   apiBanner: {
     backgroundColor: 'rgb(250, 250, 250)',
     borderRadius: 12 * scale,
@@ -181,23 +230,54 @@ const styles = StyleSheet.create({
     fontSize: 18 * scale,
     color: COLORS.GREENY_BLUE_TWO,
   },
+  list: {
+    gap: 4 * scale,
+    marginBottom: 12 * scale,
+  },
+  listTitle: {
+    fontFamily: FONTS.NUNITO_BOLD,
+    fontSize: 15 * scale,
+    color: COLORS.BLACK,
+    marginBottom: 8 * scale,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12 * scale,
+    paddingVertical: 12 * scale,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgb(235, 235, 235)',
+  },
+  rowCopy: {
+    flex: 1,
+    gap: 2 * scale,
+  },
+  rowDate: {
+    fontFamily: FONTS.NUNITO_BOLD,
+    fontSize: 14 * scale,
+    color: COLORS.BLACK,
+  },
+  rowMeta: {
+    fontFamily: FONTS.NUNITO_SEMIBOLD,
+    fontSize: 12 * scale,
+    color: 'rgb(140, 140, 140)',
+  },
+  rowAmount: {
+    fontFamily: FONTS.NUNITO_BOLD,
+    fontSize: 14 * scale,
+    color: COLORS.GREENY_BLUE_TWO,
+  },
   empty: {
     backgroundColor: 'rgb(250, 250, 250)',
     borderRadius: 12 * scale,
     padding: 18 * scale,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgb(235, 235, 235)',
-    gap: 8 * scale,
-  },
-  emptyTitle: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 16 * scale,
-    color: COLORS.BLACK,
   },
   emptyBody: {
     fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13 * scale,
-    lineHeight: 19 * scale,
+    fontSize: 14 * scale,
+    lineHeight: 20 * scale,
     color: 'rgb(140, 140, 140)',
   },
 });

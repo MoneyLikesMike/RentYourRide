@@ -74,7 +74,7 @@ export default function RentalManagerScreen({ navigation }) {
   const route = useRoute();
   const { user } = useAuth();
   const { firstName, lastName } = useUserProfile();
-  const { listings, canUseListingsHub } = useListings();
+  const { listings, getMyListings, canUseListingsHub } = useListings();
   const { acceptGuestBooking, declineGuestBooking, refreshBookingsFromApi, rememberBookings } = useGuestBookings();
   const [role, setRole] = useState(route.params?.role === 'host' ? 'host' : 'guest');
   const [when, setWhen] = useState(route.params?.when === 'past' ? 'past' : 'upcoming');
@@ -143,10 +143,14 @@ export default function RentalManagerScreen({ navigation }) {
     () => filterBookingsForHost(hostRows, listings, firstName, lastName, user?.id),
     [hostRows, listings, firstName, lastName, user?.id],
   );
-  const ownedRides = useMemo(
-    () => (listings || []).filter((listing) => listing.owned),
-    [listings],
-  );
+  // Same live rides as Your rides — soft-removed listings stay out of the count and chips.
+  const ownedRides = useMemo(() => getMyListings(), [getMyListings]);
+  useEffect(() => {
+    if (rideId === 'all') return;
+    if (!ownedRides.some((listing) => String(listing.id) === String(rideId))) {
+      setRideId('all');
+    }
+  }, [ownedRides, rideId]);
   const visibleHost = useMemo(() => {
     if (rideId === 'all') return hostBookings;
     return hostBookings.filter((booking) => String(booking.listingSnapshot?.id) === String(rideId));
