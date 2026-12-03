@@ -200,7 +200,7 @@ export async function ensureHostProfilePhoto(navigation, options = {}) {
   return false;
 }
 
-/** Identity first, then profile photo, then Get Paid (if needed), then list wizard. */
+/** Identity first, then profile photo, then the list wizard. Get Paid is after booking mode (inListing). */
 export async function startListRideFlow(navigation, { canUseListingsHub } = {}) {
   const token = await getAccessToken();
   if (!token) {
@@ -212,10 +212,8 @@ export async function startListRideFlow(navigation, { canUseListingsHub } = {}) 
   });
   if (!ok) return false;
   if (!(await ensureHostProfilePhoto(navigation))) return false;
-  if (!canUseListingsHub) {
-    navigateRootStack(navigation, 'GetPaidStack');
-  } else {
-    navigateRootStack(navigation, 'ListRideStack');
-  }
+  // canUseListingsHub is unused here — payouts run at the end of the wizard / from Your rides.
+  void canUseListingsHub;
+  navigateRootStack(navigation, 'ListRideStack');
   return true;
 }

@@ -286,13 +286,6 @@ export default function ListingsScreen({ navigation }) {
           setPayoutDue(due || unfinished ? { ...body, unfinished } : null);
         }).catch(() => setPayoutDue(null));
       }
-      if (!canUseListingsHub) {
-        navigateRootStack(navigation, 'GetPaidStack');
-        if (navigation.canGoBack()) {
-          navigation.goBack();
-        }
-        return;
-      }
       if (isAuthenticated && isReady) {
         refreshMyListingsFromApi();
       }

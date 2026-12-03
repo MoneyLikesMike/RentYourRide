@@ -67,10 +67,6 @@ export default function YourRidesScreen({ navigation }) {
   const listings = getMyListings();
 
   useFocusEffect(useCallback(() => {
-    if (!canUseListingsHub) {
-      navigateRootStack(navigation, 'GetPaidStack');
-      return undefined;
-    }
     if (isAuthenticated && isReady) refreshMyListingsFromApi();
     const month = new Date().getMonth();
     listBookings('host').then((rows) => {
@@ -93,7 +89,7 @@ export default function YourRidesScreen({ navigation }) {
       setBanner(`Finish payout setup · ${rows[0]?.label || 'Stripe needs one more thing'}${money}.`);
     });
     return undefined;
-  }, [canUseListingsHub, isAuthenticated, isReady, navigation, refreshMyListingsFromApi]));
+  }, [isAuthenticated, isReady, refreshMyListingsFromApi]));
 
   const openDraft = (listing) => {
     beginEditListing(listing.id);

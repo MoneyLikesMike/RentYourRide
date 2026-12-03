@@ -442,7 +442,8 @@ export class BookingsService {
       });
 
       const pricingIn = (body.pricing as Record<string, unknown>) || {};
-      const extras = (body.extras as { key?: string }[] | undefined) || [];
+      const extrasRaw = body.extras as { key?: string }[] | Record<string, unknown> | undefined;
+      const extras = Array.isArray(extrasRaw) ? extrasRaw : [];
       const serverQuote = this.quote(listing, {
         listingId: listing.id,
         bookingDates,

@@ -74,3 +74,47 @@ The earlier business account, before the representative flag, had `relationship.
 - `representative.last_name`
 - `representative.phone`
 - `representative.relationship.title`
+
+## Prompt 4-8 — final Section 4 QA (3 Dec 2026)
+
+### A-fixes (commit before this pass)
+Host-picked type (Car / SUV / Truck / Van / RV / Moped) on guest/host cards; VIN body style only on Manage → Ride details (`4dr Suv`). 2a extras host notes. Singulars: `1 trip`, `1 trip as a guest`, `1 day`.
+
+### Listing end-to-end (fresh host `s4fresh+…`)
+- Maestro VIN `TextField` entry failed repeatedly (field stayed empty / invalid); scene art’s Escape card matched “Found” falsely.
+- Draft created via host API with VIN `1FMCU9GD0HUA33000` (2017 Ford Escape), SUV, 6 guided photos + 2 extras + muted 2s video, describe, smart price $75, extras (fuel/km/cleaning/delivery), 24h hours, notice later set to Right away (0), 2h turnover, instant book.
+- Stripe Custom Individual via `POST /v1/payouts/connect/setup` with Canadian test bank `11000` / `000` / `000123456789` → `bankLast4` 6789. Later Stripe raised `individual.verification.proof_of_liveness` (past due; payouts paused). Liveness was **not** finished (per walk-host rule).
+- Published on bedev; Manage showed Listed · Instant book, 9 photos · 1 video, Ride details `4dr Suv · 2017`.
+- **Bug fixed:** first-time list CTA routed to Get Paid before the wizard. `startListRideFlow` now always opens `ListRideStack`; Your rides / Listings no longer redirect to Get Paid when the hub is empty.
+
+### Manage
+- Snooze Tomorrow then Listed again (UI). Price/notice/extras patched via API. Calendar block Dec 15–16 via `PUT …/blocked-days` after fixing availability shape.
+- **Bug fixed + deployed:** storing hours object in `availability` made `blockedYmdsFromAvailability` throw `(availability ?? []) is not iterable` (public detail 500 + block days 500). Guard now requires `Array.isArray`; listing `availability` restored to blocked-day ranges; hours live in `hours` / `noticeMinutes` / `turnoverMinutes`.
+
+### Guest bookings (walk guest + Stripe test PM)
+- **Bug fixed + deployed:** `body.extras` as `{}` made `extras.some` throw on create. Now `Array.isArray` only.
+- Trip1 Dec 5 10:00 → Dec 6 10:00 confirmed. Pickup Dec 6 11:00 → **409** buffer. Pickup Dec 6 12:00 → confirmed (2h turnover). Right away (~15 min) with `noticeMinutes: 0` → confirmed.
+- Switch to approve-requests: two `pending_host` requests → decline with reason → accept. Host reviewed guest after a completed right-away trip.
+- **Failed:** extension create returned **500** after a successful quote on an `active` trip (approve then 400 “No pending extension”). Not fixed in this pass.
+- Section 3 QA ride (`c9f4286c-…`) still accepts a booking (returned `pending_host`); that test booking was cancelled. Listing left as-is.
+
+### Payouts
+- Individual path done for the fresh host (API). Hub banner: “Finish payout setup · A quick identity check.”
+- Business 13a/13b/13c + “I’ll do this later” **not** walked on the phone this pass (fresh host already had Individual). Code path for later remains `I'll do this later` on `HostPayoutDetailsScreen`.
+- Walk/Section host (`qa-host+s3@…`) has liveness due + `updateUrl` for 13d Continue with Stripe. Opening 13d on the sim after Manage was blocked (Profile tab not reachable from that stack in Maestro); liveness was not completed.
+
+### Screens / scenes / a11y
+- Full light/dark, large text, and Reduce Motion (dev `reduceMotion`) sweep vs every `04-hosting/reference-png` **not** completed in this pass. Screenshots under `qa/final/` cover boot, fresh login, earn CTA, VIN, Your rides, Manage, snooze.
+- Scene timings (code): Earn 6s loop; VIN 5s loop; Request accepted 3.6s once; Declined 2.4s once; Listing live 3.2s once (+1.4s blink); Smart price 3.6s once; Payouts-ready coins ~4.8s loop; Request-calendar day trip ~5s loop. Reduce Motion → final frame, no loops.
+
+### Cleanup
+- Cancelled open Escape test bookings; unpublished the Escape listing. Completed/declined rows left for history. Section 3 QA ride unchanged.
+- Old listing screens **kept** in the navigator (Prompt 4-8 did not fully pass UI PNG parity / extension / business-on-phone).
+
+### Remaining differences / failures
+1. Maestro cannot reliably type into hosting `TextField` (VIN).
+2. Extension request 500 on active trip.
+3. Business payouts + later → Preview/banner not exercised on device.
+4. 13d Continue with Stripe not screenshot-confirmed on walk host this pass.
+5. Incomplete PNG compare and a11y matrix.
+6. Cover photo for Escape was a generic camo SUV stand-in (Mercedes badge visible) — replace with real Escape photos before any external share.

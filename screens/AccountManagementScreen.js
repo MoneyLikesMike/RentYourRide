@@ -4,11 +4,9 @@ import { View, Text, StyleSheet, TouchableOpacity, Image, Dimensions, ScrollView
 import { COLORS } from '../constants/colors';
 import { FONTS } from '../constants/fonts';
 import { useUserProfile } from '../context/UserProfileContext';
-import { useListings } from '../context/ListingsContext';
 import { useAuth } from '../context/AuthContext';
 import { useAccountSetupSteps } from '../hooks/useAccountSetupSteps';
 import AccountSetupProgressCard from '../components/AccountSetupProgressCard';
-import { navigateRootStack } from '../utils/navigateRootStack';
 import { ensureIdentityVerified, ensureHostProfilePhoto } from '../utils/verificationGates';
 import { openCrispChat } from '../services/crispChat';
 import { COMPANY_PHONE_TEL } from '../constants/companyContact';
@@ -32,7 +30,6 @@ export default function AccountManagementScreen({ navigation }) {
   const [selectedTab, setSelectedTab] = React.useState('profile');
   const { user, signOut } = useAuth();
   const { firstName, lastName, photoUri } = useUserProfile();
-  const { canUseListingsHub } = useListings();
   const { stepsLeft, progress, allDone } = useAccountSetupSteps();
   const displayName =
     [firstName, lastName]
@@ -126,11 +123,7 @@ export default function AccountManagementScreen({ navigation }) {
               if (!(await ensureHostProfilePhoto(navigation))) {
                 return;
               }
-              if (canUseListingsHub) {
-                navigation.navigate('YourRidesScreen');
-              } else {
-                navigateRootStack(navigation, 'GetPaidStack');
-              }
+              navigation.navigate('YourRidesScreen');
             }}
           >
             <Text style={styles.ridesGroupText}>YOUR RIDES</Text>

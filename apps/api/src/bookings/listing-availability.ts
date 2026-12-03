@@ -293,7 +293,8 @@ export function blockedYmdsFromAvailability(
   tz: string,
 ): string[] {
   const days = new Set<string>();
-  for (const range of availability ?? []) {
+  const ranges = Array.isArray(availability) ? availability : [];
+  for (const range of ranges) {
     if (!range?.start || !range?.end) continue;
     const start = Date.parse(range.start);
     const end = Date.parse(range.end);
