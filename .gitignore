@@ -53,3 +53,8 @@ apps/api/.ssm-*.json
 
 # typescript
 *.tsbuildinfo
+
+# Section 4 QA screenshots (keep WALK.md; leave PNG evidence local)
+design/redesign/04-hosting/qa/*.png
+design/redesign/04-hosting/qa/**/*.png
+design/redesign/04-hosting/qa/fresh-host.json
