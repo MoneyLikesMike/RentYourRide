@@ -11,6 +11,7 @@ import SwitchRow from '../../components/ui/SwitchRow';
 import { fonts, palette, useThemeColors } from '../../constants/theme';
 import { useSaveListingStep } from '../../hooks/useSaveListingStep';
 import * as listingsApi from '../../services/listingsApi';
+import { weekPrices } from '../../utils/smartWeek';
 import { Chip, HostingStep, ScreenTitle } from './hostingSteps';
 import { useHostingListing } from './useHostingListing';
 
@@ -96,10 +97,9 @@ export default function HostPriceScreen({ navigation, route }) {
   const rateBase = suggestion?.rateBase || hostDaily;
   const min = Number(minDaily) || Math.round(rateBase * 0.75);
   const max = Number(maxDaily) || Math.round(rateBase * 1.5);
-  const [low, high] = [1, 1.08, 1.12].reduce((span, demand) => {
-    const price = smartDay(rateBase, applyBelow, below, demand, min, max);
-    return [Math.min(span[0], price), Math.max(span[1], price)];
-  }, [Infinity, 0]);
+  const week = weekPrices({ rateBase, applyBelow, below, min, max });
+  const low = Math.min(...week.map((day) => day.price));
+  const high = Math.max(...week.map((day) => day.price));
   const you = smartDay(rateBase, applyBelow, below, 1, min, max);
   const weeklyShown = keptDiscount(listing?.weeklyDiscount, 10, below);
   const monthlyShown = keptDiscount(listing?.monthlyDiscount, 25, below);
@@ -204,8 +204,8 @@ const styles = StyleSheet.create({
   section: { fontFamily: fonts.heavy, fontSize: 18, marginTop: 8 },
   help: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20 },
   read: { fontFamily: fonts.heavy, fontSize: 16 },
-  limits: { flexDirection: 'row', gap: 8 },
-  limit: { flex: 1 },
+  limits: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  limit: { flex: 1, minHeight: 58 },
   discount: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   discountCopy: { flex: 1, gap: 2 },
   pill: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },

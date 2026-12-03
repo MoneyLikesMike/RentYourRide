@@ -62,9 +62,11 @@ const styles = StyleSheet.create({
   },
   field: {
     height: 58,
+    minHeight: 58,
     borderRadius: radius.field,
     paddingHorizontal: 16,
     justifyContent: 'center',
+    flexShrink: 0,
   },
   label: {
     fontFamily: fonts.bold,
@@ -74,18 +76,23 @@ const styles = StyleSheet.create({
   amountRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    height: 24,
     gap: 4,
   },
   dollar: {
     fontFamily: fonts.heavy,
     fontSize: 18,
+    lineHeight: 22,
   },
   amount: {
     fontFamily: fonts.heavy,
     fontSize: 18,
+    lineHeight: 22,
+    height: 22,
     padding: 0,
     margin: 0,
     minWidth: 36,
+    flex: 1,
   },
   suffix: {
     fontFamily: fonts.semibold,

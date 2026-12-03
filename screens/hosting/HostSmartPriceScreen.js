@@ -5,10 +5,10 @@ import { HostingScroll } from '../../components/ui/HostingScroll';
 import SmartPriceArt from '../../components/illustrations/SmartPriceArt';
 import { fonts, palette, useThemeColors } from '../../constants/theme';
 import { useSaveListingStep } from '../../hooks/useSaveListingStep';
+import { weekPrices } from '../../utils/smartWeek';
 import { Chip, HostingStep, ScreenTitle } from './hostingSteps';
 
 const PERCENTS = [5, 10, 15];
-const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export default function HostSmartPriceScreen({ navigation, route }) {
   const colors = useThemeColors();
@@ -19,10 +19,12 @@ export default function HostSmartPriceScreen({ navigation, route }) {
   const rateBase = route.params?.rateBase || suggestion?.rateBase || 40;
   const minDaily = Number(route.params?.minDaily) || Math.round(rateBase * 0.75);
   const maxDaily = Number(route.params?.maxDaily) || Math.round(rateBase * 1.5);
-  const prices = DAYS.map((label, index) => {
-    const demand = index >= 4 ? 1.08 : 1;
-    const raw = (applyBelow ? rateBase * (1 - below / 100) : rateBase) * demand;
-    return { label, price: Math.round(Math.min(maxDaily, Math.max(minDaily, raw))) };
+  const prices = weekPrices({
+    rateBase,
+    applyBelow,
+    below,
+    min: minDaily,
+    max: maxDaily,
   });
   const low = Math.min(...prices.map((day) => day.price));
   const high = Math.max(...prices.map((day) => day.price));
@@ -78,6 +80,9 @@ export default function HostSmartPriceScreen({ navigation, route }) {
           </View>
         ))}
         <Text style={[styles.rowTitle, { color: colors.text }]}>How much below the agencies?</Text>
+        {suggestion?.basis === 'host' ? (
+          <Text style={[styles.rowBody, { color: colors.textSecondary }]}>This kicks in once we have nearby prices.</Text>
+        ) : null}
         <View style={styles.chips}>
           {PERCENTS.map((pct) => (
             <Chip key={pct} label={`${pct}%`} selected={below === pct} onPress={() => setBelow(pct)} />

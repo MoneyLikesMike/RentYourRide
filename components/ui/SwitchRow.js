@@ -88,7 +88,17 @@ export default function SwitchRow({
             </View>
           ) : null}
           <Animated.View style={[styles.reveal, revealStyle]}>
-            {contentHeight > 0 ? <View style={styles.revealInner}>{children}</View> : null}
+            {contentHeight > 0 ? (
+              <View
+                style={styles.revealInner}
+                onLayout={(event) => {
+                  const next = Math.ceil(event.nativeEvent.layout.height);
+                  if (next > contentHeight) setContentHeight(next);
+                }}
+              >
+                {children}
+              </View>
+            ) : null}
           </Animated.View>
         </View>
       ) : null}
