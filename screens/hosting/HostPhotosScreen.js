@@ -10,6 +10,7 @@ import { fonts, palette, useThemeColors } from '../../constants/theme';
 import { useListings } from '../../context/ListingsContext';
 import * as listingsApi from '../../services/listingsApi';
 import { useSaveListingStep } from '../../hooks/useSaveListingStep';
+import { isLocalPhotoUri } from '../../utils/listingPhotos';
 import { HostingStep, ScreenTitle } from './hostingSteps';
 
 const GUIDED = [
@@ -56,7 +57,7 @@ export default function HostPhotosScreen({ navigation, route }) {
   const seed = Array.isArray(saved?.photos) ? saved.photos : draft.photos;
   const seedVideo = saved?.video || draft.video || (Array.isArray(seed) ? seed.find((item) => item?.type === 'video') : null);
   const [photos, setPhotos] = useState(() => withSingleCover(seed));
-  const [video, setVideo] = useState(seedVideo?.uri ? { ...seedVideo, muted: true, type: 'video' } : null);
+  const [video, setVideo] = useState(seedVideo?.uri && !isLocalPhotoUri(seedVideo.uri) ? { ...seedVideo, muted: true, type: 'video' } : null);
 
   useEffect(() => {
     const id = route.params?.listingId || draft.serverListingId;
@@ -67,7 +68,7 @@ export default function HostPhotosScreen({ navigation, route }) {
       const row = (Array.isArray(rows) ? rows : []).find((item) => item.id === id);
       if (!row) return;
       if (Array.isArray(row.photos) && row.photos.length) setPhotos(withSingleCover(row.photos));
-      if (row.video?.uri) setVideo({ ...row.video, muted: true, type: 'video' });
+      if (row.video?.uri && !isLocalPhotoUri(row.video.uri)) setVideo({ ...row.video, muted: true, type: 'video' });
       setDraftListing({ serverListingId: row.id, photos: row.photos, video: row.video });
     }).catch(() => {});
     return () => {

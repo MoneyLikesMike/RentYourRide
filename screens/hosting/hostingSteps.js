@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Dimensions, Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import HostStepHeader from '../../components/ui/HostStepHeader';
 import { fonts, palette, type, useThemeColors } from '../../constants/theme';
@@ -28,9 +29,25 @@ export function HostingStep({ navigation, step, label, patch, children, footer, 
     screen: resumeScreen,
     uploadPhotos: !!uploadOnExit,
   });
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  useEffect(() => {
+    const onFrame = (event) => {
+      const screenY = event?.endCoordinates?.screenY;
+      const windowHeight = Dimensions.get('window').height;
+      const height = typeof screenY === 'number' ? Math.max(0, windowHeight - screenY) : 0;
+      setKeyboardHeight(height);
+    };
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillChangeFrame' : 'keyboardDidShow', onFrame);
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardHeight(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: insets.top + 8 }]}>
+    <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: insets.top + 8, marginBottom: keyboardHeight }]}>
       <View style={styles.header}>
         <HostStepHeader step={step} label={label} onBack={() => navigation.goBack()} onSaveExit={exit} />
       </View>

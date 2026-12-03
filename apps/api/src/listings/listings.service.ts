@@ -18,7 +18,7 @@ import {
 } from '../bookings/booking-date-ranges';
 import { listingTimeZone, ymdInZone } from '../bookings/booking-time';
 import { applyInstantBookTerms } from './instant-book-terms';
-import { replaceListingPhotos } from './listing-photos';
+import { isLocalMediaUri, replaceListingPhotos } from './listing-photos';
 import {
   NEW_LISTING_HOSTING_DEFAULTS,
   blockedRangesForListing,
@@ -366,7 +366,7 @@ export class ListingsService {
       deliveryEnabled: body.deliveryEnabled ?? null,
       checkInInstructions: body.checkInInstructions ?? null,
       checkOutInstructions: body.checkOutInstructions ?? null,
-      video: body.video ? { ...body.video, muted: true } : null,
+      video: this.savedVideo(body.video),
       snoozedUntil: body.snoozedUntil ? new Date(body.snoozedUntil) : null,
       draftStep: body.draftStep ?? null,
     });
@@ -403,7 +403,7 @@ export class ListingsService {
     if (patch.extras && typeof patch.extras === 'object') {
       listing.extras = { ...previousExtras, ...patch.extras };
     }
-    if (patch.video) listing.video = { ...patch.video, muted: true };
+    if (patch.video) listing.video = this.savedVideo(patch.video);
     if (patch.draftStep === 4 || patch.draftStep === 6 || patch.applyHostingDefaults) {
       this.fillHostingDefaults(listing, patch);
     }
@@ -458,6 +458,17 @@ export class ListingsService {
     if (published) listing.active = true;
     await this.repo.save(listing);
     return listing;
+  }
+
+  /** A listing stores the uploaded URL only. A phone path is rejected. */
+  private savedVideo(video: { uri?: string; durationSec?: number | null; muted?: boolean } | null | undefined) {
+    if (!video) return null;
+    const uri = typeof video.uri === 'string' ? video.uri.trim() : '';
+    if (!uri) return null;
+    if (isLocalMediaUri(uri)) {
+      throw new BadRequestException('Upload the video before saving it.');
+    }
+    return { ...video, uri, muted: true };
   }
 
   async ensureHost(user: UserEntity) {

@@ -69,7 +69,7 @@ export default function EditYourRideScreen() {
 
   const { draft, listings, beginEditListing, clearEditListingSession, saveEditedListingFromDraft } = useListings();
 
-  const lastBegunId = useRef(null);
+  const begunFor = useRef(null);
 
   /** Collapse stack to this screen only (avoid Back → list-ride landing). Skip if already sole route so remount doesn’t loop. */
   useLayoutEffect(() => {
@@ -87,11 +87,8 @@ export default function EditYourRideScreen() {
   }, [listingId, navigation]);
 
   useEffect(() => {
-    if (!listingId) return;
-    if (lastBegunId.current !== listingId) {
-      beginEditListing(listingId);
-      lastBegunId.current = listingId;
-    }
+    if (!listingId || begunFor.current === listingId) return;
+    if (beginEditListing(listingId)) begunFor.current = listingId;
   }, [listingId, beginEditListing]);
 
   const previewListing = useMemo(() => {

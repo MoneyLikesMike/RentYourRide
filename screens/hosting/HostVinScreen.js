@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Image, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import VinScanArt from '../../components/illustrations/VinScanArt';
 import Button from '../../components/ui/Button';
+import { HostingKeyboardBar, HostingScroll } from '../../components/ui/HostingScroll';
 import TextField from '../../components/ui/TextField';
 import { fonts, palette, useThemeColors } from '../../constants/theme';
 import { useSaveListingStep } from '../../hooks/useSaveListingStep';
 import * as listingsApi from '../../services/listingsApi';
 import { isValidVin, normalizeVin } from '../../utils/vinListingFlow';
 import { Chip, HostingStep, ScreenTitle } from './hostingSteps';
+import { useHostingListing } from './useHostingListing';
 
 function foundLine(vehicle) {
   return [vehicle?.trim, vehicle?.driveType, vehicle?.engine || vehicle?.displacement].filter(Boolean).join(' · ');
@@ -17,19 +19,21 @@ function foundLine(vehicle) {
 export default function HostVinScreen({ navigation, route }) {
   const colors = useThemeColors();
   const { saveStep, saving } = useSaveListingStep();
-  const seeded = route.params?.vehicleData || null;
-  const [vin, setVin] = useState(seeded?.vin || '');
+  const listing = useHostingListing(route);
+  const seeded = route.params?.vehicleData || listing?.vehicleData || null;
+  const [vin, setVin] = useState(seeded?.vin || listing?.vin || '');
   const [vehicle, setVehicle] = useState(seeded);
   const [looking, setLooking] = useState(false);
   const [error, setError] = useState('');
+  const filled = useRef(false);
 
   useEffect(() => {
-    const next = route.params?.vehicleData;
-    if (next?.vin) {
-      setVehicle(next);
-      setVin(next.vin);
-    }
-  }, [route.params?.vehicleData]);
+    const next = route.params?.vehicleData || listing?.vehicleData;
+    if (!next?.vin || filled.current) return;
+    filled.current = true;
+    setVehicle(next);
+    setVin(next.vin);
+  }, [route.params?.vehicleData, listing]);
 
   const lookup = async (raw) => {
     const next = normalizeVin(raw || vin);
@@ -88,7 +92,7 @@ export default function HostVinScreen({ navigation, route }) {
         <Button label="Continue" disabled={!vehicle || needsTrim} loading={saving} onPress={() => save(true)} />
       )}
     >
-      <ScrollView style={styles.flex} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <HostingScroll contentContainerStyle={styles.scroll}>
         <ScreenTitle title="Which ride is it?" subtitle="Scan the VIN and we fill in the year, make, model and trim." />
         <View style={styles.art}>
           <VinScanArt />
@@ -110,7 +114,14 @@ export default function HostVinScreen({ navigation, route }) {
           autoCapitalize="characters"
           onChangeText={setVin}
           error={error}
+          returnKeyType="done"
+          inputAccessoryViewID="host-vin"
+          onSubmitEditing={() => {
+            Keyboard.dismiss();
+            lookup();
+          }}
         />
+        <HostingKeyboardBar nativeID="host-vin" />
         <Pressable onPress={() => lookup()} disabled={looking} style={styles.lookupRow}>
           <Text style={styles.lookup}>{looking ? 'Looking…' : 'Look up'}</Text>
         </Pressable>
@@ -147,7 +158,7 @@ export default function HostVinScreen({ navigation, route }) {
             </View>
           </View>
         ) : null}
-      </ScrollView>
+      </HostingScroll>
     </HostingStep>
   );
 }

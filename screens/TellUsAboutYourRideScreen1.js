@@ -415,7 +415,7 @@ const TellUsAboutYourRideScreen1 = ({ navigation, route }) => {
       </TouchableOpacity>
 
       {/* Conditional Sections - Only show after address and vehicle are completed */}
-      {(completedAddress && vehicleData) && (
+      {(editingListingId || (completedAddress && vehicleData)) && (
         <>
           {/* Section 3: Odometer */}
           <View style={[styles.sectionButton, styles.odometerSection]}>

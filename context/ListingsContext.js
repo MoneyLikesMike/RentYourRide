@@ -5,7 +5,7 @@ import { payoutsAccountStatus } from '../services/payoutsApi';
 import { useAuth } from './AuthContext';
 import { isRemoteListingId } from '../utils/listingId';
 import { draftToListingBody } from '../utils/listingDraftPayload';
-import { syncListingPhotos } from '../utils/listingPhotos';
+import { isLocalPhotoUri, syncListingPhotos } from '../utils/listingPhotos';
 import { calendarDataToApiRanges } from '../utils/listingAvailability';
 
 const ListingsContext = createContext(null);
@@ -400,20 +400,33 @@ export function ListingsProvider({ children }) {
       }
 
       try {
-        if (uploadPhotos && patch.photos) {
-          const uploaded = await syncListingPhotos(listingId, patch.photos);
+        const localVideo = nextDraft.video?.uri && isLocalPhotoUri(nextDraft.video.uri) ? nextDraft.video : null;
+        const photosToUpload = Array.isArray(patch.photos) || localVideo
+          ? [
+              ...(Array.isArray(patch.photos) ? patch.photos : nextDraft.photos || []).filter((photo) => photo?.type !== 'video'),
+              ...(localVideo ? [{ ...localVideo, type: 'video', muted: true }] : []),
+            ]
+          : null;
+        if (photosToUpload && (uploadPhotos || localVideo)) {
+          const uploaded = await syncListingPhotos(listingId, photosToUpload);
           if (uploaded) {
             mergeRemoteListings([{ ...uploaded, owned: true }]);
-            const syncedPhotos = (uploaded.photos ?? patch.photos).filter((photo) => photo?.type !== 'video');
-            const remoteVideo = (uploaded.photos || []).find((photo) => photo?.type === 'video' && photo.uri && !String(photo.uri).startsWith('file:'));
+            const syncedPhotos = (uploaded.photos ?? photosToUpload).filter((photo) => photo?.type !== 'video' && !isLocalPhotoUri(photo?.uri));
+            const remoteVideoUri = (!isLocalPhotoUri(uploaded.video?.uri) && uploaded.video?.uri)
+              || (uploaded.photos || []).find((photo) => photo?.type === 'video' && photo.uri && !isLocalPhotoUri(photo.uri))?.uri;
+            if (localVideo && !remoteVideoUri) {
+              throw Object.assign(new Error('The video did not upload. Try again.'), { status: 400 });
+            }
             nextDraft = {
               ...nextDraft,
               photos: syncedPhotos,
-              ...(remoteVideo
-                ? { video: { uri: remoteVideo.uri, durationSec: remoteVideo.durationSec ?? nextDraft.video?.durationSec ?? null, muted: true } }
+              ...(remoteVideoUri
+                ? { video: { uri: remoteVideoUri, durationSec: localVideo?.durationSec ?? nextDraft.video?.durationSec ?? null, muted: true } }
                 : {}),
             };
-            setDraft((prev) => ({ ...prev, photos: syncedPhotos, video: nextDraft.video }));
+            setDraft((prev) => ({ ...prev, photos: syncedPhotos, video: nextDraft.video ?? prev.video }));
+          } else if (localVideo) {
+            throw Object.assign(new Error('The video did not upload. Try again.'), { status: 400 });
           }
         }
         const row = await listingsApi.hostPatchListing(listingId, draftToListingBody(nextDraft));

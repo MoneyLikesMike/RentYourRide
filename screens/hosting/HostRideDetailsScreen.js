@@ -1,13 +1,15 @@
-import { useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import MapView, { Circle } from 'react-native-maps';
 import Button from '../../components/ui/Button';
+import { HostingKeyboardBar, HostingScroll } from '../../components/ui/HostingScroll';
 import TextField from '../../components/ui/TextField';
 import { fonts, palette, useThemeColors } from '../../constants/theme';
 import { useListings } from '../../context/ListingsContext';
 import { useSaveListingStep } from '../../hooks/useSaveListingStep';
 import { MAP_PROVIDER } from '../../utils/mapProvider';
 import { Chip, HostingStep, ScreenTitle } from './hostingSteps';
+import { useHostingListing } from './useHostingListing';
 
 const TYPES = [
   ['Car', 'SEDAN', require('../../assets/hosting/type-car.png')],
@@ -44,7 +46,7 @@ export default function HostRideDetailsScreen({ navigation, route }) {
   const colors = useThemeColors();
   const { draft } = useListings();
   const { saveStep, saving } = useSaveListingStep();
-  const saved = route.params?.listing;
+  const saved = useHostingListing(route) || route.params?.listing;
   const vehicle = route.params?.vehicleData || saved?.vehicleData || draft.vehicleData || {};
   const [rideType, setRideType] = useState(saved?.vehicleType || draft.vehicleType || 'SUV');
   const [transmission, setTransmission] = useState(vehicle.transmission || 'Automatic');
@@ -54,6 +56,24 @@ export default function HostRideDetailsScreen({ navigation, route }) {
   const [odometer, setOdometer] = useState(vehicle.odometerReading || '50K-100K km');
   const [neverSalvage, setNeverSalvage] = useState(vehicle.salvageTitle === false);
   const [address, setAddress] = useState(saved?.pickupAddress || draft.pickupAddress || 'Winnipeg, MB');
+  const addressRef = useRef(null);
+  const seeded = useRef(false);
+
+  useEffect(() => {
+    const source = saved;
+    const details = source?.vehicleData;
+    if (!source || seeded.current) return;
+    if (!source.licensePlate && !details && !source.pickupAddress && !source.vehicleType) return;
+    seeded.current = true;
+    if (source.vehicleType) setRideType(source.vehicleType);
+    if (details?.transmission) setTransmission(details.transmission);
+    if (details?.fuelType) setFuelType(details.fuelType);
+    if (details?.color || details?.colour) setColor(details.color || details.colour);
+    if (source.licensePlate) setPlate(String(source.licensePlate));
+    if (details?.odometerReading) setOdometer(details.odometerReading);
+    if (details?.salvageTitle === false) setNeverSalvage(true);
+    if (source.pickupAddress) setAddress(source.pickupAddress);
+  }, [saved]);
 
   const patch = () => ({
     draftStep: 1,
@@ -94,7 +114,7 @@ export default function HostRideDetailsScreen({ navigation, route }) {
         />
       )}
     >
-      <ScrollView style={styles.flex} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <HostingScroll contentContainerStyle={styles.scroll}>
         <ScreenTitle title="Tell us about it" subtitle="Guests filter by these, so get them right." />
         <Text style={[styles.label, { color: colors.text }]}>Type</Text>
         <View style={styles.types}>
@@ -135,7 +155,18 @@ export default function HostRideDetailsScreen({ navigation, route }) {
             </Pressable>
           ))}
         </View>
-        <TextField label="Licence plate" value={plate} autoCapitalize="characters" onChangeText={setPlate} helper="Never shown to guests. It goes on the rental agreement." />
+        <TextField
+          label="Licence plate"
+          value={plate}
+          autoCapitalize="characters"
+          onChangeText={setPlate}
+          helper="Never shown to guests. It goes on the rental agreement."
+          returnKeyType="next"
+          blurOnSubmit={false}
+          inputAccessoryViewID="host-details-plate"
+          onSubmitEditing={() => addressRef.current?.focus()}
+        />
+        <HostingKeyboardBar nativeID="host-details-plate" onNext={() => addressRef.current?.focus()} />
         <Text style={[styles.label, { color: colors.text }]}>Odometer</Text>
         <View style={styles.chips}>
           {ODOMETER.map((item) => (
@@ -156,7 +187,16 @@ export default function HostRideDetailsScreen({ navigation, route }) {
             </Text>
           </Text>
         )}
-        <TextField label="Pickup address" value={address} onChangeText={setAddress} helper="Guests see the area until you accept." />
+        <TextField
+          label="Pickup address"
+          value={address}
+          onChangeText={setAddress}
+          helper="Guests see the area until you accept."
+          inputRef={addressRef}
+          returnKeyType="done"
+          inputAccessoryViewID="host-details-address"
+        />
+        <HostingKeyboardBar nativeID="host-details-address" />
         <View style={styles.mapWrap}>
           <MapView
             provider={MAP_PROVIDER}
@@ -169,7 +209,7 @@ export default function HostRideDetailsScreen({ navigation, route }) {
             <Circle center={WINNIPEG} radius={2500} fillColor="rgba(58,175,169,0.25)" strokeColor={palette.teal} />
           </MapView>
         </View>
-      </ScrollView>
+      </HostingScroll>
     </HostingStep>
   );
 }

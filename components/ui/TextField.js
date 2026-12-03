@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { radius, size, type, useThemeColors } from '../../constants/theme';
+import { useHostingFieldFocus } from './HostingScroll';
 
 /**
  * Filled field with the label inside the box, above the value.
@@ -28,6 +29,7 @@ export default function TextField({
   ...rest
 }) {
   const colors = useThemeColors();
+  const scrollField = useHostingFieldFocus();
   const innerRef = useRef(null);
   const [focused, setFocused] = useState(false);
   const message = typeof error === 'string' ? error : '';
@@ -68,6 +70,7 @@ export default function TextField({
             accessibilityHint={message || undefined}
             onFocus={(event) => {
               setFocused(true);
+              scrollField(event);
               onFocus?.(event);
             }}
             onBlur={(event) => {

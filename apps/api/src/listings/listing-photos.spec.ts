@@ -34,6 +34,15 @@ describe('replaceListingPhotos', () => {
     assert.equal(saved.find((photo) => photo.slot === 'back')?.order, 1);
   });
 
+  it('drops a photo that is still a file on the phone', () => {
+    const saved = replaceListingPhotos([
+      ...guided,
+      { uri: 'file:///tmp/extra.jpg', slot: null, order: 9, cover: false },
+    ]);
+    assert.equal(saved.some((photo) => String(photo.uri).startsWith('file:')), false);
+    assert.equal(saved.length, 4);
+  });
+
   it('drops a second copy of a guided slot', () => {
     const saved = replaceListingPhotos([
       ...guided,

@@ -19,6 +19,10 @@ export type ListingPhoto = {
   cover: boolean;
 };
 
+export function isLocalMediaUri(uri: unknown): boolean {
+  return typeof uri === 'string' && /^(file|content|ph|assets-library):/i.test(uri);
+}
+
 function asStill(item: unknown): ListingPhoto | null {
   if (typeof item === 'string') {
     const uri = item.trim();
@@ -29,7 +33,7 @@ function asStill(item: unknown): ListingPhoto | null {
   const row = item as { uri?: string; url?: string; type?: string; slot?: string; order?: number; cover?: boolean };
   if (row.type === 'video') return null;
   const uri = typeof row.uri === 'string' ? row.uri : typeof row.url === 'string' ? row.url : '';
-  if (!uri) return null;
+  if (!uri || isLocalMediaUri(uri)) return null;
   const slot = typeof row.slot === 'string' ? row.slot : null;
   return {
     uri,

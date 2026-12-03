@@ -1,4 +1,5 @@
 import { calendarDataToApiRanges } from './listingAvailability';
+import { isLocalPhotoUri } from './listingPhotos';
 
 /**
  * Map list-ride draft fields to host create/patch body for the API.
@@ -67,7 +68,7 @@ export function draftToListingBody(draft) {
   if (draft.draftStep != null) body.draftStep = draft.draftStep;
   if (draft.checkInInstructions != null) body.checkInInstructions = draft.checkInInstructions;
   if (draft.checkOutInstructions != null) body.checkOutInstructions = draft.checkOutInstructions;
-  if (draft.video && draft.video.uri) {
+  if (draft.video?.uri && !isLocalPhotoUri(draft.video.uri)) {
     body.video = { uri: draft.video.uri, durationSec: draft.video.durationSec ?? null, muted: true };
   }
   const availability =
