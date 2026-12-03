@@ -83,6 +83,11 @@ import SearchResultsScreen from '../screens/SearchResultsScreen';
 import ListRideStack from './ListRideStack';
 import { SharedBrowseScreens } from './SharedBrowseScreens';
 import ListingsScreen from '../screens/ListingsScreen';
+import YourRidesScreen from '../screens/hosting/YourRidesScreen';
+import HostRequestScreen from '../screens/hosting/HostRequestScreen';
+import HostExtensionScreen from '../screens/hosting/HostExtensionScreen';
+import HostReviewGuestScreen from '../screens/hosting/HostReviewGuestScreen';
+import { ExtensionApprovedScreen, RequestAcceptedScreen, RequestDeclinedScreen, ReviewSentScreen } from '../screens/hosting/RequestResultScreens';
 import ReferralsCreditsScreen from '../screens/ReferralsCreditsScreen';
 import InviteFriendScreen from '../screens/InviteFriendScreen';
 import ReferHostScreen from '../screens/ReferHostScreen';
@@ -123,6 +128,7 @@ function ProfileStack() {
       <ProfileStackNav.Screen name="PaymentInformationScreen" component={PaymentInformationScreen} />
       <ProfileStackNav.Screen name="FavouritesScreen" component={FavouritesScreen} />
       <ProfileStackNav.Screen name="ListingsScreen" component={ListingsScreen} />
+      <ProfileStackNav.Screen name="YourRidesScreen" component={YourRidesScreen} />
       <ProfileStackNav.Screen name="ReferralsCreditsScreen" component={ReferralsCreditsScreen} />
       <ProfileStackNav.Screen name="InviteFriendScreen" component={InviteFriendScreen} />
       <ProfileStackNav.Screen name="ReferHostScreen" component={ReferHostScreen} />
@@ -142,6 +148,13 @@ function RentalManagerStack() {
     <RentalManagerStackNav.Navigator screenOptions={{ headerShown: false }}>
       <RentalManagerStackNav.Screen name="RentalManagerScreen" component={RentalManagerScreen} />
       <RentalManagerStackNav.Screen name="RentalRequestScreen" component={RentalRequestScreen} />
+      <RentalManagerStackNav.Screen name="HostRequestScreen" component={HostRequestScreen} />
+      <RentalManagerStackNav.Screen name="RequestAcceptedScreen" component={RequestAcceptedScreen} />
+      <RentalManagerStackNav.Screen name="RequestDeclinedScreen" component={RequestDeclinedScreen} />
+      <RentalManagerStackNav.Screen name="HostExtensionScreen" component={HostExtensionScreen} />
+      <RentalManagerStackNav.Screen name="ExtensionApprovedScreen" component={ExtensionApprovedScreen} />
+      <RentalManagerStackNav.Screen name="HostReviewGuestScreen" component={HostReviewGuestScreen} />
+      <RentalManagerStackNav.Screen name="ReviewSentScreen" component={ReviewSentScreen} />
       <RentalManagerStackNav.Screen name="ActiveRentalsScreen" component={ActiveRentalsScreen} />
       <RentalManagerStackNav.Screen name="GuestBookingDetailsScreen" component={GuestBookingDetailsScreen} />
       <RentalManagerStackNav.Screen name="GuestCheckInScreen" component={GuestCheckInScreen} />

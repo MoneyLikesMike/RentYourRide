@@ -38,8 +38,15 @@ export async function acceptBooking(id) {
   });
 }
 
-export async function declineBooking(id) {
+export async function declineBooking(id, reason) {
   return apiFetch(`/v1/bookings/${encodeURIComponent(id)}/decline`, {
+    method: 'POST',
+    json: reason ? { reason } : {},
+  });
+}
+
+export async function devFinishBooking(id) {
+  return apiFetch(`/v1/bookings/${encodeURIComponent(id)}/dev-finish`, {
     method: 'POST',
     json: {},
   });

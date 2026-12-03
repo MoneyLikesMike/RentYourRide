@@ -99,7 +99,7 @@ export function navigateToListingsFromRoot(navigation) {
   if (root?.navigate) {
     root.navigate('MainTabs', {
       screen: 'ProfileScreen',
-      params: { screen: 'ListingsScreen', params: {} },
+      params: { screen: 'YourRidesScreen', params: {} },
     });
     return;
   }

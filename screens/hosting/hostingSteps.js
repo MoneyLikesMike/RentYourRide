@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Dimensions, Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Button from '../../components/ui/Button';
 import HostStepHeader from '../../components/ui/HostStepHeader';
+import ScreenHeader from '../../components/ui/ScreenHeader';
 import { fonts, palette, type, useThemeColors } from '../../constants/theme';
 import { useSaveListingStep } from '../../hooks/useSaveListingStep';
 import { navigateToListingsFromRoot } from '../../utils/navigateRootStack';
@@ -25,10 +28,16 @@ export function useSaveAndExit(navigation, patch, options) {
 export function HostingStep({ navigation, step, label, patch, children, footer, resumeScreen, uploadOnExit }) {
   const insets = useSafeAreaInsets();
   const colors = useThemeColors();
+  const editing = useRoute().params?.edit === true;
+  const { saveStep, saving } = useSaveListingStep();
   const { exit } = useSaveAndExit(navigation, patch, {
     screen: resumeScreen,
     uploadPhotos: !!uploadOnExit,
   });
+  const saveEdit = async () => {
+    const ok = await saveStep(patch, { screen: resumeScreen, uploadPhotos: !!uploadOnExit });
+    if (ok) navigation.goBack();
+  };
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   useEffect(() => {
@@ -47,12 +56,20 @@ export function HostingStep({ navigation, step, label, patch, children, footer, 
   }, []);
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: insets.top + 8, marginBottom: keyboardHeight }]}>
+    <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: editing ? 0 : insets.top + 8, marginBottom: keyboardHeight }]}>
       <View style={styles.header}>
-        <HostStepHeader step={step} label={label} onBack={() => navigation.goBack()} onSaveExit={exit} />
+        {editing ? (
+          <ScreenHeader title={`Edit · ${label}`} onBack={() => navigation.goBack()} />
+        ) : (
+          <HostStepHeader step={step} label={label} onBack={() => navigation.goBack()} onSaveExit={exit} />
+        )}
       </View>
       <View style={styles.body}>{children}</View>
-      {footer ? <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>{footer}</View> : null}
+      {editing ? (
+        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+          <Button label="Save" onPress={saveEdit} loading={saving} />
+        </View>
+      ) : footer ? <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>{footer}</View> : null}
     </View>
   );
 }

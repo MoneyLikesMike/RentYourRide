@@ -450,6 +450,12 @@ export class ListingsService {
 
   async softDelete(hostUserId: string, id: string) {
     const listing = await this.findForHost(hostUserId, id);
+    const upcoming = await this.bookings.count({
+      where: { listingId: id, status: In(DATE_BLOCKING_BOOKING_STATUSES) },
+    });
+    if (upcoming > 0) {
+      throw new BadRequestException('This ride has upcoming trips. Remove it after they finish.');
+    }
     listing.active = false;
     listing.published = false;
     // The VIN unique index blocks the same car from being listed again.
@@ -614,6 +620,8 @@ export class ListingsService {
       listing.snoozedUntil = null;
       listing.active = true;
       await this.repo.save(listing);
+      const host = await this.users.findOne({ where: { id: listing.hostUserId } });
+      if (host) this.notifications.listingUnsnoozed(host, listing.id);
     }
     return due.length;
   }

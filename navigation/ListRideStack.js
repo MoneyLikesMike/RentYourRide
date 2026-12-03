@@ -1,6 +1,8 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import EditYourRideScreen from '../screens/EditYourRideScreen';
+import ManageRideScreen from '../screens/hosting/ManageRideScreen';
+import ListingLiveScreen from '../screens/hosting/ListingLiveScreen';
 import ListYourRideScreen from '../screens/hosting/ListYourRideScreen';
 import HostVinScreen from '../screens/hosting/HostVinScreen';
 import HostRideDetailsScreen from '../screens/hosting/HostRideDetailsScreen';
@@ -61,6 +63,8 @@ const ListRideStack = () => {
       <Stack.Screen name="HostBookingModeScreen" component={HostBookingModeScreen} />
       <Stack.Screen name="ListRideLanding1Screen" component={ListRideLanding1Screen} />
       <Stack.Screen name="EditYourRideScreen" component={EditYourRideScreen} />
+      <Stack.Screen name="ManageRideScreen" component={ManageRideScreen} />
+      <Stack.Screen name="ListingLiveScreen" component={ListingLiveScreen} />
       <Stack.Screen name="ListRideLanding2Screen" component={ListRideLanding2Screen} />
       <Stack.Screen name="ListRideLanding3Screen" component={ListRideLanding3Screen} />
       <Stack.Screen name="TellUsAboutYourRideScreen1" component={TellUsAboutYourRideScreen1} />

@@ -81,6 +81,10 @@ export async function hostUnpublishListing(id) {
   });
 }
 
+export async function hostPreviewListing(id) {
+  return apiFetch(`/v1/host/listings/${encodeURIComponent(id)}/preview`, { method: 'GET' });
+}
+
 export async function hostDeleteListing(id) {
   return apiFetch(`/v1/host/listings/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }

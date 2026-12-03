@@ -72,7 +72,7 @@ export default function HostCheckoutTripCompleteScreen({ navigation, route }) {
         );
         setEndTripBusy(false);
         if (!ok) return;
-        navigation.navigate('HostGuestReviewScreen', { bookingId: booking.id });
+        navigation.navigate('HostReviewGuestScreen', { bookingId: booking.id });
       })();
     });
   }, [booking?.id, endTripBusy, endBtnScale, applyBookingUpdate, navigation]);

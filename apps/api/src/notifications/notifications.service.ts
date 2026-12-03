@@ -213,7 +213,7 @@ export class NotificationsService {
               template: TemplateName.BookingRequest,
               vars: ctx.createRequestHostVars(),
             },
-            push: {},
+            push: { body: hostSms, data: { type: 'booking_request', bookingId, role: 'host' } },
           });
         } catch (err) {
           this.log.warn(
@@ -869,6 +869,16 @@ export class NotificationsService {
     );
   }
 
+  /** Host: a snoozed ride is back on the market. */
+  listingUnsnoozed(user: Recipient, listingId: string): void {
+    const body = 'Your ride is listed again.';
+    this.run(
+      this.notifyUser(user, {
+        push: { body, data: { type: 'listing_unsnoozed', listingId, role: 'host' } },
+      }),
+    );
+  }
+
   /** Host: Stripe listed something currently or past due on the payout account. */
   payoutRequirementDue(user: Recipient): void {
     const body = 'Stripe needs one more thing before it can send your earnings.';
@@ -1003,7 +1013,7 @@ export class NotificationsService {
         await this.notifyUser(ctx.host, {
           sms: hostSms,
           email: { template: TemplateName.TripExtensionRequestHost, vars: hostVars },
-          push: { data: { type: 'extension', bookingId: ext.bookingId, extensionId } },
+          push: { data: { type: 'extension', bookingId: ext.bookingId, extensionId, role: 'host' } },
         });
       })(),
     );

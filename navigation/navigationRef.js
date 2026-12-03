@@ -85,6 +85,10 @@ export function openBookingPush(data) {
     navigationRef.navigate(route.name, route.params);
     return;
   }
+  if (route.kind === 'tab') {
+    navigationRef.navigate('MainTabs', { screen: route.name, params: route.params });
+    return;
+  }
   navigationRef.navigate('MainTabs', {
     screen: 'RentalManagerScreen',
     params: { screen: route.name, params: route.params, initial: false },

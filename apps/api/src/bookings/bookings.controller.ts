@@ -124,6 +124,13 @@ export class BookingsController {
     return this.bookings.acceptHost(user.id, id);
   }
 
+  @Post(':id/dev-finish')
+  @UseGuards(AuthGuard('jwt'))
+  @ApiBearerAuth()
+  async devFinish(@ReqUser() user: UserEntity, @Param('id') id: string) {
+    return this.bookings.devFinish(user.id, id);
+  }
+
   @Post(':id/decline')
   @UseGuards(AuthGuard('jwt'))
   @ApiBearerAuth()

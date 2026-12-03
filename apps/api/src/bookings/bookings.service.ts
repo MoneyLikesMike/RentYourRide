@@ -666,6 +666,8 @@ export class BookingsService {
         status: ext.status,
         previousEndMs: Number(ext.previousEndMs),
         newEndMs: Number(ext.newEndMs),
+        guestMessage: ext.guestMessage ?? '',
+        pricing: ext.pricing ?? {},
       },
     };
   }
@@ -831,6 +833,19 @@ export class BookingsService {
       }
     }
     return count;
+  }
+
+  async devFinish(userId: string, id: string) {
+    if (process.env.ALLOW_DEV_SHORTCUTS !== '1' && process.env.ALLOW_DEV_SHORTCUTS !== 'true') {
+      throw new NotFoundException();
+    }
+    const booking = await this.bookingsRepo.findOne({ where: { id }, relations: ['guest'] });
+    if (!booking) throw new NotFoundException('Booking not found');
+    if (booking.hostUserId !== userId && booking.guestUserId !== userId) throw new ForbiddenException();
+    booking.status = 'completed';
+    booking.lifecycle = { ...(booking.lifecycle ?? {}), completedAt: Date.now(), devFinished: true };
+    await this.bookingsRepo.save(booking);
+    return presentBooking(booking, userId);
   }
 
   async declineHost(userId: string, id: string, reason?: string) {

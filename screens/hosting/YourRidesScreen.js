@@ -1,0 +1,176 @@
+import { useCallback, useState } from 'react';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { Ionicons } from '@expo/vector-icons';
+import Button from '../../components/ui/Button';
+import { HostingScroll } from '../../components/ui/HostingScroll';
+import ScreenHeader from '../../components/ui/ScreenHeader';
+import { fonts, palette, radius, shadow, useThemeColors } from '../../constants/theme';
+import { useAuth } from '../../context/AuthContext';
+import { useListings } from '../../context/ListingsContext';
+import { listBookings } from '../../services/bookingsApi';
+import { payoutRequirements, payoutsSummary } from '../../services/payoutsApi';
+import { listingCardUri } from '../../utils/listingPhotos';
+import { navigateRootStack } from '../../utils/navigateRootStack';
+import { rideLabel } from '../../utils/rideLabel';
+import { getHostNetEarnings } from '../../utils/hostBookingEarnings';
+import { startListRideFlow } from '../../utils/verificationGates';
+
+const NEXT_STEP = [
+  'HostVinScreen',
+  'HostRideDetailsScreen',
+  'HostPhotosScreen',
+  'HostDescribeScreen',
+  'HostPriceScreen',
+  'HostExtrasScreen',
+  'HostHoursScreen',
+  'HostBookingModeScreen',
+];
+
+function priceLine(listing) {
+  const prices = listing?.dailyPrices && typeof listing.dailyPrices === 'object'
+    ? Object.values(listing.dailyPrices).map(Number).filter((value) => value > 0)
+    : [];
+  if (listing?.smartPricing && prices.length) {
+    const min = Math.round(Math.min(...prices));
+    const max = Math.round(Math.max(...prices));
+    return min === max ? `Smart price · $${min} a day` : `Smart price · $${min}–$${max} a day`;
+  }
+  const daily = Number(listing?.pricePerDay);
+  return Number.isFinite(daily) && daily > 0 ? `$${Math.round(daily)} a day` : 'Set a price';
+}
+
+function statusOf(listing) {
+  if (listing?.published === true && listing?.snoozedUntil) return 'snoozed';
+  if (listing?.published === true && listing?.active !== false) return 'listed';
+  return 'draft';
+}
+
+export default function YourRidesScreen({ navigation }) {
+  const colors = useThemeColors();
+  const night = colors.background === palette.nightRoad;
+  const { isAuthenticated, isReady } = useAuth();
+  const { getMyListings, refreshMyListingsFromApi, beginEditListing, canUseListingsHub } = useListings();
+  const [earned, setEarned] = useState(0);
+  const [trips, setTrips] = useState(0);
+  const [banner, setBanner] = useState('');
+  const listings = getMyListings();
+
+  useFocusEffect(useCallback(() => {
+    if (!canUseListingsHub) {
+      navigateRootStack(navigation, 'GetPaidStack');
+      return undefined;
+    }
+    if (isAuthenticated && isReady) refreshMyListingsFromApi();
+    const month = new Date().getMonth();
+    listBookings('host').then((rows) => {
+      const done = (Array.isArray(rows) ? rows : []).filter((booking) => {
+        if (booking.status !== 'completed') return false;
+        const end = Number(booking.bookingDates?.end || booking.createdAt);
+        return Number.isFinite(end) && new Date(end).getMonth() === month;
+      });
+      setTrips(done.length);
+      setEarned(done.reduce((sum, booking) => sum + (getHostNetEarnings(booking) || 0), 0));
+    }).catch(() => {});
+    Promise.all([payoutRequirements().catch(() => null), payoutsSummary().catch(() => null)]).then(([needs, summary]) => {
+      const rows = needs?.rows || [];
+      if (!rows.length && !needs?.payoutsPaused) {
+        setBanner('');
+        return;
+      }
+      const waiting = Number(summary?.pendingAmount);
+      const money = waiting > 0 ? ` before it can send $${waiting.toFixed(2)}` : '';
+      setBanner(`Finish payout setup · ${rows[0]?.label || 'Stripe needs one more thing'}${money}.`);
+    });
+    return undefined;
+  }, [canUseListingsHub, isAuthenticated, isReady, navigation, refreshMyListingsFromApi]));
+
+  const openDraft = (listing) => {
+    beginEditListing(listing.id);
+    const step = Number(listing.draftStep) || 0;
+    const screen = NEXT_STEP[Math.min(step, NEXT_STEP.length - 1)] || 'HostVinScreen';
+    navigateRootStack(navigation, 'ListRideStack', {
+      screen,
+      params: { listingId: listing.id, listing, vehicleData: listing.vehicleData },
+    });
+  };
+
+  const openRide = (listing) => {
+    if (statusOf(listing) === 'draft') {
+      openDraft(listing);
+      return;
+    }
+    beginEditListing(listing.id);
+    navigateRootStack(navigation, 'ListRideStack', {
+      screen: 'ManageRideScreen',
+      params: { listingId: listing.id },
+    });
+  };
+
+  const monthName = new Date().toLocaleString('en-CA', { month: 'long' });
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScreenHeader title="" onBack={() => navigation.goBack()} />
+      <HostingScroll contentContainerStyle={styles.scroll}>
+        <Text style={[styles.title, { color: colors.text }]}>Your rides</Text>
+        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Earnings, payouts and the rides guests can book.</Text>
+        {banner ? (
+          <Pressable accessibilityRole="button" onPress={() => navigateRootStack(navigation, 'GetPaidStack', { screen: 'HostPayoutMoreScreen' })} style={[styles.banner, { backgroundColor: colors.warningTint }]}>
+            <Text style={[styles.bannerText, { color: colors.text }]}>{banner}</Text>
+          </Pressable>
+        ) : null}
+        <View style={[styles.earn, night ? null : shadow.card]}>
+          <Text style={styles.earnLabel}>{`Earned in ${monthName}`}</Text>
+          <Text style={styles.earnAmount}>{`$${earned.toFixed(2)}`}</Text>
+          <Text style={styles.earnMeta}>{`${trips} trip${trips === 1 ? '' : 's'}`}</Text>
+          <Pressable accessibilityRole="button" onPress={() => navigation.getParent()?.navigate('RentalManagerScreen', { screen: 'PayoutsDashboardScreen' })}>
+            <Text style={styles.payouts}>Payouts</Text>
+          </Pressable>
+        </View>
+        {listings.map((listing) => {
+          const status = statusOf(listing);
+          const photo = listingCardUri(listing.photos);
+          const done = Math.min(8, Number(listing.draftStep) || 0);
+          return (
+            <Pressable key={listing.id} accessibilityRole="button" onPress={() => openRide(listing)} style={[styles.card, { backgroundColor: colors.surface }, night ? null : shadow.card]}>
+              {photo ? <Image source={{ uri: photo }} style={styles.photo} /> : <View style={[styles.photo, { backgroundColor: colors.fill }]} />}
+              <View style={styles.copy}>
+                <Text style={[styles.name, { color: colors.text }]}>{rideLabel(listing)}</Text>
+                <Text style={[styles.meta, { color: colors.textSecondary }]}>{priceLine(listing)}</Text>
+                {status === 'draft' ? (
+                  <Text style={[styles.meta, { color: colors.textSecondary }]}>{`${done} of 8 steps done · Continue`}</Text>
+                ) : (
+                  <Text style={[styles.chip, { color: status === 'snoozed' ? palette.yellow : palette.deepTeal }]}>
+                    {status === 'snoozed' ? `Snoozed until ${String(listing.snoozedUntil).slice(0, 10)}` : listing.instantBooking ? 'Listed · Instant book' : 'Listed'}
+                  </Text>
+                )}
+              </View>
+            </Pressable>
+          );
+        })}
+        <Button label="List another ride" variant="outline" icon={<Ionicons name="add" size={20} color={colors.text} />} onPress={() => startListRideFlow(navigation, { canUseListingsHub })} />
+      </HostingScroll>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  scroll: { paddingHorizontal: 20, paddingBottom: 32, gap: 14 },
+  title: { fontFamily: fonts.display, fontSize: 32, lineHeight: 36 },
+  subtitle: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 22 },
+  banner: { borderRadius: radius.card, padding: 14 },
+  bannerText: { fontFamily: fonts.heavy, fontSize: 15, lineHeight: 20 },
+  earn: { backgroundColor: palette.nightRoad, borderRadius: radius.card, padding: 16, gap: 4 },
+  earnLabel: { fontFamily: fonts.heavy, fontSize: 13, color: '#C9DCDB' },
+  earnAmount: { fontFamily: fonts.display, fontSize: 40, color: palette.white },
+  earnMeta: { fontFamily: fonts.regular, fontSize: 15, color: '#C9DCDB' },
+  payouts: { fontFamily: fonts.heavy, fontSize: 15, color: palette.teal, marginTop: 6 },
+  card: { borderRadius: radius.card, padding: 12, flexDirection: 'row', gap: 12, alignItems: 'center' },
+  photo: { width: 92, height: 70, borderRadius: 14 },
+  copy: { flex: 1, gap: 4 },
+  name: { fontFamily: fonts.heavy, fontSize: 16 },
+  meta: { fontFamily: fonts.regular, fontSize: 14 },
+  chip: { fontFamily: fonts.heavy, fontSize: 13 },
+});

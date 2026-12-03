@@ -159,7 +159,17 @@ export default function RentalManagerScreen({ navigation }) {
   const pastCount = role === 'guest' ? guestPast.count : hostPast.count;
 
   const openGuest = (booking) => navigation.push('GuestBookingDetailsScreen', { bookingId: booking.id });
-  const openHost = (booking) => navigation.push('HostBookingDetailsScreen', { bookingId: booking.id });
+  const openHost = (booking) => {
+    if (booking.status === 'pending_host') {
+      navigation.push('HostRequestScreen', { bookingId: booking.id });
+      return;
+    }
+    if (booking.status === 'extension_pending') {
+      navigation.push('HostExtensionScreen', { bookingId: booking.id });
+      return;
+    }
+    navigation.push('HostBookingDetailsScreen', { bookingId: booking.id });
+  };
   const startCheckIn = (booking) => navigation.push('GuestBookingDetailsScreen', { bookingId: booking.id });
 
   const decide = async (booking, accepted) => {
@@ -252,7 +262,7 @@ export default function RentalManagerScreen({ navigation }) {
                 onOpen={openHost}
               />
             )}
-            <YourRides rides={ownedRides} onPress={() => navigation.navigate('ProfileScreen', { screen: 'ListingsScreen' })} />
+            <YourRides rides={ownedRides} onPress={() => navigation.navigate('ProfileScreen', { screen: 'YourRidesScreen' })} />
           </>
         ) : null}
 

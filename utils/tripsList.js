@@ -92,9 +92,14 @@ function dayNumber(wall) {
 }
 
 export function replyRemainingMs(booking, now) {
+  const deadline = Number(booking?.replyDeadline);
+  if (Number.isFinite(deadline) && deadline > 0) return deadline - now;
   const created = Number(booking?.createdAt);
   if (!Number.isFinite(created)) return null;
-  return created + REPLY_MS - now;
+  const pickup = Number(booking?.bookingDates?.start);
+  const windowEnd = created + REPLY_MS;
+  const end = Number.isFinite(pickup) && pickup > 0 ? Math.min(windowEnd, pickup) : windowEnd;
+  return end - now;
 }
 
 export function formatReplyLeft(ms) {

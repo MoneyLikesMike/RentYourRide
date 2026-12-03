@@ -32,7 +32,7 @@ import { useListings } from '../context/ListingsContext';
 import { useFavorites } from '../context/FavoritesContext';
 import { useAuth } from '../context/AuthContext';
 import { askForAccount } from '../utils/guestIntent';
-import { getListing } from '../services/listingsApi';
+import { getListing, hostPublishListing } from '../services/listingsApi';
 import { isRemoteListingId } from '../utils/listingId';
 import { ensureIdentityVerified } from '../utils/verificationGates';
 import {
@@ -182,7 +182,8 @@ export default function VehicleDetailScreen({ navigation, route }) {
   const reduceMotion = useReduceMotion();
   const isFocused = useIsFocused();
   const { user } = useAuth();
-  const { listings, mergeRemoteListings } = useListings();
+  const { listings, mergeRemoteListings, beginEditListing } = useListings();
+  const previewing = route.params?.preview === true || route.params?.preview === '1';
   const { isFavorited, toggleFavorite } = useFavorites();
   const replayedGuestAction = useRef(null);
   const routeListing = route.params?.listing || {};
@@ -622,6 +623,11 @@ export default function VehicleDetailScreen({ navigation, route }) {
               </Text>
             </View>
           ) : null}
+          {previewing ? (
+            <View style={styles.previewPill}>
+              <Text style={styles.previewPillText}>Preview · what guests see</Text>
+            </View>
+          ) : null}
           {activeVideo ? (
             <View style={styles.progressTrack}>
               <View style={[styles.progressBar, { width: `${Math.min(1, videoProgress) * 100}%` }]} />
@@ -749,7 +755,10 @@ export default function VehicleDetailScreen({ navigation, route }) {
 
           {displayFeatures.length ? (
             <View>
-              <Text style={[styles.sectionTitle, { color: colors.text }]}>Car features</Text>
+              <View style={styles.sectionHead}>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>Car features</Text>
+                {previewing ? <Text style={styles.editLink} onPress={() => { beginEditListing(route.params?.listingId || listing.id); navigation.navigate('HostDescribeScreen', { listingId: route.params?.listingId || listing.id, edit: true }); }}>Edit</Text> : null}
+              </View>
               <View style={styles.featureGrid}>
                 {displayFeatures.map((feature) => (
                   <View key={feature.key} style={[styles.featureTile, { backgroundColor: colors.fill }]}>
@@ -763,7 +772,10 @@ export default function VehicleDetailScreen({ navigation, route }) {
 
           {about ? (
             <View>
-              <Text style={[styles.sectionTitle, { color: colors.text }]}>About this ride</Text>
+              <View style={styles.sectionHead}>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>About this ride</Text>
+                {previewing ? <Text style={styles.editLink} onPress={() => { beginEditListing(route.params?.listingId || listing.id); navigation.navigate('HostDescribeScreen', { listingId: route.params?.listingId || listing.id, edit: true }); }}>Edit</Text> : null}
+              </View>
               <Text style={[styles.about, { color: colors.textSecondary }]}>{aboutShown}</Text>
               {aboutLong ? (
                 <Pressable onPress={() => setDescriptionExpanded((open) => !open)} accessibilityRole="button">
@@ -815,7 +827,10 @@ export default function VehicleDetailScreen({ navigation, route }) {
             </View>
           )}
 
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Pickup & drop-off</Text>
+          <View style={styles.sectionHead}>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Pickup & drop-off</Text>
+            {previewing ? <Text style={styles.editLink} onPress={() => { beginEditListing(route.params?.listingId || listing.id); navigation.navigate('HostHoursScreen', { listingId: route.params?.listingId || listing.id, edit: true }); }}>Edit</Text> : null}
+          </View>
           <View style={styles.mapWrap}>
             <MapView
               key={listingIdentityKey}
@@ -892,11 +907,16 @@ export default function VehicleDetailScreen({ navigation, route }) {
         </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Continue"
-          onPress={proceedToCheckout}
+          accessibilityLabel={previewing ? 'Publish' : 'Continue'}
+          onPress={previewing ? async () => {
+            const ok = await ensureIdentityVerified(navigation, { alertTitle: 'Verify your account to list' });
+            if (!ok) return;
+            const published = await hostPublishListing(route.params?.listingId || listing.id);
+            navigation.navigate('ListingLiveScreen', { listing: published || listing });
+          } : proceedToCheckout}
           style={styles.continueBtn}
         >
-          <Text maxFontSizeMultiplier={1.2} style={styles.continueLabel}>Continue</Text>
+          <Text maxFontSizeMultiplier={1.2} style={styles.continueLabel}>{previewing ? 'Publish' : 'Continue'}</Text>
         </Pressable>
       </View>
     </View>
@@ -999,6 +1019,10 @@ const styles = StyleSheet.create({
   hostInitial: { alignItems: 'center', justifyContent: 'center' },
   hostInitialText: { fontFamily: fonts.heavy, fontSize: 20, color: palette.teal },
   sectionTitle: { fontFamily: fonts.heavy, fontSize: 18, marginBottom: 12 },
+  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  editLink: { fontFamily: fonts.heavy, fontSize: 15, color: palette.teal, marginBottom: 12 },
+  previewPill: { position: 'absolute', top: 110, alignSelf: 'center', backgroundColor: palette.yellow, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  previewPillText: { fontFamily: fonts.heavy, fontSize: 13, color: palette.nightRoad },
   featureGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   featureTile: {
     width: '31%',

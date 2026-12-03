@@ -127,13 +127,13 @@ export default function AccountManagementScreen({ navigation }) {
                 return;
               }
               if (canUseListingsHub) {
-                navigation.navigate('ListingsScreen');
+                navigation.navigate('YourRidesScreen');
               } else {
                 navigateRootStack(navigation, 'GetPaidStack');
               }
             }}
           >
-            <Text style={styles.ridesGroupText}>LISTINGS</Text>
+            <Text style={styles.ridesGroupText}>YOUR RIDES</Text>
             <Image source={require('../assets/icons/arrow-button.png')} style={styles.ridesGroupArrow} />
           </TouchableOpacity>
           <View style={styles.ridesGroupDivider} />

@@ -203,10 +203,10 @@ export function GuestBookingsProvider({ children }) {
   );
 
   const declineGuestBooking = useCallback(
-    async (id) => {
+    async (id, reason) => {
       if (isRemoteBookingId(id)) {
         try {
-          await bookingsApi.declineBooking(id);
+          await bookingsApi.declineBooking(id, reason);
           await refreshFromApi();
           return;
         } catch (e) {
