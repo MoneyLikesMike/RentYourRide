@@ -404,9 +404,16 @@ export function ListingsProvider({ children }) {
           const uploaded = await syncListingPhotos(listingId, patch.photos);
           if (uploaded) {
             mergeRemoteListings([{ ...uploaded, owned: true }]);
-            const syncedPhotos = uploaded.photos ?? patch.photos;
-            nextDraft = { ...nextDraft, photos: syncedPhotos };
-            setDraft((prev) => ({ ...prev, photos: syncedPhotos }));
+            const syncedPhotos = (uploaded.photos ?? patch.photos).filter((photo) => photo?.type !== 'video');
+            const remoteVideo = (uploaded.photos || []).find((photo) => photo?.type === 'video' && photo.uri && !String(photo.uri).startsWith('file:'));
+            nextDraft = {
+              ...nextDraft,
+              photos: syncedPhotos,
+              ...(remoteVideo
+                ? { video: { uri: remoteVideo.uri, durationSec: remoteVideo.durationSec ?? nextDraft.video?.durationSec ?? null, muted: true } }
+                : {}),
+            };
+            setDraft((prev) => ({ ...prev, photos: syncedPhotos, video: nextDraft.video }));
           }
         }
         const row = await listingsApi.hostPatchListing(listingId, draftToListingBody(nextDraft));

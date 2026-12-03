@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
@@ -8,6 +8,7 @@ import Button from '../../components/ui/Button';
 import Sheet from '../../components/ui/Sheet';
 import { fonts, palette, useThemeColors } from '../../constants/theme';
 import { useListings } from '../../context/ListingsContext';
+import * as listingsApi from '../../services/listingsApi';
 import { useSaveListingStep } from '../../hooks/useSaveListingStep';
 import { HostingStep, ScreenTitle } from './hostingSteps';
 
@@ -49,13 +50,30 @@ function slotState(label, photo) {
 
 export default function HostPhotosScreen({ navigation, route }) {
   const colors = useThemeColors();
-  const { draft } = useListings();
+  const { draft, setDraftListing } = useListings();
   const { saveStep, saving } = useSaveListingStep();
   const saved = route.params?.listing;
   const seed = Array.isArray(saved?.photos) ? saved.photos : draft.photos;
   const seedVideo = saved?.video || draft.video || (Array.isArray(seed) ? seed.find((item) => item?.type === 'video') : null);
   const [photos, setPhotos] = useState(() => withSingleCover(seed));
   const [video, setVideo] = useState(seedVideo?.uri ? { ...seedVideo, muted: true, type: 'video' } : null);
+
+  useEffect(() => {
+    const id = route.params?.listingId || draft.serverListingId;
+    if (!id) return undefined;
+    let cancelled = false;
+    listingsApi.hostListListings().then((rows) => {
+      if (cancelled) return;
+      const row = (Array.isArray(rows) ? rows : []).find((item) => item.id === id);
+      if (!row) return;
+      if (Array.isArray(row.photos) && row.photos.length) setPhotos(withSingleCover(row.photos));
+      if (row.video?.uri) setVideo({ ...row.video, muted: true, type: 'video' });
+      setDraftListing({ serverListingId: row.id, photos: row.photos, video: row.video });
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [route.params?.listingId, draft.serverListingId]);
   const [dragFrom, setDragFrom] = useState(null);
   const [sheet, setSheet] = useState(null);
   const [cameraStep, setCameraStep] = useState(null);

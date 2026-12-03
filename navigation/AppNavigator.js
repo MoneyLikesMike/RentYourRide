@@ -249,6 +249,7 @@ export default function AppNavigator() {
             params: {
               days: parsed.searchParams.get('days') || undefined,
               tick: parsed.searchParams.get('tick') || String(Date.now()),
+              listingId: parsed.searchParams.get('id') || undefined,
             },
           });
           return;
