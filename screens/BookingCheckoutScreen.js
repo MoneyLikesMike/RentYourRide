@@ -52,6 +52,7 @@ import { useApplePayCheckout } from '../hooks/useApplePayCheckout';
 import { ensureIdentityVerified, registerVerifySheet } from '../utils/verificationGates';
 import { getDevVerificationMode } from '../utils/devVerification';
 import { hostReplyPhrase } from '../utils/hostReplyTime';
+import { listingTimeNote } from '../utils/guestPickupTimes';
 import VerifyBeforeBookingSheet from '../components/verify/VerifyBeforeBookingSheet';
 import { bookingOverlapsListingBlocks, resolveListingCalendarData } from '../utils/listingAvailability';
 import { getListing } from '../services/listingsApi';
@@ -1096,6 +1097,9 @@ export default function BookingCheckoutScreen({ navigation, route }) {
                 <Text style={[styles.listSub, { color: colors.textSecondary }]}>
                   {`${pickupTime} pickup · ${effectiveTripDays} day${effectiveTripDays === 1 ? '' : 's'}`}
                 </Text>
+                {listingTimeNote(listing) ? (
+                  <Text style={[styles.listSub, { color: colors.textSecondary }]}>{listingTimeNote(listing)}</Text>
+                ) : null}
               </View>
               <Text style={[styles.edit, { color: colors.textSecondary }]}>Edit</Text>
             </Pressable>

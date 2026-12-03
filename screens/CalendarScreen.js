@@ -33,7 +33,7 @@ import {
   isTodayDate,
 } from '../utils/bookingDatesDefaults';
 import { pickedDate } from '../utils/carTime';
-import { coversWholeDay, dayClosed, offeredTimes, usesNewAvailability } from '../utils/guestPickupTimes';
+import { coversWholeDay, dayClosed, listingTimeNote, nearestAllowedTime, offeredTimes, usesNewAvailability } from '../utils/guestPickupTimes';
 
 const { width: screenWidth } = Dimensions.get('window');
 const scale = uiScale;
@@ -223,11 +223,21 @@ const CalendarScreen = ({ navigation, route }) => {
     setOpen24Hours(parsed?.open24Hours ?? false);
     const incoming = route.params?.bookingDates;
     if (incoming?.start != null && incoming?.end != null) {
-      setSelectionStart(new Date(incoming.start));
-      setSelectionEnd(new Date(incoming.end));
-      const nextStart = incoming.startTime || defaultTripStartTime();
+      const startDate = new Date(incoming.start);
+      const endDate = new Date(incoming.end);
+      setSelectionStart(startDate);
+      setSelectionEnd(endDate);
+      const listing = route.params?.listing;
+      const ranges = parsed?.blockedRanges ?? [];
+      const pickupSlots = usesNewAvailability(listing)
+        ? offeredTimes({ listing, date: startDate, kind: 'pickup', blockedRanges: ranges, times: TIME_OPTIONS })
+        : [];
+      const returnSlots = usesNewAvailability(listing)
+        ? offeredTimes({ listing, date: endDate, kind: 'return', blockedRanges: ranges, times: TIME_OPTIONS })
+        : [];
+      const nextStart = pickupSlots[0] || incoming.startTime || defaultTripStartTime();
       setTripStartTime(nextStart);
-      setTripEndTime(incoming.endTime || defaultTripEndTime(nextStart));
+      setTripEndTime(returnSlots[0] || incoming.endTime || defaultTripEndTime(nextStart));
     } else {
       setSelectionStart(null);
       setSelectionEnd(null);
@@ -249,6 +259,19 @@ const CalendarScreen = ({ navigation, route }) => {
       );
     }
   }, [selectionStart, isBooking, tripStartTime]);
+
+  useEffect(() => {
+    if (!isBooking || !usesNewAvailability(route.params?.listing)) return;
+    const listing = route.params.listing;
+    if (selectionStart) {
+      const slots = offeredTimes({ listing, date: selectionStart, kind: 'pickup', blockedRanges, times: TIME_OPTIONS });
+      if (slots.length && !slots.includes(tripStartTime)) setTripStartTime(slots[0]);
+    }
+    if (selectionEnd) {
+      const slots = offeredTimes({ listing, date: selectionEnd, kind: 'return', blockedRanges, times: TIME_OPTIONS });
+      if (slots.length && !slots.includes(tripEndTime)) setTripEndTime(slots[0]);
+    }
+  }, [isBooking, selectionStart, selectionEnd, blockedRanges, tripStartTime, tripEndTime, route.params?.listing]);
 
   const tripStartAmPm = tripStartTime.includes('PM') ? 'PM' : 'AM';
   const tripEndAmPm = tripEndTime.includes('PM') ? 'PM' : 'AM';
@@ -344,9 +367,18 @@ const CalendarScreen = ({ navigation, route }) => {
         Alert.alert('Date unavailable', 'This date is blocked by the host.');
         return;
       }
+      const slotsFor = (day, kind) => offeredTimes({
+        listing: listingForRules,
+        date: day,
+        kind,
+        blockedRanges,
+        times: TIME_OPTIONS,
+      });
       if (!selectionStart) {
         setSelectionStart(date);
         setSelectionEnd(null);
+        const slots = newRules ? slotsFor(date, 'pickup') : [];
+        if (slots.length) setTripStartTime(slots[0]);
         return;
       }
       if (!selectionEnd) {
@@ -379,10 +411,21 @@ const CalendarScreen = ({ navigation, route }) => {
         }
         setSelectionStart(s);
         setSelectionEnd(e);
+        if (newRules) {
+          const startSlots = slotsFor(s, 'pickup');
+          const endSlots = slotsFor(e, 'return');
+          if (startSlots.length) {
+            const startMoved = s.getTime() !== selectionStart.getTime();
+            setTripStartTime((prev) => (startMoved ? nearestAllowedTime(prev, startSlots) : (startSlots.includes(prev) ? prev : startSlots[0])));
+          }
+          if (endSlots.length) setTripEndTime(endSlots[0]);
+        }
         return;
       }
       setSelectionStart(date);
       setSelectionEnd(null);
+      const slots = newRules ? slotsFor(date, 'pickup') : [];
+      if (slots.length) setTripStartTime(slots[0]);
       return;
     }
     const todayStartMs = startOfDay(new Date());
@@ -719,8 +762,18 @@ const CalendarScreen = ({ navigation, route }) => {
                     if (!value) return;
                     if (timePickerField === 'start') {
                       setTripStartTime(value);
-                      if (getTimeToMinutes(tripEndTime) <= getTimeToMinutes(value)) {
-                        setTripEndTime(defaultTripEndTime(value));
+                      const returnSlots = newRules
+                        ? offeredTimes({
+                          listing: route.params?.listing,
+                          date: selectionEnd || selectionStart,
+                          kind: 'return',
+                          blockedRanges,
+                          times: TIME_OPTIONS,
+                        })
+                        : [];
+                      if (returnSlots.length && !returnSlots.includes(tripEndTime)) setTripEndTime(returnSlots[0]);
+                      else if (getTimeToMinutes(tripEndTime) <= getTimeToMinutes(value)) {
+                        setTripEndTime(returnSlots[0] || defaultTripEndTime(value));
                       }
                     } else {
                       setTripEndTime(value);
@@ -733,6 +786,11 @@ const CalendarScreen = ({ navigation, route }) => {
                     <Picker.Item key={time} label={time} value={time} />
                   ))}
                 </Picker>
+                {listingTimeNote(route.params?.listing) ? (
+                  <Text style={[bookingStyles.zoneNote, { color: colors.textSecondary }]}>
+                    {listingTimeNote(route.params?.listing)}
+                  </Text>
+                ) : null}
               </View>
             ) : null}
           </ScrollView>
@@ -1640,6 +1698,7 @@ const bookingStyles = StyleSheet.create({
     backgroundColor: palette.mint,
   },
   legend: { fontFamily: fonts.semibold, fontSize: 13, marginTop: 12, marginBottom: 8 },
+  zoneNote: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, textAlign: 'center', paddingBottom: 8 },
   picker: { borderRadius: radius.field, marginBottom: 12, overflow: 'hidden' },
   pickerHead: {
     flexDirection: 'row',

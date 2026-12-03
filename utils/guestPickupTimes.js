@@ -114,6 +114,49 @@ function quarterHourLabels() {
   return opts;
 }
 
+const ZONE_ABBR = {
+  'America/Winnipeg': 'CT',
+  'America/Regina': 'CT',
+  'America/Chicago': 'CT',
+  'America/Toronto': 'ET',
+  'America/Iqaluit': 'ET',
+  'America/New_York': 'ET',
+  'America/Edmonton': 'MT',
+  'America/Yellowknife': 'MT',
+  'America/Denver': 'MT',
+  'America/Vancouver': 'PT',
+  'America/Los_Angeles': 'PT',
+  'America/Halifax': 'AT',
+  'America/Moncton': 'AT',
+  'America/St_Johns': 'NT',
+};
+
+/** Shown when the phone's zone is not the ride's zone. */
+export function listingTimeNote(listing) {
+  const tz = listing?.timeZone || '';
+  if (!tz) return '';
+  let device = '';
+  try {
+    device = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  } catch {
+    device = '';
+  }
+  if (device === tz) return '';
+  const city = String(listing?.city || 'Winnipeg').split(',')[0].trim() || 'Winnipeg';
+  const abbr = ZONE_ABBR[tz] || 'CT';
+  return `Times are in ${city} time (${abbr})`;
+}
+
+export function nearestAllowedTime(current, slots) {
+  if (!slots?.length) return current;
+  if (slots.includes(current)) return current;
+  const currentMin = labelToMinutes(current);
+  if (currentMin == null) return slots[0];
+  return slots.reduce((best, label) => (
+    Math.abs(labelToMinutes(label) - currentMin) < Math.abs(labelToMinutes(best) - currentMin) ? label : best
+  ), slots[0]);
+}
+
 export function offeredTimes({
   listing,
   date,
