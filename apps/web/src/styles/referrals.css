@@ -508,6 +508,120 @@
   height: auto;
 }
 
+.referral-landing {
+  max-width: 28rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 3rem;
+  text-align: center;
+  font-family: 'Nunito', sans-serif;
+  color: #17252a;
+}
+
+.referral-landing-badge {
+  display: inline-block;
+  background: #fdefdf;
+  color: #17252a;
+  border-radius: 999px;
+  padding: 0.35rem 0.85rem;
+  font-weight: 700;
+  font-size: 0.85rem;
+  margin-bottom: 1rem;
+}
+
+.referral-landing-hero {
+  width: 9rem;
+  height: 9rem;
+  margin: 0 auto 1rem;
+  border-radius: 50%;
+  background: #eef8f8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.5rem;
+}
+
+.referral-landing-title {
+  font-size: 1.75rem;
+  font-weight: 800;
+  margin: 0 0 0.5rem;
+}
+
+.referral-landing-lead {
+  color: #687175;
+  line-height: 1.5;
+  margin: 0 0 1.25rem;
+}
+
+.referral-landing-card {
+  background: #fff;
+  border-radius: 1.25rem;
+  box-shadow: 0 10px 24px rgba(23, 37, 42, 0.08);
+  padding: 1rem 1.1rem;
+  text-align: left;
+  margin-bottom: 1.25rem;
+}
+
+.referral-landing-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-weight: 700;
+}
+
+.referral-landing-line--credit strong {
+  color: #3aafa9;
+}
+
+.referral-landing-card small {
+  display: block;
+  color: #687175;
+  margin: 0.15rem 0 0.65rem;
+}
+
+.referral-landing-card hr {
+  border: none;
+  border-top: 1px solid #e2e5e5;
+  margin: 0.75rem 0;
+}
+
+.referral-landing-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.referral-landing-btn {
+  border: none;
+  border-radius: 999px;
+  min-height: 3.25rem;
+  font-weight: 800;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.referral-landing-btn--dark {
+  background: #17252a;
+  color: #feffff;
+}
+
+.referral-landing-btn--light {
+  background: #eef8f8;
+  color: #17252a;
+}
+
+.referral-landing-foot {
+  margin-top: 1rem;
+  color: #687175;
+  font-size: 0.9rem;
+}
+
+.referral-landing-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
 @media (max-width: 900px) {
   .referrals-card {
     width: 100%;

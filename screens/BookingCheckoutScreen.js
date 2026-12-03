@@ -48,6 +48,7 @@ import GooglePlacesAutocompleteField from '../components/GooglePlacesAutocomplet
 import { getCurrentCoordinates } from '../utils/currentLocation';
 import { reverseGeocode } from '../services/geocodeApi';
 import { MAP_PROVIDER } from '../utils/mapProvider';
+import { getUseTravelCreditAtCheckout } from '../constants/travelCreditPrefs';
 import { isApplePayConfigured } from '../constants/stripe';
 import { useApplePayCheckout } from '../hooks/useApplePayCheckout';
 import { ensureIdentityVerified, registerVerifySheet } from '../utils/verificationGates';
@@ -777,7 +778,11 @@ export default function BookingCheckoutScreen({ navigation, route }) {
         };
         let saved;
         try {
-          saved = await addGuestBooking(bookingPayload);
+          const useTravelCredit = await getUseTravelCreditAtCheckout();
+          saved = await addGuestBooking({
+            ...bookingPayload,
+            useTravelCredit: useTravelCredit === true,
+          });
         } catch (e) {
           if (
             typeof __DEV__ !== 'undefined' &&

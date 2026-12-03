@@ -1,65 +1,78 @@
-import React, { useCallback, useState } from 'react';
-import { uiScale } from '../utils/uiScale';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Dimensions, Image } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Svg, Path } from 'react-native-svg';
+import React, { useCallback, useMemo, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  Pressable,
+  Share,
+  Alert,
+} from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { COLORS } from '../constants/colors';
-import { FONTS } from '../constants/fonts';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
+import ScreenHeader from '../components/ui/ScreenHeader';
+import Button from '../components/ui/Button';
+import {
+  fonts,
+  palette,
+  radius,
+  shadow,
+  spacing,
+  type,
+  useThemeColors,
+} from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
+import { useUserProfile } from '../context/UserProfileContext';
 import { getReferralsSummary } from '../services/referralsApi';
+import { referralInviteUrl } from '../constants/publicWeb';
 
-const BASE_WIDTH = 375;
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const scale = uiScale;
+const STEPS = [
+  { title: 'Share your link', detail: 'Text it, email it, post it.' },
+  { title: 'Your friend signs up', detail: 'They get $25 off their first trip.' },
+  { title: 'You get $25', detail: 'When their first trip ends.' },
+];
 
-const INVITE_COPY =
-  'Share your referral link. When a friend completes their first trip as a guest, you can earn account credit.';
-const HOST_COPY =
-  'Invite someone to list their vehicle. When they become a host and complete qualifying trips, you can earn credit.';
-
-function InviteFriendIcon({ size = 44 }) {
+function ReferralHero() {
+  const colors = useThemeColors();
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <Image
-        source={require('../assets/usersAdd.png')}
-        style={{ width: size, height: size }}
-        resizeMode="contain"
-      />
-    </View>
-  );
-}
-
-function ReferHostIcon({ size = 44 }) {
-  return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <Image
-        source={require('../assets/icons/list-a-new-ride.png')}
-        style={{ width: size, height: size }}
-        resizeMode="contain"
-      />
+    <View style={styles.heroWrap}>
+      <View style={[styles.heroRing, { backgroundColor: colors.fill }]}>
+        <View style={[styles.heroGift, { backgroundColor: palette.teal }]}>
+          <Ionicons name="gift" size={32} color={palette.white} />
+        </View>
+        <View style={[styles.heroAvatar, styles.heroAvatarLeft, { backgroundColor: palette.yellow }]}>
+          <Text style={styles.heroAvatarText}>M</Text>
+        </View>
+        <View style={[styles.heroAvatar, styles.heroAvatarRight, { backgroundColor: colors.tinted }]}>
+          <Text style={[styles.heroAvatarText, { color: colors.text }]}>P</Text>
+        </View>
+      </View>
     </View>
   );
 }
 
 export default function ReferralsCreditsScreen({ navigation }) {
+  const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const { isAuthenticated, isReady } = useAuth();
-  const [accountSummary, setAccountSummary] = useState(null);
+  const { firstName } = useUserProfile();
+  const [summary, setSummary] = useState(null);
 
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
       if (!isAuthenticated || !isReady) {
-        setAccountSummary(null);
+        setSummary(null);
         return undefined;
       }
       (async () => {
         try {
           const row = await getReferralsSummary();
-          if (!cancelled && row) setAccountSummary(row);
+          if (!cancelled) setSummary(row);
         } catch {
-          if (!cancelled) setAccountSummary(null);
+          if (!cancelled) setSummary(null);
         }
       })();
       return () => {
@@ -68,175 +81,221 @@ export default function ReferralsCreditsScreen({ navigation }) {
     }, [isAuthenticated, isReady]),
   );
 
-  const onInviteFriend = useCallback(() => {
-    navigation.navigate('InviteFriendScreen', {
-      referralCode: accountSummary?.referralCode || '',
-    });
-  }, [navigation, accountSummary?.referralCode]);
+  const code = summary?.referralCode?.trim() || '';
+  const link = useMemo(() => referralInviteUrl(code), [code]);
+  const displayName = (firstName || 'You').trim();
 
-  const onReferHost = useCallback(() => {
-    navigation.navigate('ReferHostScreen', {
-      referralCode: accountSummary?.referralCode || '',
-    });
-  }, [navigation, accountSummary?.referralCode]);
+  const shareMessage = useMemo(
+    () =>
+      `${displayName} gave you $25 off your first trip\nRent cars from people in Winnipeg.\n${link}`,
+    [displayName, link],
+  );
+
+  const stats = summary?.stats || {};
+  const earned = Number(stats.earnedDollars ?? 0);
+  const joined = Number(stats.invitedCount ?? summary?.invites?.length ?? 0);
+  const pending = Number(stats.pendingCount ?? 0);
+
+  const onCopy = useCallback(async () => {
+    if (!link) return;
+    await Clipboard.setStringAsync(link);
+    Alert.alert('Copied', 'Invite link copied.');
+  }, [link]);
+
+  const onShare = useCallback(async () => {
+    if (!link) return;
+    try {
+      await Share.share({ message: shareMessage, url: link });
+    } catch {
+      // user dismissed
+    }
+  }, [link, shareMessage]);
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      <View style={styles.headerRow}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} hitSlop={12}>
-          <Svg width={23 * scale} height={23 * scale} viewBox="0 0 48 48" fill="none">
-            <Path
-              d="M31 8L17 24L31 40"
-              stroke={COLORS.MANGO_TWO}
-              strokeWidth={4}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </Svg>
-        </TouchableOpacity>
-        <View style={styles.headerTextFlexWrapper}>
-          <Text style={styles.headerText}>REFERRALS & CREDITS</Text>
-        </View>
-        <View style={styles.headerRightSpacer} />
-      </View>
-
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScreenHeader onBack={() => navigation.goBack()} />
       <ScrollView
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 32 }]}
+        contentContainerStyle={[
+          styles.scroll,
+          { paddingBottom: insets.bottom + 100 },
+        ]}
         showsVerticalScrollIndicator={false}
       >
-        {accountSummary && isAuthenticated ? (
-          <View style={styles.summaryBanner}>
-            <Text style={styles.summaryBannerTitle}>Referrals & credits</Text>
-            <Text style={styles.summaryBannerLine}>
-              Your code:{' '}
-              <Text style={styles.summaryBannerEmphasis}>{accountSummary.referralCode || '—'}</Text>
-            </Text>
-            <Text style={styles.summaryBannerLine}>
-              Credit balance:{' '}
-              <Text style={styles.summaryBannerEmphasis}>
-                ${Number(accountSummary.creditsBalance ?? 0).toFixed(2)}
-              </Text>
-            </Text>
-          </View>
+        <ReferralHero />
+        <Text style={[type.screenTitleCompact, styles.title, { color: colors.text }]}>
+          Give $25, get $25
+        </Text>
+        <Text style={[type.subtitle, styles.subtitle, { color: colors.textSecondary }]}>
+          Invite a friend to Rent Your Ride. They save on their first trip, and you get credit when they
+          take it.
+        </Text>
+
+        <View style={[styles.linkCard, { borderColor: palette.teal, backgroundColor: colors.tinted }]}>
+          <Text style={[type.fieldLabel, { color: colors.textSecondary }]}>Your link</Text>
+          <Text style={[styles.linkText, { color: colors.text }]} numberOfLines={1}>
+            {link.replace('https://', '')}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={onCopy}
+            style={[styles.copyBtn, { backgroundColor: colors.surface, borderColor: colors.separator }]}
+          >
+            <Ionicons name="copy-outline" size={18} color={colors.text} />
+            <Text style={[type.linkSmall, { color: colors.text }]}>Copy</Text>
+          </Pressable>
+        </View>
+
+        <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
+          {STEPS.map((step, i) => (
+            <View key={step.title} style={styles.stepRow}>
+              <View style={[styles.stepNum, { backgroundColor: palette.teal }]}>
+                <Text style={styles.stepNumText}>{i + 1}</Text>
+              </View>
+              <View style={styles.stepBody}>
+                <Text style={[type.buttonSmall, { color: colors.text }]}>{step.title}</Text>
+                <Text style={[type.helper, { color: colors.textSecondary }]}>{step.detail}</Text>
+              </View>
+            </View>
+          ))}
+        </View>
+
+        {summary ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => navigation.navigate('YourInvitesScreen', { summary })}
+            style={[styles.card, shadow.card, styles.statsCard, { backgroundColor: colors.surface }]}
+          >
+            <View style={styles.statCol}>
+              <Text style={[styles.statValue, { color: colors.text }]}>${earned.toFixed(0)}</Text>
+              <Text style={[type.helper, { color: colors.textSecondary }]}>Earned</Text>
+            </View>
+            <View style={styles.statCol}>
+              <Text style={[styles.statValue, { color: colors.text }]}>{joined}</Text>
+              <Text style={[type.helper, { color: colors.textSecondary }]}>Friends joined</Text>
+            </View>
+            <View style={styles.statCol}>
+              <Text style={[styles.statValue, { color: colors.text }]}>{pending}</Text>
+              <Text style={[type.helper, { color: colors.textSecondary }]}>On the way</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={colors.textTertiary} />
+          </Pressable>
         ) : null}
 
-        <TouchableOpacity style={styles.row} onPress={onInviteFriend} activeOpacity={0.85}>
-          <View style={styles.rowTextCol}>
-            <Text style={styles.rowTitle}>INVITE FRIEND</Text>
-            <Text style={styles.rowDesc}>{INVITE_COPY}</Text>
-          </View>
-          <InviteFriendIcon />
-        </TouchableOpacity>
-
-        <View style={styles.rowDivider} />
-
-        <TouchableOpacity style={styles.row} onPress={onReferHost} activeOpacity={0.85}>
-          <View style={styles.rowTextCol}>
-            <Text style={styles.rowTitle}>REFER A HOST</Text>
-            <Text style={styles.rowDesc}>{HOST_COPY}</Text>
-          </View>
-          <ReferHostIcon />
-        </TouchableOpacity>
+        <Text style={[type.helper, styles.footnote, { color: colors.textSecondary }]}>
+          Credit works on trips in the app and can&apos;t be cashed out. One welcome credit per new
+          account.
+        </Text>
       </ScrollView>
+
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.bottomInset) }]}>
+        <Button
+          label="Share invite"
+          icon={<Ionicons name="share-outline" size={20} color={palette.white} />}
+          onPress={onShare}
+        />
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
+  screen: { flex: 1 },
+  scroll: {
+    paddingHorizontal: spacing.screen,
+    paddingTop: 8,
+    gap: spacing.sectionGap,
   },
-  headerRow: {
+  heroWrap: { alignItems: 'center', marginTop: 4 },
+  heroRing: {
+    width: 168,
+    height: 168,
+    borderRadius: 84,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroGift: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroAvatar: {
+    position: 'absolute',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroAvatarLeft: { left: 24, top: 52 },
+  heroAvatarRight: { right: 24, top: 52 },
+  heroAvatarText: {
+    fontFamily: fonts.heavy,
+    fontSize: 14,
+    color: palette.nightRoad,
+  },
+  title: { textAlign: 'center' },
+  subtitle: { textAlign: 'center', marginTop: -8 },
+  linkCard: {
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderRadius: radius.card,
+    padding: 16,
+    gap: 8,
+  },
+  linkText: {
+    fontFamily: fonts.heavy,
+    fontSize: 15,
+  },
+  copyBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingBottom: 16 * scale,
-    paddingHorizontal: 20 * scale,
-    backgroundColor: '#fff',
+    alignSelf: 'flex-start',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: radius.button,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
   },
-  backButton: {
-    marginRight: 16,
-    justifyContent: 'center',
+  card: {
+    borderRadius: radius.card,
+    padding: 18,
+    gap: 14,
   },
-  headerTextFlexWrapper: {
-    flex: 1,
-    marginLeft: 39,
-    marginRight: 39,
-    justifyContent: 'center',
+  stepRow: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
+  stepNum: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  headerRightSpacer: {
-    width: 39,
+  stepNumText: {
+    fontFamily: fonts.heavy,
+    fontSize: 14,
+    color: palette.white,
   },
-  headerText: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 15 * scale,
-    color: 'rgb(100,100,100)',
-    letterSpacing: 0.2,
-    textAlign: 'center',
-  },
-  scrollContent: {
-    paddingHorizontal: 24 * scale,
-    paddingTop: 8 * scale,
-  },
-  summaryBanner: {
-    backgroundColor: 'rgb(250, 250, 250)',
-    borderRadius: 12 * scale,
-    padding: 16 * scale,
-    marginBottom: 16 * scale,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgb(235, 235, 235)',
-  },
-  summaryBannerTitle: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 14 * scale,
-    color: COLORS.BLACK,
-    marginBottom: 10 * scale,
-  },
-  summaryBannerLine: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13 * scale,
-    color: 'rgb(100, 100, 100)',
-    marginBottom: 6 * scale,
-  },
-  summaryBannerEmphasis: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    color: COLORS.GREENY_BLUE_TWO,
-  },
-  row: {
+  stepBody: { flex: 1, gap: 2 },
+  statsCard: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 20 * scale,
   },
-  rowTextCol: {
-    flex: 1,
-    paddingRight: 16 * scale,
+  statCol: { flex: 1, alignItems: 'center' },
+  statValue: {
+    fontFamily: fonts.display,
+    fontSize: 22,
+    lineHeight: 26,
   },
-  rowTitle: {
-    width: 166 * scale,
-    height: 15 * scale,
-    textAlign: 'left',
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11 * scale,
-    lineHeight: 15 * scale,
-    color: 'rgba(0, 0, 0, 0.6994977678571429)',
-    letterSpacing: 0.2,
-    marginBottom: 8 * scale,
-  },
-  rowDesc: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13 * scale,
-    lineHeight: 19 * scale,
-    color: 'rgb(171, 171, 171)',
-    letterSpacing: 0.1,
-  },
-  rowDivider: {
-    width: 313 * scale,
-    height: 2 * scale,
-    alignSelf: 'center',
+  footnote: { textAlign: 'center', marginTop: -4 },
+  footer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: spacing.screen,
+    paddingTop: 12,
     backgroundColor: 'transparent',
-    borderWidth: 1,
-    borderColor: 'rgb(235, 235, 235)',
   },
 });

@@ -10,7 +10,7 @@ export function useSavePaymentCard() {
   const { confirmSetupIntent } = useStripe();
 
   const saveCard = useCallback(
-    async ({ billingDetails } = {}) => {
+    async ({ billingDetails, makeDefault = true } = {}) => {
       const { clientSecret } = await paymentsApi.createSetupIntent();
       if (!isStripeClientSecret(clientSecret)) {
         const err = new Error('Card payments are not available on the server yet.');
@@ -34,8 +34,10 @@ export function useSavePaymentCard() {
         throw new Error('No payment method returned from Stripe');
       }
 
-      await paymentsApi.setDefaultPaymentMethod(paymentMethodId);
       await paymentsApi.reportPaymentMethodAdded(paymentMethodId);
+      if (makeDefault) {
+        await paymentsApi.setDefaultPaymentMethod(paymentMethodId);
+      }
       return paymentMethodId;
     },
     [confirmSetupIntent],

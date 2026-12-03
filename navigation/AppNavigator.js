@@ -97,6 +97,15 @@ import ReferralsCreditsScreen from '../screens/ReferralsCreditsScreen';
 import InviteFriendScreen from '../screens/InviteFriendScreen';
 import ReferHostScreen from '../screens/ReferHostScreen';
 import TravelCreditScreen from '../screens/TravelCreditScreen';
+import YourInvitesScreen from '../screens/YourInvitesScreen';
+import CreditEarnedScreen from '../screens/CreditEarnedScreen';
+import HelpScreen from '../screens/HelpScreen';
+import HelpTopicScreen from '../screens/HelpTopicScreen';
+import HelpArticleScreen from '../screens/HelpArticleScreen';
+import HelpThisTripScreen from '../screens/HelpThisTripScreen';
+import AccidentBreakdownScreen from '../screens/AccidentBreakdownScreen';
+import MessageUsScreen from '../screens/MessageUsScreen';
+import MessageSentScreen from '../screens/MessageSentScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -141,9 +150,18 @@ function ProfileStack() {
       <ProfileStackNav.Screen name="HostPayoutReadyScreen" component={HostPayoutReadyScreen} />
       <ProfileStackNav.Screen name="HostPayoutMoreScreen" component={HostPayoutMoreScreen} />
       <ProfileStackNav.Screen name="ReferralsCreditsScreen" component={ReferralsCreditsScreen} />
+      <ProfileStackNav.Screen name="YourInvitesScreen" component={YourInvitesScreen} />
+      <ProfileStackNav.Screen name="CreditEarnedScreen" component={CreditEarnedScreen} />
       <ProfileStackNav.Screen name="InviteFriendScreen" component={InviteFriendScreen} />
       <ProfileStackNav.Screen name="ReferHostScreen" component={ReferHostScreen} />
       <ProfileStackNav.Screen name="TravelCreditScreen" component={TravelCreditScreen} />
+      <ProfileStackNav.Screen name="HelpScreen" component={HelpScreen} />
+      <ProfileStackNav.Screen name="HelpTopicScreen" component={HelpTopicScreen} />
+      <ProfileStackNav.Screen name="HelpArticleScreen" component={HelpArticleScreen} />
+      <ProfileStackNav.Screen name="HelpThisTripScreen" component={HelpThisTripScreen} />
+      <ProfileStackNav.Screen name="AccidentBreakdownScreen" component={AccidentBreakdownScreen} />
+      <ProfileStackNav.Screen name="MessageUsScreen" component={MessageUsScreen} />
+      <ProfileStackNav.Screen name="MessageSentScreen" component={MessageSentScreen} />
       <ProfileStackNav.Screen name="TermsAndConditionsScreen" component={TermsAndConditionsScreen} />
       <ProfileStackNav.Screen name="CommunityGuidelinesScreen" component={CommunityGuidelinesScreen} />
       {/* Nested flows stay on this stack so Back returns here */}

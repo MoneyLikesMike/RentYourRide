@@ -1,5 +1,15 @@
 /** Where a booking notification opens. Shared by the real tap handler. */
 export function bookingPushRoute(data) {
+  if (data?.type === 'creditEarned') {
+    return {
+      kind: 'tab',
+      name: 'ProfileScreen',
+      params: {
+        screen: 'CreditEarnedScreen',
+        params: { amount: Number(data.amount || 25) },
+      },
+    };
+  }
   if (data?.type === 'payout_requirement') {
     return { kind: 'root', name: 'GetPaidStack', params: { screen: 'HostPayoutMoreScreen' } };
   }

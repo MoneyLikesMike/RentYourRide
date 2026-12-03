@@ -8,8 +8,6 @@ import { useAuth } from '../context/AuthContext';
 import { useAccountSetupSteps } from '../hooks/useAccountSetupSteps';
 import AccountSetupProgressCard from '../components/AccountSetupProgressCard';
 import { ensureIdentityVerified, ensureHostProfilePhoto } from '../utils/verificationGates';
-import { openCrispChat } from '../services/crispChat';
-import { COMPANY_PHONE_TEL } from '../constants/companyContact';
 
 const BASE_WIDTH = 375;
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -138,29 +136,12 @@ export default function AccountManagementScreen({ navigation }) {
         </View>
         {/* Support Header */}
         <Text style={styles.supportHeader}>SUPPORT</Text>
-        {/* Support Grouped Buttons */}
         <View style={styles.supportGroupContainer}>
-          {/* Report a Bug */}
-          <TouchableOpacity style={styles.supportGroupButton} onPress={() => Linking.openURL('mailto:support@rentyourride.ca?subject=Bug%20Report!')}>
-            <Text style={styles.supportGroupText}>REPORT A BUG</Text>
-            <Image source={require('../assets/icons/arrow-button.png')} style={styles.supportGroupArrow} />
-          </TouchableOpacity>
-          <View style={styles.supportGroupDivider} />
-          {/* Contact Us — native Crisp live chat */}
           <TouchableOpacity
             style={styles.supportGroupButton}
-            onPress={() => openCrispChat({ topic: 'support' })}
+            onPress={() => navigation.navigate('HelpScreen')}
           >
-            <Text style={styles.supportGroupText}>LIVE CHAT</Text>
-            <Image source={require('../assets/icons/arrow-button.png')} style={styles.supportGroupArrow} />
-          </TouchableOpacity>
-          <View style={styles.supportGroupDivider} />
-          {/* Call company support line */}
-          <TouchableOpacity
-            style={styles.supportGroupButton}
-            onPress={() => Linking.openURL(COMPANY_PHONE_TEL)}
-          >
-            <Text style={styles.supportGroupText}>CALL US</Text>
+            <Text style={styles.supportGroupText}>HELP</Text>
             <Image source={require('../assets/icons/arrow-button.png')} style={styles.supportGroupArrow} />
           </TouchableOpacity>
         </View>

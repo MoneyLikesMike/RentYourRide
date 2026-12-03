@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -14,6 +14,7 @@ import { fonts, spacing, type, useThemeColors } from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../services/authApi';
 import { emailTypoUserMessage } from '../utils/emailDomainTypos';
+import { consumePendingReferralCode } from '../constants/referralStorage';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -39,6 +40,13 @@ export default function SignUpScreen() {
   const [passwordInvalid, setPasswordInvalid] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [referralCode, setReferralCode] = useState('');
+
+  useEffect(() => {
+    consumePendingReferralCode().then((code) => {
+      if (code) setReferralCode(code);
+    });
+  }, []);
 
   const passwordOk = password.length >= 8;
   const titleStyle = useRiseIn(0);
@@ -86,6 +94,7 @@ export default function SignUpScreen() {
         password,
         firstName: firstName.trim(),
         lastName: lastName.trim(),
+        referralCode: referralCode.trim() || undefined,
       });
       navigation.navigate('VerifyPhone', { fromSignup: true });
     } catch (err) {

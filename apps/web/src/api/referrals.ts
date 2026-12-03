@@ -4,6 +4,26 @@ import { SITE_ORIGIN } from '../components/PageMeta';
 export type ReferralSummary = {
   referralCode: string;
   creditsBalance: string | number;
+  stats?: {
+    invitedCount: number;
+    earnedCount: number;
+    pendingCount: number;
+    earnedDollars: number;
+  };
+  invites?: Array<{
+    userId: string;
+    name: string;
+    appliedAt: string | null;
+    status: 'pending' | 'earned';
+  }>;
+  ledger?: Array<{
+    id: string;
+    amount: string;
+    reason: string;
+    bookingId: string | null;
+    friendUserId: string | null;
+    createdAt: string;
+  }>;
 };
 
 export async function getReferralsSummary(): Promise<ReferralSummary> {

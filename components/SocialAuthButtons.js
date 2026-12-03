@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../services/authApi';
 import { isAppleSignInAvailable, isSocialAuthCancellation } from '../services/socialAuthNative';
 import { resetToMainTabs } from '../navigation/navigationRef';
+import { consumePendingReferralCode } from '../constants/referralStorage';
 
 const BASE_WIDTH = 375;
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -46,7 +47,8 @@ export default function SocialAuthButtons({ isSignUp = false, style }) {
   const onApple = useCallback(async () => {
     setBusy('apple');
     try {
-      const { isNewUser, deletionCancelled } = await signInWithApple();
+      const pendingCode = isSignUp ? await consumePendingReferralCode() : null;
+      const { isNewUser, deletionCancelled } = await signInWithApple(pendingCode);
       if (deletionCancelled) {
         Alert.alert(
           'Account restored',
@@ -64,7 +66,8 @@ export default function SocialAuthButtons({ isSignUp = false, style }) {
   const onGoogle = useCallback(async () => {
     setBusy('google');
     try {
-      const { isNewUser, deletionCancelled } = await signInWithGoogle();
+      const pendingCode = isSignUp ? await consumePendingReferralCode() : null;
+      const { isNewUser, deletionCancelled } = await signInWithGoogle(pendingCode);
       if (deletionCancelled) {
         Alert.alert(
           'Account restored',

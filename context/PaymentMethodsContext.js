@@ -26,6 +26,11 @@ function mapRemoteMethods(remote) {
     type: 'card',
     brand: m.brand || 'card',
     last4: m.last4 || '0000',
+    expMonth: m.expMonth ?? null,
+    expYear: m.expYear ?? null,
+    cardholderName: m.cardholderName ?? null,
+    country: m.country ?? null,
+    postalCode: m.postalCode ?? null,
     isDefault: !!m.isDefault,
   }));
 }
@@ -138,7 +143,9 @@ export function PaymentMethodsProvider({ children }) {
     async (payload) => {
       if (payload?.paymentMethodId && isAuthenticated && isReady) {
         await paymentsApi.reportPaymentMethodAdded(payload.paymentMethodId);
-        await paymentsApi.setDefaultPaymentMethod(payload.paymentMethodId);
+        if (payload.makeDefault !== false) {
+          await paymentsApi.setDefaultPaymentMethod(payload.paymentMethodId);
+        }
         await refreshFromApi();
         return payload.paymentMethodId;
       }
@@ -169,13 +176,9 @@ export function PaymentMethodsProvider({ children }) {
   const removePaymentMethod = useCallback(
     async (id) => {
       if (isAuthenticated && isReady && isStripePaymentMethodId(id)) {
-        try {
-          await paymentsApi.detachPaymentMethod(id);
-          await refreshFromApi();
-          return;
-        } catch (_) {
-          /* fall through to local remove */
-        }
+        const result = await paymentsApi.detachPaymentMethod(id);
+        await refreshFromApi();
+        return result;
       }
       setState((s) => {
         const next = s.methods.filter((m) => m.id !== id);
@@ -186,6 +189,7 @@ export function PaymentMethodsProvider({ children }) {
         persist(userId, next, nextDefault);
         return { methods: next, defaultMethodId: nextDefault };
       });
+      return { ok: true };
     },
     [isAuthenticated, isReady, persist, refreshFromApi, userId],
   );

@@ -1,186 +1,215 @@
-import React, { useCallback, useState } from 'react';
-import { uiScale } from '../utils/uiScale';
+import React, { useCallback, useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Pressable, Switch } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { useAuth } from '../context/AuthContext';
-import { getReferralsSummary } from '../services/referralsApi';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  Dimensions,
-  ScrollView,
-} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Svg, Path } from 'react-native-svg';
-import { COLORS } from '../constants/colors';
-import { FONTS } from '../constants/fonts';
+import { Ionicons } from '@expo/vector-icons';
+import ScreenHeader from '../components/ui/ScreenHeader';
+import { fonts, palette, radius, shadow, spacing, type, useThemeColors } from '../constants/theme';
+import { getReferralsSummary } from '../services/referralsApi';
+const CREDIT_REASON = {
+  REFERRAL_SIGNUP: 'referral_signup',
+  REFERRAL_FRIEND_TRIP: 'referral_friend_trip_completed',
+  CHECKOUT_APPLIED: 'checkout_applied',
+  CHECKOUT_REFUND: 'checkout_refund',
+};
+import {
+  getUseTravelCreditAtCheckout,
+  setUseTravelCreditAtCheckout,
+} from '../constants/travelCreditPrefs';
 
-const BASE_WIDTH = 375;
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const scale = uiScale;
-
-const DEFAULT_EARNINGS = { dollars: '0', currency: 'CAD' };
-
-function EarningsLine({ dollars, currency, caption }) {
-  return (
-    <View style={styles.earningsBlock}>
-      <View style={styles.amountLine}>
-        <Text style={styles.amountDollars}>${dollars}</Text>
-        <Text style={styles.amountCurrency}> {currency}</Text>
-      </View>
-      <Text style={styles.earningsCaption}>{caption}</Text>
-    </View>
-  );
+function ledgerLine(row, friendNames) {
+  const amount = Number(row.amount || 0);
+  const sign = amount >= 0 ? '+' : '-';
+  const abs = Math.abs(amount).toFixed(2);
+  const date = row.createdAt ? new Date(row.createdAt) : null;
+  const dateLabel =
+    date && !Number.isNaN(date.getTime())
+      ? date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+      : '';
+  let title = 'Travel credit';
+  let meta = dateLabel;
+  if (row.reason === CREDIT_REASON.REFERRAL_FRIEND_TRIP) {
+    const name = friendNames[row.friendUserId] || 'Friend';
+    title = `${name}'s first trip`;
+    meta = `${dateLabel} · invite`.trim();
+  } else if (row.reason === CREDIT_REASON.CHECKOUT_APPLIED) {
+    title = 'Used on a trip';
+    meta = `${dateLabel} · used`.trim();
+  } else if (row.reason === CREDIT_REASON.REFERRAL_SIGNUP) {
+    title = 'Welcome credit';
+    meta = `${dateLabel} · invite`.trim();
+  } else if (row.reason === CREDIT_REASON.CHECKOUT_REFUND) {
+    title = 'Credit returned';
+    meta = `${dateLabel} · refund`.trim();
+  }
+  return { title, meta, amountLabel: `${sign}$${abs}` };
 }
 
 export default function TravelCreditScreen({ navigation }) {
+  const colors = useThemeColors();
   const insets = useSafeAreaInsets();
-  const { isAuthenticated, isReady } = useAuth();
-  const [credits, setCredits] = useState(DEFAULT_EARNINGS);
+  const [summary, setSummary] = useState(null);
+  const [useCredit, setUseCredit] = useState(true);
 
   useFocusEffect(
     useCallback(() => {
-      if (!isAuthenticated || !isReady) {
-        setCredits(DEFAULT_EARNINGS);
-        return undefined;
-      }
       let cancelled = false;
       (async () => {
         try {
-          const row = await getReferralsSummary();
-          if (cancelled || !row) return;
-          const balance = Number(row.creditsBalance ?? 0);
-          setCredits({
-            dollars: Number.isFinite(balance) ? balance.toFixed(2) : '0',
-            currency: 'CAD',
-          });
+          const [row, pref] = await Promise.all([
+            getReferralsSummary(),
+            getUseTravelCreditAtCheckout(),
+          ]);
+          if (!cancelled) {
+            setSummary(row);
+            setUseCredit(pref);
+          }
         } catch {
-          if (!cancelled) setCredits(DEFAULT_EARNINGS);
+          if (!cancelled) setSummary(null);
         }
       })();
       return () => {
         cancelled = true;
       };
-    }, [isAuthenticated, isReady]),
+    }, []),
   );
 
-  return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      <View style={styles.headerRow}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} hitSlop={12}>
-          <Svg width={23 * scale} height={23 * scale} viewBox="0 0 48 48" fill="none">
-            <Path
-              d="M31 8L17 24L31 40"
-              stroke={COLORS.MANGO_TWO}
-              strokeWidth={4}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </Svg>
-        </TouchableOpacity>
-        <View style={styles.headerTextFlexWrapper}>
-          <Text style={styles.headerText}>YOUR EARNINGS</Text>
-        </View>
-        <View style={styles.headerRightSpacer} />
-      </View>
+  const balance = Number(summary?.creditsBalance || 0);
+  const friendNames = useMemo(() => {
+    const map = {};
+    (summary?.invites || []).forEach((inv) => {
+      if (inv.userId) map[inv.userId] = inv.name;
+    });
+    return map;
+  }, [summary?.invites]);
 
+  const onToggle = async (next) => {
+    setUseCredit(next);
+    await setUseTravelCreditAtCheckout(next);
+  };
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScreenHeader title="Travel credit" onBack={() => navigation.goBack()} />
       <ScrollView
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 32 * scale }]}
+        contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 24 }]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.scrollInner}>
-          <EarningsLine
-            dollars={credits.dollars}
-            currency={credits.currency}
-            caption="Travel credit balance"
-          />
-          <Text style={styles.pendingDetail}>
-            Pending referral details will appear here when the referrals API supports them.
+        <View style={[styles.balanceCard, { backgroundColor: palette.teal }]}>
+          <Text style={[type.helper, { color: palette.white, opacity: 0.9 }]}>Available</Text>
+          <Text style={styles.balanceAmount}>${balance.toFixed(2)}</Text>
+          <Text style={[type.helper, { color: palette.white, opacity: 0.9 }]}>
+            Comes off your next trip automatically
           </Text>
         </View>
+
+        <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
+          <View style={styles.switchRow}>
+            <View style={styles.switchText}>
+              <Text style={[type.buttonSmall, { color: colors.text }]}>Use credit at checkout</Text>
+              <Text style={[type.helper, { color: colors.textSecondary }]}>Turn off to save it for later</Text>
+            </View>
+            <Switch
+              accessibilityLabel="Use credit at checkout"
+              value={useCredit}
+              onValueChange={onToggle}
+              trackColor={{ true: palette.teal, false: colors.separator }}
+            />
+          </View>
+        </View>
+
+        <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
+          <Text style={[type.screenTitleCompact, styles.historyTitle, { color: colors.text }]}>
+            History
+          </Text>
+          {(summary?.ledger || []).length === 0 ? (
+            <Text style={[type.body, { color: colors.textSecondary }]}>
+              Credit you earn from invites will show up here.
+            </Text>
+          ) : (
+            summary.ledger.map((row) => {
+              const line = ledgerLine(row, friendNames);
+              return (
+                <View key={row.id} style={[styles.ledgerRow, { borderTopColor: colors.separator }]}>
+                  <View style={styles.ledgerText}>
+                    <Text style={[type.buttonSmall, { color: colors.text }]}>{line.title}</Text>
+                    <Text style={[type.helper, { color: colors.textSecondary }]}>{line.meta}</Text>
+                  </View>
+                  <Text style={[type.buttonSmall, { color: colors.text }]}>{line.amountLabel}</Text>
+                </View>
+              );
+            })
+          )}
+        </View>
+
+        <View style={[styles.info, { backgroundColor: colors.tinted }]}>
+          <Ionicons name="information-circle-outline" size={20} color={palette.teal} />
+          <Text style={[type.helper, { color: colors.textMuted, flex: 1 }]}>
+            Credit pays for the trip price, not deposits or after-trip charges. It doesn&apos;t expire
+            while your account is open. Credit can&apos;t be cashed out.
+          </Text>
+        </View>
+
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => navigation.navigate('ReferralsCreditsScreen')}
+          style={[styles.card, shadow.card, styles.inviteRow, { backgroundColor: colors.surface }]}
+        >
+          <View style={[styles.inviteIcon, { backgroundColor: colors.tinted }]}>
+            <Ionicons name="gift-outline" size={22} color={palette.teal} />
+          </View>
+          <View style={styles.inviteText}>
+            <Text style={[type.buttonSmall, { color: colors.text }]}>Invite friends</Text>
+            <Text style={[type.helper, { color: colors.textSecondary }]}>Give $25, get $25</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={colors.textTertiary} />
+        </Pressable>
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
+  screen: { flex: 1 },
+  scroll: { paddingHorizontal: spacing.screen, paddingTop: 8, gap: spacing.sectionGap },
+  balanceCard: {
+    borderRadius: radius.card,
+    padding: 22,
+    gap: 6,
   },
-  headerRow: {
+  balanceAmount: {
+    fontFamily: fonts.display,
+    fontSize: 36,
+    lineHeight: 40,
+    color: palette.white,
+  },
+  card: { borderRadius: radius.card, padding: 18, gap: 12 },
+  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  switchText: { flex: 1, gap: 2 },
+  historyTitle: { fontSize: 22 },
+  ledgerRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    paddingBottom: 16 * scale,
-    paddingHorizontal: 20 * scale,
-    backgroundColor: '#fff',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    marginTop: 4,
   },
-  backButton: {
-    marginRight: 16,
-    justifyContent: 'center',
-  },
-  headerTextFlexWrapper: {
-    flex: 1,
-    marginLeft: 39,
-    marginRight: 39,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  headerRightSpacer: {
-    width: 39,
-  },
-  headerText: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 15 * scale,
-    color: 'rgb(100,100,100)',
-    letterSpacing: 0.2,
-    textAlign: 'center',
-  },
-  scrollContent: {
-    paddingHorizontal: 24 * scale,
-    paddingTop: 20 * scale,
+  ledgerText: { flex: 1, gap: 2 },
+  info: {
+    flexDirection: 'row',
+    gap: 10,
+    borderRadius: radius.card,
+    padding: 14,
     alignItems: 'flex-start',
   },
-  scrollInner: {
-    width: '100%',
-    alignSelf: 'flex-start',
+  inviteRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  inviteIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  earningsBlock: {
-    marginBottom: 22 * scale,
-    alignSelf: 'flex-start',
-  },
-  amountLine: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    marginBottom: 6 * scale,
-  },
-  amountDollars: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 22 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-  },
-  amountCurrency: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 22 * scale,
-    color: COLORS.MANGO_TWO,
-  },
-  earningsCaption: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13 * scale,
-    color: 'rgb(171, 171, 171)',
-    letterSpacing: 0.1,
-  },
-  sectionHeadingFrame: {
-    marginTop: 16 * scale,
-    marginBottom: 16 * scale,
-    alignSelf: 'flex-start',
-  },
-  pendingDetail: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13 * scale,
-    lineHeight: 18 * scale,
-    color: 'rgb(171, 171, 171)',
-    letterSpacing: 0.1,
-  },
+  inviteText: { flex: 1, gap: 2 },
 });

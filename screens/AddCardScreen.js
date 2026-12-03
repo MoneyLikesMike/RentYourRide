@@ -12,6 +12,7 @@ import {
   ActivityIndicator,
   ScrollView,
   KeyboardAvoidingView,
+  Switch,
 } from 'react-native';
 import { CardField } from '@stripe/stripe-react-native';
 import { Svg, Path } from 'react-native-svg';
@@ -86,6 +87,7 @@ function AddCardForm({ navigation, route, saveCard }) {
   const [zip, setZip] = useState('');
   const [cardComplete, setCardComplete] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [makeDefault, setMakeDefault] = useState(true);
 
   useEffect(() => {
     if (!existing) return;
@@ -179,10 +181,11 @@ function AddCardForm({ navigation, route, saveCard }) {
             name,
             address: { line1: street, postalCode: z, country },
           },
+          makeDefault,
         });
         await refreshFromApi();
         if (paymentMethodId) {
-          await addPaymentMethod({ type: 'card', paymentMethodId });
+          await addPaymentMethod({ type: 'card', paymentMethodId, makeDefault });
         }
         finishSave(!!existing);
       } catch (e) {
@@ -442,6 +445,22 @@ function AddCardForm({ navigation, route, saveCard }) {
         <Text style={styles.secureNote}>Card details are encrypted by Stripe and never stored on our servers.</Text>
       ) : null}
 
+      {!existing ? (
+        <View style={styles.defaultRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.defaultTitle}>Make this my default</Text>
+            <Text style={styles.defaultSub}>Use it for new trips</Text>
+          </View>
+          <Switch
+            value={makeDefault}
+            onValueChange={setMakeDefault}
+            trackColor={{ false: '#C4C8CA', true: '#3AAFA9' }}
+            thumbColor="#FEFFFF"
+            disabled={saving}
+          />
+        </View>
+      ) : null}
+
       <TouchableOpacity
         style={[styles.addButton, saving && styles.addButtonDisabled]}
         onPress={handleAddCard}
@@ -450,7 +469,7 @@ function AddCardForm({ navigation, route, saveCard }) {
         {saving ? (
           <ActivityIndicator color="#fff" />
         ) : (
-          <Text style={styles.addButtonText}>{existing ? 'Save' : 'Add Card'}</Text>
+          <Text style={styles.addButtonText}>{existing ? 'Save' : 'Save card'}</Text>
         )}
       </TouchableOpacity>
       </ScrollView>
@@ -649,6 +668,26 @@ const styles = StyleSheet.create({
     color: '#8E8E8E',
     marginBottom: 8 * scale,
     lineHeight: 16,
+  },
+  defaultRow: {
+    marginTop: 20 * scale,
+    paddingVertical: 14 * scale,
+    paddingHorizontal: 16 * scale,
+    borderRadius: 18,
+    backgroundColor: '#F4F6F6',
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  defaultTitle: {
+    fontFamily: FONTS.NUNITO_BOLD,
+    fontSize: 16,
+    color: '#17252A',
+  },
+  defaultSub: {
+    fontFamily: FONTS.NUNITO_REGULAR,
+    fontSize: 13,
+    color: '#687175',
+    marginTop: 2,
   },
   addButton: {
     backgroundColor: COLORS.GREENY_BLUE_TWO,

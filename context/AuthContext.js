@@ -103,38 +103,44 @@ export function AuthProvider({ children }) {
     return data;
   }, []);
 
-  const signUp = useCallback(async ({ email, password, firstName, lastName }) => {
-    const data = await postJson('/v1/auth/register', {
+  const signUp = useCallback(async ({ email, password, firstName, lastName, referralCode }) => {
+    const body = {
       email: email.trim(),
       firstName: firstName.trim(),
       lastName: lastName.trim(),
       password,
       acceptedTerms: true,
-    });
+    };
+    if (referralCode?.trim()) body.referralCode = referralCode.trim();
+    const data = await postJson('/v1/auth/register', body);
     const c = await persistSession(data);
     setUser(c);
   }, []);
 
-  const signInWithGoogle = useCallback(async () => {
+  const signInWithGoogle = useCallback(async (referralCode) => {
     const native = await signInWithGoogleNative();
-    const data = await postJson('/v1/auth/google', {
+    const payload = {
       idToken: native.idToken,
       firstName: native.firstName || undefined,
       lastName: native.lastName || undefined,
-    });
+    };
+    if (referralCode?.trim()) payload.referralCode = referralCode.trim();
+    const data = await postJson('/v1/auth/google', payload);
     const c = await persistSession(data);
     setUser(c);
     return { isNewUser: !!data.isNewUser, deletionCancelled: !!data.deletionCancelled, user: c };
   }, []);
 
-  const signInWithApple = useCallback(async () => {
+  const signInWithApple = useCallback(async (referralCode) => {
     const native = await signInWithAppleNative();
-    const data = await postJson('/v1/auth/apple', {
+    const payload = {
       identityToken: native.identityToken,
       firstName: native.firstName || undefined,
       lastName: native.lastName || undefined,
       email: native.email || undefined,
-    });
+    };
+    if (referralCode?.trim()) payload.referralCode = referralCode.trim();
+    const data = await postJson('/v1/auth/apple', payload);
     const c = await persistSession(data);
     setUser(c);
     return { isNewUser: !!data.isNewUser, deletionCancelled: !!data.deletionCancelled, user: c };

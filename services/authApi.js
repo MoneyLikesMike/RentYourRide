@@ -14,6 +14,7 @@ export function parseErrorMessage(body) {
   const m = body.message;
   if (typeof m === 'string') return m;
   if (Array.isArray(m)) return m.filter(Boolean).join('\n');
+  if (m && typeof m === 'object' && typeof m.message === 'string') return m.message;
   return 'Something went wrong';
 }
 

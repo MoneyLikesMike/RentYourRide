@@ -186,6 +186,7 @@ function AppRoutes() {
         <Route path="/signup" element={<SignupPage />} />
         {/* Referral / invite landings — keep the code (RYRA-437); apply credits = RYRA-100 */}
         <Route path="/invite" element={<ReferralLandingPage />} />
+        <Route path="/i/:code" element={<ReferralLandingPage />} />
         <Route path="/r/:code" element={<ReferralLandingPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
