@@ -327,7 +327,13 @@ export default function AppNavigator() {
           return;
         }
         if (path === '/payouts' || path.endsWith('/payouts')) {
-          navigationRef.navigate('GetPaidStack', { screen: 'HostPayoutMoreScreen' });
+          const screen = parsed.searchParams.get('screen') || 'HostPayoutMoreScreen';
+          navigationRef.navigate('GetPaidStack', {
+            screen,
+            params: {
+              tick: parsed.searchParams.get('tick') || String(Date.now()),
+            },
+          });
           return;
         }
         if (!token) return;

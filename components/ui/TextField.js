@@ -27,6 +27,7 @@ export default function TextField({
   onPress,
   onFocus,
   onBlur,
+  testID,
   ...rest
 }) {
   const colors = useThemeColors();
@@ -39,8 +40,10 @@ export default function TextField({
   const line = message || (!invalid && helper ? helper : '');
 
   return (
-    <View>
+    <View testID={testID ? `${testID}-wrap` : undefined}>
       <Pressable
+        testID={testID}
+        accessibilityLabel={label}
         onPress={() => (onPress ? onPress() : innerRef.current?.focus())}
         style={[
           styles.box,
@@ -50,10 +53,11 @@ export default function TextField({
           },
         ]}
       >
-        <View style={styles.copy}>
+        <View style={styles.copy} pointerEvents="box-none">
           <Text style={[type.fieldLabel, { color: colors.textSecondary }]}>{label}</Text>
           <TextInput
             {...rest}
+            testID={testID ? `${testID}-input` : undefined}
             ref={mergeRefs(innerRef, inputRef)}
             value={value}
             onChangeText={onChangeText}
