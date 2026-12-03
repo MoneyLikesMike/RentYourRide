@@ -37,6 +37,19 @@ Checked again the same morning, once verification had finished:
 - `requirements.disabled_reason`: none
 - `payouts_enabled`: true
 
+A Custom individual account was created with the magic date of birth and `address_full_match`, and no `id_number`. Right after creation, `currently_due` was empty, `payouts_enabled` was false, and `pending_verification` listed the ID document, an extra document and the liveness check. Five minutes later:
+
+- `requirements.currently_due`: empty
+- `requirements.eventually_due`: empty
+- `requirements.past_due`: empty
+- `requirements.pending_verification`: empty
+- `requirements.disabled_reason`: none
+- `payouts_enabled`: true
+
+Stripe did not put `individual.id_number` in `currently_due`. The SIN field on 13d still appears when that field is due.
+
+A test ID image uploaded through `POST /v1/payouts/documents` for front and back came back `201`. Stripe stored both sides on that person's `verification.document`.
+
 The host person is now the representative (`relationship.representative` true) and `business_profile.support_phone` is their phone. A new business test account with those fields, the 13a details and the Canadian test bank came back with:
 
 - `requirements.currently_due`: empty
