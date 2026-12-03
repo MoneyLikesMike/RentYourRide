@@ -46,10 +46,3 @@ export async function updateBookingPaymentMethod(bookingId, paymentMethodId) {
     json: { paymentMethodId },
   });
 }
-
-export async function updateBookingPaymentMethod(bookingId, paymentMethodId) {
-  return apiFetch(`/v1/bookings/${encodeURIComponent(bookingId)}/payment-method`, {
-    method: 'PATCH',
-    json: { paymentMethodId },
-  });
-}
