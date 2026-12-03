@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Svg, Path } from 'react-native-svg';
 import { COLORS } from '../constants/colors';
 import { FONTS } from '../constants/fonts';
+import { CAR_FEATURES } from '../constants/carFeatures';
 import { useListings } from '../context/ListingsContext';
 import { useSaveListingStep } from '../hooks/useSaveListingStep';
 
@@ -24,21 +25,6 @@ const scale = uiScale;
 
 export const DESCRIPTION_MAX_LENGTH = 500;
 export const INSTRUCTIONS_MAX_LENGTH = 500;
-
-export const CAR_FEATURES = [
-  { key: 'navigation', label: 'NAVIGATION', icon: require('../assets/icons/gps.png') },
-  { key: 'remoteStart', label: 'REMOTE START', icon: require('../assets/icons/controller.png') },
-  { key: 'backUpCamera', label: 'BACK UP CAMERA', icon: require('../assets/icons/record.png') },
-  { key: 'audioInput', label: 'AUDIO INPUT', icon: require('../assets/icons/audioJack.png') },
-  { key: 'usb', label: 'USB', icon: require('../assets/icons/usb.png') },
-  { key: 'bluetooth', label: 'BLUETOOTH', icon: require('../assets/icons/bluetooth.png') },
-  { key: 'petFriendly', label: 'PET FRIENDLY', icon: require('../assets/icons/medal1.png') },
-  { key: 'convertible', label: 'CONVERTIBLE', icon: require('../assets/icons/cabriolet.png') },
-  { key: 'sunroof', label: 'SUNROOF', icon: require('../assets/icons/sunroof.png') },
-  { key: 'heatedSeats', label: 'HEATED SEATS', icon: require('../assets/icons/heat.png') },
-  { key: 'snowTires', label: 'SNOW TIRES', icon: require('../assets/icons/tire.png') },
-  { key: 'allWheelDrive', label: 'ALL-WHEEL DRIVE', icon: require('../assets/icons/chassis.png') },
-];
 
 const DescribeYourRideScreen = ({ navigation }) => {
   const insets = useSafeAreaInsets();

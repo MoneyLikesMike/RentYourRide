@@ -3,7 +3,7 @@ import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-nativ
 import { Ionicons } from '@expo/vector-icons';
 import Button from '../../components/ui/Button';
 import { HostingKeyboardBar, HostingScroll } from '../../components/ui/HostingScroll';
-import { CAR_FEATURES } from '../DescribeYourRideScreen';
+import { CAR_FEATURES } from '../../constants/carFeatures';
 import { fonts, palette, type, useThemeColors } from '../../constants/theme';
 import { useListings } from '../../context/ListingsContext';
 import { useSaveListingStep } from '../../hooks/useSaveListingStep';

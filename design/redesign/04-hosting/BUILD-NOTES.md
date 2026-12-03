@@ -132,14 +132,16 @@ Host-picked type (Car / SUV / Truck / Van / RV / Moped) on guest/host cards; VIN
 - **(c) Identity:** Fresh host 13d “A quick identity check” → Continue with Stripe (Safari Connect) → back on 13d.
 
 ### Navigator cleanup
-- Removed old listing screens from `ListRideStack` (files kept in git). Retargeted live pushes: Manage, HostVin, HostHours, ListingLive. Grep: no Profile/Trips/deep-link pushes to the old names (imports of `CAR_FEATURES` from `DescribeYourRideScreen` remain).
+- Removed old listing screens from `ListRideStack` (files kept in git). Retargeted live pushes: Manage, HostVin, HostHours, ListingLive. Grep: no Profile/Trips/deep-link pushes to the old names. `CAR_FEATURES` lives in `constants/carFeatures.js`.
 - API tests: **160/160** pass. Smoke: Your rides, list step 1 (VIN), Manage, payouts routing.
+- Bedev: applied `listing-vin-live-unique.sql` (partial unique on live VINs). Inactive unpublished Escape VIN → status `exists: false`; live Malibu VIN → `exists: true`.
 
 ### Cleanup (this close)
 - Cancelled remaining open Escape bookings (`pending_host`, `extended`). Unpublished Escape, Biz Escape, Later Escape. **Section 3 QA Ride** left listed.
 
 ### Still open
 1. Maestro hosting `TextField` typing (VIN paste/type flaky).
-2. Extension create **500** on an active trip (earlier repro).
-3. Full PNG / large-text / Reduce Motion matrix vs every reference not re-run this close.
-4. `GetPaidLandingScreen` route name still aliases the new start screen (old `GetPaidLandingScreen.js` / Step1–3 files remain unused).
+2. Full PNG / large-text / Reduce Motion matrix vs every reference not re-run this close.
+3. `GetPaidLandingScreen` route name still aliases the new start screen (old `GetPaidLandingScreen.js` / Step1–3 files remain unused).
+
+Extension create 500 on an active trip was fixed in `a4f02e5` (guard + tests) and walked in the app.

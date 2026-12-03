@@ -5,10 +5,10 @@ import { View, Text, TouchableOpacity, Image, Dimensions, StyleSheet, Switch, Sc
 import { Svg, Path } from 'react-native-svg';
 import AddressEntryModal from './AddressEntryModal';
 import {
-  CAR_FEATURES,
   DESCRIPTION_MAX_LENGTH,
   INSTRUCTIONS_MAX_LENGTH,
 } from './DescribeYourRideScreen';
+import { CAR_FEATURES } from '../constants/carFeatures';
 import { COLORS } from '../constants/colors';
 import { FONTS } from '../constants/fonts';
 import { useListings } from '../context/ListingsContext';
