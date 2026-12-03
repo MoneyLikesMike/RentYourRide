@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -47,6 +48,7 @@ function statusOf(listing) {
 }
 
 export default function YourRidesScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
   const colors = useThemeColors();
   const night = colors.background === palette.nightRoad;
   const { isAuthenticated, isReady } = useAuth();
@@ -112,7 +114,7 @@ export default function YourRidesScreen({ navigation }) {
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <ScreenHeader title="" onBack={() => navigation.goBack()} />
-      <HostingScroll contentContainerStyle={styles.scroll}>
+      <HostingScroll contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 96 }]}>
         <Text style={[styles.title, { color: colors.text }]}>Your rides</Text>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Earnings, payouts and the rides guests can book.</Text>
         {banner ? (
