@@ -39,7 +39,9 @@ import ChangeEmailScreen from '../screens/ChangeEmailScreen';
 import ChangeAddressScreen from '../screens/ChangeAddressScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
 import PaymentInformationScreen from '../screens/PaymentInformationScreen';
-import MessagesScreen from '../screens/MessagesScreen';
+import MessagesScreen, { MessagesArchivedScreen } from '../screens/MessagesScreen';
+import MessageSearchScreen from '../screens/MessageSearchScreen';
+import AutomaticMessagesScreen from '../screens/AutomaticMessagesScreen';
 import FavouritesScreen from '../screens/FavouritesScreen';
 import RentalRequestScreen from '../screens/RentalRequestScreen';
 import ActiveRentalsScreen from '../screens/ActiveRentalsScreen';
@@ -228,6 +230,9 @@ function MessagingStack() {
   return (
     <MessagingStackNav.Navigator screenOptions={{ headerShown: false }}>
       <MessagingStackNav.Screen name="MessagesScreen" component={MessagesScreen} />
+      <MessagingStackNav.Screen name="MessagesArchivedScreen" component={MessagesArchivedScreen} />
+      <MessagingStackNav.Screen name="MessageSearchScreen" component={MessageSearchScreen} />
+      <MessagingStackNav.Screen name="AutomaticMessagesScreen" component={AutomaticMessagesScreen} />
       <MessagingStackNav.Screen
         name="ChatThreadScreen"
         getComponent={() => require('../screens/ChatThreadScreen').default}

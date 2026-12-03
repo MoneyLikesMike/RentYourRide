@@ -21,7 +21,10 @@ import {
   Platform,
   ActivityIndicator,
   Alert,
+  Linking,
+  ScrollView,
 } from 'react-native';
+import * as Location from 'expo-location';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Svg, Path, Circle, Rect } from 'react-native-svg';
 import * as ImagePicker from 'expo-image-picker';
@@ -43,6 +46,13 @@ import {
 import { resolveMediaUrl } from '../utils/mediaUrl';
 import * as bookingsApi from '../services/bookingsApi';
 import { listingFromBookingSnapshot } from '../utils/bookingListing';
+import ChatOptionsSheet from '../components/messaging/ChatOptionsSheet';
+import { fonts, palette, radius, useThemeColors } from '../constants/theme';
+
+const OFF_PLATFORM_RE =
+  /\b(e[-\s]?transfer|interac|cash|paypal|venmo|wire(?:\s+transfer)?)\b/i;
+
+/** Live typing indicators need a WebSocket channel; we only poll today. */
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const scale = uiScale;
@@ -211,6 +221,9 @@ export default function ChatThreadScreen({ navigation, route }) {
   const [draft, setDraft] = useState('');
   const [error, setError] = useState(null);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [savedReplies, setSavedReplies] = useState([]);
+  const colors = useThemeColors();
   const listRef = useRef(null);
   const pollTimerRef = useRef(null);
   const messageCountRef = useRef(0);
@@ -245,6 +258,57 @@ export default function ChatThreadScreen({ navigation, route }) {
   }, [clearScrollRetries, scrollToLatest]);
 
   const bookingStatus = conversation?.bookingSnapshot?.status;
+  const viewerRole = conversation?.role;
+  const showOffPlatformTip = OFF_PLATFORM_RE.test(draft);
+
+  useEffect(() => {
+    if (viewerRole !== 'host') {
+      setSavedReplies([]);
+      return;
+    }
+    let cancelled = false;
+    messagingApi
+      .getHostMessagingSettings()
+      .then((data) => {
+        if (!cancelled) setSavedReplies(Array.isArray(data?.savedReplies) ? data.savedReplies : []);
+      })
+      .catch(() => {
+        if (!cancelled) setSavedReplies([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [viewerRole]);
+
+  const insertSavedReply = useCallback(() => {
+    if (!savedReplies.length) {
+      Alert.alert('No saved replies', 'Add some under Automatic messages on the Messages tab.');
+      return;
+    }
+    Alert.alert(
+      'Saved replies',
+      'Choose a reply to insert',
+      [
+        ...savedReplies.slice(0, 6).map((r) => ({
+          text: r.title,
+          onPress: () => setDraft(r.text),
+        })),
+        { text: 'Cancel', style: 'cancel' },
+      ],
+    );
+  }, [savedReplies]);
+  const quickReplies = useMemo(() => {
+    if (viewerRole === 'host') {
+      if (bookingStatus === 'pending_host') {
+        return ['Thanks for your interest!', 'Happy to host you.'];
+      }
+      return ['See you at pickup!', 'Let me know if you need anything.'];
+    }
+    if (bookingStatus === 'pending_host') {
+      return ['Looking forward to the trip!', 'Is pickup flexible?'];
+    }
+    return ['On my way!', 'Thanks!'];
+  }, [viewerRole, bookingStatus]);
   const mediaUnlocked =
     conversation?.mediaUnlocked === true || isChatMediaUnlocked(bookingStatus);
   const counterpartLastReadAt = conversation?.counterpartLastReadAt ?? null;
@@ -399,6 +463,17 @@ export default function ChatThreadScreen({ navigation, route }) {
     navigateToVehicleDetail(navigation, { id: listingId, title });
   }, [conversation?.bookingSnapshot, conversation?.bookingId, navigation]);
 
+  const openTripDetails = useCallback(() => {
+    const bookingId = conversation?.bookingId || conversation?.bookingSnapshot?.id;
+    if (!bookingId) {
+      Alert.alert('Trip unavailable', 'Could not open this trip right now.');
+      return;
+    }
+    const screen =
+      conversation?.role === 'host' ? 'HostBookingDetailsScreen' : 'GuestBookingDetailsScreen';
+    navigation.navigate(screen, { bookingId });
+  }, [conversation?.bookingId, conversation?.bookingSnapshot?.id, conversation?.role, navigation]);
+
   const closeAttachMenu = useCallback(() => setAttachMenuOpen(false), []);
 
   const toggleAttachMenu = useCallback(() => {
@@ -487,6 +562,84 @@ export default function ChatThreadScreen({ navigation, route }) {
     [conversationId, user?.id, applySentMessage, refresh, stickToLatest],
   );
 
+  const shareLocation = useCallback(async () => {
+    closeAttachMenu();
+    if (!mediaUnlocked) {
+      Alert.alert('Location locked', chatMediaLockMessage(bookingStatus));
+      return;
+    }
+    if (!conversationId) return;
+    const { status } = await Location.requestForegroundPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permission needed', 'Location access is required to share a place.');
+      return;
+    }
+    setSending(true);
+    try {
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const saved = await messagingApi.sendLocationMessage(conversationId, {
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        label: 'Shared location',
+      });
+      setMessages((prev) => [...prev, saved]);
+      applySentMessage(conversationId, saved);
+      refresh();
+      stickToLatest();
+    } catch (e) {
+      Alert.alert('Could not share location', e?.message || 'Try again.');
+    } finally {
+      setSending(false);
+    }
+  }, [
+    mediaUnlocked,
+    bookingStatus,
+    conversationId,
+    closeAttachMenu,
+    applySentMessage,
+    refresh,
+    stickToLatest,
+  ]);
+
+  const sendPickupSpot = useCallback(async () => {
+    closeAttachMenu();
+    if (!conversationId) return;
+    const snap = conversation?.bookingSnapshot || {};
+    const lat = snap.latitude;
+    const lng = snap.longitude;
+    if (typeof lat !== 'number' || typeof lng !== 'number') {
+      Alert.alert(
+        'Pickup spot unavailable',
+        'This listing does not have map coordinates yet. You can still share the address in a message.',
+      );
+      return;
+    }
+    setSending(true);
+    try {
+      const saved = await messagingApi.sendLocationMessage(conversationId, {
+        lat,
+        lng,
+        label: 'Pickup spot',
+        address: snap.pickupAddress || undefined,
+      });
+      setMessages((prev) => [...prev, saved]);
+      applySentMessage(conversationId, saved);
+      refresh();
+      stickToLatest();
+    } catch (e) {
+      Alert.alert('Could not send pickup spot', e?.message || 'Try again.');
+    } finally {
+      setSending(false);
+    }
+  }, [
+    conversationId,
+    conversation?.bookingSnapshot,
+    closeAttachMenu,
+    applySentMessage,
+    refresh,
+    stickToLatest,
+  ]);
+
   const pickPhoto = useCallback(async () => {
     closeAttachMenu();
     if (!mediaUnlocked) {
@@ -501,10 +654,14 @@ export default function ChatThreadScreen({ navigation, route }) {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       quality: 0.8,
-      allowsMultipleSelection: false,
+      allowsMultipleSelection: true,
+      selectionLimit: 5,
     });
-    if (result.canceled || !result.assets?.[0]) return;
-    await uploadPhoto(result.assets[0]);
+    if (result.canceled || !result.assets?.length) return;
+    for (const asset of result.assets.slice(0, 5)) {
+      // eslint-disable-next-line no-await-in-loop
+      await uploadPhoto(asset);
+    }
   }, [mediaUnlocked, bookingStatus, uploadPhoto, closeAttachMenu]);
 
   const takePhoto = useCallback(async () => {
@@ -548,6 +705,9 @@ export default function ChatThreadScreen({ navigation, route }) {
       }
       const isMine = item.senderUserId === user?.id;
       const imageUrl = item.type === 'image' ? messageImageUrl(item) : null;
+      const isLocation = item.type === 'location';
+      const lat = item.metadata?.lat;
+      const lng = item.metadata?.lng;
       const isLastMine =
         isMine && !item.pending && item.id === lastMineMessageId;
       const createdMs = Number(item.createdAt) || 0;
@@ -575,6 +735,21 @@ export default function ChatThreadScreen({ navigation, route }) {
                   if (shouldStickToBottomRef.current) scrollToLatest(false);
                 }}
               />
+            ) : isLocation ? (
+              <TouchableOpacity
+                onPress={() => {
+                  const url = `https://maps.apple.com/?ll=${lat},${lng}`;
+                  Linking.openURL(url).catch(() => {});
+                }}
+                activeOpacity={0.85}
+              >
+                <Text style={isMine ? styles.bubbleTextMine : styles.bubbleTextTheirs}>
+                  {item.text}
+                </Text>
+                <Text style={isMine ? styles.mapsLinkMine : styles.mapsLinkTheirs}>
+                  Open in Maps
+                </Text>
+              </TouchableOpacity>
             ) : (
               <Text style={isMine ? styles.bubbleTextMine : styles.bubbleTextTheirs}>
                 {item.text}
@@ -632,24 +807,41 @@ export default function ChatThreadScreen({ navigation, route }) {
           ) : null}
         </View>
         <TouchableOpacity
-          onPress={openCounterpartProfile}
-          disabled={!conversation?.counterpart?.id}
-          activeOpacity={0.85}
+          onPress={() => setOptionsOpen(true)}
+          style={styles.moreBtn}
+          hitSlop={12}
+          accessibilityLabel="Chat options"
         >
-          {conversation?.counterpart?.avatarUrl ? (
-            <Image
-              source={{ uri: resolveMediaUrl(conversation.counterpart.avatarUrl) }}
-              style={styles.headerAvatar}
-            />
-          ) : (
-            <View style={[styles.headerAvatar, styles.headerAvatarFallback]}>
-              <Text style={styles.headerAvatarInitial}>
-                {(counterpartName || '?').trim().charAt(0).toUpperCase()}
-              </Text>
-            </View>
-          )}
+          <Text style={[styles.moreBtnText, { color: colors.text }]}>···</Text>
         </TouchableOpacity>
       </View>
+
+      {!loading && !error && listing ? (
+        <TouchableOpacity
+          style={[styles.tripCard, { backgroundColor: colors.tinted }]}
+          onPress={openTripDetails}
+          activeOpacity={0.85}
+          accessibilityLabel="Open trip details"
+        >
+          {listing.listingCoverUri ? (
+            <Image
+              source={{ uri: resolveMediaUrl(listing.listingCoverUri) }}
+              style={styles.tripThumb}
+            />
+          ) : null}
+          <View style={styles.tripCardBody}>
+            <Text style={[styles.tripCardTitle, { color: colors.text }]} numberOfLines={1}>
+              {[listing.listingTitle, conversation?.dateRangeLabel].filter(Boolean).join(' · ')}
+            </Text>
+            {conversation?.statusPill ? (
+              <Text style={[styles.tripCardPill, { color: colors.primary }]}>
+                {conversation.statusPill}
+              </Text>
+            ) : null}
+          </View>
+          <Text style={[styles.tripCardLink, { color: colors.primary }]}>Trip ›</Text>
+        </TouchableOpacity>
+      ) : null}
 
       {loading ? (
         <View style={styles.loaderWrap}>
@@ -706,28 +898,91 @@ export default function ChatThreadScreen({ navigation, route }) {
           <View style={styles.attachMenuDock}>
             <AttachMenuBlur intensity={70} tint="light" style={styles.attachMenuBlur}>
               <View style={styles.attachMenuGlass}>
+                <Text style={[styles.attachMenuTitle, { color: colors.text }]}>Send</Text>
                 <TouchableOpacity
                   style={styles.attachMenuRow}
                   onPress={() => void takePhoto()}
                   activeOpacity={0.75}
+                  accessibilityLabel="Take a photo"
                 >
                   <CameraMenuIcon />
-                  <Text style={styles.attachMenuLabel}>Camera</Text>
+                  <View style={styles.attachMenuCopy}>
+                    <Text style={styles.attachMenuLabel}>Take a photo</Text>
+                    <Text style={[styles.attachMenuSub, { color: colors.textSecondary }]}>
+                      Dents, fuel level, where you parked.
+                    </Text>
+                  </View>
                 </TouchableOpacity>
                 <View style={styles.attachMenuDivider} />
                 <TouchableOpacity
                   style={styles.attachMenuRow}
                   onPress={() => void pickPhoto()}
                   activeOpacity={0.75}
+                  accessibilityLabel="Choose photos"
                 >
                   <PhotosMenuIcon />
-                  <Text style={styles.attachMenuLabel}>Photos</Text>
+                  <View style={styles.attachMenuCopy}>
+                    <Text style={styles.attachMenuLabel}>Choose photos</Text>
+                    <Text style={[styles.attachMenuSub, { color: colors.textSecondary }]}>
+                      Up to 5 at a time.
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+                <View style={styles.attachMenuDivider} />
+                <TouchableOpacity
+                  style={styles.attachMenuRow}
+                  onPress={() =>
+                    void (viewerRole === 'host' ? sendPickupSpot() : shareLocation())
+                  }
+                  activeOpacity={0.75}
+                  accessibilityLabel={
+                    viewerRole === 'host' ? 'Send pickup spot' : 'Share where I am'
+                  }
+                >
+                  <PhotosMenuIcon />
+                  <View style={styles.attachMenuCopy}>
+                    <Text style={styles.attachMenuLabel}>
+                      {viewerRole === 'host' ? 'Send pickup spot' : 'Share where I am'}
+                    </Text>
+                    <Text style={[styles.attachMenuSub, { color: colors.textSecondary }]}>
+                      {viewerRole === 'host'
+                        ? 'The listing pickup pin, in one tap.'
+                        : 'So they can find you at pickup or return.'}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={closeAttachMenu} style={styles.attachCancel}>
+                  <Text style={[styles.attachCancelText, { color: colors.text }]}>Cancel</Text>
                 </TouchableOpacity>
               </View>
             </AttachMenuBlur>
           </View>
         ) : null}
 
+        {showOffPlatformTip ? (
+          <View style={[styles.offPlatformTip, { backgroundColor: colors.warningTint }]}>
+            <Text style={[styles.offPlatformText, { color: colors.text }]}>
+              Keep payments on Rent Your Ride — paying outside the app isn't protected.
+            </Text>
+          </View>
+        ) : null}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.quickRow}
+          contentContainerStyle={styles.quickRowContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          {quickReplies.map((q) => (
+            <TouchableOpacity
+              key={q}
+              style={[styles.quickChip, { backgroundColor: colors.fill }]}
+              onPress={() => setDraft(q)}
+            >
+              <Text style={[styles.quickChipText, { color: colors.text }]}>{q}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
         <View style={[styles.composer, { paddingBottom: 8 + insets.bottom }]}>
           <TouchableOpacity
             style={styles.attachBtn}
@@ -738,6 +993,16 @@ export default function ChatThreadScreen({ navigation, route }) {
           >
             <AttachIcon locked={!mediaUnlocked} open={attachMenuOpen} />
           </TouchableOpacity>
+          {viewerRole === 'host' ? (
+            <TouchableOpacity
+              style={styles.savedReplyBtn}
+              onPress={insertSavedReply}
+              accessibilityLabel="Saved replies"
+              hitSlop={8}
+            >
+              <Text style={[styles.savedReplyBtnText, { color: colors.primary }]}>Reply</Text>
+            </TouchableOpacity>
+          ) : null}
           <TextInput
             style={styles.input}
             value={draft}
@@ -762,6 +1027,79 @@ export default function ChatThreadScreen({ navigation, route }) {
           </TouchableOpacity>
         </View>
       </View>
+      <ChatOptionsSheet
+        visible={optionsOpen}
+        onClose={() => setOptionsOpen(false)}
+        counterpartName={counterpartName}
+        carLabel={conversation?.carLabel || listing?.listingTitle}
+        dateRangeLabel={conversation?.dateRangeLabel}
+        muted={!!conversation?.muted}
+        archived={!!conversation?.archived}
+        canBlock={['completed', 'cancelled', 'declined', 'no_show'].includes(bookingStatus)}
+        onTripDetails={() => {
+          setOptionsOpen(false);
+          openTripDetails();
+        }}
+        onToggleMute={async () => {
+          setOptionsOpen(false);
+          if (!conversationId) return;
+          try {
+            const conv = await messagingApi.setConversationMuted(
+              conversationId,
+              !conversation?.muted,
+            );
+            setConversation(conv);
+          } catch (e) {
+            Alert.alert('Could not update', e?.message || 'Try again.');
+          }
+        }}
+        onToggleArchive={async () => {
+          setOptionsOpen(false);
+          if (!conversationId) return;
+          try {
+            await messagingApi.setConversationArchived(conversationId, !conversation?.archived);
+            navigation.goBack();
+            refresh();
+          } catch (e) {
+            Alert.alert('Could not update', e?.message || 'Try again.');
+          }
+        }}
+        onReport={() => {
+          setOptionsOpen(false);
+          Alert.prompt(
+            'Report a problem',
+            'Tell us what happened',
+            async (text) => {
+              if (!text?.trim() || !conversationId) return;
+              try {
+                await messagingApi.reportConversation(conversationId, text.trim());
+                Alert.alert('Sent', 'Support will review your report.');
+              } catch (e) {
+                Alert.alert('Could not send', e?.message || 'Try again.');
+              }
+            },
+          );
+        }}
+        onBlock={async () => {
+          setOptionsOpen(false);
+          if (!conversationId) return;
+          Alert.alert('Block this person?', 'You will not be able to book each other again.', [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Block',
+              style: 'destructive',
+              onPress: async () => {
+                try {
+                  await messagingApi.blockConversationCounterpart(conversationId);
+                  Alert.alert('Blocked');                  navigation.goBack();
+                } catch (e) {
+                  Alert.alert('Could not block', e?.message || 'Try again.');
+                }
+              },
+            },
+          ]);
+        }}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -812,6 +1150,52 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.NUNITO_BOLD,
     fontSize: 14 * scale,
     color: COLORS.GREENY_BLUE_TWO,
+  },
+  moreBtn: { paddingHorizontal: 8, paddingVertical: 4 },
+  moreBtnText: { fontSize: 22 * scale, fontFamily: fonts.heavy, letterSpacing: 2 },
+  tripCard: {
+    flexDirection: 'row',
+    borderRadius: radius.card,
+    padding: 10,
+    marginHorizontal: 12 * scale,
+    marginBottom: 8,
+    alignItems: 'center',
+  },
+  tripThumb: { width: 56, height: 56, borderRadius: 12, marginRight: 10 },
+  tripCardBody: { flex: 1 },
+  tripCardTitle: { fontFamily: fonts.heavy, fontSize: 15 },
+  tripCardDates: { fontFamily: fonts.regular, fontSize: 13, marginTop: 2 },
+  tripCardPill: { fontFamily: fonts.heavy, fontSize: 12, marginTop: 4 },
+  tripCardLink: { fontFamily: fonts.heavy, fontSize: 13, marginLeft: 8 },
+  offPlatformTip: {
+    marginHorizontal: 12 * scale,
+    marginBottom: 6,
+    padding: 10,
+    borderRadius: radius.field,
+  },
+  offPlatformText: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18 },
+  quickRow: { maxHeight: 40, marginBottom: 6 },
+  quickRowContent: { paddingHorizontal: 12 * scale, gap: 8 },
+  quickChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radius.button,
+    marginRight: 8,
+  },
+  quickChipText: { fontFamily: fonts.heavy, fontSize: 13 },
+  mapsLinkMine: {
+    fontFamily: fonts.heavy,
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.9)',
+    marginTop: 4,
+    textDecorationLine: 'underline',
+  },
+  mapsLinkTheirs: {
+    fontFamily: fonts.heavy,
+    fontSize: 12,
+    color: COLORS.GREENY_BLUE_TWO,
+    marginTop: 4,
+    textDecorationLine: 'underline',
   },
   loaderWrap: {
     flex: 1,
@@ -971,6 +1355,13 @@ const styles = StyleSheet.create({
     marginRight: 4,
     marginBottom: 2,
   },
+  savedReplyBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    marginRight: 4,
+    marginBottom: 2,
+  },
+  savedReplyBtnText: { fontFamily: fonts.heavy, fontSize: 13 * scale },
   composerStack: {
     zIndex: 20,
     backgroundColor: '#fff',
@@ -1015,12 +1406,26 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(14,38,43,0.12)',
     marginLeft: 58 * scale,
   },
+  attachMenuTitle: {
+    fontFamily: fonts.heavy,
+    fontSize: 16 * scale,
+    textAlign: 'center',
+    paddingVertical: 8 * scale,
+  },
+  attachMenuCopy: { flex: 1, marginLeft: 12 * scale },
   attachMenuLabel: {
     fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 17 * scale,
+    fontSize: 16 * scale,
     color: 'rgb(14,38,43)',
-    marginLeft: 12 * scale,
   },
+  attachMenuSub: {
+    fontFamily: fonts.regular,
+    fontSize: 12 * scale,
+    marginTop: 2,
+    lineHeight: 16 * scale,
+  },
+  attachCancel: { alignItems: 'center', paddingVertical: 12 * scale },
+  attachCancelText: { fontFamily: fonts.heavy, fontSize: 16 * scale },
   menuIconCircle: {
     width: 36 * scale,
     height: 36 * scale,
@@ -1062,3 +1467,4 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(76,182,177,0.5)',
   },
 });
+

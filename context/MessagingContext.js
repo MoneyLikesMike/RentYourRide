@@ -37,17 +37,30 @@ export function MessagingProvider({ children }) {
   const [conversations, setConversations] = useState([]);
   const [unreadTotal, setUnreadTotal] = useState(0);
   const [initialLoading, setInitialLoading] = useState(false);
+  const [inboxFilter, setInboxFilter] = useState('all');
+  const [inboxArchived, setInboxArchived] = useState(false);
   const inFlightRef = useRef(false);
   const hasLoadedRef = useRef(false);
 
-  const refresh = useCallback(async () => {
+  const listOptsRef = useRef({ filter: 'all', archived: false });
+
+  const refresh = useCallback(async (opts) => {
     if (!isAuthenticated || !isReady) return;
+    if (opts?.filter != null || opts?.archived != null) {
+      const next = {
+        filter: opts.filter ?? listOptsRef.current.filter,
+        archived: opts.archived ?? listOptsRef.current.archived,
+      };
+      listOptsRef.current = next;
+      setInboxFilter(next.filter);
+      setInboxArchived(next.archived);
+    }
     if (inFlightRef.current) return;
     inFlightRef.current = true;
     const isInitialLoad = !hasLoadedRef.current;
     if (isInitialLoad) setInitialLoading(true);
     try {
-      const rows = await messagingApi.listConversations();
+      const rows = await messagingApi.listConversations(listOptsRef.current);
       if (!Array.isArray(rows)) return;
       hasLoadedRef.current = true;
       setConversations((prev) => (conversationsEqual(prev, rows) ? prev : rows));
@@ -145,6 +158,8 @@ export function MessagingProvider({ children }) {
       conversations,
       unreadTotal,
       initialLoading,
+      inboxFilter,
+      inboxArchived,
       refresh,
       openConversationForBooking,
       markRead,
@@ -154,6 +169,8 @@ export function MessagingProvider({ children }) {
       conversations,
       unreadTotal,
       initialLoading,
+      inboxFilter,
+      inboxArchived,
       refresh,
       openConversationForBooking,
       markRead,
