@@ -4,61 +4,57 @@ import { formatDistanceKm, distanceKm } from './homeDiscovery';
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-function typeFromVehicleText(value) {
-  const text = String(value || '');
-  if (/suv/i.test(text)) return 'SUV';
-  if (/coupe/i.test(text)) return 'Coupe';
-  if (/hatch/i.test(text)) return 'Hatchback';
-  if (/wagon/i.test(text)) return 'Wagon';
-  if (/convertible/i.test(text)) return 'Convertible';
-  if (/pickup|truck/i.test(text)) return 'Truck';
-  if (/van/i.test(text)) return 'Van';
-  if (/sedan/i.test(text)) return 'Sedan';
-  return null;
-}
-
 /**
- * Guest-facing type. vehicleData (style, then body class) wins over the column.
- * New listings are stored as SEDAN until a later step saves a type, which is why
- * a decoded coupe or SUV was showing as Sedan.
+ * Type the host picked on Ride details (Car / SUV / Truck / Van / RV / Moped).
+ * The VIN body style lives in vehicleData.style and is only for Ride details.
  */
 export function formatListingVehicleType(listing) {
-  const vehicle = listing?.vehicleData && typeof listing.vehicleData === 'object' ? listing.vehicleData : {};
-  const fromData = typeFromVehicleText(vehicle.style)
-    || typeFromVehicleText(vehicle.bodyClass)
-    || typeFromVehicleText(vehicle.bodyType)
-    || typeFromVehicleText(vehicle.type);
-  if (fromData) return fromData;
   const raw = String(listing?.vehicleType || '').trim();
   if (!raw) return null;
   const upper = raw.toUpperCase().replace(/\s+/g, ' ');
   const map = {
     CARS: 'Car',
     CAR: 'Car',
-    SEDAN: 'Sedan',
+    SEDAN: 'Car',
     SUVS: 'SUV',
     SUV: 'SUV',
-    PICKUP: 'Pickup',
-    '4DR PICKUP': 'Pickup',
-    '2DR PICKUP': 'Pickup',
-    'PICKUP TRUCK': 'Pickup',
+    PICKUP: 'Truck',
+    '4DR PICKUP': 'Truck',
+    '2DR PICKUP': 'Truck',
+    'PICKUP TRUCK': 'Truck',
     VAN: 'Van',
     'COMMERCIAL TRUCK': 'Truck',
     TRUCK: 'Truck',
-    MOTORHOME: 'Motorhome',
-    'MOPEDS AND MOTORCYCLES': 'Motorcycle',
-    MOTORCYCLE: 'Motorcycle',
-    BUSES: 'Bus',
-    BUS: 'Bus',
+    MOTORHOME: 'RV',
+    RV: 'RV',
+    'MOPEDS AND MOTORCYCLES': 'Moped',
+    MOTORCYCLE: 'Moped',
+    MOPED: 'Moped',
+    BUSES: 'Van',
+    BUS: 'Van',
   };
   if (map[upper]) return map[upper];
-  if (/pickup/i.test(upper)) return 'Pickup';
+  if (/pickup|truck/i.test(upper)) return 'Truck';
   if (/\bsuv\b/i.test(upper)) return 'SUV';
+  if (/van|bus/i.test(upper)) return 'Van';
+  if (/motorhome|rv/i.test(upper)) return 'RV';
+  if (/moped|motor/i.test(upper)) return 'Moped';
   return raw
     .toLowerCase()
     .split(/[\s\n]+/)
     .filter(Boolean)
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
+/** VIN body style for Ride details only, e.g. "2dr Coupe". */
+export function formatVinBodyStyle(listing) {
+  const vehicle = listing?.vehicleData && typeof listing.vehicleData === 'object' ? listing.vehicleData : {};
+  const raw = String(vehicle.style || vehicle.bodyClass || vehicle.bodyType || '').trim();
+  if (!raw) return null;
+  return raw
+    .split(/\s+/)
+    .map((word) => (/^\d/.test(word) ? word : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()))
     .join(' ');
 }
 

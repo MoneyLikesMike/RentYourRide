@@ -11,7 +11,7 @@ import { useListings } from '../../context/ListingsContext';
 import { hostDeleteListing, hostPatchListing, hostPreviewListing } from '../../services/listingsApi';
 import { listBookings } from '../../services/bookingsApi';
 import { rideLabel } from '../../utils/rideLabel';
-import { formatListingVehicleType } from '../../utils/listingCardMeta';
+import { formatListingVehicleType, formatVinBodyStyle } from '../../utils/listingCardMeta';
 import { listingCardUri } from '../../utils/listingPhotos';
 import { extraChips, pickupHoursLine, priceSummary } from '../../utils/hostTripCopy';
 import { deviceTimeZone, formatZoneWhen } from '../../utils/guestPickupTimes';
@@ -132,6 +132,7 @@ export default function ManageRideScreen({ navigation, route }) {
   const photoCount = Array.isArray(listing.photos) ? listing.photos.length : 0;
   const videoCount = listing.video ? 1 : 0;
   const type = formatListingVehicleType(listing);
+  const bodyStyle = formatVinBodyStyle(listing);
   const year = listing.vehicleData?.year ? String(listing.vehicleData.year) : '';
   const chips = extraChips(listing);
   const groups = [
@@ -139,7 +140,7 @@ export default function ManageRideScreen({ navigation, route }) {
       title: 'Listing',
       rows: [
         ['camera-outline', 'Photos and video', 'HostPhotosScreen', [photoCount ? `${photoCount} photo${photoCount === 1 ? '' : 's'}` : 'No photos', videoCount ? `${videoCount} video` : ''].filter(Boolean).join(' · ')],
-        ['car-outline', 'Ride details', 'HostRideDetailsScreen', [type, year].filter(Boolean).join(' · ') || 'Year, make and model'],
+        ['car-outline', 'Ride details', 'HostRideDetailsScreen', [bodyStyle || type, year].filter(Boolean).join(' · ') || 'Year, make and model'],
         ['document-text-outline', 'Description and features', 'HostDescribeScreen', listing.description ? 'About this ride' : 'Add a description'],
         ['key-outline', 'Check-in and check-out', 'HostDescribeScreen', listing.checkInInstructions ? 'Instructions added' : 'Add instructions'],
       ],

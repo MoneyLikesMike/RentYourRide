@@ -126,7 +126,7 @@ export default function HostHoursScreen({ navigation, route }) {
       ...(listing?.extras || {}),
       advanceNotice: noticeLabel,
       shortestTrip: shortest === 1 ? '1 day' : `${shortest} days`,
-      longestTrip: `${longest} days`,
+      longestTrip: longest === 1 ? '1 day' : `${longest} days`,
     },
   };
   const today = new Date();

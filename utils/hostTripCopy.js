@@ -123,9 +123,12 @@ export function verifiedChips(booking) {
 
 function extraHostNote(extra) {
   const key = String(extra?.key || extra?.id || extra?.label || extra?.name || '').toLowerCase();
-  if (key.includes('fuel')) return 'Fill the tank before you hand the keys over.';
-  if (key.includes('clean')) return 'You skip the clean after the trip.';
-  if (key.includes('km') || key.includes('mile')) return 'No kilometre limit on this trip.';
+  if (key.includes('fuel')) return 'She can return it at any fuel level. You refuel after.';
+  if (key.includes('clean')) return 'She can return it without cleaning. You clean it after.';
+  if (key.includes('km') || key.includes('mile') || key.includes('unlimited')) {
+    return 'No daily kilometre limit, no extra-km charges.';
+  }
+  if (key.includes('deliver')) return 'You drop it off and pick it up.';
   return 'Paid to you in full.';
 }
 

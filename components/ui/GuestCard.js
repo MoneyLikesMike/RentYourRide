@@ -23,7 +23,7 @@ export default function GuestCard({
   const letter = initial || (name ? name.charAt(0).toUpperCase() : '?');
   const meta = metaLine || [
     rating != null ? `★ ${rating}` : null,
-    trips != null ? `${trips} trips as a guest` : null,
+    trips != null ? `${trips === 1 ? '1 trip' : `${trips} trips`} as a guest` : null,
     joinedYear ? `Joined ${joinedYear}` : null,
   ].filter(Boolean).join(' · ');
 
