@@ -100,6 +100,22 @@ export class ListingsPublicController {
     }
   }
 
+  @Get('smart-price/suggest')
+  async suggestSmartPrice(
+    @Query('city') city?: string,
+    @Query('vehicleType') vehicleType?: string,
+    @Query('year') year?: string,
+    @Query('price') price?: string,
+  ) {
+    const parsedYear = Number(year);
+    return this.listings.suggestSmartPrice(
+      city?.trim() || 'Winnipeg',
+      vehicleType?.trim() || 'SEDAN',
+      Number.isFinite(parsedYear) ? parsedYear : null,
+      Number(price) || 0,
+    );
+  }
+
   @Get(':id/blocked-ranges')
   async blockedRanges(@Param('id') id: string) {
     const blockedRanges = await this.listings.getBlockedRanges(id);

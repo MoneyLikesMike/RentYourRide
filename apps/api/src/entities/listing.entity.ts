@@ -113,6 +113,10 @@ export class ListingEntity {
     maxDaily: number | null;
   } | null;
 
+  /** Per-day smart prices, keyed by YYYY-MM-DD in the listing's time zone. */
+  @Column({ name: 'daily_prices', type: 'jsonb', nullable: true })
+  dailyPrices: Record<string, number> | null;
+
   @Column({ type: 'jsonb', nullable: true })
   hours: {
     mode: '24h' | 'same' | 'byDay';
@@ -208,6 +212,7 @@ export class ListingEntity {
       vehicleData: this.vehicleData ?? undefined,
       hostUserId: this.hostUserId,
       smartPricing: this.smartPricing ?? null,
+      dailyPrices: this.dailyPrices ?? null,
       hours: this.hours ?? null,
       noticeMinutes: this.noticeMinutes ?? null,
       turnoverMinutes: this.turnoverMinutes ?? null,

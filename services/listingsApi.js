@@ -17,6 +17,15 @@ export async function searchListings(params = {}) {
   return apiFetch(`/v1/listings/search${suffix}`, { method: 'GET', auth: false });
 }
 
+export async function suggestSmartPrice({ city, vehicleType, year, price } = {}) {
+  const qs = new URLSearchParams();
+  if (city) qs.set('city', city);
+  if (vehicleType) qs.set('vehicleType', vehicleType);
+  if (year) qs.set('year', String(year));
+  if (price) qs.set('price', String(price));
+  return apiFetch(`/v1/listings/smart-price/suggest?${qs.toString()}`, { method: 'GET', auth: false });
+}
+
 export async function getListing(id) {
   return apiFetch(`/v1/listings/${encodeURIComponent(id)}`, { method: 'GET', auth: false });
 }

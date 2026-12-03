@@ -81,7 +81,7 @@ export default function HostDescribeScreen({ navigation, route }) {
           disabled={!description.trim()}
           onPress={async () => {
             const ok = await saveStep({ ...patch, draftStep: 4 }, { screen: 'HostDescribeScreen' });
-            if (!ok) return;
+            if (ok) navigation.navigate('HostPriceScreen');
           }}
         />
       )}

@@ -6,6 +6,7 @@
 -- or the host saves step 4 / step 6.
 
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS smart_pricing jsonb;
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS daily_prices jsonb;
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS hours jsonb;
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS notice_minutes integer;
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS turnover_minutes integer;

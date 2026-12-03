@@ -52,6 +52,7 @@ import {
 } from './booking-snapshot-access';
 import { resolveCreateBooking } from './booking-create-mode';
 import { getTripBillingDays } from './trip-billing-days';
+import { nextDates, stayBase } from '../listings/smart-price';
 import {
   blockedYmdsFromAvailability,
   extensionCap,
@@ -209,9 +210,16 @@ export class BookingsService {
       Number(String(kmRaw).replace(/[^\d]/g, '')) || 200;
 
     const tripDays = getTripBillingDays(start, end);
+    const dayPrices = nextDates(ymdInZone(start, listingTimeZone(listing)), tripDays)
+      .map((day) => listing.dailyPrices?.[day]);
+    const baseTripSubtotal = stayBase({
+      smart: listing.smartPricing?.enabled === true,
+      pricePerDay,
+      days: tripDays,
+      dayPrices,
+    });
     const weeklyDiscountPct = parsePercent(listing.weeklyDiscount);
     const monthlyDiscountPct = parsePercent(listing.monthlyDiscount);
-    const baseTripSubtotal = pricePerDay * tripDays;
     const appliesMonthlyDiscount = tripDays >= 30 && monthlyDiscountPct > 0;
     const appliesWeeklyDiscount =
       tripDays >= 7 && weeklyDiscountPct > 0 && !appliesMonthlyDiscount;
@@ -1470,14 +1478,19 @@ export class BookingsService {
     }
     const extras = (Array.isArray(booking.extras) ? booking.extras : []) as Array<{ key?: string; name?: string }>;
     const unlimitedKm = extras.some((extra) => /unlimited|kms?/i.test(String(extra?.key || extra?.name || '')));
+    const pricePerDay = Number(listing.pricePerDay) || 40;
+    const smart = listing.smartPricing?.enabled === true;
+    const extraDayPrices = nextDates(ymdInZone(currentEnd, listingTimeZone(listing)), extraDays)
+      .map((day) => listing.dailyPrices?.[day]);
     const quote = quoteExtensionStay({
-      pricePerDay: Number(listing.pricePerDay) || 40,
+      pricePerDay,
       extraDays,
       totalDays: originalDays + extraDays,
       weeklyDiscount: listing.weeklyDiscount,
       monthlyDiscount: listing.monthlyDiscount,
       dailyKm: listing.dailyKm,
       unlimitedKm,
+      baseAmount: smart ? stayBase({ smart: true, pricePerDay, days: extraDays, dayPrices: extraDayPrices }) : null,
     });
     return { ...quote, ...bounds, currentEndMs: currentEnd, newEndMs };
   }

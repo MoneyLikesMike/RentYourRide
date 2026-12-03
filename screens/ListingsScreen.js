@@ -343,7 +343,9 @@ export default function ListingsScreen({ navigation }) {
     (listing) => {
       beginEditListing(listing.id);
       const step = Number(listing.draftStep) || 1;
-      const screen = step >= 3
+      const screen = step >= 5
+        ? 'HostPriceScreen'
+        : step >= 3
         ? 'HostDescribeScreen'
         : step === 2
           ? 'HostPhotosScreen'

@@ -92,6 +92,7 @@ export function quoteExtensionStay(input: {
   monthlyDiscount: unknown;
   dailyKm: string | null;
   unlimitedKm?: boolean;
+  baseAmount?: number | null;
 }) {
   const pricePerDay = Number(input.pricePerDay) || 0;
   const extraDays = Math.max(1, Math.round(input.extraDays));
@@ -105,7 +106,9 @@ export function quoteExtensionStay(input: {
     : appliesWeeklyDiscount
       ? weeklyDiscountPct
       : 0;
-  const baseCents = Math.round(pricePerDay * 100) * extraDays;
+  const baseCents = input.baseAmount == null
+    ? Math.round(pricePerDay * 100) * extraDays
+    : Math.round(input.baseAmount * 100);
   const discountCents = Math.round(baseCents * discountPct / 100);
   const discountedCents = Math.max(0, baseCents - discountCents);
   const tripFeeCents = Math.round(discountedCents * 0.1);

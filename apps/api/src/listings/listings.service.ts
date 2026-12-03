@@ -20,6 +20,13 @@ import { listingTimeZone, ymdInZone } from '../bookings/booking-time';
 import { applyInstantBookTerms } from './instant-book-terms';
 import { isLocalMediaUri, replaceListingPhotos } from './listing-photos';
 import {
+  dailyPriceMap,
+  discountsFor,
+  nextDates,
+  provinceCode,
+  suggestionFromPrices,
+} from './smart-price';
+import {
   NEW_LISTING_HOSTING_DEFAULTS,
   blockedRangesForListing,
   blockedYmdsFromAvailability,
@@ -374,6 +381,7 @@ export class ListingsService {
       this.fillHostingDefaults(listing, body);
     }
     applyInstantBookTerms(listing, body, false);
+    await this.refreshSmartPrices(listing);
     if (listing.snoozedUntil) listing.active = false;
     try {
       const saved = await this.repo.save(listing);
@@ -394,6 +402,7 @@ export class ListingsService {
       published: _published,
       applyHostingDefaults: _defaults,
       photos: incomingPhotos,
+      dailyPrices: _dailyPrices,
       ...safePatch
     } = patch;
     Object.assign(listing, safePatch);
@@ -408,6 +417,9 @@ export class ListingsService {
       this.fillHostingDefaults(listing, patch);
     }
     applyInstantBookTerms(listing, patch, wasInstant);
+    if (patch.smartPricing || patch.pricePerDay != null || patch.draftStep === 4) {
+      await this.refreshSmartPrices(listing);
+    }
     if (Object.prototype.hasOwnProperty.call(patch, 'snoozedUntil')) {
       listing.snoozedUntil = patch.snoozedUntil ? new Date(patch.snoozedUntil) : null;
       listing.active = !listing.snoozedUntil;
@@ -521,6 +533,7 @@ export class ListingsService {
         month,
         todayYmd: ymdInZone(Date.now(), tz),
         price: Number(listing.pricePerDay) || null,
+        dailyPrices: listing.smartPricing?.enabled ? listing.dailyPrices : null,
         trips,
       }),
     };
@@ -594,6 +607,73 @@ export class ListingsService {
       await this.repo.save(listing);
     }
     return due.length;
+  }
+
+  async suggestSmartPrice(city: string, vehicleType: string, year: number | null, hostPrice: number) {
+    const prices = await this.comparablePrices(city, vehicleType, year, null);
+    return suggestionFromPrices(prices, hostPrice > 0 ? hostPrice : 40);
+  }
+
+  async refreshDueSmartPrices(now = new Date()): Promise<number> {
+    const rows = await this.repo.find();
+    let count = 0;
+    for (const listing of rows) {
+      if (!listing.smartPricing?.enabled) continue;
+      const hour = Number(new Intl.DateTimeFormat('en-CA', {
+        timeZone: listingTimeZone(listing),
+        hour: 'numeric',
+        hourCycle: 'h23',
+      }).format(now));
+      if (hour !== 4) continue;
+      await this.refreshSmartPrices(listing);
+      await this.repo.save(listing);
+      count += 1;
+    }
+    return count;
+  }
+
+  private async comparablePrices(city: string, vehicleType: string, year: number | null, exceptId: string | null) {
+    const rows = await this.repo.find({ where: { published: true, active: true } });
+    return rows.filter((row) => {
+      if (exceptId && row.id === exceptId) return false;
+      if ((row.city || '').trim().toLowerCase() !== city.trim().toLowerCase()) return false;
+      if ((row.vehicleType || '').toUpperCase() !== vehicleType.toUpperCase()) return false;
+      if (year != null) {
+        const rowYear = Number((row.vehicleData as { year?: unknown } | null)?.year);
+        if (!Number.isFinite(rowYear) || Math.abs(rowYear - year) > 3) return false;
+      }
+      return Number(row.pricePerDay) > 0;
+    }).map((row) => Number(row.pricePerDay));
+  }
+
+  private async refreshSmartPrices(listing: ListingEntity) {
+    if (!listing.smartPricing?.enabled) return;
+    const hostPrice = Number(listing.pricePerDay) || 40;
+    const year = Number((listing.vehicleData as { year?: unknown } | null)?.year);
+    const prices = await this.comparablePrices(
+      listing.city || 'Winnipeg',
+      listing.vehicleType || 'SEDAN',
+      Number.isFinite(year) ? year : null,
+      listing.id,
+    );
+    const suggestion = suggestionFromPrices(prices, hostPrice);
+    const below = listing.smartPricing.belowPct === 5 || listing.smartPricing.belowPct === 15
+      ? listing.smartPricing.belowPct
+      : 10;
+    const minDaily = listing.smartPricing.minDaily ?? suggestion.rangeLow;
+    const maxDaily = listing.smartPricing.maxDaily ?? suggestion.rangeHigh;
+    const today = ymdInZone(Date.now(), listingTimeZone(listing));
+    listing.dailyPrices = dailyPriceMap({
+      dates: nextDates(today, 60),
+      agencyLowest: suggestion.agencyLowest,
+      belowPct: below,
+      minDaily,
+      maxDaily,
+      province: provinceCode(listing.pickupAddress, listing.city),
+    });
+    const discounts = discountsFor(below);
+    listing.weeklyDiscount = String(discounts.weekly);
+    listing.monthlyDiscount = String(discounts.monthly);
   }
 
   private fillHostingDefaults(listing: ListingEntity, patch: HostListingWrite) {

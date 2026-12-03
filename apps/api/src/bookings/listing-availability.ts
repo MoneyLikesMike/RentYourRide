@@ -394,6 +394,7 @@ export function calendarMonth(input: {
   month: string;
   todayYmd: string;
   price: number | null;
+  dailyPrices?: Record<string, number> | null;
   trips: Array<OccupiedTrip & { id: string; guestFirstName: string }>;
 }): CalendarDay[] {
   const [yearText, monthText] = input.month.split('-');
@@ -431,7 +432,7 @@ export function calendarMonth(input: {
     days.push({
       date,
       status,
-      price: status === 'open' ? input.price : null,
+      price: status === 'open' ? (input.dailyPrices?.[date] ?? input.price) : null,
       trips,
     });
   }
