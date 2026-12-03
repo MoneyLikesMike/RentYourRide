@@ -28,6 +28,22 @@ Stripe’s response:
 
 Nothing is currently due. Payouts stay off while Stripe finishes that verification. The website has no public host page, so the URL is `https://rentyourride.ca` until the host’s first listing is published, then `https://rentyourride.ca/find-your-car/<id>`. Individuals are titled Owner. A business uses the title from Your role.
 
+A business Custom account was created the same morning with the 13a role (title Owner, 100% owner, director and executive) and the Canadian test bank. Stripe created one person with that relationship, and `relationship.representative` stayed false. `payouts_enabled` is false. `requirements.currently_due`:
+
+- `business_profile.support_phone`
+- `representative.address.city`
+- `representative.address.line1`
+- `representative.address.postal_code`
+- `representative.address.state`
+- `representative.dob.day`
+- `representative.dob.month`
+- `representative.dob.year`
+- `representative.email`
+- `representative.first_name`
+- `representative.last_name`
+- `representative.phone`
+- `representative.relationship.title`
+
 Checked again the same morning, once verification had finished:
 
 - `requirements.currently_due`: empty
