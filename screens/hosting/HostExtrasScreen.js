@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import Button from '../../components/ui/Button';
 import { HostingScroll } from '../../components/ui/HostingScroll';
 import MoneyField from '../../components/ui/MoneyField';
 import SwitchRow from '../../components/ui/SwitchRow';
-import { fonts, palette, useThemeColors } from '../../constants/theme';
+import { fonts, useThemeColors } from '../../constants/theme';
 import { useSaveListingStep } from '../../hooks/useSaveListingStep';
 import { Chip, HostingStep, ScreenTitle } from './hostingSteps';
 import { useHostingListing } from './useHostingListing';
@@ -81,7 +80,7 @@ export default function HostExtrasScreen({ navigation, route }) {
     <HostingStep
       navigation={navigation}
       step={5}
-      label="Extras"
+      label="Extras and delivery"
       patch={patch}
       resumeScreen="HostExtrasScreen"
       footer={(
@@ -105,7 +104,7 @@ export default function HostExtrasScreen({ navigation, route }) {
             setDeliveryOn(on);
             if (on && !(Number(deliveryPrice) > 0)) setDeliveryPrice('30');
           }}
-          icon={<Ionicons name="car" size={22} color={palette.teal} />}
+          icon={<Image source={require('../../assets/icons/shorttrip.png')} style={styles.icon} />}
         >
           <View style={styles.strip}>
             {['Drop-off', 'The trip', 'Pickup'].map((label, index) => (
@@ -135,7 +134,7 @@ export default function HostExtrasScreen({ navigation, route }) {
             setFuelOn(on);
             if (on && !(Number(fuelPrice) > 0)) setFuelPrice('80');
           }}
-          icon={<Ionicons name="speedometer" size={22} color={palette.teal} />}
+          icon={<Image source={require('../../assets/icons/fuel.png')} style={styles.icon} />}
         >
           <Text style={[styles.help, { color: colors.textSecondary }]}>Guests don't stop for fuel on the way back. You fill it after, and this price is what a full tank costs. We also use it when a guest without prepaid fuel returns it low.</Text>
           <MoneyField label="Prepaid fuel price" value={fuelPrice} onChangeText={setFuelPrice} />
@@ -148,7 +147,7 @@ export default function HostExtrasScreen({ navigation, route }) {
             setKmOn(on);
             if (on && !(Number(kmPrice) > 0)) setKmPrice('150');
           }}
-          icon={<Ionicons name="map" size={22} color={palette.teal} />}
+          icon={<Image source={require('../../assets/icons/road.png')} style={styles.icon} />}
         >
           <Text style={[styles.help, { color: colors.textSecondary }]}>
             {`Without it, guests get ${listing?.dailyKm || '200 km/day'} and then pay for each extra kilometre.`}
@@ -163,7 +162,7 @@ export default function HostExtrasScreen({ navigation, route }) {
             setCleanOn(on);
             if (on && !(Number(cleanPrice) > 0)) setCleanPrice('50');
           }}
-          icon={<Ionicons name="sparkles" size={22} color={palette.teal} />}
+          icon={<Image source={require('../../assets/icons/cleanCar.png')} style={styles.icon} />}
         >
           <Text style={[styles.help, { color: colors.textSecondary }]}>You clean it after the trip. The guest pays this instead of washing it themselves.</Text>
           <MoneyField label="Prepaid cleaning price" value={cleanPrice} onChangeText={setCleanPrice} />
@@ -183,4 +182,5 @@ const styles = StyleSheet.create({
   read: { fontFamily: fonts.heavy, fontSize: 15 },
   help: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  icon: { width: 26, height: 26, resizeMode: 'contain' },
 });

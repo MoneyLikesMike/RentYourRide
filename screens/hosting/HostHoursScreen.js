@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { Picker } from '@react-native-picker/picker';
 import Button from '../../components/ui/Button';
 import ExplainBox from '../../components/ui/ExplainBox';
@@ -7,7 +8,9 @@ import { HostingScroll } from '../../components/ui/HostingScroll';
 import MonthCalendar from '../../components/ui/MonthCalendar';
 import { fonts, palette, useThemeColors } from '../../constants/theme';
 import { useSaveListingStep } from '../../hooks/useSaveListingStep';
+import * as listingsApi from '../../services/listingsApi';
 import { Chip, HostingStep, ScreenTitle } from './hostingSteps';
+import { monthModel } from './HostCalendarScreen';
 import { useHostingListing } from './useHostingListing';
 
 const NOTICES = [
@@ -129,6 +132,16 @@ export default function HostHoursScreen({ navigation, route }) {
   const today = new Date();
   const month = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
   const todayKey = `${month}-${String(today.getDate()).padStart(2, '0')}`;
+  const [calDays, setCalDays] = useState([]);
+  useFocusEffect(useCallback(() => {
+    if (!listing?.id) return undefined;
+    let live = true;
+    listingsApi.hostCalendar(listing.id, month).then((body) => {
+      if (live) setCalDays(Array.isArray(body?.days) ? body.days : []);
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [listing?.id, month]));
+  const { trips, blocked, prices } = monthModel(calDays);
 
   return (
     <HostingStep
@@ -268,7 +281,7 @@ export default function HostHoursScreen({ navigation, route }) {
         </View>
         <Text style={[styles.help, { color: colors.textSecondary }]}>Extensions follow these too.</Text>
         <Text style={[styles.section, { color: colors.text }]}>Your calendar</Text>
-        <MonthCalendar month={month} today={todayKey} size="small" />
+        <MonthCalendar month={month} trips={trips} blocked={blocked} prices={prices} today={todayKey} size="small" />
         <Button label="Open calendar" variant="dark" onPress={() => navigation.navigate('HostCalendarScreen', { listingId: listing?.id })} />
       </HostingScroll>
     </HostingStep>

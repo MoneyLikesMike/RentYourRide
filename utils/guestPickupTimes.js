@@ -19,38 +19,42 @@ export function labelToMinutes(label) {
   return hour * 60 + Number(match[2]);
 }
 
-function pad(value) {
-  return String(value).padStart(2, '0');
-}
-
-function ymd(date) {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+function zoneOffsetMinutes(ms, tz) {
+  const year = new Date(ms).getUTCFullYear();
+  const nthSunday = (monthIndex, n) => {
+    const first = new Date(Date.UTC(year, monthIndex, 1));
+    const date = 1 + ((7 - first.getUTCDay()) % 7) + (n - 1) * 7;
+    return Date.UTC(year, monthIndex, date, 8);
+  };
+  const dst = ms >= nthSunday(2, 2) && ms < nthSunday(10, 1);
+  if (tz === 'America/Regina') return -6 * 60;
+  if (tz === 'America/Toronto' || tz === 'America/Iqaluit') return (dst ? -4 : -5) * 60;
+  if (tz === 'America/Edmonton' || tz === 'America/Yellowknife') return (dst ? -6 : -7) * 60;
+  if (tz === 'America/Vancouver') return (dst ? -7 : -8) * 60;
+  if (tz === 'America/Halifax' || tz === 'America/Moncton') return (dst ? -3 : -4) * 60;
+  return (dst ? -5 : -6) * 60;
 }
 
 function zonedParts(ms, tz) {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: tz,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(new Date(ms));
-  const num = (type) => Number(parts.find((part) => part.type === type)?.value);
-  return { year: num('year'), month: num('month'), day: num('day'), minutes: num('hour') * 60 + num('minute') };
+  const shifted = new Date(ms + zoneOffsetMinutes(ms, tz) * 60 * 1000);
+  return {
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth() + 1,
+    day: shifted.getUTCDate(),
+    minutes: shifted.getUTCHours() * 60 + shifted.getUTCMinutes(),
+  };
 }
 
 /** UTC instant of a wall-clock time on the guest's picked calendar day, in the ride's zone. */
 export function zonedWallMs(date, minutes, tz) {
-  const key = ymd(date);
-  const [year, month, day] = key.split('-').map(Number);
+  const year = date.getFullYear();
+  const month = date.getMonth();
+  const day = date.getDate();
   const hour = Math.floor(minutes / 60);
   const minute = minutes % 60;
-  const guess = Date.UTC(year, month - 1, day, hour, minute);
-  const shown = zonedParts(guess, tz);
-  const shownUtc = Date.UTC(shown.year, shown.month - 1, shown.day, Math.floor(shown.minutes / 60), shown.minutes % 60);
-  return guess - (shownUtc - guess);
+  const wall = Date.UTC(year, month, day, hour, minute);
+  const utc = wall - zoneOffsetMinutes(wall, tz) * 60 * 1000;
+  return wall - zoneOffsetMinutes(utc, tz) * 60 * 1000;
 }
 
 function parseWindow(window) {
@@ -91,12 +95,23 @@ export function coversWholeDay(date, range, tz = 'America/Winnipeg') {
 
 function earliestPickupMs(now, noticeMinutes, tz) {
   const notice = Number(noticeMinutes) || 0;
-  if (notice <= 0) return now.getTime();
-  const target = now.getTime() + notice * 60 * 1000;
+  const step = notice <= 0 ? 15 : 30;
+  const target = now.getTime() + Math.max(0, notice) * 60 * 1000;
   const parts = zonedParts(target, tz);
-  const rem = parts.minutes % 30;
+  const rem = parts.minutes % step;
   if (rem === 0) return target;
-  return target + (30 - rem) * 60 * 1000;
+  return zonedWallMs(new Date(parts.year, parts.month - 1, parts.day), parts.minutes + (step - rem), tz);
+}
+
+function quarterHourLabels() {
+  const opts = [];
+  for (let minutes = 0; minutes < 24 * 60; minutes += 15) {
+    const hour24 = Math.floor(minutes / 60);
+    const minute = minutes % 60;
+    const hour12 = hour24 % 12 || 12;
+    opts.push(`${hour12}:${String(minute).padStart(2, '0')} ${hour24 < 12 ? 'AM' : 'PM'}`);
+  }
+  return opts;
 }
 
 export function offeredTimes({
@@ -112,8 +127,10 @@ export function offeredTimes({
   if (!usesNewAvailability(listing)) return times;
   const window = windowFor(listing, date, kind);
   if (!window) return [];
+  const step = Number(listing?.noticeMinutes) > 0 ? 30 : 15;
+  const choices = step === 30 ? times : quarterHourLabels();
   const earliest = kind === 'pickup' ? earliestPickupMs(now, listing.noticeMinutes, tz) : 0;
-  return times.filter((label) => {
+  return choices.filter((label) => {
     const minutes = labelToMinutes(label);
     if (minutes == null || !within(minutes, window)) return false;
     const ms = zonedWallMs(date, minutes, tz);

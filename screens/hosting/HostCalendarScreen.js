@@ -1,12 +1,15 @@
-import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '../../components/ui/Button';
 import { HostingScroll } from '../../components/ui/HostingScroll';
 import MonthCalendar from '../../components/ui/MonthCalendar';
+import ScreenHeader from '../../components/ui/ScreenHeader';
 import Sheet from '../../components/ui/Sheet';
 import { fonts, palette, useThemeColors } from '../../constants/theme';
+import { useListings } from '../../context/ListingsContext';
 import * as listingsApi from '../../services/listingsApi';
 import { useHostingListing } from './useHostingListing';
 
@@ -49,25 +52,79 @@ function clock(ms, tz) {
   return `${hour}:${minute} ${ampm}`;
 }
 
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function shortDate(ymd) {
+  const [, month, day] = String(ymd).split('-').map(Number);
+  return `${SHORT_MONTHS[month - 1]} ${day}`;
+}
+
+function nextDay(ymd) {
+  const [year, month, day] = ymd.split('-').map(Number);
+  const date = new Date(year, month - 1, day + 1);
+  const pad = (value) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function blockedRuns(dates) {
+  const runs = [];
+  [...dates].sort().forEach((date) => {
+    const last = runs[runs.length - 1];
+    if (last && nextDay(last.end) === date) last.end = date;
+    else runs.push({ start: date, end: date });
+  });
+  return runs.map((run) => (run.start === run.end ? shortDate(run.start) : `${shortDate(run.start)} – ${shortDate(run.end)}`));
+}
+
 function dayTitle(date) {
   const [year, month, day] = date.split('-').map(Number);
-  return new Intl.DateTimeFormat('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  }).format(new Date(year, month - 1, day));
+  const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(year, month - 1, day).getDay()];
+  return `${weekday}, ${SHORT_MONTHS[month - 1]} ${day}`;
+}
+
+function tripComingUp(trip, all, tz) {
+  const name = trip.guestFirstName || 'Guest';
+  const range = trip.start === trip.end ? shortDate(trip.start) : `${shortDate(trip.start)} – ${shortDate(trip.end)}`;
+  const earlier = all.find((other) => other.bookingId !== trip.bookingId && other.end === trip.start);
+  if (earlier) {
+    return `${name} · ${range} · Picks up ${shortDate(trip.start)} at ${clock(trip.startMs, tz)} · same day ${earlier.guestFirstName} returns`;
+  }
+  return `${name} · ${range} · Returns ${shortDate(trip.end)} at ${clock(trip.endMs, tz)}`;
+}
+
+export function monthModel(days) {
+  const trips = [];
+  const seen = new Set();
+  (days || []).forEach((day) => {
+    (day.trips || []).forEach((trip) => {
+      if (seen.has(trip.bookingId)) return;
+      seen.add(trip.bookingId);
+      trips.push(trip);
+    });
+  });
+  return {
+    trips,
+    blocked: (days || []).filter((day) => day.status === 'blocked').map((day) => day.date),
+    prices: Object.fromEntries((days || []).filter((day) => day.price != null).map((day) => [day.date, day.price])),
+  };
 }
 
 export default function HostCalendarScreen({ navigation, route }) {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const listing = useHostingListing(route);
-  const listingId = route.params?.listingId || listing?.id;
+  const { listings } = useListings();
+  const rides = (listings || []).filter((item) => item?.id);
+  const [listingId, setListingId] = useState(route.params?.listingId || listing?.id);
+  useEffect(() => {
+    if (!listingId && listing?.id) setListingId(listing.id);
+  }, [listingId, listing?.id]);
+  const current = rides.find((item) => item.id === listingId) || listing;
   const today = new Date();
   const [month, setMonth] = useState(`${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`);
   const [days, setDays] = useState([]);
   const [selected, setSelected] = useState(null);
-  const tz = listing?.timeZone || 'America/Winnipeg';
+  const tz = current?.timeZone || 'America/Winnipeg';
 
   const load = useCallback(() => {
     if (!listingId) return;
@@ -80,22 +137,11 @@ export default function HostCalendarScreen({ navigation, route }) {
     load();
   }, [load]));
 
-  const trips = [];
-  const seen = new Set();
-  days.forEach((day) => {
-    (day.trips || []).forEach((trip) => {
-      if (seen.has(trip.bookingId)) return;
-      seen.add(trip.bookingId);
-      trips.push(trip);
-    });
-  });
-  const blocked = days.filter((day) => day.status === 'blocked').map((day) => day.date);
-  const prices = Object.fromEntries(days.filter((day) => day.price != null).map((day) => [day.date, day.price]));
+  const { trips, blocked, prices } = monthModel(days);
   const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const selectedDay = days.find((day) => day.date === selected);
-  const bufferLabel = listing?.turnoverMinutes === -1
-    ? 'the next day'
-    : `${Math.round((listing?.turnoverMinutes ?? 120) / 60)} hours`;
+  const bufferHours = current?.turnoverMinutes === -1 ? null : Math.round((current?.turnoverMinutes ?? 120) / 60);
+  const photo = (current?.photos || []).find((item) => item?.uri && item.type !== 'video')?.uri;
 
   const toggle = async (date) => {
     const day = days.find((item) => item.date === date);
@@ -117,81 +163,114 @@ export default function HostCalendarScreen({ navigation, route }) {
   };
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: insets.top + 8 }]}>
-      <View style={styles.header}>
-        <Pressable accessibilityLabel="Back" onPress={() => navigation.goBack()}><Text style={styles.link}>Back</Text></Pressable>
-        <Text style={[styles.kicker, { color: colors.textSecondary }]}>{listing?.title || 'Your ride'}</Text>
-      </View>
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScreenHeader title="Calendar" onBack={() => navigation.goBack()} accessibilityLabel="Back" />
       <HostingScroll contentContainerStyle={styles.scroll}>
+        <Pressable
+          accessibilityLabel={current?.title || 'Your ride'}
+          onPress={() => {
+            if (rides.length < 2) return;
+            const index = rides.findIndex((item) => item.id === listingId);
+            const next = rides[(index + 1) % rides.length];
+            setListingId(next.id);
+          }}
+          style={[styles.switcher, { backgroundColor: colors.fill }]}
+        >
+          {photo ? <Image source={{ uri: photo }} style={styles.photo} /> : <View style={[styles.photo, { backgroundColor: colors.tinted }]} />}
+          <Text style={[styles.rideName, { color: colors.text }]} numberOfLines={1}>{current?.title || 'Your ride'}</Text>
+          <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+        </Pressable>
         <View style={styles.monthRow}>
           <Pressable accessibilityLabel="Previous month" onPress={() => setMonth((value) => shiftMonth(value, -1))}><Text style={styles.arrow}>‹</Text></Pressable>
           <Text style={[styles.month, { color: colors.text }]}>{monthTitle(month)}</Text>
           <Pressable accessibilityLabel="Next month" onPress={() => setMonth((value) => shiftMonth(value, 1))}><Text style={styles.arrow}>›</Text></Pressable>
         </View>
         <Text style={[styles.help, { color: colors.textSecondary }]}>Tap a day to block it. Tap a booked day to see its trips.</Text>
-        <MonthCalendar
-          month={month}
-          trips={trips}
-          blocked={blocked}
-          prices={prices}
-          today={todayKey}
-          size="full"
-          onDayPress={toggle}
-        />
-        <View style={styles.legend}>
-          {[
-            ['Booked', palette.teal],
-            ['Same-day turnover', palette.yellow],
-            ['Blocked', colors.textTertiary],
-            ['Open', colors.surface],
-          ].map(([label, color]) => (
-            <View key={label} style={styles.legendItem}>
-              <View style={[styles.dot, { backgroundColor: color, borderColor: colors.separator, borderWidth: label === 'Open' ? 1 : 0 }]} />
-              <Text style={[styles.legendLabel, { color: colors.textSecondary }]}>{label}</Text>
+        <MonthCalendar month={month} trips={trips} blocked={blocked} prices={prices} today={todayKey} size="full" onDayPress={toggle} />
+        <View style={[styles.card, { backgroundColor: colors.fill }]}>
+          <View style={styles.legend}>
+            {[
+              ['Booked', palette.teal],
+              ['Same-day turnover', palette.yellow],
+              ['Blocked', colors.textTertiary],
+              ['Open', colors.surface],
+            ].map(([label, color]) => (
+              <View key={label} style={styles.legendItem}>
+                <View style={[styles.dot, { backgroundColor: color, borderColor: colors.separator, borderWidth: label === 'Open' ? 1 : 0 }]} />
+                <Text style={[styles.legendLabel, { color: colors.textSecondary }]}>{label}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+        <View style={[styles.card, { backgroundColor: colors.fill }]}>
+          <Text style={[styles.section, { color: colors.text }]}>Coming up</Text>
+          {trips.map((trip) => (
+            <View key={trip.bookingId} style={styles.comingRow}>
+              <Text style={[styles.help, { color: colors.text, flex: 1 }]}>{tripComingUp(trip, trips, tz)}</Text>
+              <Pressable accessibilityLabel={`View ${trip.guestFirstName}`} onPress={() => navigation.navigate('HostBookingDetailsScreen', { bookingId: trip.bookingId })}>
+                <Text style={styles.link}>View</Text>
+              </Pressable>
             </View>
           ))}
+          {blockedRuns(blocked).map((label) => (
+            <Text key={label} style={[styles.help, { color: colors.textSecondary }]}>{label}</Text>
+          ))}
+          {!trips.length && !blocked.length ? <Text style={[styles.help, { color: colors.textSecondary }]}>Nothing coming up.</Text> : null}
         </View>
-        <Text style={[styles.section, { color: colors.text }]}>Coming up</Text>
-        {trips.length ? trips.map((trip) => (
-          <Text key={trip.bookingId} style={[styles.help, { color: colors.text }]}>
-            {`${trip.guestFirstName} · ${trip.start} – ${trip.end}`}
-          </Text>
-        )) : <Text style={[styles.help, { color: colors.textSecondary }]}>No trips this month.</Text>}
-        {blocked.length ? (
-          <Text style={[styles.help, { color: colors.textSecondary }]}>{`Blocked · ${blocked[0]}${blocked.length > 1 ? ` – ${blocked[blocked.length - 1]}` : ''}`}</Text>
-        ) : null}
         <View style={[styles.card, { backgroundColor: colors.tinted }]}>
           <Text style={[styles.read, { color: colors.text }]}>Away for a while?</Text>
-          <Text style={[styles.help, { color: colors.textSecondary }]}>Snooze the ride from Manage a ride. Existing trips stay booked.</Text>
+          <Text style={[styles.help, { color: colors.textSecondary }]}>Existing trips stay booked.</Text>
+          <Pressable accessibilityRole="link" accessibilityLabel="Snooze">
+            <Text style={styles.link}>Snooze</Text>
+          </Pressable>
         </View>
       </HostingScroll>
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+        <Button label="Done" onPress={() => navigation.goBack()} />
+      </View>
       <Sheet visible={!!selectedDay} onClose={() => setSelected(null)} title={selected ? dayTitle(selected) : ''}>
-        {selectedDay ? <DaySheet day={selectedDay} tz={tz} bufferLabel={bufferLabel} colors={colors} onTrip={(id) => navigation.navigate('HostBookingDetailsScreen', { bookingId: id })} /> : null}
+        {selectedDay ? (
+          <DaySheet
+            day={selectedDay}
+            tz={tz}
+            bufferHours={bufferHours}
+            colors={colors}
+            onTrip={(id) => navigation.navigate('HostBookingDetailsScreen', { bookingId: id })}
+          />
+        ) : null}
       </Sheet>
     </View>
   );
 }
 
-function DaySheet({ day, tz, bufferLabel, colors, onTrip }) {
+function DaySheet({ day, tz, bufferHours, colors, onTrip }) {
   const trips = [...(day.trips || [])].sort((a, b) => a.endMs - b.endMs);
   const returning = trips.find((trip) => trip.role === 'return' || trip.end === day.date);
-  const next = trips.find((trip) => trip.role === 'pickup' || (trip.start === day.date && trip !== returning));
-  const sameDay = Boolean(returning && next && returning.bookingId !== next.bookingId);
+  const next = trips.find((trip) => (trip.role === 'pickup' || trip.start === day.date) && trip.bookingId !== returning?.bookingId);
+  const sameDay = Boolean(returning && next);
+  const rows = [
+    returning ? { key: 'return', time: clock(returning.endMs, tz), label: `${returning.guestFirstName} returns`, color: palette.teal } : null,
+    sameDay ? { key: 'gap', time: '', label: bufferHours == null ? 'Next day' : `Your ${bufferHours} hours between trips`, detail: 'No one can book in this window.', color: colors.textTertiary } : null,
+    next ? { key: 'pickup', time: clock(next.startMs, tz), label: `${next.guestFirstName} picks up`, color: '#1F6F68' } : null,
+  ].filter(Boolean);
   return (
     <View style={styles.sheet}>
       {sameDay ? <Text style={[styles.chip, { backgroundColor: palette.yellow, color: colors.text }]}>2 trips · same-day turnover</Text> : null}
-      {returning ? (
-        <Text style={[styles.read, { color: colors.text }]}>{`${clock(returning.endMs, tz)} ${returning.guestFirstName} returns`}</Text>
-      ) : null}
-      {sameDay ? (
-        <Text style={[styles.help, { color: colors.textSecondary }]}>{`Then ${bufferLabel} between trips. No one can book in this window.`}</Text>
-      ) : null}
-      {next ? (
-        <Text style={[styles.read, { color: colors.text }]}>{`${clock(next.startMs, tz)} ${next.guestFirstName} picks up`}</Text>
-      ) : null}
-      {!returning && !next && trips[0] ? (
-        <Text style={[styles.read, { color: colors.text }]}>{`${trips[0].guestFirstName} has this ride`}</Text>
-      ) : null}
+      <View style={styles.timeline}>
+        {rows.map((row, index) => (
+          <View key={row.key} style={styles.timeRow}>
+            <Text style={[styles.time, { color: colors.text }]}>{row.time}</Text>
+            <View style={styles.rail}>
+              <View style={[styles.railDot, { backgroundColor: row.color }]} />
+              {index < rows.length - 1 ? <View style={[styles.railLine, { backgroundColor: colors.separator }]} /> : null}
+            </View>
+            <View style={styles.timeCopy}>
+              <Text style={[styles.read, { color: colors.text }]}>{row.label}</Text>
+              {row.detail ? <Text style={[styles.help, { color: colors.textSecondary }]}>{row.detail}</Text> : null}
+            </View>
+          </View>
+        ))}
+      </View>
       {sameDay ? (
         <View style={[styles.card, { backgroundColor: colors.tinted }]}>
           <Text style={[styles.read, { color: colors.text }]}>If the return runs late</Text>
@@ -208,7 +287,19 @@ function DaySheet({ day, tz, bufferLabel, colors, onTrip }) {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   header: { paddingHorizontal: 20, paddingBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  scroll: { paddingHorizontal: 20, paddingBottom: 40, gap: 12 },
+  scroll: { paddingHorizontal: 20, paddingBottom: 28, gap: 12 },
+  switcher: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, padding: 10 },
+  photo: { width: 44, height: 44, borderRadius: 12 },
+  rideName: { flex: 1, fontFamily: fonts.heavy, fontSize: 16 },
+  footer: { paddingHorizontal: 20, paddingTop: 8 },
+  comingRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  timeline: { gap: 0 },
+  timeRow: { flexDirection: 'row', gap: 10, minHeight: 56 },
+  time: { width: 76, fontFamily: fonts.heavy, fontSize: 14 },
+  rail: { width: 16, alignItems: 'center' },
+  railDot: { width: 12, height: 12, borderRadius: 6, marginTop: 4 },
+  railLine: { width: 2, flex: 1, marginTop: 2 },
+  timeCopy: { flex: 1, gap: 2, paddingBottom: 12 },
   monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   month: { fontFamily: fonts.display, fontSize: 24 },
   arrow: { fontFamily: fonts.heavy, fontSize: 28, color: palette.teal, paddingHorizontal: 8 },

@@ -27,7 +27,7 @@ export default function HostBookingModeScreen({ navigation, route }) {
     <HostingStep
       navigation={navigation}
       step={7}
-      label="Booking"
+      label="How guests book"
       patch={patch}
       resumeScreen="HostBookingModeScreen"
       footer={(
