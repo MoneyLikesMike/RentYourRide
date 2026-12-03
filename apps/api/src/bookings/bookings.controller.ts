@@ -355,9 +355,13 @@ export class BookingsController {
   async extensionQuote(
     @ReqUser() user: UserEntity,
     @Param('id') id: string,
-    @Body() body: { newEndMs: number },
+    @Body() body: { newEndMs?: number; newEnd?: number },
   ) {
-    return this.bookings.quoteExtension(user.id, id, Number(body.newEndMs));
+    return this.bookings.quoteExtension(
+      user.id,
+      id,
+      Number(body.newEndMs ?? body.newEnd),
+    );
   }
 
   @Post(':id/extension')
@@ -367,7 +371,12 @@ export class BookingsController {
     @ReqUser() user: UserEntity,
     @Param('id') id: string,
     @Body()
-    body: { newEndMs: number; stripePaymentIntentId?: string; guestMessage?: string },
+    body: {
+      newEndMs?: number;
+      newEnd?: number;
+      stripePaymentIntentId?: string;
+      guestMessage?: string;
+    },
   ) {
     return this.bookings.requestExtension(user.id, id, body);
   }

@@ -343,7 +343,7 @@ export function blockedRangesForListing(
   listing: AvailabilityListing,
   trips: OccupiedTrip[],
 ): RangeIso[] {
-  const availability = listing.availability ?? [];
+  const availability = Array.isArray(listing.availability) ? listing.availability : [];
   if (!usesNewAvailability(listing)) {
     const out: RangeIso[] = [];
     for (const range of availability) {

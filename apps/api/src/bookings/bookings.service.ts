@@ -1355,6 +1355,9 @@ export class BookingsService {
   }
 
   async quoteExtension(guestId: string, bookingId: string, newEndMs: number) {
+    if (!Number.isFinite(newEndMs)) {
+      throw new BadRequestException('newEndMs is required');
+    }
     const booking = await this.requireBookingForExtension(guestId, bookingId, newEndMs, false);
     return this.priceExtension(booking, newEndMs);
   }
@@ -1362,9 +1365,12 @@ export class BookingsService {
   async requestExtension(
     guestId: string,
     bookingId: string,
-    body: { newEndMs: number; stripePaymentIntentId?: string; guestMessage?: string },
+    body: { newEndMs?: number; newEnd?: number; stripePaymentIntentId?: string; guestMessage?: string },
   ) {
-    const newEndMs = Number(body.newEndMs);
+    const newEndMs = Number(body.newEndMs ?? body.newEnd);
+    if (!Number.isFinite(newEndMs)) {
+      throw new BadRequestException('newEndMs is required');
+    }
     const booking = await this.requireBookingForExtension(guestId, bookingId, newEndMs);
     const pending = await this.extensionsRepo.findOne({
       where: { bookingId, status: 'pending' },
@@ -1607,7 +1613,8 @@ export class BookingsService {
       const startMs = Number((row.bookingDates as { start?: number })?.start);
       if (Number.isFinite(startMs)) obstacles.push({ startMs, kind: 'booking' });
     }
-    for (const block of listing.availability ?? []) {
+    const availability = Array.isArray(listing.availability) ? listing.availability : [];
+    for (const block of availability) {
       const startMs = Date.parse(block?.start || '');
       if (Number.isFinite(startMs)) obstacles.push({ startMs, kind: 'blocked' });
     }
@@ -1622,7 +1629,7 @@ export class BookingsService {
       }))
       .filter((trip) => Number.isFinite(trip.startMs) && Number.isFinite(trip.endMs));
     const tz = listingZone(listing);
-    const blockedYmds = (listing.availability ?? []).flatMap((block) => {
+    const blockedYmds = availability.flatMap((block) => {
       const startMs = Date.parse(block?.start || '');
       const endMs = Date.parse(block?.end || '');
       if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return [];

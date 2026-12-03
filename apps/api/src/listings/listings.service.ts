@@ -361,7 +361,7 @@ export class ListingsService {
       vin,
       carFeatures: body.carFeatures ?? [],
       extras: body.extras ?? {},
-      availability: body.availability ?? [],
+      availability: this.assertBlockedDayRanges(body.availability),
       licensePlate: body.licensePlate ?? null,
       licenseProvince: body.licenseProvince ?? null,
       vehicleData: body.vehicleData ?? null,
@@ -405,9 +405,14 @@ export class ListingsService {
       applyHostingDefaults: _defaults,
       photos: incomingPhotos,
       dailyPrices: _dailyPrices,
+      availability: incomingAvailability,
       ...safePatch
     } = patch;
     Object.assign(listing, safePatch);
+    if (incomingAvailability !== undefined) {
+      // Blocked-day ranges only — never hours / notice / turnover objects.
+      listing.availability = this.assertBlockedDayRanges(incomingAvailability);
+    }
     if (Array.isArray(incomingPhotos)) {
       listing.photos = replaceListingPhotos(incomingPhotos);
     }
@@ -710,6 +715,33 @@ export class ListingsService {
     if (listing.maxTripDays == null && !sent('maxTripDays')) listing.maxTripDays = defaults.maxTripDays;
     if (listing.deliveryRadiusKm == null && !sent('deliveryRadiusKm')) listing.deliveryRadiusKm = defaults.deliveryRadiusKm;
     if (listing.smartPricing == null && !sent('smartPricing')) listing.smartPricing = defaults.smartPricing;
+  }
+
+  /** Blocked-day ranges only. Hours / notice / turnover belong on their own columns. */
+  private assertBlockedDayRanges(
+    value: unknown,
+  ): Array<{ start: string; end: string }> {
+    if (value == null) return [];
+    if (!Array.isArray(value)) {
+      throw new BadRequestException(
+        'availability must be an array of blocked-day ranges with start and end',
+      );
+    }
+    for (const range of value) {
+      if (
+        !range
+        || typeof range !== 'object'
+        || typeof (range as { start?: unknown }).start !== 'string'
+        || typeof (range as { end?: unknown }).end !== 'string'
+        || !(range as { start: string }).start
+        || !(range as { end: string }).end
+      ) {
+        throw new BadRequestException(
+          'availability must be an array of blocked-day ranges with start and end',
+        );
+      }
+    }
+    return value as Array<{ start: string; end: string }>;
   }
 
 }

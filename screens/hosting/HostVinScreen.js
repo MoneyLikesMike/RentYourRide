@@ -116,6 +116,8 @@ export default function HostVinScreen({ navigation, route }) {
           error={error}
           returnKeyType="done"
           inputAccessoryViewID="host-vin"
+          testID="host-vin-field"
+          accessibilityLabel="VIN (17 characters)"
           onSubmitEditing={() => {
             Keyboard.dismiss();
             lookup();
