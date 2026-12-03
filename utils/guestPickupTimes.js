@@ -44,12 +44,36 @@ export function deviceTimeZone() {
 }
 
 const ZONE_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const ZONE_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const ZONE_WEEKDAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 /** Calendar day of an instant in a named zone. Hermes ignores Intl timeZone, so the offset is applied by hand. */
 export function formatZoneDate(ms, tz) {
   const zone = tz || deviceTimeZone();
   const shifted = new Date(ms + zoneOffsetMinutes(ms, zone) * 60 * 1000);
   return `${ZONE_MONTHS[shifted.getUTCMonth()]} ${shifted.getUTCDate()}`;
+}
+
+/** Weekday, date and clock time of an instant in a named zone. */
+export function formatZoneWhen(ms, tz) {
+  const zone = tz || deviceTimeZone();
+  const shifted = new Date(ms + zoneOffsetMinutes(ms, zone) * 60 * 1000);
+  const hour = shifted.getUTCHours();
+  const minute = shifted.getUTCMinutes();
+  const hour12 = hour % 12 || 12;
+  const suffix = hour < 12 ? 'AM' : 'PM';
+  const time = minute ? `${hour12}:${String(minute).padStart(2, '0')} ${suffix}` : `${hour12} ${suffix}`;
+  const monthShort = ZONE_MONTHS[shifted.getUTCMonth()];
+  const day = shifted.getUTCDate();
+  return {
+    weekday: ZONE_WEEKDAYS[shifted.getUTCDay()],
+    weekdayLong: ZONE_WEEKDAYS_LONG[shifted.getUTCDay()],
+    monthShort,
+    monthUp: monthShort.toUpperCase(),
+    day,
+    time,
+    dateLine: `${ZONE_WEEKDAYS[shifted.getUTCDay()]}, ${monthShort} ${day}`,
+  };
 }
 
 function zonedParts(ms, tz) {

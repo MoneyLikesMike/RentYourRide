@@ -14,6 +14,7 @@ import { useReduceMotion } from '../components/ui/useRiseIn';
 import { formatTripRangeShort } from '../utils/tripLocalDate';
 import { isRemoteBookingId } from '../utils/bookingId';
 import { useGuestBookings } from '../context/GuestBookingsContext';
+import { rideLabel } from '../utils/rideLabel';
 
 function openTrip(navigation, bookingId) {
   if (!isRemoteBookingId(bookingId)) {
@@ -32,7 +33,7 @@ export default function RequestSavedScreen({ navigation, route }) {
   const { listing = {}, bookingDates = null, bookingId = null } = route.params || {};
   const { refreshBookingsFromApi, pendingRequests } = useGuestBookings();
   const host = listing.hostName || 'your host';
-  const ride = listing.title || 'your ride';
+  const ride = rideLabel(listing);
   const dates = formatTripRangeShort(bookingDates, listing);
   const pulse = useSharedValue(1);
 

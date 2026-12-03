@@ -5,6 +5,7 @@ import Button from '../ui/Button';
 import { fonts, palette, radius, shadow, spacing, useThemeColors } from '../../constants/theme';
 import { openBookingChat } from '../../utils/openBookingChat';
 import { tripPhoto } from '../../utils/tripsList';
+import { rideLabel } from '../../utils/rideLabel';
 import { backFromTrip } from '../../utils/tripNavigation';
 import { formatAddressLine } from '../../utils/formatAddress';
 import { tripWallDate } from '../../utils/tripLocalDate';
@@ -20,7 +21,7 @@ function startHeadline(booking) {
 export default function UpcomingTrip({ booking, navigation }) {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
-  const title = booking.listingSnapshot?.title || 'Your ride';
+  const title = rideLabel(booking.listingSnapshot);
   const photo = tripPhoto(booking);
   const address = formatAddressLine(booking.deliveryEnabled && booking.dropoffAddress ? booking.dropoffAddress : booking.pickupAddress);
 

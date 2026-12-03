@@ -576,7 +576,6 @@ export class BookingsService {
           // Preserve any non-sensitive client display fields the app already sent.
           ...(body.listingSnapshot && typeof body.listingSnapshot === 'object'
             ? {
-                title: (body.listingSnapshot as Record<string, unknown>).title,
                 photos: (body.listingSnapshot as Record<string, unknown>).photos,
               }
             : {}),

@@ -7,6 +7,8 @@ import ReviewSentArt from '../../components/illustrations/ReviewSentArt';
 import { useGuestBookings } from '../../context/GuestBookingsContext';
 import { devFinishBooking } from '../../services/bookingsApi';
 import { getHostNetEarnings } from '../../utils/hostBookingEarnings';
+import { blockedChip, bookingSpan, pickupSentence } from '../../utils/hostTripCopy';
+import { formatZoneWhen } from '../../utils/guestPickupTimes';
 import { navigateRootStack } from '../../utils/navigateRootStack';
 
 function guest(booking) {
@@ -18,12 +20,17 @@ export function RequestAcceptedScreen({ navigation, route }) {
   const booking = getBookingById(route.params?.bookingId);
   const name = guest(booking);
   const earn = booking ? getHostNetEarnings(booking) : 0;
+  const span = bookingSpan(booking);
+  const chips = [
+    span ? { label: blockedChip(span) } : null,
+    { label: `You earn $${Number(earn || 0).toFixed(2)}` },
+  ].filter(Boolean);
   return (
     <Celebration
       title="Trip confirmed!"
-      subtitle={booking?.bookingDates?.startTime ? `Pickup is at ${booking.bookingDates.startTime}.` : 'The trip is on your calendar.'}
-      scene={<RequestAcceptedArt />}
-      chips={[{ label: `You earn $${Number(earn || 0).toFixed(2)}` }]}
+      subtitle={booking ? pickupSentence(booking) : 'The trip is on your calendar.'}
+      scene={<RequestAcceptedArt month={span?.month} days={span?.days} initial={name.charAt(0)} />}
+      chips={chips}
       note="We'll remind you both the day before."
       onClose={() => navigation.popToTop()}
     >
@@ -36,11 +43,12 @@ export function RequestAcceptedScreen({ navigation, route }) {
 export function RequestDeclinedScreen({ navigation, route }) {
   const { getBookingById } = useGuestBookings();
   const booking = getBookingById(route.params?.bookingId);
+  const span = bookingSpan(booking);
   return (
     <Celebration
       title="Request declined"
       subtitle="The guest is not charged."
-      scene={<RequestDeclinedArt />}
+      scene={<RequestDeclinedArt month={span?.month} days={span?.days} />}
       onClose={() => navigation.popToTop()}
     >
       <Button label="Back to trips" variant="outline" onPress={() => navigation.popToTop()} />
@@ -50,14 +58,31 @@ export function RequestDeclinedScreen({ navigation, route }) {
 }
 
 export function ExtensionApprovedScreen({ navigation, route }) {
+  const { getBookingById } = useGuestBookings();
   const bookingId = route.params?.bookingId;
+  const booking = getBookingById(bookingId);
   const extra = route.params?.extra;
+  const tz = booking?.bookingDates?.timeZone;
+  const fromMs = Number(route.params?.fromMs || booking?.extension?.previousEndMs);
+  const toMs = Number(route.params?.toMs || booking?.extension?.newEndMs);
+  const from = fromMs ? formatZoneWhen(fromMs, tz) : null;
+  const to = toMs ? formatZoneWhen(toMs, tz) : null;
+  const chips = [
+    to ? { label: `${to.monthShort} ${to.day} blocked` } : null,
+    extra ? { label: `+$${Number(extra).toFixed(2)}` } : null,
+  ].filter(Boolean);
   return (
     <Celebration
       title="Extension approved"
       subtitle="The extra time is on the trip."
-      scene={<ExtensionApprovedArt />}
-      chips={extra ? [{ label: `+$${Number(extra).toFixed(2)}` }] : []}
+      scene={(
+        <ExtensionApprovedArt
+          month={to?.monthUp || from?.monthUp}
+          fromDay={from ? String(from.day) : undefined}
+          toDay={to ? String(to.day) : undefined}
+        />
+      )}
+      chips={chips}
       onClose={() => navigation.popToTop()}
     >
       <Button label="See the trip" onPress={() => navigation.replace('HostBookingDetailsScreen', { bookingId })} />

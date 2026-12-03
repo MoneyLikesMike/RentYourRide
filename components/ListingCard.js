@@ -16,6 +16,7 @@ import {
   isNewHostListing,
 } from '../utils/listingCardMeta';
 import { listingCoverUri } from '../utils/listingPhotos';
+import { rideLabel } from '../utils/rideLabel';
 
 const scale = uiScale;
 
@@ -134,7 +135,7 @@ export default function ListingCard({
             paddingRight: 148,
           }}
         >
-          <Text style={styles.cardTitle}>{listing.title || 'Vehicle'}</Text>
+          <Text style={styles.cardTitle}>{rideLabel(listing)}</Text>
           <View
             style={{
               position: 'absolute',

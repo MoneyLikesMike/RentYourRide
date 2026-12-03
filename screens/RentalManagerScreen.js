@@ -23,6 +23,7 @@ import { useGuestBookings } from '../context/GuestBookingsContext';
 import { useListings } from '../context/ListingsContext';
 import { useUserProfile } from '../context/UserProfileContext';
 import { listBookings } from '../services/bookingsApi';
+import { rideLabel } from '../utils/rideLabel';
 import { filterBookingsForGuest, filterBookingsForHost } from '../utils/hostBookingFilter';
 import { listingCoverUri } from '../utils/listingPhotos';
 import { formatTripRangeShort, tripWallDate } from '../utils/tripLocalDate';
@@ -689,10 +690,6 @@ function todayHeading(now) {
   }).format(new Date(now));
 }
 
-function prettyRide(title) {
-  return (title || 'Ride').replace(/\b[A-Z]{4,}\b/g, (word) => word[0] + word.slice(1).toLowerCase());
-}
-
 function RideChips({ rides, rideId, onRide }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
@@ -700,7 +697,7 @@ function RideChips({ rides, rideId, onRide }) {
       {rides.map((listing) => (
         <RideChip
           key={listing.id}
-          label={prettyRide(listing.title)}
+          label={rideLabel(listing)}
           selected={rideId === String(listing.id)}
           onPress={() => onRide(String(listing.id))}
         />

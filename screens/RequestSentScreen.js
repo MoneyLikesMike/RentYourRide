@@ -16,6 +16,7 @@ import { useGuestBookings } from '../context/GuestBookingsContext';
 import { isRemoteBookingId } from '../utils/bookingId';
 import { hostReplyPhrase } from '../utils/hostReplyTime';
 import { formatTripRangeShort } from '../utils/tripLocalDate';
+import { rideLabel } from '../utils/rideLabel';
 
 function hostFirstName(listing) {
   const name = listing?.hostName || 'Your host';
@@ -35,7 +36,7 @@ export default function RequestSentScreen({ navigation, route }) {
   const { listing = {}, bookingId = null, bookingDates = null } = route.params || {};
   const { refreshBookingsFromApi, pendingRequests, activeRentals } = useGuestBookings();
   const host = hostFirstName(listing);
-  const ride = listing.title || 'ride';
+  const ride = rideLabel(listing);
   const usual = hostReplyPhrase(listing);
   const dates = formatTripRangeShort(bookingDates, listing);
   const pulse = useSharedValue(1);

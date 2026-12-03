@@ -23,6 +23,7 @@ import { averageRatingFromReviews } from '../utils/guestListingReview';
 import { resolveMediaUrl } from '../utils/mediaUrl';
 import { formatTripRangeShort } from '../utils/tripLocalDate';
 import { displayTitle, personName } from '../utils/tripsList';
+import { rideLabel } from '../utils/rideLabel';
 
 const WORDS = ['', 'Not great', 'Okay', 'Good', 'Great', 'Amazing!'];
 const COMPLIMENTS = [
@@ -88,7 +89,7 @@ export default function GuestHostReviewScreen({ navigation, route }) {
             guestPhotoUri: photoUri || stored.guestPhotoUri || null,
             guestJoinedYear: joinedYear ?? null,
             submittedAt: Date.now(),
-            vehicleTitle: stored.listingSnapshot?.title || 'Ride',
+            vehicleTitle: rideLabel(stored.listingSnapshot),
           };
           const prev = Array.isArray(listing.guestReviews) ? listing.guestReviews : [];
           const next = [...prev.filter((item) => item.bookingId !== entry.bookingId), entry];

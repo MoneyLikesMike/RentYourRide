@@ -15,6 +15,7 @@ import { ListingEntity } from '../entities/listing.entity';
 import { UserEntity } from '../entities/user.entity';
 import { listingTimeZone } from '../bookings/booking-time';
 import { orderPhotosForGuests } from './listing-photos';
+import { listingDisplayTitle } from './listing-display-title';
 
 /** Nested vehicleData keys safe for public browse. */
 export const PUBLIC_VEHICLE_DATA_KEYS = [
@@ -134,7 +135,7 @@ export function toPublicListingDto(listing: ListingEntity): PublicListingDto {
     id: listing.id,
     city: listing.city,
     timeZone: listingTimeZone(listing),
-    title: listing.title,
+    title: listingDisplayTitle(listing.title, listing.vehicleData),
     description: listing.description ?? '',
     vehicleType: listing.vehicleType,
     photos: orderPhotosForGuests(listing.photos),

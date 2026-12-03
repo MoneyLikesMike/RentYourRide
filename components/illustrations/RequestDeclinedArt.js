@@ -14,6 +14,7 @@ import {
   useStageClocks,
 } from './sceneParts';
 import { popAt, useSceneClock } from './sceneMotion';
+import { sceneCalendarCells } from '../../utils/sceneCalendar';
 
 const GREY = '#C9D3D4';
 const SPARKS = [
@@ -41,8 +42,8 @@ export default function RequestDeclinedArt({ month = 'DEC', days = [4, 5, 6] }) 
         <Rect x="182" y="37" width="6" height="15" rx="3" fill={DEEP} />
         <SvgText x="140" y="60" textAnchor="middle" fontFamily={fonts.heavy} fontSize="10.5" fill={WHITE}>{month}</SvgText>
       </G>
-      {Array.from({ length: 14 }, (_, index) => (
-        <FadeDay key={index + 1} day={index + 1} on={days.includes(index + 1)} clock={clock} />
+      {sceneCalendarCells(days).map((day, index) => (
+        <FadeDay key={`${day}-${index}`} index={index} label={day} on={day !== '' && days.includes(day)} clock={clock} />
       ))}
       <G transform="translate(204 52)">
         <AnimatedG animatedProps={badgeProps}>
@@ -54,9 +55,9 @@ export default function RequestDeclinedArt({ month = 'DEC', days = [4, 5, 6] }) 
   );
 }
 
-function FadeDay({ day, on, clock }) {
-  const col = (day - 1) % 7;
-  const row = Math.floor((day - 1) / 7);
+function FadeDay({ index, label, on, clock }) {
+  const col = index % 7;
+  const row = Math.floor(index / 7);
   const x = 84 + col * 16.5;
   const y = 82 + row * 32;
   const tealProps = useAnimatedProps(() => {
@@ -80,7 +81,7 @@ function FadeDay({ day, on, clock }) {
       <Rect x={x} y={y} width="14" height="24" rx="5" fill={on ? TEAL : MINT} />
       {on ? <AnimatedRect x={x} y={y} width="14" height="24" rx="5" fill={GREY} animatedProps={greyProps} /> : null}
       {on ? <AnimatedRect x={x} y={y} width="14" height="24" rx="5" fill={TEAL} animatedProps={tealProps} /> : null}
-      <SvgText x={x + 7} y={y + 16} textAnchor="middle" fontFamily={fonts.heavy} fontSize="8.5" fill={on ? WHITE : '#5E7175'}>{String(day)}</SvgText>
+      <SvgText x={x + 7} y={y + 16} textAnchor="middle" fontFamily={fonts.heavy} fontSize="8.5" fill={on ? WHITE : '#5E7175'}>{label === '' ? '' : String(label)}</SvgText>
     </G>
   );
 }

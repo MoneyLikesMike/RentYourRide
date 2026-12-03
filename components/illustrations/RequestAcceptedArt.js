@@ -15,6 +15,7 @@ import {
   useStageClocks,
 } from './sceneParts';
 import { arcTable, pointAlong, popAt, useSceneClock } from './sceneMotion';
+import { sceneCalendarCells } from '../../utils/sceneCalendar';
 
 const KEY_ARC = arcTable({ x: 160, y: 120 }, { x: 180, y: 70 }, { x: 196, y: 60 }, { x: 216, y: 70 });
 const SPARKS = [
@@ -24,7 +25,7 @@ const SPARKS = [
 ];
 
 /** Trip days fill, keys fly to the guest, a check pops, confetti once. */
-export default function RequestAcceptedArt({ month = 'DEC', days = [4, 5, 6] }) {
+export default function RequestAcceptedArt({ month = 'DEC', days = [4, 5, 6], initial = '' }) {
   const reduce = useReduceMotion();
   const stage = useStageClocks();
   const clock = useSceneClock(3600, false, reduce);
@@ -50,14 +51,14 @@ export default function RequestAcceptedArt({ month = 'DEC', days = [4, 5, 6] }) 
   return (
     <SceneFrame spin={stage.spin} tw={stage.tw} sparks={SPARKS}>
       <MonthFrame x={36} y={44} month={month} />
-      {Array.from({ length: 14 }, (_, index) => {
-        const day = index + 1;
-        const on = days.includes(day);
+      {sceneCalendarCells(days).map((day, index) => {
+        const on = day !== '' && days.includes(day);
         const order = on ? days.indexOf(day) : 0;
         return (
           <CalDay
-            key={day}
-            day={day}
+            key={`${day}-${index}`}
+            index={index}
+            label={day}
             on={on}
             delay={500 + order * 200}
             clock={clock}
@@ -68,7 +69,7 @@ export default function RequestAcceptedArt({ month = 'DEC', days = [4, 5, 6] }) 
       <AnimatedG animatedProps={guestProps}>
         <Circle cx="226" cy="74" r="24" fill={WHITE} />
         <Circle cx="226" cy="74" r="20" fill="#F6C9A0" />
-        <SvgText x="226" y="81" textAnchor="middle" fontFamily={fonts.heavy} fontSize="18" fill={INK}>A</SvgText>
+        <SvgText x="226" y="81" textAnchor="middle" fontFamily={fonts.heavy} fontSize="18" fill={INK}>{initial || 'A'}</SvgText>
       </AnimatedG>
       <G transform="translate(244 98)">
         <AnimatedG animatedProps={badgeProps}>
@@ -103,9 +104,9 @@ export function MonthFrame({ x, y, month }) {
   );
 }
 
-function CalDay({ day, on, delay, clock, originX }) {
-  const col = (day - 1) % 7;
-  const row = Math.floor((day - 1) / 7);
+function CalDay({ index, label, on, delay, clock, originX }) {
+  const col = index % 7;
+  const row = Math.floor(index / 7);
   const x = originX + col * 16.5;
   const y = 82 + row * 32;
   const props = useAnimatedProps(() => {
@@ -123,7 +124,7 @@ function CalDay({ day, on, delay, clock, originX }) {
     <G>
       <AnimatedG animatedProps={props}>
         <Rect x={x} y={y} width="14" height="24" rx="5" fill={on ? TEAL : MINT} />
-        <SvgText x={x + 7} y={y + 16} textAnchor="middle" fontFamily={fonts.heavy} fontSize="8.5" fill={on ? WHITE : '#5E7175'}>{String(day)}</SvgText>
+        <SvgText x={x + 7} y={y + 16} textAnchor="middle" fontFamily={fonts.heavy} fontSize="8.5" fill={on ? WHITE : '#5E7175'}>{label === '' ? '' : String(label)}</SvgText>
       </AnimatedG>
     </G>
   );

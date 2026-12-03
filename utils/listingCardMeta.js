@@ -4,8 +4,31 @@ import { formatDistanceKm, distanceKm } from './homeDiscovery';
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** Title-case vehicle type for cards (SUVS → SUV, CARS → Car). */
+function typeFromVehicleText(value) {
+  const text = String(value || '');
+  if (/suv/i.test(text)) return 'SUV';
+  if (/coupe/i.test(text)) return 'Coupe';
+  if (/hatch/i.test(text)) return 'Hatchback';
+  if (/wagon/i.test(text)) return 'Wagon';
+  if (/convertible/i.test(text)) return 'Convertible';
+  if (/pickup|truck/i.test(text)) return 'Truck';
+  if (/van/i.test(text)) return 'Van';
+  if (/sedan/i.test(text)) return 'Sedan';
+  return null;
+}
+
+/**
+ * Guest-facing type. vehicleData (style, then body class) wins over the column.
+ * New listings are stored as SEDAN until a later step saves a type, which is why
+ * a decoded coupe or SUV was showing as Sedan.
+ */
 export function formatListingVehicleType(listing) {
+  const vehicle = listing?.vehicleData && typeof listing.vehicleData === 'object' ? listing.vehicleData : {};
+  const fromData = typeFromVehicleText(vehicle.style)
+    || typeFromVehicleText(vehicle.bodyClass)
+    || typeFromVehicleText(vehicle.bodyType)
+    || typeFromVehicleText(vehicle.type);
+  if (fromData) return fromData;
   const raw = String(listing?.vehicleType || '').trim();
   if (!raw) return null;
   const upper = raw.toUpperCase().replace(/\s+/g, ' ');

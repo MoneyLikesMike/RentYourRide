@@ -8,6 +8,7 @@ import { formatTripRangeShort, tripStartLabel } from '../utils/tripLocalDate';
 import { openBookingChat } from '../utils/openBookingChat';
 import { useGuestBookings } from '../context/GuestBookingsContext';
 import { isRemoteBookingId } from '../utils/bookingId';
+import { rideLabel } from '../utils/rideLabel';
 
 function hostFirstName(listing) {
   const name = listing?.hostName || 'your host';
@@ -36,7 +37,7 @@ export default function YoureBookedScreen({ navigation, route }) {
   const { refreshBookingsFromApi, pendingRequests, activeRentals } = useGuestBookings();
   const [calendarBusy, setCalendarBusy] = useState(false);
   const startLabel = tripStartLabel(bookingDates, listing);
-  const ride = listing.title || 'ride';
+  const ride = rideLabel(listing);
   const photo = Array.isArray(listing.photos) ? listing.photos[0] : null;
   const range = formatTripRangeShort(bookingDates, listing);
   const pickupTime = bookingDates?.startTime

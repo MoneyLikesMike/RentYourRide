@@ -41,6 +41,7 @@ import { useUserProfile } from '../context/UserProfileContext';
 import { useAuth } from '../context/AuthContext';
 import * as bookingsApi from '../services/bookingsApi';
 import { isRemoteListingId } from '../utils/listingId';
+import { rideLabel } from '../utils/rideLabel';
 import CardBrandBadge from '../components/CardBrandBadge';
 import { TRIP_FEE_DISCLOSURE_TEXT } from '../constants/tripFeeDisclosure';
 import GooglePlacesAutocompleteField from '../components/GooglePlacesAutocompleteField';
@@ -499,7 +500,7 @@ export default function BookingCheckoutScreen({ navigation, route }) {
   const overageFee = Number.isFinite(overageRaw) && overageRaw > 0 ? overageRaw : 0.25;
   const canDeliver = deliveryFee > 0;
   const pickupAddress = listing.pickupAddress || 'Winnipeg, MB R3N1P1';
-  const vehicleTitle = listing.title || 'Vehicle';
+  const vehicleTitle = rideLabel(listing);
   const hostName = listing.hostName || 'Host';
   const hostFirst = hostFirstNameFrom(hostName);
   const hostPhotoUri = useMemo(
@@ -715,7 +716,7 @@ export default function BookingCheckoutScreen({ navigation, route }) {
           guestPhotoUri: profilePhotoUri || null,
           listingSnapshot: {
             id: listing.id,
-            title: listing.title,
+            title: rideLabel(listing),
             photos: listing.photos,
             pickupAddress: listing.pickupAddress,
             hostName: listing.hostName,
@@ -900,7 +901,7 @@ export default function BookingCheckoutScreen({ navigation, route }) {
       return;
     }
     const isInstant = listing.instantBooking === true;
-    const rentalLabel = listing.title || 'Vehicle rental';
+    const rentalLabel = rideLabel(listing);
     setApplePayLoading(true);
     try {
       if (isInstant && effectiveGrandTotal > 0) {

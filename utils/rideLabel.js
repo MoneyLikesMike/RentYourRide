@@ -3,11 +3,12 @@ function titleWord(word) {
   return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
 }
 
-/** Title-cased year, make and model. Falls back to the listing title, never a placeholder. */
+/** Host-entered titles win. A blank title or "My vehicle" uses the title-cased year, make and model. */
 export function rideLabel(listing) {
+  const title = String(listing?.title || '').trim();
+  if (title && !/^my vehicle$/i.test(title)) return title;
   const vehicle = listing?.vehicleData && typeof listing.vehicleData === 'object' ? listing.vehicleData : {};
   const parts = [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).map(String);
-  const raw = parts.length ? parts.join(' ') : listing?.title;
-  if (!raw || /^my vehicle$/i.test(String(raw).trim())) return 'Your ride';
-  return String(raw).trim().split(/\s+/).map(titleWord).join(' ');
+  if (!parts.length) return 'Your ride';
+  return parts.join(' ').split(/\s+/).map(titleWord).join(' ');
 }

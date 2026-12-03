@@ -17,6 +17,7 @@ import InstantBolt from './ui/InstantBolt';
 import NewHostMark from './ui/NewHostMark';
 import { MAP_PROVIDER } from '../utils/mapProvider';
 import { listingCoverUri } from '../utils/listingPhotos';
+import { rideLabel } from '../utils/rideLabel';
 import { getCurrentCoordinates } from '../utils/currentLocation';
 import {
   formatCadDollars,
@@ -391,7 +392,7 @@ export default function ResultsMap({
         >
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`${listing.title || 'Ride'}, $${Math.round(price)} a day`}
+            accessibilityLabel={`${rideLabel(listing)}, $${Math.round(price)} a day`}
             onPress={() => onOpenListing(listing)}
             style={styles.cardPress}
           >
@@ -405,7 +406,7 @@ export default function ResultsMap({
             <View style={styles.cardCopy}>
               <View style={styles.nameRow}>
                 <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
-                  {listing.title || 'Ride'}
+                  {rideLabel(listing)}
                 </Text>
                 {listing.instantBooking ? <InstantBolt size={16} /> : null}
               </View>

@@ -1,4 +1,5 @@
 import { getHostNetEarnings, hostAfterTripDollars, hostNoShowEarnings } from './hostBookingEarnings';
+import { rideLabel } from './rideLabel';
 import { listingCoverUri } from './listingPhotos';
 import { formatTripRangeShort, rideTimeZone, tripWallDate } from './tripLocalDate';
 
@@ -31,7 +32,7 @@ export function tripPhoto(booking) {
 }
 
 export function tripTitle(booking) {
-  return booking?.listingSnapshot?.title || 'Your ride';
+  return rideLabel(booking?.listingSnapshot);
 }
 
 /** Listing titles are often stored in capitals. Rows show "Chevrolet Malibu". */

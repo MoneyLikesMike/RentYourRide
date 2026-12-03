@@ -7,6 +7,8 @@ export default function ListingLiveScreen({ navigation, route }) {
   const listing = route.params?.listing || {};
   const name = rideLabel(listing).replace(/^\d+\s+/, '') || 'ride';
   const city = String(listing.city || 'your city').split(',')[0];
+  const daily = Number(listing.pricePerDay);
+  const price = daily > 0 ? `$${Math.round(daily)}` : '';
   const chips = [
     listing.instantBooking ? { label: 'Instant book on' } : null,
     listing.smartPricing ? { label: 'Smart pricing on' } : null,
@@ -16,7 +18,7 @@ export default function ListingLiveScreen({ navigation, route }) {
     <Celebration
       title="You're live"
       subtitle={`Your ${name} is now showing to guests in ${city}.`}
-      scene={<ListingLiveArt />}
+      scene={<ListingLiveArt name={name} price={price || '$0'} city={city} />}
       chips={chips}
       onClose={() => navigation.getParent()?.navigate('MainTabs', { screen: 'ProfileScreen', params: { screen: 'YourRidesScreen' } })}
     >

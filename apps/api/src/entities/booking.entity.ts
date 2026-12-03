@@ -121,6 +121,8 @@ export class BookingEntity {
       guestName: guestName || 'Guest',
       guestPhotoUri: guest?.avatarUrl ?? null,
       guestLicenseVerified: !!guest?.licenseVerified,
+      guestPhoneVerified: !!guest?.phoneVerified,
+      guestEmailVerified: !!guest?.emailVerified,
       listingSnapshot: snap,
       bookingDates: this.bookingDates,
       pickupAddress: this.pickupAddress,

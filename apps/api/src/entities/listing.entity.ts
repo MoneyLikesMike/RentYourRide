@@ -12,6 +12,7 @@ import { sanitizeHostBioForDisplay } from '../common/host-bio-display';
 import { honestHostRating } from '../common/listing-rating';
 import { UserEntity } from './user.entity';
 import { listingTimeZone } from '../bookings/booking-time';
+import { listingDisplayTitle } from '../listings/listing-display-title';
 
 @Entity('listings')
 export class ListingEntity {
@@ -178,7 +179,7 @@ export class ListingEntity {
       id: this.id,
       city: this.city,
       timeZone: listingTimeZone(this),
-      title: this.title,
+      title: listingDisplayTitle(this.title, this.vehicleData),
       description: this.description ?? '',
       vehicleType: this.vehicleType,
       photos: this.photos ?? [],

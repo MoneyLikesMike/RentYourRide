@@ -4,13 +4,14 @@ import Celebration from '../components/ui/Celebration';
 import TripStartedArt from '../components/illustrations/TripStartedArt';
 import useTripBooking from '../components/trips/useTripBooking';
 import { formatReturnMoment } from '../utils/tripLocalDate';
+import { rideLabel } from '../utils/rideLabel';
 
 const FUEL = { E: 'E', '1/4': '¼', '1/2': '½', '3/4': '¾', F: 'F' };
 
 export default function TripStartedScreen({ navigation, route }) {
   const { bookingId } = route.params || {};
   const booking = useTripBooking(bookingId);
-  const title = booking?.listingSnapshot?.title || 'ride';
+  const title = rideLabel(booking?.listingSnapshot);
   const when = booking ? formatReturnMoment(booking.bookingDates, booking.listingSnapshot) : '';
   const subtitle = booking
     ? `Your trip has started. Return the ${title}${when ? ` by ${when}` : ''}.`

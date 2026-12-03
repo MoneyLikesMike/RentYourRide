@@ -26,7 +26,7 @@ const SPARKS = [
 ];
 
 /** Map pops, the pin drops, the listing card slides up, the Live dot keeps blinking. Confetti once. */
-export default function ListingLiveArt({ name = '2017 Ford Escape', price = '$58' }) {
+export default function ListingLiveArt({ name = '2017 Ford Escape', price = '$58', city = 'Winnipeg' }) {
   const reduce = useReduceMotion();
   const stage = useStageClocks();
   const clock = useSceneClock(3200, false, reduce);
@@ -88,7 +88,7 @@ export default function ListingLiveArt({ name = '2017 Ford Escape', price = '$58
           <Wheels wheelProps={wheelProps} />
         </G>
         <SvgText x="124" y="153" fontFamily={fonts.heavy} fontSize="12" fill={INK}>{name}</SvgText>
-        <SvgText x="124" y="169" fontFamily={fonts.bold} fontSize="10.5" fill="#5E7175">{`${price}/day · Winnipeg`}</SvgText>
+        <SvgText x="124" y="169" fontFamily={fonts.bold} fontSize="10.5" fill="#5E7175">{`${price}/day · ${city}`}</SvgText>
       </AnimatedG>
       <G transform="translate(206 130)">
         <AnimatedG animatedProps={liveProps}>
