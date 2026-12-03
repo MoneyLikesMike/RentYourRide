@@ -107,7 +107,9 @@ export class PayoutsService {
         email: dto.email,
         business_type: businessType,
         business_profile: { mcc: RENTAL_MCC, product_description: PRODUCT_DESCRIPTION, url: payoutBusinessUrl(urlInput) },
-        ...(businessType === 'individual' ? { individual: customAccountCreateParams({ ...dto, tosAccepted: true }, ip, new Date(), urlInput).individual } : {}),
+        ...(businessType === 'individual'
+          ? { individual: (customAccountCreateParams({ ...dto, tosAccepted: true }, ip, new Date(), urlInput) as { individual?: unknown }).individual }
+          : {}),
       } as never);
       try {
         await this.stripe.accounts.createExternalAccount(accountId, {
