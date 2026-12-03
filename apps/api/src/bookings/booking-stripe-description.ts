@@ -117,7 +117,7 @@ export function formatRentalStripeDescriptionFromBooking(
  */
 export function formatTripOutcomeStripeDescription(opts: {
   outcome: 'Declined' | 'Cancelled';
-  by: 'host' | 'guest';
+  by: 'host' | 'guest' | 'timeout';
   booking: BookingEntity;
   host?: UserEntity | null;
 }): string {

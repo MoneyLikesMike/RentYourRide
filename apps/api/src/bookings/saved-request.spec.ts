@@ -34,10 +34,14 @@ describe('savedRequestGate', () => {
     );
   });
 
-  it('starts the 8-hour clock only when the request is sent to the host', () => {
+  it('stores the earlier of 8 hours and the pickup time', () => {
     const clock = hostReplyClock(1_000);
     assert.equal(clock.sentToHostAt, 1_000);
     assert.equal(clock.hostReplyDeadline - clock.sentToHostAt, HOST_REPLY_WINDOW_MS);
+    const beforePickup = hostReplyClock(1_000, 1_000 + 60 * 60 * 1000);
+    assert.equal(beforePickup.hostReplyDeadline, 1_000 + 60 * 60 * 1000);
+    const afterWindow = hostReplyClock(1_000, 1_000 + HOST_REPLY_WINDOW_MS + 5_000);
+    assert.equal(afterWindow.hostReplyDeadline - afterWindow.sentToHostAt, HOST_REPLY_WINDOW_MS);
   });
 });
 

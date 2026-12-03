@@ -38,6 +38,12 @@ export const SmsCopy = {
   bookingDeniedHost: (guestFirstName: string) =>
     withPrefix(`You Denied ${guestFirstName}'s Booking Request.`),
 
+  bookingRequestExpiredGuest: () =>
+    withPrefix('Your request expired before the host replied. The hold on your card is released.'),
+
+  bookingRequestExpiredHost: (guestFirstName: string) =>
+    withPrefix(`${guestFirstName}'s request expired because it was not answered in time.`),
+
   bookingCheckedInGuest: (hostFirstName: string) =>
     withPrefix(
       `You have successfully checked in for your trip with ${hostFirstName}'s ride.`,

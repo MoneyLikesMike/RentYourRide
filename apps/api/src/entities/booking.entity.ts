@@ -93,6 +93,14 @@ export class BookingEntity {
   @Column({ type: 'jsonb', nullable: true })
   lifecycle: Record<string, unknown> | null;
 
+  /** Earlier of created + 8 hours and pickup. Null on instant bookings. */
+  @Column({ name: 'reply_deadline', type: 'timestamptz', nullable: true })
+  replyDeadline: Date | null;
+
+  /** Host decline note. Admin DTOs only. */
+  @Column({ name: 'decline_reason', type: 'text', nullable: true })
+  declineReason: string | null;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 
@@ -128,6 +136,7 @@ export class BookingEntity {
       ...lifecycle,
       status: this.status,
       createdAt: this.createdAt.getTime(),
+      replyDeadline: this.replyDeadline ? this.replyDeadline.getTime() : null,
     };
   }
 }

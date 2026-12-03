@@ -127,8 +127,12 @@ export class BookingsController {
   @Post(':id/decline')
   @UseGuards(AuthGuard('jwt'))
   @ApiBearerAuth()
-  async decline(@ReqUser() user: UserEntity, @Param('id') id: string) {
-    return this.bookings.declineHost(user.id, id);
+  async decline(
+    @ReqUser() user: UserEntity,
+    @Param('id') id: string,
+    @Body() body: { reason?: string },
+  ) {
+    return this.bookings.declineHost(user.id, id, body?.reason);
   }
 
   @Post(':id/checkin/start')

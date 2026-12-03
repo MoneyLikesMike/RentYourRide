@@ -7,7 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, In, LessThan, Repository } from 'typeorm';
 import { BookingEntity, BookingStatus } from '../entities/booking.entity';
 import { BookingExtensionEntity } from '../entities/booking-extension.entity';
 import { ListingEntity } from '../entities/listing.entity';
@@ -555,8 +555,11 @@ export class BookingsService {
           version: listing.instantBookTermsVersion,
         }),
       };
+      let replyDeadline: Date | null = null;
       if (status === 'pending_host') {
-        lifecycle = { ...lifecycle, ...hostReplyClock(bookedAt) };
+        const clock = this.replyClock(bookedAt, bookingDates, body as Record<string, unknown>);
+        lifecycle = { ...lifecycle, ...clock };
+        replyDeadline = new Date(clock.hostReplyDeadline);
       }
 
       const row = manager.create(BookingEntity, {
@@ -591,6 +594,7 @@ export class BookingsService {
         pricing,
         selectedPaymentMethod,
         lifecycle,
+        replyDeadline,
       });
 
       await manager.save(row);
@@ -770,7 +774,66 @@ export class BookingsService {
     return presentBooking(b, userId);
   }
 
-  async declineHost(userId: string, id: string) {
+  private replyClock(
+    nowMs: number,
+    dates: { start?: unknown } | null | undefined,
+    body?: Record<string, unknown>,
+  ) {
+    const pickup = Number(dates?.start);
+    const exposed = process.env.SMS_EXPOSE_CODE === '1' || process.env.SMS_EXPOSE_CODE === 'true';
+    const minutes = Number(body?.devReplyMinutes);
+    const windowMs = exposed && Number.isFinite(minutes) && minutes > 0 && minutes <= 180
+      ? minutes * 60 * 1000
+      : undefined;
+    return hostReplyClock(nowMs, Number.isFinite(pickup) ? pickup : null, windowMs);
+  }
+
+  /** Pending requests past replyDeadline are cancelled and the authorisation is released. */
+  async expireDueReplies(now = new Date()): Promise<number> {
+    const due = await this.bookingsRepo.find({
+      where: { status: 'pending_host', replyDeadline: LessThan(now) },
+      relations: ['host'],
+    });
+    let count = 0;
+    for (const booking of due) {
+      try {
+        if (booking.stripePaymentIntentId) {
+          await this.payments.refundBookingPayment(
+            booking.stripePaymentIntentId,
+            formatTripOutcomeStripeDescription({
+              outcome: 'Cancelled',
+              by: 'timeout',
+              booking,
+              host: booking.host,
+            }),
+          );
+        }
+        booking.status = 'cancelled';
+        booking.lifecycle = {
+          ...(booking.lifecycle ?? {}),
+          cancelledAt: Date.now(),
+          cancelReason: 'reply_timeout',
+          paymentRefundedAt: Date.now(),
+        };
+        await this.bookingsRepo.save(booking);
+        await this.messaging.postBookingSystemMessage(
+          booking.id,
+          'This request expired before the host replied.',
+          { event: 'reply_timeout' },
+        );
+        this.notifications.bookingRequestExpired(booking.id);
+        count += 1;
+      } catch (err) {
+        this.log.warn(
+          `Reply expiry failed id=${booking.id}`,
+          err instanceof Error ? err.message : err,
+        );
+      }
+    }
+    return count;
+  }
+
+  async declineHost(userId: string, id: string, reason?: string) {
     const b = await this.bookingsRepo.findOne({
       where: { id },
       relations: ['host'],
@@ -792,6 +855,8 @@ export class BookingsService {
       );
     }
     b.status = 'declined';
+    const trimmed = typeof reason === 'string' ? reason.trim().slice(0, 500) : '';
+    if (trimmed) b.declineReason = trimmed;
     b.lifecycle = { ...(b.lifecycle ?? {}), declinedAt: Date.now(), paymentRefundedAt: Date.now() };
     await this.bookingsRepo.save(b);
     await this.messaging.postBookingSystemMessage(
@@ -908,8 +973,10 @@ export class BookingsService {
       fresh.status = 'confirmed';
       fresh.lifecycle = lifecycle;
     } else {
+      const clock = this.replyClock(releasedAt, fresh.bookingDates);
       fresh.status = 'pending_host';
-      fresh.lifecycle = { ...lifecycle, ...hostReplyClock(releasedAt) };
+      fresh.lifecycle = { ...lifecycle, ...clock };
+      fresh.replyDeadline = new Date(clock.hostReplyDeadline);
     }
     await this.bookingsRepo.save(fresh);
     try {

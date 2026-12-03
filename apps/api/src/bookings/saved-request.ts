@@ -33,9 +33,24 @@ export function savedRequestGate(user: UserEntity): 'ready' | 'awaiting' | 'bloc
   return 'blocked';
 }
 
-export function hostReplyClock(nowMs: number): { sentToHostAt: number; hostReplyDeadline: number } {
+/** Earlier of created + 8 hours and the pickup time. */
+export function replyDeadlineMs(
+  createdMs: number,
+  pickupMs?: number | null,
+  windowMs: number = HOST_REPLY_WINDOW_MS,
+): number {
+  const windowEnd = createdMs + windowMs;
+  if (pickupMs == null || !Number.isFinite(pickupMs)) return windowEnd;
+  return Math.min(windowEnd, pickupMs);
+}
+
+export function hostReplyClock(
+  nowMs: number,
+  pickupMs?: number | null,
+  windowMs?: number,
+): { sentToHostAt: number; hostReplyDeadline: number } {
   return {
     sentToHostAt: nowMs,
-    hostReplyDeadline: nowMs + HOST_REPLY_WINDOW_MS,
+    hostReplyDeadline: replyDeadlineMs(nowMs, pickupMs, windowMs),
   };
 }

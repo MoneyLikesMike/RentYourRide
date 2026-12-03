@@ -303,6 +303,55 @@ export class NotificationsService {
     );
   }
 
+  /** Both people: text, push, and an in-app note. No email template for this path. */
+  bookingRequestExpired(bookingId: string): void {
+    this.run(
+      (async () => {
+        const ctx = await this.loadBooking(bookingId);
+        if (!ctx) return;
+        const guestSms = SmsCopy.bookingRequestExpiredGuest();
+        const hostSms = SmsCopy.bookingRequestExpiredHost(ctx.guest.firstName ?? 'Guest');
+        const data = { type: 'request_expired', bookingId };
+        try {
+          await this.notifyUser(ctx.guest, { sms: guestSms, push: { body: guestSms, data } });
+          await this.inApp.insert({
+            userId: ctx.guest.id,
+            type: 'request_expired',
+            title: 'Request expired',
+            body: guestSms,
+            bookingId,
+            listingId: ctx.booking.listingId,
+            dedupeKey: `request-expired-${bookingId}-guest`,
+            readAt: null,
+          });
+        } catch (err) {
+          this.log.warn(
+            `request expired guest notify failed id=${bookingId}`,
+            err instanceof Error ? err.message : err,
+          );
+        }
+        try {
+          await this.notifyUser(ctx.host, { sms: hostSms, push: { body: hostSms, data } });
+          await this.inApp.insert({
+            userId: ctx.host.id,
+            type: 'request_expired',
+            title: 'Request expired',
+            body: hostSms,
+            bookingId,
+            listingId: ctx.booking.listingId,
+            dedupeKey: `request-expired-${bookingId}-host`,
+            readAt: null,
+          });
+        } catch (err) {
+          this.log.warn(
+            `request expired host notify failed id=${bookingId}`,
+            err instanceof Error ? err.message : err,
+          );
+        }
+      })(),
+    );
+  }
+
   /** Guest: email+sms. Host: email+sms+push. */
   bookingCheckedIn(bookingId: string): void {
     this.run(

@@ -198,6 +198,7 @@ export function toAdminBookingRow(booking: BookingEntity) {
     prePaidCleaningPrice: 0,
     prePaidFuelPrice: 0,
     unlimitedKilometersPrice: 0,
+    declineReason: booking.declineReason ?? null,
   };
 }
 
