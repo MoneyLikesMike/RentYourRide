@@ -10,12 +10,14 @@ import { AfterTripChargeScheduler } from './after-trip-charge.scheduler';
 import { RequestExpiryScheduler } from './request-expiry.scheduler';
 import { MessagingModule } from '../messaging/messaging.module';
 import { PaymentsModule } from '../payments/payments.module';
+import { UsersModule } from '../users/users.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([BookingEntity, BookingExtensionEntity, ListingEntity, UserEntity]),
     MessagingModule,
     PaymentsModule,
+    UsersModule,
   ],
   controllers: [BookingsController],
   providers: [BookingsService, AfterTripChargeScheduler, RequestExpiryScheduler],

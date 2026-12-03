@@ -64,13 +64,22 @@ export class ArticlesService {
   ) {}
 
   /** Public feed: published only, newest first. */
-  async listPublished(limit = 12): Promise<ArticleDto[]> {
+  async listPublished(limit = 12, category?: string, topic?: string): Promise<ArticleDto[]> {
+    const where: Record<string, unknown> = { published: true };
+    const cat = category?.trim();
+    if (cat) where.category = cat;
+    const topicFilter = topic?.trim();
     const rows = await this.articles.find({
-      where: { published: true },
+      where,
       order: { publishedAt: 'DESC', createdAt: 'DESC' },
-      take: Math.min(Math.max(limit, 1), 50),
+      take: Math.min(Math.max(limit, 1), 100),
     });
-    return rows.map(toDto);
+    const filtered = topicFilter
+      ? rows.filter((row) =>
+          row.summary?.toLowerCase().includes(`help-topic:${topicFilter.toLowerCase()}`),
+        )
+      : rows;
+    return filtered.slice(0, Math.min(Math.max(limit, 1), 50)).map(toDto);
   }
 
   async getPublishedBySlug(slug: string): Promise<ArticleDto> {

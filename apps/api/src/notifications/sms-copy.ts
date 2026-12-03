@@ -117,6 +117,17 @@ export const SmsCopy = {
   paymentMethodAdded: () =>
     withPrefix('We noticed a new payment method was added to your account.'),
 
+  paymentMethodRemoved: (brandLast4: string) =>
+    withPrefix(`${brandLast4} was removed from your account.`),
+
+  paymentFallbackUsed: (brandLast4: string) =>
+    withPrefix(
+      `We charged ${brandLast4} because the card on your trip was unavailable.`,
+    ),
+
+  creditEarned: (amountLabel: string) =>
+    withPrefix(`You earned ${amountLabel} travel credit.`),
+
   extensionCreatedGuest: () =>
     withPrefix(
       "You sent a trip extension request. This is not a confirmed booking yet. You'll get a response within 24 hours.",

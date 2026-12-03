@@ -6,6 +6,7 @@ import {
   Headers,
   NotFoundException,
   Param,
+  Patch,
   Post,
   Query,
   UploadedFile,
@@ -115,6 +116,21 @@ export class BookingsController {
     @Body() body: { cancelReason?: string },
   ) {
     return this.bookings.cancel(user.id, id, body?.cancelReason);
+  }
+
+  /** Move a trip to another saved card (after-trip charges / extensions). */
+  @Patch(':id/payment-method')
+  @UseGuards(AuthGuard('jwt'))
+  @ApiBearerAuth()
+  async updatePaymentMethod(
+    @ReqUser() user: UserEntity,
+    @Param('id') id: string,
+    @Body() body: { paymentMethodId?: string },
+  ) {
+    if (!body?.paymentMethodId?.trim()) {
+      throw new BadRequestException('paymentMethodId is required');
+    }
+    return this.bookings.updateBookingPaymentMethod(user.id, id, body.paymentMethodId.trim());
   }
 
   @Post(':id/accept')

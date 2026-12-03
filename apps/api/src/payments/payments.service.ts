@@ -1,8 +1,18 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { InjectRepository } from '@nestjs/typeorm';
 import Stripe from 'stripe';
+import { Repository } from 'typeorm';
+import { BookingEntity } from '../entities/booking.entity';
 import { UsersService } from '../users/users.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import {
+  bookingsNeedingPaymentMethod,
+  PAYMENT_METHOD_IN_USE,
+  pickNewestOtherDefault,
+  tripLabelForBooking,
+  type BookingPmCheck,
+} from './payment-method-rules';
 
 /** How long after Stripe creates a card we still treat it as newly added. */
 const NEW_CARD_WINDOW_MS = 30 * 60 * 1000;
@@ -24,6 +34,8 @@ export class PaymentsService {
     private readonly config: ConfigService,
     private readonly users: UsersService,
     private readonly notifications: NotificationsService,
+    @InjectRepository(BookingEntity)
+    private readonly bookingsRepo: Repository<BookingEntity>,
   ) {
     const key = this.config.get<string>('STRIPE_SECRET_KEY');
     this.stripe = key ? new Stripe(key) : null;
@@ -267,8 +279,119 @@ export class PaymentsService {
       throw new BadRequestException('Payment method not found');
     }
 
+    const guestBookings = await this.bookingsRepo.find({
+      where: { guestUserId: userId },
+      select: [
+        'id',
+        'status',
+        'selectedPaymentMethod',
+        'bookingDates',
+        'listingSnapshot',
+        'lifecycle',
+      ],
+    });
+    const inUse = bookingsNeedingPaymentMethod(
+      guestBookings as BookingPmCheck[],
+      paymentMethodId,
+    );
+    if (inUse.length) {
+      const brand = pm.card?.brand
+        ? pm.card.brand.charAt(0).toUpperCase() + pm.card.brand.slice(1)
+        : 'Card';
+      const last4 = pm.card?.last4 ?? '????';
+      throw new BadRequestException({
+        code: PAYMENT_METHOD_IN_USE,
+        message: 'This card is on a trip',
+        paymentMethodId,
+        brand,
+        last4,
+        bookings: inUse.map((b) => ({
+          id: b.id,
+          status: b.status,
+          label: tripLabelForBooking(b),
+          selectedPaymentMethod: b.selectedPaymentMethod,
+        })),
+      });
+    }
+
+    const customer = await this.stripe.customers.retrieve(user.stripeCustomerId);
+    const currentDefault =
+      !customer.deleted && customer.invoice_settings?.default_payment_method
+        ? typeof customer.invoice_settings.default_payment_method === 'string'
+          ? customer.invoice_settings.default_payment_method
+          : customer.invoice_settings.default_payment_method.id
+        : null;
+    const wasDefault = currentDefault === paymentMethodId;
+
+    const listed = await this.stripe.paymentMethods.list({
+      customer: user.stripeCustomerId,
+      type: 'card',
+    });
+    const nextDefault = pickNewestOtherDefault(
+      listed.data.map((card) => ({
+        id: card.id,
+        brand: card.card?.brand ?? null,
+        last4: card.card?.last4 ?? null,
+        created: card.created,
+      })),
+      paymentMethodId,
+    );
+
     await this.stripe.paymentMethods.detach(paymentMethodId);
-    return { ok: true };
+
+    let newDefaultPaymentMethodId: string | null = null;
+    let newDefaultBrand: string | null = null;
+    let newDefaultLast4: string | null = null;
+    if (wasDefault && nextDefault) {
+      await this.stripe.customers.update(user.stripeCustomerId, {
+        invoice_settings: { default_payment_method: nextDefault.id },
+      });
+      newDefaultPaymentMethodId = nextDefault.id;
+      newDefaultBrand = nextDefault.brand
+        ? nextDefault.brand.charAt(0).toUpperCase() + nextDefault.brand.slice(1)
+        : 'Card';
+      newDefaultLast4 = nextDefault.last4 ?? null;
+    } else if (wasDefault && !nextDefault) {
+      await this.stripe.customers.update(user.stripeCustomerId, {
+        invoice_settings: { default_payment_method: '' },
+      });
+    }
+
+    const removedBrand = pm.card?.brand
+      ? pm.card.brand.charAt(0).toUpperCase() + pm.card.brand.slice(1)
+      : 'Card';
+    const removedLast4 = pm.card?.last4 ?? '';
+    this.notifications.paymentMethodRemoved(userId, {
+      brand: removedBrand,
+      last4: removedLast4,
+      newDefaultBrand,
+      newDefaultLast4,
+    });
+
+    return {
+      ok: true,
+      wasDefault,
+      newDefaultPaymentMethodId,
+      newDefaultBrand,
+      newDefaultLast4,
+    };
+  }
+
+  /** Snapshot a Stripe PM for booking.selected_payment_method. */
+  async paymentMethodSnapshot(userId: string, paymentMethodId: string) {
+    const pm = await this.assertPaymentMethodOwnedByUser(userId, paymentMethodId);
+    return {
+      id: pm.id,
+      type: 'card',
+      brand: pm.card?.brand ?? 'card',
+      last4: pm.card?.last4 ?? '0000',
+      expMonth: pm.card?.exp_month ?? null,
+      expYear: pm.card?.exp_year ?? null,
+      funding: pm.card?.funding ?? null,
+      cardholderName: pm.billing_details?.name ?? null,
+      country: pm.billing_details?.address?.country ?? null,
+      postalCode: pm.billing_details?.address?.postal_code ?? null,
+    };
   }
 
   async chargeIdForPaymentIntent(paymentIntentId: string): Promise<string | null> {
@@ -560,10 +683,21 @@ export class PaymentsService {
     }
   }
 
+  /** Real Stripe default (`invoice_settings`), not newest-by-list. */
   async defaultCardId(customerId: string): Promise<string | null> {
     if (!this.stripe || !customerId) return null;
-    const methods = await this.stripe.paymentMethods.list({ customer: customerId, type: 'card', limit: 1 });
-    return methods.data[0]?.id ?? null;
+    const customer = await this.stripe.customers.retrieve(customerId);
+    if (!customer.deleted && customer.invoice_settings?.default_payment_method) {
+      const d = customer.invoice_settings.default_payment_method;
+      return typeof d === 'string' ? d : d.id;
+    }
+    const methods = await this.stripe.paymentMethods.list({
+      customer: customerId,
+      type: 'card',
+    });
+    if (!methods.data.length) return null;
+    const sorted = [...methods.data].sort((a, b) => b.created - a.created);
+    return sorted[0]?.id ?? null;
   }
 
   async capturePayment(paymentIntentId: string, amountCents: number, description?: string): Promise<BookingPaymentResult> {

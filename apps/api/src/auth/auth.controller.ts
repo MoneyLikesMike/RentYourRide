@@ -25,6 +25,10 @@ export class RegisterDto {
     message: 'Accept the Terms of Service and Privacy Policy to create an account',
   })
   acceptedTerms: boolean;
+
+  @IsString()
+  @IsOptional()
+  referralCode?: string;
 }
 
 export class LoginDto {
@@ -85,6 +89,10 @@ export class GoogleLoginDto {
   @IsString()
   @IsOptional()
   lastName?: string;
+
+  @IsString()
+  @IsOptional()
+  referralCode?: string;
 }
 
 export class AppleLoginDto {
@@ -102,6 +110,10 @@ export class AppleLoginDto {
   @IsEmail()
   @IsOptional()
   email?: string;
+
+  @IsString()
+  @IsOptional()
+  referralCode?: string;
 }
 
 @ApiTags('auth')

@@ -136,10 +136,17 @@ export class PinpointService {
     }
   }
 
-  async sendSimpleEmail(to: string, subject: string, body: string): Promise<boolean> {
+  async sendSimpleEmail(
+    to: string,
+    subject: string,
+    body: string,
+    replyToAddress?: string,
+  ): Promise<boolean> {
     if (!to?.trim()) return false;
     if (!this.pinpoint || !this.appId) {
-      this.log.warn(`[email-dev] To ${to} subject=${subject}\n${body}`);
+      this.log.warn(
+        `[email-dev] To ${to} subject=${subject} replyTo=${replyToAddress || ''}\n${body}`,
+      );
       return false;
     }
     try {
@@ -151,6 +158,9 @@ export class PinpointService {
             MessageConfiguration: {
               EmailMessage: {
                 FromAddress: this.senderAddress,
+                ...(replyToAddress?.trim()
+                  ? { ReplyToAddresses: [replyToAddress.trim()] }
+                  : {}),
                 SimpleEmail: {
                   Subject: { Data: subject },
                   TextPart: { Data: body },

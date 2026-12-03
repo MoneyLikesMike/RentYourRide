@@ -78,6 +78,7 @@ import {
   lateCancellationKeep,
   planExtensionHostPayout,
 } from './host-earnings';
+import { UsersService } from '../users/users.service';
 
 export { getTripBillingDays } from './trip-billing-days';
 
@@ -185,7 +186,19 @@ export class BookingsService {
     private readonly messaging: MessagingService,
     private readonly notifications: NotificationsService,
     private readonly payments: PaymentsService,
+    private readonly usersService: UsersService,
   ) {}
+
+  private async afterTripMarkedCompleted(booking: BookingEntity): Promise<void> {
+    try {
+      await this.usersService.onGuestTripCompleted(booking);
+    } catch (err) {
+      this.log.warn(
+        'Referral trip-complete credit failed',
+        err instanceof Error ? err.message : err,
+      );
+    }
+  }
 
   quote(listing: ListingEntity, input: QuoteInput) {
     const bookingDates = normalizeBookingDates(
@@ -455,7 +468,7 @@ export class BookingsService {
           extras.some((e) => e?.key === 'clean') || Number(pricingIn.prepaidCleanFee) > 0,
         deliveryEnabled: Boolean(body.deliveryEnabled),
       });
-      const pricing = {
+      let pricing: Record<string, unknown> = {
         ...pricingIn,
         ...serverQuote,
         hostReceiveTotal: serverQuote.hostReceiveTotal,
@@ -466,6 +479,15 @@ export class BookingsService {
         tripFee: serverQuote.tripFee,
         subtotal: serverQuote.subtotal,
       };
+      const guestForCredit = await manager.findOne(UserEntity, {
+        where: { id: guestId },
+      });
+      if (!guestForCredit) throw new NotFoundException('User not found');
+      pricing = this.usersService.applyTravelCreditToPricing(
+        guestForCredit,
+        pricing,
+        body,
+      );
       const grandTotal = Number(pricing.grandTotal ?? 0);
       const fullAmountCents = this.dollarsToCents(grandTotal);
       const selectedPaymentMethod =
@@ -511,6 +533,13 @@ export class BookingsService {
           stripeChargeId: chargeId,
           paymentCapturedAt: Date.now(),
           paymentFunding: 'client_pi',
+        };
+      } else if (fullAmountCents < 1 && Number(pricing.travelCreditApplied) > 0) {
+        stripePaymentIntentId = null;
+        lifecycle = {
+          ...lifecycle,
+          paymentFunding: 'travel_credit',
+          travelCreditOnlyAt: Date.now(),
         };
       } else if (this.payments.isConfigured()) {
         if (!paymentMethodId.startsWith('pm_')) {
@@ -598,6 +627,12 @@ export class BookingsService {
       });
 
       await manager.save(row);
+      await this.usersService.deductTravelCreditForBooking(
+        manager,
+        guestId,
+        row.id,
+        pricing,
+      );
 
       // Notify + seed chat AFTER this transaction commits. Firing inside the
       // transaction races: notification/messaging repos use other connections and
@@ -709,6 +744,7 @@ export class BookingsService {
       ...(stripeRefundId ? { stripeRefundId } : {}),
     };
     await this.bookingsRepo.save(b);
+    await this.usersService.refundTravelCreditForCancelledBooking(b);
     await this.messaging.postBookingSystemMessage(
       b.id,
       cancelledBy === 'guest'
@@ -845,6 +881,7 @@ export class BookingsService {
     booking.status = 'completed';
     booking.lifecycle = { ...(booking.lifecycle ?? {}), completedAt: Date.now(), devFinished: true };
     await this.bookingsRepo.save(booking);
+    await this.afterTripMarkedCompleted(booking);
     return presentBooking(booking, userId);
   }
 
@@ -1079,6 +1116,9 @@ export class BookingsService {
     }
     if (next === 'completed' && prev === 'checkout_pending') {
       this.notifications.reviewReminder(b.id);
+    }
+    if (next === 'completed' && prev !== 'completed') {
+      await this.afterTripMarkedCompleted(b);
     }
     return presentBooking(b, userId);
   }
@@ -1387,18 +1427,55 @@ export class BookingsService {
       if (!this.payments.isConfigured()) {
         throw new BadRequestException('Payment required for extension');
       }
-      const paymentMethodId = this.paymentMethodIdFromBooking(booking);
+      let paymentMethodId = this.paymentMethodIdFromBooking(booking);
+      let usedFallback = false;
+      if (!paymentMethodId) {
+        const guest = await this.usersRepo.findOne({ where: { id: guestId } });
+        paymentMethodId = guest?.stripeCustomerId
+          ? await this.payments.defaultCardId(guest.stripeCustomerId)
+          : null;
+        usedFallback = !!paymentMethodId;
+      }
       if (!paymentMethodId) {
         throw new BadRequestException('Add a card to request an extension');
       }
-      const hold = await this.payments.createExtensionHold({
-        guestUserId: guestId,
-        paymentMethodId,
-        amountCents: Math.round(Number(quote.grandTotal) * 100),
-        description: 'Trip extension',
-        metadata: { bookingId: booking.id, purpose: 'extension_hold' },
-      });
-      stripePaymentIntentId = hold.paymentIntentId;
+      try {
+        const hold = await this.payments.createExtensionHold({
+          guestUserId: guestId,
+          paymentMethodId,
+          amountCents: Math.round(Number(quote.grandTotal) * 100),
+          description: 'Trip extension',
+          metadata: { bookingId: booking.id, purpose: 'extension_hold' },
+        });
+        stripePaymentIntentId = hold.paymentIntentId;
+      } catch (err) {
+        const guest = await this.usersRepo.findOne({ where: { id: guestId } });
+        const fallback = guest?.stripeCustomerId
+          ? await this.payments.defaultCardId(guest.stripeCustomerId)
+          : null;
+        if (!fallback || fallback === paymentMethodId) throw err;
+        const hold = await this.payments.createExtensionHold({
+          guestUserId: guestId,
+          paymentMethodId: fallback,
+          amountCents: Math.round(Number(quote.grandTotal) * 100),
+          description: 'Trip extension',
+          metadata: { bookingId: booking.id, purpose: 'extension_hold' },
+        });
+        stripePaymentIntentId = hold.paymentIntentId;
+        usedFallback = true;
+        paymentMethodId = fallback;
+      }
+      if (usedFallback && paymentMethodId) {
+        try {
+          const snap = await this.payments.paymentMethodSnapshot(guestId, paymentMethodId);
+          this.notifications.paymentFallbackUsed(guestId, {
+            brand: String(snap.brand || 'Card'),
+            last4: String(snap.last4 || ''),
+          });
+        } catch {
+          this.notifications.paymentFallbackUsed(guestId);
+        }
+      }
     }
 
     const ext = this.extensionsRepo.create({
@@ -1687,6 +1764,7 @@ export class BookingsService {
       };
       booking.lifecycle = { ...life, afterTripCharges: record };
       await this.bookingsRepo.save(booking);
+      await this.afterTripMarkedCompleted(booking);
       return record;
     }
     if (!quote.items.length || quote.guestCents < 1) {
@@ -1701,6 +1779,9 @@ export class BookingsService {
     }
     booking.lifecycle = { ...(booking.lifecycle ?? {}), afterTripCharges: record };
     await this.bookingsRepo.save(booking);
+    if (booking.status === 'completed') {
+      await this.afterTripMarkedCompleted(booking);
+    }
     return record;
   }
 
@@ -1983,6 +2064,7 @@ export class BookingsService {
     };
     booking.lifecycle = { ...life, afterTripCharges: record };
     await this.bookingsRepo.save(booking);
+    await this.afterTripMarkedCompleted(booking);
     return record;
   }
 
@@ -2042,23 +2124,92 @@ export class BookingsService {
     };
   }
 
+  /**
+   * Prefer the card on the booking; if missing or charge fails, try the guest's
+   * real Stripe default and notify them.
+   */
+  private async chargeWithBookingCardOrDefault(opts: {
+    booking: BookingEntity;
+    amountCents: number;
+    description: string;
+    purpose: string;
+  }) {
+    if (!this.payments.isConfigured()) {
+      throw new BadRequestException('A saved card is required to charge the guest');
+    }
+    const primary = this.paymentMethodIdFromBooking(opts.booking);
+    const tryCharge = (paymentMethodId: string) =>
+      this.payments.chargeOffSession({
+        guestUserId: opts.booking.guestUserId,
+        paymentMethodId,
+        amountCents: opts.amountCents,
+        description: opts.description,
+        metadata: { bookingId: opts.booking.id, purpose: opts.purpose },
+      });
+
+    if (primary) {
+      try {
+        return { charged: await tryCharge(primary), usedFallback: false, paymentMethodId: primary };
+      } catch (err) {
+        const declined = (err as { cardDeclined?: boolean })?.cardDeclined === true;
+        if (!declined) {
+          /* card missing/detached — fall through to default */
+        } else {
+          /* declined — still try default once */
+        }
+      }
+    }
+
+    const guest = await this.usersRepo.findOne({ where: { id: opts.booking.guestUserId } });
+    const fallback = guest?.stripeCustomerId
+      ? await this.payments.defaultCardId(guest.stripeCustomerId)
+      : null;
+    if (!fallback || fallback === primary) {
+      if (primary) {
+        // Re-throw by charging primary again so callers keep decline handling.
+        return { charged: await tryCharge(primary), usedFallback: false, paymentMethodId: primary };
+      }
+      throw new BadRequestException('A saved card is required to charge the guest');
+    }
+    const charged = await tryCharge(fallback);
+    try {
+      const snap = await this.payments.paymentMethodSnapshot(opts.booking.guestUserId, fallback);
+      this.notifications.paymentFallbackUsed(opts.booking.guestUserId, {
+        brand: String(snap.brand || 'Card'),
+        last4: String(snap.last4 || ''),
+      });
+    } catch {
+      this.notifications.paymentFallbackUsed(opts.booking.guestUserId);
+    }
+    return { charged, usedFallback: true, paymentMethodId: fallback };
+  }
+
+  async updateBookingPaymentMethod(
+    guestId: string,
+    bookingId: string,
+    paymentMethodId: string,
+  ) {
+    const booking = await this.bookingsRepo.findOne({ where: { id: bookingId } });
+    if (!booking) throw new NotFoundException('Booking not found');
+    if (booking.guestUserId !== guestId) throw new ForbiddenException();
+    const snap = await this.payments.paymentMethodSnapshot(guestId, paymentMethodId);
+    booking.selectedPaymentMethod = snap;
+    await this.bookingsRepo.save(booking);
+    return { ok: true, selectedPaymentMethod: snap };
+  }
+
   private async collectAfterTripCharge(
     booking: BookingEntity,
     quote: { items: unknown[]; hostCents: number; guestCents: number; processingCents: number; tripFeeCents: number; declineAttempts?: number },
     retry = false,
   ) {
     const attempts = retry ? Number(quote.declineAttempts || 1) + 1 : 1;
-    const paymentMethodId = this.paymentMethodIdFromBooking(booking);
-    if (!this.payments.isConfigured() || !paymentMethodId) {
-      throw new BadRequestException('A saved card is required to charge the guest');
-    }
     try {
-      const charged = await this.payments.chargeOffSession({
-        guestUserId: booking.guestUserId,
-        paymentMethodId,
+      const { charged } = await this.chargeWithBookingCardOrDefault({
+        booking,
         amountCents: quote.guestCents,
         description: 'After-trip charges',
-        metadata: { bookingId: booking.id, purpose: 'after_trip_charges' },
+        purpose: 'after_trip_charges',
       });
       const payout = await this.settleHostPayout(booking, quote.hostCents, charged.chargeId || null);
       const record = {

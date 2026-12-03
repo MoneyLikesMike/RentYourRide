@@ -119,6 +119,7 @@ export class AuthService implements OnModuleInit {
     firstName: string;
     lastName: string;
     acceptedTerms?: boolean;
+    referralCode?: string;
   }) {
     if (body.acceptedTerms !== true) {
       throw new BadRequestException(
@@ -155,6 +156,7 @@ export class AuthService implements OnModuleInit {
       termsVersion: CURRENT_TERMS_VERSION,
     });
     await this.usersRepo.save(user);
+    await this.users.applyReferralCodeIfPresent(user.id, body.referralCode);
     await this.issueEmailVerification(user);
     this.mailerlite.upsertSubscriberAsync({
       email: user.email,
@@ -168,6 +170,7 @@ export class AuthService implements OnModuleInit {
     idToken: string;
     firstName?: string;
     lastName?: string;
+    referralCode?: string;
   }) {
     const profile = await this.googleAuth.verifyIdToken(body.idToken);
     const { user, isNewUser, deletionCancelled } = await this.findOrCreateOAuthUser({
@@ -177,6 +180,9 @@ export class AuthService implements OnModuleInit {
       googleSub: profile.sub,
       avatarUrl: profile.picture,
     });
+    if (isNewUser) {
+      await this.users.applyReferralCodeIfPresent(user.id, body.referralCode);
+    }
     return this.issueLoginPayload(user, isNewUser, deletionCancelled);
   }
 
@@ -185,6 +191,7 @@ export class AuthService implements OnModuleInit {
     firstName?: string;
     lastName?: string;
     email?: string;
+    referralCode?: string;
   }) {
     const profile = await this.appleAuth.verifyIdentityToken(body.identityToken);
     const email =
@@ -196,6 +203,9 @@ export class AuthService implements OnModuleInit {
       lastName: body.lastName?.trim(),
       appleSub: profile.sub,
     });
+    if (isNewUser) {
+      await this.users.applyReferralCodeIfPresent(user.id, body.referralCode);
+    }
     return this.issueLoginPayload(user, isNewUser, deletionCancelled);
   }
 

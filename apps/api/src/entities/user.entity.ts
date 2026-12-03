@@ -145,6 +145,12 @@ export class UserEntity {
   @Column({ name: 'credits_balance', type: 'decimal', precision: 12, scale: 2, default: '0' })
   creditsBalance: string;
 
+  @Column({ name: 'referred_by_user_id', type: 'uuid', nullable: true })
+  referredByUserId: string | null;
+
+  @Column({ name: 'referral_applied_at', type: 'timestamptz', nullable: true })
+  referralAppliedAt: Date | null;
+
   @Column({ name: 'notification_settings', type: 'jsonb', nullable: true })
   notificationSettings: {
     textNotif?: boolean;

@@ -8,12 +8,13 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, LessThanOrEqual, Repository } from 'typeorm';
+import { EntityManager, In, IsNull, LessThanOrEqual, Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import Stripe from 'stripe';
 import { compareBcryptPassword } from '../common/crypto.util';
 import { UserEntity } from '../entities/user.entity';
 import { BookingEntity } from '../entities/booking.entity';
+import { CreditLedgerEntity } from '../entities/credit-ledger.entity';
 import { ListingEntity } from '../entities/listing.entity';
 import { FavoriteEntity } from '../entities/favorite.entity';
 import { RefreshTokenEntity } from '../entities/refresh-token.entity';
@@ -28,6 +29,17 @@ import {
   AccountDeletionReauth,
   OPEN_BOOKING_STATUSES,
 } from './account-deletion';
+import { NotificationsService } from '../notifications/notifications.service';
+import {
+  CREDIT_REASON,
+  REFERRAL_SIGNUP_BONUS_DOLLARS,
+  computeTravelCreditApplication,
+  evaluateApplyReferral,
+  firstTripCompletedReferrerAward,
+  normalizeReferralCode,
+  parseCreditsBalance,
+  roundMoney,
+} from './referral-credits';
 
 @Injectable()
 export class UsersService {
@@ -46,10 +58,13 @@ export class UsersService {
     private readonly passwordResets: Repository<PasswordResetTokenEntity>,
     @InjectRepository(EmailVerificationTokenEntity)
     private readonly emailTokens: Repository<EmailVerificationTokenEntity>,
+    @InjectRepository(CreditLedgerEntity)
+    private readonly creditLedger: Repository<CreditLedgerEntity>,
     private readonly pushTokens: PushTokenService,
     private readonly config: ConfigService,
     private readonly googleAuth: GoogleAuthService,
     private readonly appleAuth: AppleAuthService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async findById(id: string): Promise<UserEntity | null> {
@@ -186,31 +201,230 @@ export class UsersService {
   }
 
   async addCredits(userId: string, amount: number) {
+    await this.creditAdjustment({
+      userId,
+      amountDollars: amount,
+      reason: 'manual_adjustment',
+    });
     const user = await this.requireById(userId);
-    const cur = Number(user.creditsBalance || '0');
-    user.creditsBalance = String(cur + amount);
-    await this.repo.save(user);
     return user.toPublicDto();
+  }
+
+  private async guestHasAnyBooking(guestUserId: string): Promise<boolean> {
+    const count = await this.bookings.count({ where: { guestUserId } });
+    return count > 0;
+  }
+
+  private async creditAdjustment(opts: {
+    userId: string;
+    amountDollars: number;
+    reason: string;
+    bookingId?: string | null;
+    friendUserId?: string | null;
+    manager?: EntityManager;
+    notifyEarned?: { amountDollars: number; reason: string };
+  }): Promise<void> {
+    const amount = roundMoney(opts.amountDollars);
+    if (amount === 0) return;
+    const users = opts.manager ? opts.manager.getRepository(UserEntity) : this.repo;
+    const ledger = opts.manager
+      ? opts.manager.getRepository(CreditLedgerEntity)
+      : this.creditLedger;
+    const user = await users.findOne({ where: { id: opts.userId } });
+    if (!user) throw new NotFoundException('User not found');
+    const next = roundMoney(parseCreditsBalance(user.creditsBalance) + amount);
+    user.creditsBalance = String(next);
+    await users.save(user);
+    await ledger.save(
+      ledger.create({
+        userId: opts.userId,
+        amount: String(amount),
+        reason: opts.reason,
+        bookingId: opts.bookingId ?? null,
+        friendUserId: opts.friendUserId ?? null,
+      }),
+    );
+    if (opts.notifyEarned && amount > 0) {
+      this.notifications.creditEarned(opts.userId, {
+        amountDollars: opts.notifyEarned.amountDollars,
+        reason: opts.notifyEarned.reason,
+      });
+    }
   }
 
   async applyReferralCode(applicantUserId: string, code: string) {
     const applicant = await this.requireById(applicantUserId);
-    const normalized = code.trim().toUpperCase();
-    const referrer = await this.repo.findOne({ where: { referralCode: normalized } });
-    if (!referrer || referrer.id === applicant.id) {
+    const normalized = normalizeReferralCode(code);
+    if (!normalized) {
       return { ok: false, message: 'Invalid referral code' };
     }
-    const SIGNUP_BONUS = 25;
-    await this.addCredits(applicant.id, SIGNUP_BONUS);
-    await this.addCredits(referrer.id, SIGNUP_BONUS);
+    const referrer = await this.repo.findOne({ where: { referralCode: normalized } });
+    const eligibility = evaluateApplyReferral({
+      applicantId: applicant.id,
+      referrerId: referrer?.id ?? null,
+      alreadyReferred: !!applicant.referredByUserId,
+      nowMs: Date.now(),
+      accountCreatedMs: applicant.createdAt?.getTime?.() ?? Date.now(),
+      hasAnyBooking: await this.guestHasAnyBooking(applicant.id),
+    });
+    if (!eligibility.ok) {
+      return { ok: false, message: eligibility.message };
+    }
+    applicant.referredByUserId = referrer!.id;
+    applicant.referralAppliedAt = new Date();
+    await this.repo.save(applicant);
+    await this.creditAdjustment({
+      userId: applicant.id,
+      amountDollars: REFERRAL_SIGNUP_BONUS_DOLLARS,
+      reason: CREDIT_REASON.REFERRAL_SIGNUP,
+      friendUserId: referrer!.id,
+      notifyEarned: {
+        amountDollars: REFERRAL_SIGNUP_BONUS_DOLLARS,
+        reason: 'Welcome bonus for joining with a friend’s code',
+      },
+    });
     return { ok: true };
+  }
+
+  async applyReferralCodeIfPresent(userId: string, code?: string | null) {
+    const trimmed = code?.trim();
+    if (!trimmed) return;
+    await this.applyReferralCode(userId, trimmed);
+  }
+
+  applyTravelCreditToPricing(
+    guest: UserEntity,
+    pricing: Record<string, unknown>,
+    body: Record<string, unknown>,
+  ): Record<string, unknown> {
+    const useTravelCredit = body.useTravelCredit === true;
+    const creditsToApply =
+      body.creditsToApply != null ? Number(body.creditsToApply) : undefined;
+    const { applied, pricingPatch } = computeTravelCreditApplication({
+      creditsBalance: parseCreditsBalance(guest.creditsBalance),
+      pricing,
+      useTravelCredit,
+      creditsToApply,
+    });
+    if (applied <= 0) return pricing;
+    return { ...pricing, ...pricingPatch };
+  }
+
+  async deductTravelCreditForBooking(
+    manager: EntityManager,
+    guestId: string,
+    bookingId: string,
+    pricing: Record<string, unknown>,
+  ): Promise<void> {
+    const applied = Number(pricing.travelCreditApplied ?? 0);
+    if (!Number.isFinite(applied) || applied <= 0) return;
+    await this.creditAdjustment({
+      userId: guestId,
+      amountDollars: -applied,
+      reason: CREDIT_REASON.CHECKOUT_APPLIED,
+      bookingId,
+      manager,
+    });
+  }
+
+  async refundTravelCreditForCancelledBooking(booking: BookingEntity): Promise<void> {
+    const pricing = (booking.pricing || {}) as Record<string, unknown>;
+    const applied = Number(pricing.travelCreditApplied ?? 0);
+    if (!Number.isFinite(applied) || applied <= 0) return;
+    const existing = await this.creditLedger.findOne({
+      where: {
+        userId: booking.guestUserId,
+        bookingId: booking.id,
+        reason: CREDIT_REASON.CHECKOUT_REFUND,
+      },
+    });
+    if (existing) return;
+    await this.creditAdjustment({
+      userId: booking.guestUserId,
+      amountDollars: applied,
+      reason: CREDIT_REASON.CHECKOUT_REFUND,
+      bookingId: booking.id,
+    });
+  }
+
+  async onGuestTripCompleted(booking: BookingEntity): Promise<void> {
+    const guest = await this.repo.findOne({ where: { id: booking.guestUserId } });
+    if (!guest?.referredByUserId) return;
+    const completedCount = await this.bookings.count({
+      where: { guestUserId: guest.id, status: 'completed' },
+    });
+    const existingReferrerAward = await this.creditLedger.findOne({
+      where: {
+        userId: guest.referredByUserId,
+        friendUserId: guest.id,
+        reason: CREDIT_REASON.REFERRAL_FRIEND_TRIP,
+      },
+    });
+    const decision = firstTripCompletedReferrerAward({
+      guestCompletedTripCount: completedCount,
+      guestReferredByUserId: guest.referredByUserId,
+      existingReferrerAwardForFriend: !!existingReferrerAward,
+    });
+    if (!decision.awardReferrer || !decision.referrerId) return;
+    await this.creditAdjustment({
+      userId: decision.referrerId,
+      amountDollars: decision.amount,
+      reason: CREDIT_REASON.REFERRAL_FRIEND_TRIP,
+      bookingId: booking.id,
+      friendUserId: guest.id,
+      notifyEarned: {
+        amountDollars: decision.amount,
+        reason: 'Your friend completed their first trip',
+      },
+    });
   }
 
   async getReferralSummary(userId: string) {
     const user = await this.requireById(userId);
+    const invited = await this.repo.find({
+      where: { referredByUserId: userId },
+      order: { referralAppliedAt: 'ASC' },
+      select: ['id', 'firstName', 'lastName', 'referralAppliedAt', 'createdAt'],
+    });
+    const earnedRows = await this.creditLedger.find({
+      where: { userId, reason: CREDIT_REASON.REFERRAL_FRIEND_TRIP },
+    });
+    const earnedFriendIds = new Set(
+      earnedRows.map((r) => r.friendUserId).filter(Boolean) as string[],
+    );
+    const pendingFriendIds = invited
+      .map((u) => u.id)
+      .filter((id) => !earnedFriendIds.has(id));
+    const ledger = await this.creditLedger.find({
+      where: { userId },
+      order: { createdAt: 'DESC' },
+      take: 50,
+    });
     return {
       referralCode: user.referralCode,
       creditsBalance: user.creditsBalance,
+      stats: {
+        invitedCount: invited.length,
+        earnedCount: earnedFriendIds.size,
+        pendingCount: pendingFriendIds.length,
+        earnedDollars: roundMoney(
+          earnedRows.reduce((sum, row) => sum + parseCreditsBalance(row.amount), 0),
+        ),
+      },
+      invites: invited.map((friend) => ({
+        userId: friend.id,
+        name: [friend.firstName, friend.lastName].filter(Boolean).join(' ').trim() || 'Guest',
+        appliedAt: friend.referralAppliedAt?.toISOString?.() ?? null,
+        status: earnedFriendIds.has(friend.id) ? 'earned' : 'pending',
+      })),
+      ledger: ledger.map((row) => ({
+        id: row.id,
+        amount: row.amount,
+        reason: row.reason,
+        bookingId: row.bookingId,
+        friendUserId: row.friendUserId,
+        createdAt: row.createdAt?.toISOString?.() ?? row.createdAt,
+      })),
     };
   }
 
@@ -485,6 +699,8 @@ export class UsersService {
     user.avatarUrl = null;
     user.referralCode = `D${idCompact}`.slice(0, 16);
     user.creditsBalance = '0';
+    user.referredByUserId = null;
+    user.referralAppliedAt = null;
     user.notificationSettings = {
       textNotif: false,
       emailNotif: false,

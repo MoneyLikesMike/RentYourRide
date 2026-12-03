@@ -19,6 +19,8 @@ export class ReferralsController {
 
   @Post('apply-code')
   async apply(@ReqUser() user: UserEntity, @Body() body: { code: string }) {
-    return this.users.applyReferralCode(user.id, body.code ?? '');
+    const result = await this.users.applyReferralCode(user.id, body.code ?? '');
+    if (!result.ok) return result;
+    return this.users.getReferralSummary(user.id);
   }
 }

@@ -8,9 +8,17 @@ export class ArticlesPublicController {
   constructor(private readonly articles: ArticlesService) {}
 
   @Get()
-  list(@Query('limit') limit?: string) {
+  list(
+    @Query('limit') limit?: string,
+    @Query('category') category?: string,
+    @Query('topic') topic?: string,
+  ) {
     const parsed = Number(limit);
-    return this.articles.listPublished(Number.isFinite(parsed) ? parsed : 12);
+    return this.articles.listPublished(
+      Number.isFinite(parsed) ? parsed : 12,
+      category,
+      topic,
+    );
   }
 
   @Get(':slug')

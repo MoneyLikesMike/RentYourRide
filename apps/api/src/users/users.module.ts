@@ -7,6 +7,7 @@ import { FavoriteEntity } from '../entities/favorite.entity';
 import { RefreshTokenEntity } from '../entities/refresh-token.entity';
 import { PasswordResetTokenEntity } from '../entities/password-reset-token.entity';
 import { EmailVerificationTokenEntity } from '../entities/email-verification-token.entity';
+import { CreditLedgerEntity } from '../entities/credit-ledger.entity';
 import { UsersService } from './users.service';
 import { UsersController } from './users.controller';
 import { AccountDeletionScheduler } from './account-deletion.scheduler';
@@ -24,6 +25,7 @@ import { DiditModule } from '../didit/didit.module';
       RefreshTokenEntity,
       PasswordResetTokenEntity,
       EmailVerificationTokenEntity,
+      CreditLedgerEntity,
     ]),
     forwardRef(() => DiditModule),
   ],

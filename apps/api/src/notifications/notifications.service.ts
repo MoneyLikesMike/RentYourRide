@@ -786,6 +786,99 @@ export class NotificationsService {
     );
   }
 
+  paymentMethodRemoved(
+    userId: string,
+    card?: {
+      brand?: string;
+      last4?: string;
+      newDefaultBrand?: string | null;
+      newDefaultLast4?: string | null;
+    },
+  ): void {
+    this.run(
+      (async () => {
+        const user = await this.users.findOne({ where: { id: userId } });
+        if (!user) return;
+        const brand = card?.brand ?? 'Card';
+        const last4 = card?.last4 ? ` •••• ${card.last4}` : '';
+        const label = `${brand}${last4}`;
+        const sms = SmsCopy.paymentMethodRemoved(label);
+        await this.notifyUser(user, {
+          sms,
+          push: { body: sms, data: { type: 'paymentMethodRemoved' } },
+        });
+        try {
+          await this.inApp.insert({
+            userId,
+            type: 'paymentMethodRemoved',
+            title: 'Card removed',
+            body: sms.replace(/^Rent Your Ride:\s*/, ''),
+            bookingId: null,
+            listingId: null,
+            dedupeKey: `paymentMethodRemoved:${userId}:${brand}:${card?.last4 ?? ''}:${Date.now()}`,
+            readAt: null,
+          });
+        } catch (err) {
+          if (!isUniqueViolation(err)) throw err;
+        }
+      })(),
+    );
+  }
+
+  /** Guest charged on fallback default after the trip card failed. */
+  paymentFallbackUsed(userId: string, card?: { brand?: string; last4?: string }): void {
+    this.run(
+      (async () => {
+        const user = await this.users.findOne({ where: { id: userId } });
+        if (!user) return;
+        const brand = card?.brand ?? 'Card';
+        const last4 = card?.last4 ? ` •••• ${card.last4}` : '';
+        const sms = SmsCopy.paymentFallbackUsed(`${brand}${last4}`);
+        await this.notifyUser(user, {
+          sms,
+          push: { body: sms, data: { type: 'paymentFallbackUsed' } },
+        });
+      })(),
+    );
+  }
+
+  creditEarned(
+    userId: string,
+    opts: { amountDollars: number; reason?: string },
+  ): void {
+    this.run(
+      (async () => {
+        const user = await this.users.findOne({ where: { id: userId } });
+        if (!user) return;
+        const amountLabel = `$${Number(opts.amountDollars).toFixed(2)}`;
+        const sms = SmsCopy.creditEarned(amountLabel);
+        await this.notifyUser(user, {
+          sms,
+          push: {
+            body: sms,
+            data: { type: 'creditEarned', amount: String(opts.amountDollars) },
+          },
+        });
+        try {
+          await this.inApp.insert({
+            userId,
+            type: 'creditEarned',
+            title: 'Travel credit earned',
+            body: opts.reason
+              ? `${amountLabel} — ${opts.reason}`
+              : `You earned ${amountLabel} travel credit.`,
+            bookingId: null,
+            listingId: null,
+            dedupeKey: `creditEarned:${userId}:${opts.amountDollars}:${Date.now()}`,
+            readAt: null,
+          });
+        } catch (err) {
+          if (!isUniqueViolation(err)) throw err;
+        }
+      })(),
+    );
+  }
+
   /** Public marketing / customer website origin (no trailing slash). */
   private webOrigin(): string {
     return publicWebOrigin({
