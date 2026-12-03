@@ -2,13 +2,32 @@ import { StyleSheet, Text, View } from 'react-native';
 import PayoutsReadyArt from '../../components/illustrations/PayoutsReadyArt';
 import Button from '../../components/ui/Button';
 import Chip from '../../components/ui/Chip';
+import ScreenHeader from '../../components/ui/ScreenHeader';
 import { fonts, useThemeColors } from '../../constants/theme';
+import { hostListListings } from '../../services/listingsApi';
+import { navigateToVehicleDetailFromRoot } from '../../utils/navigateRootStack';
 
 export default function HostPayoutReadyScreen({ navigation, route }) {
   const colors = useThemeColors();
   const last4 = route.params?.last4 || '6789';
+  const inListing = route.params?.inListing === true;
+
+  const preview = async () => {
+    try {
+      const rows = await hostListListings();
+      const listing = (Array.isArray(rows) ? rows : []).find((item) => item?.id === route.params?.listingId)
+        || (Array.isArray(rows) ? rows : []).find((item) => item?.id);
+      if (listing) {
+        navigateToVehicleDetailFromRoot(navigation, listing);
+        return;
+      }
+    } catch { /* Leave the ready screen either way. */ }
+    navigation.goBack();
+  };
+
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScreenHeader icon="close" onBack={() => navigation.goBack()} accessibilityLabel="Close" />
       <View style={styles.body}>
         <PayoutsReadyArt />
         <Text style={[styles.title, { color: colors.text }]}>Payouts are set up</Text>
@@ -21,7 +40,7 @@ export default function HostPayoutReadyScreen({ navigation, route }) {
         </View>
       </View>
       <View style={styles.footer}>
-        <Button label="Done" onPress={() => navigation.goBack()} />
+        <Button label={inListing ? 'Preview your listing' : 'Done'} onPress={inListing ? preview : () => navigation.goBack()} />
       </View>
     </View>
   );
@@ -29,7 +48,7 @@ export default function HostPayoutReadyScreen({ navigation, route }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  body: { flex: 1, paddingHorizontal: 20, paddingTop: 48, gap: 16, alignItems: 'center' },
+  body: { flex: 1, paddingHorizontal: 20, gap: 16, alignItems: 'center' },
   title: { fontFamily: fonts.display, fontSize: 32, textAlign: 'center' },
   copy: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 22, textAlign: 'center' },
   chips: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', justifyContent: 'center' },

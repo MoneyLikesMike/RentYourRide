@@ -4,7 +4,7 @@ import { useThemeColors } from '../../constants/theme';
 import { payoutRequirements } from '../../services/payoutsApi';
 
 /** Opens the form, the ready screen, or the Stripe follow-up. Express hosts never see the form. */
-export default function HostPayoutStartScreen({ navigation }) {
+export default function HostPayoutStartScreen({ navigation, route }) {
   const colors = useThemeColors();
   const [failed, setFailed] = useState(false);
 
@@ -22,7 +22,7 @@ export default function HostPayoutStartScreen({ navigation }) {
             deadline: body.deadline,
           });
         } else {
-          navigation.replace('HostPayoutReadyScreen', { last4: body.bankLast4 });
+          navigation.replace('HostPayoutReadyScreen', { last4: body.bankLast4, inListing: route.params?.inListing === true, listingId: route.params?.listingId });
         }
         return;
       }
@@ -36,15 +36,18 @@ export default function HostPayoutStartScreen({ navigation }) {
         return;
       }
       if (body?.bankLast4 || body?.payoutsEnabled) {
-        navigation.replace('HostPayoutReadyScreen', { last4: body.bankLast4 });
+        navigation.replace('HostPayoutReadyScreen', { last4: body.bankLast4, inListing: route.params?.inListing === true, listingId: route.params?.listingId });
         return;
       }
-      navigation.replace('HostPayoutDetailsScreen');
+      navigation.replace('HostPayoutDetailsScreen', {
+        inListing: route.params?.inListing === true,
+        listingId: route.params?.listingId,
+      });
     }).catch(() => {
       if (live) setFailed(true);
     });
     return () => { live = false; };
-  }, [navigation]);
+  }, [navigation, route.params?.inListing, route.params?.listingId]);
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>

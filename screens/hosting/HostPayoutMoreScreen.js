@@ -15,18 +15,28 @@ function deadlineLabel(unix) {
   return date.toLocaleDateString('en-CA', { month: 'short', day: 'numeric' });
 }
 
+export const DEV_PAYOUT_ROWS = [
+  { key: 'id', label: 'Photo of your ID', status: 'needed', kind: 'document' },
+  { key: 'address', label: 'Proof of address', status: 'needed', kind: 'address' },
+  { key: 'sin', label: 'Social Insurance Number', status: 'needed', kind: 'sin' },
+  { key: 'liveness', label: 'A quick identity check', status: 'needed', kind: 'stripe', field: 'individual.verification.proof_of_liveness' },
+];
+
 export default function HostPayoutMoreScreen({ navigation, route }) {
   const colors = useThemeColors();
-  const [loaded, setLoaded] = useState(route.params || {});
+  const preview = route.params?.preview === true || route.params?.preview === '1';
+  const [loaded, setLoaded] = useState(preview ? { rows: DEV_PAYOUT_ROWS, updateUrl: 'https://connect.stripe.com' } : (route.params || {}));
   const rows = loaded.rows || [];
   const updateUrl = loaded.updateUrl;
   const paused = loaded.payoutsPaused === true;
   const due = deadlineLabel(loaded.deadline);
   useFocusEffect(useCallback(() => {
+    if (preview) return undefined;
     payoutRequirements().then((body) => {
       if (body) setLoaded(body);
     }).catch(() => {});
-  }, []));
+    return undefined;
+  }, [preview]));
   const [sin, setSin] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);

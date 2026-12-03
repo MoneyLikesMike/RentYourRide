@@ -254,6 +254,13 @@ export default function AppNavigator() {
           });
           return;
         }
+        if (typeof __DEV__ !== 'undefined' && __DEV__ && path.endsWith('/dev-payout-more')) {
+          navigationRef.navigate('GetPaidStack', {
+            screen: 'HostPayoutMoreScreen',
+            params: { preview: '1' },
+          });
+          return;
+        }
         if (typeof __DEV__ !== 'undefined' && __DEV__ && path.endsWith('/dev-ui-kit')) {
           navigationRef.navigate('RedesignUiKit', {
             scene: parsed.searchParams.get('scene') || undefined,

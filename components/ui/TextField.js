@@ -24,6 +24,7 @@ export default function TextField({
   onSubmitEditing,
   inputRef,
   editable = true,
+  onPress,
   onFocus,
   onBlur,
   ...rest
@@ -40,7 +41,7 @@ export default function TextField({
   return (
     <View>
       <Pressable
-        onPress={() => innerRef.current?.focus()}
+        onPress={() => (onPress ? onPress() : innerRef.current?.focus())}
         style={[
           styles.box,
           {

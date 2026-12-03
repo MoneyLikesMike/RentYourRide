@@ -3,18 +3,17 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Button from '../../components/ui/Button';
 import ChoiceChips from '../../components/ui/ChoiceChips';
 import { HostingScroll } from '../../components/ui/HostingScroll';
-import ScreenHeader from '../../components/ui/ScreenHeader';
 import TextField from '../../components/ui/TextField';
-import { fonts, useThemeColors } from '../../constants/theme';
+import { fonts, palette, useThemeColors } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
 import { hostListListings } from '../../services/listingsApi';
 import { navigateToVehicleDetailFromRoot } from '../../utils/navigateRootStack';
+import { DobField, LockIcon, PayoutHeader, ProvinceField, SecuredByStripe } from './payoutFields';
 
-const PROVINCES = ['AB', 'BC', 'MB', 'NB', 'NL', 'NS', 'NT', 'NU', 'ON', 'PE', 'QC', 'SK', 'YT'];
-
-export default function HostPayoutDetailsScreen({ navigation }) {
+export default function HostPayoutDetailsScreen({ navigation, route }) {
   const colors = useThemeColors();
   const { user } = useAuth();
+  const inListing = route.params?.inListing === true;
   const [businessType, setBusinessType] = useState('individual');
   const [firstName, setFirstName] = useState(user?.firstName || '');
   const [lastName, setLastName] = useState(user?.lastName || '');
@@ -40,7 +39,7 @@ export default function HostPayoutDetailsScreen({ navigation }) {
     lastName: lastName.trim(),
     email: email.trim(),
     phone: phone.trim(),
-    dateOfBirth: dateOfBirth.trim(),
+    dateOfBirth,
     addressLine1: addressLine1.trim(),
     addressLine2: addressLine2.trim(),
     city: city.trim(),
@@ -62,40 +61,54 @@ export default function HostPayoutDetailsScreen({ navigation }) {
     && draft.addressLine1 && draft.city && draft.region && draft.postalCode
     && (businessType === 'individual' || (draft.companyName && draft.roleTitle));
 
+  const later = async () => {
+    try {
+      const rows = await hostListListings();
+      const listing = (Array.isArray(rows) ? rows : []).find((item) => item?.id === route.params?.listingId)
+        || (Array.isArray(rows) ? rows : []).find((item) => item?.id);
+      if (listing) {
+        navigateToVehicleDetailFromRoot(navigation, listing);
+        return;
+      }
+    } catch { /* Preview still leaves this form. */ }
+    navigation.goBack();
+  };
+
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <ScreenHeader title="Your details" onBack={() => navigation.goBack()} />
+      <PayoutHeader navigation={navigation} inListing={inListing} title="Your details" />
       <HostingScroll contentContainerStyle={styles.scroll}>
         <Text style={[styles.title, { color: colors.text }]}>Where should we send your earnings?</Text>
         <Text style={[styles.body, { color: colors.textSecondary }]}>Rent Your Ride pays hosts through Stripe. By law, Stripe needs to confirm who you are before it can send money.</Text>
-        <Text style={[styles.body, { color: colors.textSecondary }]}>Secured by Stripe</Text>
+        <SecuredByStripe />
+        <Text style={[styles.section, { color: colors.text }]}>Account type</Text>
         <ChoiceChips
           options={[{ key: 'individual', label: 'Individual' }, { key: 'company', label: 'Business' }]}
           value={businessType}
           onChange={setBusinessType}
         />
-        <TextField label="Legal first name" value={firstName} onChangeText={setFirstName} helper="Exactly as on your ID" />
-        <TextField label="Legal last name" value={lastName} onChangeText={setLastName} />
-        <TextField label="Date of birth" value={dateOfBirth} onChangeText={setDateOfBirth} placeholder="YYYY-MM-DD" />
+        <Text style={[styles.section, { color: colors.text }]}>About you</Text>
+        <Text style={[styles.body, { color: colors.textSecondary }]}>Use your legal name, exactly as on your ID.</Text>
+        <View style={styles.pair}>
+          <View style={styles.half}><TextField label="First name" value={firstName} onChangeText={setFirstName} /></View>
+          <View style={styles.half}><TextField label="Last name" value={lastName} onChangeText={setLastName} /></View>
+        </View>
+        <DobField value={dateOfBirth} onChange={setDateOfBirth} />
         <TextField label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
         <TextField label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-        <TextField label="Street" value={addressLine1} onChangeText={setAddressLine1} />
-        <TextField label="Apartment" value={addressLine2} onChangeText={setAddressLine2} />
-        <TextField label="City" value={city} onChangeText={setCity} />
-        <Text style={[styles.body, { color: colors.textSecondary }]}>Province</Text>
-        <View style={styles.provinces}>
-          {PROVINCES.map((code) => (
-            <Pressable key={code} onPress={() => setRegion(code)} style={[styles.province, { backgroundColor: region === code ? colors.dark : colors.fill }]}>
-              <Text style={{ color: region === code ? colors.onDark : colors.text, fontFamily: fonts.heavy }}>{code}</Text>
-            </Pressable>
-          ))}
+        <Text style={[styles.section, { color: colors.text }]}>Home address</Text>
+        <TextField label="Street address" value={addressLine1} onChangeText={setAddressLine1} />
+        <TextField label="Apartment, suite (optional)" value={addressLine2} onChangeText={setAddressLine2} />
+        <View style={styles.pair}>
+          <View style={styles.half}><TextField label="City" value={city} onChangeText={setCity} /></View>
+          <ProvinceField value={region} onChange={setRegion} />
         </View>
         <TextField label="Postal code" value={postalCode} onChangeText={setPostalCode} autoCapitalize="characters" />
         {businessType === 'company' ? (
           <>
             <TextField label="Legal business name" value={companyName} onChangeText={setCompanyName} />
             <TextField label="Business number" value={businessNumber} onChangeText={setBusinessNumber} />
-            <Text style={[styles.title, { color: colors.text }]}>Your role</Text>
+            <Text style={[styles.section, { color: colors.text }]}>Your role</Text>
             <TextField label="Title" value={roleTitle} onChangeText={setRoleTitle} />
             <Pressable onPress={() => setOwner((value) => !value)}><Text style={[styles.body, { color: colors.text }]}>{owner ? '✓' : '○'} I own 25% or more</Text></Pressable>
             {owner ? <TextField label="Ownership %" value={ownershipPercent} onChangeText={setOwnershipPercent} keyboardType="number-pad" /> : null}
@@ -103,23 +116,20 @@ export default function HostPayoutDetailsScreen({ navigation }) {
             <Pressable onPress={() => setExecutive((value) => !value)}><Text style={[styles.body, { color: colors.text }]}>{executive ? '✓' : '○'} I'm an executive</Text></Pressable>
           </>
         ) : null}
-        <TextField label="Industry" value="Car rental (peer to peer)" editable={false} />
-        <TextField label="What you do" value="Renting my vehicle to guests on Rent Your Ride" editable={false} />
+        <Text style={[styles.section, { color: colors.text }]}>Your hosting</Text>
+        <TextField label="Industry" value="Car rental (peer to peer)" editable={false} trailing={<LockIcon />} />
+        <TextField label="What you do" value="Renting my vehicle to guests on Rent Your Ride" editable={false} trailing={<LockIcon />} />
         <Text style={[styles.body, { color: colors.textSecondary }]}>Stripe may also ask for your Social Insurance Number or a photo of your ID later.</Text>
       </HostingScroll>
       <View style={styles.footer}>
-        <Button label="Continue to bank details" disabled={!ready} onPress={() => navigation.navigate('HostPayoutBankScreen', { draft })} />
-        <Button label="I'll do this later" variant="secondary" onPress={async () => {
-          try {
-            const rows = await hostListListings();
-            const listing = (Array.isArray(rows) ? rows : []).find((item) => item?.id);
-            if (listing) {
-              navigateToVehicleDetailFromRoot(navigation, listing);
-              return;
-            }
-          } catch { /* Preview still leaves this form. */ }
-          navigation.goBack();
-        }} />
+        <Button
+          label="Continue to bank details"
+          disabled={!ready}
+          onPress={() => navigation.navigate('HostPayoutBankScreen', { draft, inListing, listingId: route.params?.listingId })}
+        />
+        <Pressable accessibilityRole="button" onPress={later} style={styles.later}>
+          <Text style={styles.laterText}>I'll do this later</Text>
+        </Pressable>
       </View>
     </View>
   );
@@ -128,9 +138,12 @@ export default function HostPayoutDetailsScreen({ navigation }) {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   scroll: { paddingHorizontal: 20, paddingBottom: 24, gap: 12 },
-  footer: { padding: 20, gap: 10 },
+  footer: { padding: 20, gap: 8 },
   title: { fontFamily: fonts.display, fontSize: 28, lineHeight: 34 },
+  section: { fontFamily: fonts.heavy, fontSize: 16, marginTop: 4 },
   body: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 21 },
-  provinces: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  province: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
+  pair: { flexDirection: 'row', gap: 10 },
+  half: { flex: 1 },
+  later: { alignItems: 'center', paddingVertical: 8 },
+  laterText: { fontFamily: fonts.heavy, fontSize: 15, color: palette.teal },
 });

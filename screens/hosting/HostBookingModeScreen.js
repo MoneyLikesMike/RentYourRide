@@ -34,7 +34,13 @@ export default function HostBookingModeScreen({ navigation, route }) {
         <Button
           label="Continue"
           loading={saving}
-          onPress={async () => { await saveStep(patch, { screen: 'HostBookingModeScreen' }); }}
+          onPress={async () => {
+            const ok = await saveStep(patch, { screen: 'HostBookingModeScreen' });
+            if (!ok) return;
+            const parent = navigation.getParent?.();
+            const params = { inListing: true, listingId: listing?.id };
+            if (parent?.navigate) parent.navigate('GetPaidStack', { screen: 'GetPaidLandingScreen', params });
+          }}
         />
       )}
     >
