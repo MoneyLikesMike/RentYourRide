@@ -28,7 +28,25 @@ Stripe’s response:
 
 Nothing is currently due. Payouts stay off while Stripe finishes that verification. The website has no public host page, so the URL is `https://rentyourride.ca` until the host’s first listing is published, then `https://rentyourride.ca/find-your-car/<id>`. Individuals are titled Owner. A business uses the title from Your role.
 
-A business Custom account was created the same morning with the 13a role (title Owner, 100% owner, director and executive) and the Canadian test bank. Stripe created one person with that relationship, and `relationship.representative` stayed false. `payouts_enabled` is false. `requirements.currently_due`:
+Checked again the same morning, once verification had finished:
+
+- `requirements.currently_due`: empty
+- `requirements.eventually_due`: empty
+- `requirements.past_due`: empty
+- `requirements.pending_verification`: empty
+- `requirements.disabled_reason`: none
+- `payouts_enabled`: true
+
+The host person is now the representative (`relationship.representative` true) and `business_profile.support_phone` is their phone. A new business test account with those fields, the 13a details and the Canadian test bank came back with:
+
+- `requirements.currently_due`: empty
+- `requirements.eventually_due`: empty
+- `requirements.past_due`: empty
+- `requirements.pending_verification`: the company document, proof of registration, and the representative’s ID, extra document and liveness check
+- `requirements.disabled_reason`: `requirements.pending_verification`
+- `payouts_enabled`: false
+
+The earlier business account, before the representative flag, had `relationship.representative` false. Stripe created one person with that relationship. `payouts_enabled` was false. `requirements.currently_due`:
 
 - `business_profile.support_phone`
 - `representative.address.city`
@@ -43,12 +61,3 @@ A business Custom account was created the same morning with the 13a role (title 
 - `representative.last_name`
 - `representative.phone`
 - `representative.relationship.title`
-
-Checked again the same morning, once verification had finished:
-
-- `requirements.currently_due`: empty
-- `requirements.eventually_due`: empty
-- `requirements.past_due`: empty
-- `requirements.pending_verification`: empty
-- `requirements.disabled_reason`: none
-- `payouts_enabled`: true
