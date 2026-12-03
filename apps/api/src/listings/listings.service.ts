@@ -468,7 +468,7 @@ export class ListingsService {
     if (isLocalMediaUri(uri)) {
       throw new BadRequestException('Upload the video before saving it.');
     }
-    return { ...video, uri, muted: true };
+    return { uri, durationSec: video.durationSec ?? null, muted: true as const };
   }
 
   async ensureHost(user: UserEntity) {
