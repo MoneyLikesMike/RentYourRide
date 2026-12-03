@@ -35,6 +35,23 @@ function zoneOffsetMinutes(ms, tz) {
   return (dst ? -5 : -6) * 60;
 }
 
+export function deviceTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Winnipeg';
+  } catch {
+    return 'America/Winnipeg';
+  }
+}
+
+const ZONE_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Calendar day of an instant in a named zone. Hermes ignores Intl timeZone, so the offset is applied by hand. */
+export function formatZoneDate(ms, tz) {
+  const zone = tz || deviceTimeZone();
+  const shifted = new Date(ms + zoneOffsetMinutes(ms, zone) * 60 * 1000);
+  return `${ZONE_MONTHS[shifted.getUTCMonth()]} ${shifted.getUTCDate()}`;
+}
+
 function zonedParts(ms, tz) {
   const shifted = new Date(ms + zoneOffsetMinutes(ms, tz) * 60 * 1000);
   return {

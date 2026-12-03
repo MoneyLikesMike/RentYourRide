@@ -7,13 +7,13 @@ import Button from '../../components/ui/Button';
 import { HostingScroll } from '../../components/ui/HostingScroll';
 import ScreenHeader from '../../components/ui/ScreenHeader';
 import TextField from '../../components/ui/TextField';
-import { fonts, palette, useThemeColors } from '../../constants/theme';
+import { fonts, palette, radius, shadow, useThemeColors } from '../../constants/theme';
+import { deviceTimeZone, formatZoneDate } from '../../utils/guestPickupTimes';
 import { payoutRequirements, payoutsSummary, submitPayoutDocument, submitPayoutSin } from '../../services/payoutsApi';
 
 function deadlineLabel(unix) {
   if (!unix) return '';
-  const date = new Date(unix * 1000);
-  return date.toLocaleDateString('en-CA', { month: 'short', day: 'numeric' });
+  return formatZoneDate(unix * 1000, deviceTimeZone());
 }
 
 function money(amount) {
@@ -25,7 +25,7 @@ function money(amount) {
 export const DEV_PAYOUT_ROWS = [
   { key: 'id', label: 'Photo of your ID', detail: "Driver's licence, passport or provincial ID. Front and back.", status: 'needed', kind: 'document' },
   { key: 'address', label: 'Proof of address', detail: 'A bill or statement with your name and home address.', status: 'needed', kind: 'address' },
-  { key: 'sin', label: 'Social Insurance Number', detail: 'Sent straight to Stripe. Rent Your Ride never stores it.', status: 'needed', kind: 'sin' },
+  { key: 'sin', label: 'Social Insurance Number', status: 'needed', kind: 'sin' },
   { key: 'liveness', label: 'A quick identity check', detail: 'Stripe confirms it is you.', status: 'needed', kind: 'stripe', field: 'individual.verification.proof_of_liveness' },
 ];
 
@@ -38,11 +38,12 @@ const ICONS = {
 
 export default function HostPayoutMoreScreen({ navigation, route }) {
   const colors = useThemeColors();
+  const night = colors.background === palette.nightRoad;
   const preview = route.params?.preview === true || route.params?.preview === '1';
   const [loaded, setLoaded] = useState(preview ? {
     rows: DEV_PAYOUT_ROWS,
     updateUrl: 'https://connect.stripe.com',
-    deadline: Math.floor(Date.UTC(2026, 11, 16) / 1000),
+    deadline: Math.floor(Date.UTC(2026, 11, 16, 18) / 1000),
     pendingAmount: 160.5,
   } : (route.params || {}));
   const rows = loaded.rows || [];
@@ -115,7 +116,7 @@ export default function HostPayoutMoreScreen({ navigation, route }) {
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
           To keep sending your payouts, Stripe needs to confirm your identity. It takes about 2 minutes.
         </Text>
-        <View style={[styles.card, { backgroundColor: colors.surface }]}>
+        <View style={[styles.card, { backgroundColor: colors.surface }, night ? null : { ...shadow.card, borderWidth: 1, borderColor: colors.separator }]}>
           {rows.map((row) => {
             const done = row.status === 'done' || doneKeys[row.key];
             return (
@@ -126,7 +127,7 @@ export default function HostPayoutMoreScreen({ navigation, route }) {
                   </View>
                   <View style={styles.copy}>
                     <Text style={[styles.label, { color: colors.text }]}>{row.label}</Text>
-                    {row.detail ? <Text style={[styles.detail, { color: colors.textSecondary }]}>{row.detail}</Text> : null}
+                    {row.detail && row.kind !== 'sin' ? <Text style={[styles.detail, { color: colors.textSecondary }]}>{row.detail}</Text> : null}
                   </View>
                   <View style={[styles.pill, { backgroundColor: done ? colors.tinted : colors.warningTint }]}>
                     <Text style={[styles.pillText, { color: done ? palette.deepTeal : palette.yellow }]}>
@@ -185,7 +186,7 @@ const styles = StyleSheet.create({
   scroll: { paddingHorizontal: 20, paddingBottom: 32, gap: 14 },
   title: { fontFamily: fonts.display, fontSize: 32, lineHeight: 38 },
   subtitle: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 22 },
-  card: { borderRadius: 20, padding: 14, gap: 16 },
+  card: { borderRadius: radius.card, padding: 14, gap: 16 },
   item: { gap: 10 },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   icon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },

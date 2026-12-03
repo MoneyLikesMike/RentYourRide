@@ -780,7 +780,7 @@ export class BookingsService {
     body?: Record<string, unknown>,
   ) {
     const pickup = Number(dates?.start);
-    const exposed = process.env.SMS_EXPOSE_CODE === '1' || process.env.SMS_EXPOSE_CODE === 'true';
+    const exposed = process.env.ALLOW_DEV_SHORTCUTS === '1' || process.env.ALLOW_DEV_SHORTCUTS === 'true';
     const minutes = Number(body?.devReplyMinutes);
     const windowMs = exposed && Number.isFinite(minutes) && minutes > 0 && minutes <= 180
       ? minutes * 60 * 1000
