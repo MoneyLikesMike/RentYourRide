@@ -19,6 +19,7 @@ export default function SwitchRow({
   detail,
   value,
   onValueChange,
+  switchLabel,
   children,
   iconSize = 'tile',
 }) {
@@ -58,7 +59,7 @@ export default function SwitchRow({
           ) : null}
         </View>
         <Switch
-          accessibilityLabel={title}
+          accessibilityLabel={switchLabel || title}
           value={value}
           onValueChange={onValueChange}
           trackColor={{ false: colors.separator, true: palette.teal }}
@@ -66,20 +67,17 @@ export default function SwitchRow({
         />
       </View>
       {children ? (
-        <View>
+        <Animated.View style={[styles.reveal, revealStyle]}>
           <View
-            style={styles.measure}
-            pointerEvents="none"
+            style={styles.revealInner}
             onLayout={(event) => {
-              measured.value = event.nativeEvent.layout.height;
+              const next = event.nativeEvent.layout.height;
+              if (next > 0) measured.value = next;
             }}
           >
             {children}
           </View>
-          <Animated.View style={[styles.reveal, revealStyle]}>
-            <View style={styles.revealInner}>{children}</View>
-          </Animated.View>
-        </View>
+        </Animated.View>
       ) : null}
     </View>
   );
@@ -120,12 +118,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 14,
     lineHeight: 18,
-  },
-  measure: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    opacity: 0,
   },
   reveal: {
     overflow: 'hidden',

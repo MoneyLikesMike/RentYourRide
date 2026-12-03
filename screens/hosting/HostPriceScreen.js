@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import Button from '../../components/ui/Button';
 import EarnLine from '../../components/ui/EarnLine';
-import { HostingScroll } from '../../components/ui/HostingScroll';
+import { HostingKeyboardBar, HostingScroll } from '../../components/ui/HostingScroll';
 import MoneyField from '../../components/ui/MoneyField';
 import SmartPriceArt from '../../components/illustrations/SmartPriceArt';
 import SwitchRow from '../../components/ui/SwitchRow';
@@ -35,12 +36,25 @@ export default function HostPriceScreen({ navigation, route }) {
   const [below, setBelow] = useState(saved?.belowPct || 10);
   const [minDaily, setMinDaily] = useState(saved?.minDaily ? money(saved.minDaily) : '');
   const [maxDaily, setMaxDaily] = useState(saved?.maxDaily ? money(saved.maxDaily) : '');
+  const [minDraft, setMinDraft] = useState(null);
+  const [maxDraft, setMaxDraft] = useState(null);
   const [daily, setDaily] = useState(money(listing?.pricePerDay || 59));
   const [km, setKm] = useState(String(listing?.dailyKm || '200').replace(/[^\d]/g, '') || '200');
   const [extraKm, setExtraKm] = useState(money(listing?.extras?.kmOverageFee ?? 0.25));
   const [weekly, setWeekly] = useState(money(listing?.weeklyDiscount || 10));
   const [monthly, setMonthly] = useState(money(listing?.monthlyDiscount || 10));
   const [suggestion, setSuggestion] = useState(null);
+  const minRef = useRef(null);
+  const maxRef = useRef(null);
+  const dailyRef = useRef(null);
+  const weeklyRef = useRef(null);
+  const monthlyRef = useRef(null);
+  const extraRef = useRef(null);
+
+  useFocusEffect(useCallback(() => {
+    const pct = saved?.belowPct;
+    if (pct === 5 || pct === 10 || pct === 15) setBelow(pct);
+  }, [saved?.belowPct]));
 
   useEffect(() => {
     const city = listing?.city || 'Winnipeg';
@@ -84,19 +98,20 @@ export default function HostPriceScreen({ navigation, route }) {
           detail={`Stays below the big rental agencies in ${listing?.city || 'Winnipeg'}`}
           value={smart}
           onValueChange={setSmart}
+          switchLabel="Smart pricing switch"
           icon={<Ionicons name="pricetag" size={22} color={palette.teal} />}
         >
           <SmartPriceArt you={low} chip={`${below}% below`} />
           <Text style={[styles.week, { color: colors.text }]}>{`Your price this week $${low} – $${high}`}</Text>
-          <Pressable accessibilityLabel="How it works" onPress={() => navigation.navigate('HostSmartPriceScreen', { below, suggestion })}>
+          <Pressable accessibilityLabel="How it works" onPress={() => navigation.navigate('HostSmartPriceScreen', { below, suggestion, minDaily: min, maxDaily: max })}>
             <Text style={styles.link}>How it works</Text>
           </Pressable>
-          <MoneyField label="Never below" value={minDaily || money(min)} onChangeText={setMinDaily} />
-          <MoneyField label="Never above" value={maxDaily || money(max)} onChangeText={setMaxDaily} />
+          <MoneyField label="Never below" value={minDraft ?? (minDaily || money(min))} onChangeText={(text) => { setMinDraft(text); setMinDaily(text); }} inputRef={minRef} accessoryID="price-min" />
+          <MoneyField label="Never above" value={maxDraft ?? (maxDaily || money(max))} onChangeText={(text) => { setMaxDraft(text); setMaxDaily(text); }} inputRef={maxRef} accessoryID="price-max" />
         </SwitchRow>
         {smart ? null : (
           <View style={styles.block}>
-            <MoneyField label="Daily price" value={daily} onChangeText={setDaily} />
+            <MoneyField label="Daily price" value={daily} onChangeText={setDaily} inputRef={dailyRef} accessoryID="price-daily" />
             <Text style={[styles.help, { color: colors.textSecondary }]}>
               {suggestion
                 ? `Similar rides in ${listing?.city || 'Winnipeg'}: $${suggestion.rydComparable.low} – $${suggestion.rydComparable.high} on Rent Your Ride, $${suggestion.rangeLow} – $${suggestion.rangeHigh} at rental agencies.`
@@ -106,16 +121,16 @@ export default function HostPriceScreen({ navigation, route }) {
         )}
         <Text style={[styles.section, { color: colors.text }]}>Longer trips cost less</Text>
         <Text style={[styles.help, { color: colors.textSecondary }]}>Weekly · 7+ days</Text>
-        {smart ? <Text style={[styles.read, { color: colors.text }]}>{`Smart · ${below}%`}</Text> : <MoneyField label="Weekly discount" value={weekly} onChangeText={setWeekly} suffix="%" />}
+        {smart ? <Text style={[styles.read, { color: colors.text }]}>{`Smart · ${below}%`}</Text> : <MoneyField label="Weekly discount" value={weekly} onChangeText={setWeekly} suffix="%" inputRef={weeklyRef} accessoryID="price-weekly" />}
         <Text style={[styles.help, { color: colors.textSecondary }]}>Monthly · 30+ days</Text>
-        {smart ? <Text style={[styles.read, { color: colors.text }]}>{`Smart · ${below}%`}</Text> : <MoneyField label="Monthly discount" value={monthly} onChangeText={setMonthly} suffix="%" />}
+        {smart ? <Text style={[styles.read, { color: colors.text }]}>{`Smart · ${below}%`}</Text> : <MoneyField label="Monthly discount" value={monthly} onChangeText={setMonthly} suffix="%" inputRef={monthlyRef} accessoryID="price-monthly" />}
         <Text style={[styles.section, { color: colors.text }]}>Kilometres</Text>
         <View style={styles.chips}>
           {KM.map((item) => (
             <Chip key={item} label={`${item} km`} selected={km === item} onPress={() => setKm(item)} />
           ))}
         </View>
-        <MoneyField label="Each extra kilometre" value={extraKm} onChangeText={setExtraKm} />
+        <MoneyField label="Each extra kilometre" value={extraKm} onChangeText={setExtraKm} inputRef={extraRef} accessoryID="price-extra" />
         <EarnLine
           guests={guestLow === guestHigh ? `$${money(guestLow)} / day` : `$${guestLow} – $${guestHigh} / day`}
           guestsDetail="Plus the 10% trip fee"
@@ -123,6 +138,12 @@ export default function HostPriceScreen({ navigation, route }) {
           earnDetail="After the 25% Rent Your Ride fee"
         />
       </HostingScroll>
+      <HostingKeyboardBar nativeID="price-min" onNext={() => maxRef.current?.focus()} />
+      <HostingKeyboardBar nativeID="price-max" onNext={() => (smart ? extraRef : dailyRef).current?.focus()} />
+      <HostingKeyboardBar nativeID="price-daily" onNext={() => weeklyRef.current?.focus()} />
+      <HostingKeyboardBar nativeID="price-weekly" onNext={() => monthlyRef.current?.focus()} />
+      <HostingKeyboardBar nativeID="price-monthly" onNext={() => extraRef.current?.focus()} />
+      <HostingKeyboardBar nativeID="price-extra" />
     </HostingStep>
   );
 }

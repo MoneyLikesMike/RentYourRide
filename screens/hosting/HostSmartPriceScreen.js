@@ -36,7 +36,12 @@ export default function HostSmartPriceScreen({ navigation, route }) {
           loading={saving}
           onPress={async () => {
             const ok = await saveStep({
-              smartPricing: { enabled: true, belowPct: below, minDaily: suggestion?.rangeLow ?? null, maxDaily: suggestion?.rangeHigh ?? null },
+              smartPricing: {
+                enabled: true,
+                belowPct: below,
+                minDaily: route.params?.minDaily ?? suggestion?.rangeLow ?? null,
+                maxDaily: route.params?.maxDaily ?? suggestion?.rangeHigh ?? null,
+              },
               weeklyDiscount: below,
               monthlyDiscount: below,
             }, { screen: 'HostSmartPriceScreen' });

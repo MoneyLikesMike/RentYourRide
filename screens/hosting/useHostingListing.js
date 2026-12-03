@@ -17,6 +17,7 @@ export function useHostingListing(route) {
     const local = listings.find((item) => item.id === id);
     if (local?.licensePlate || local?.vehicleData || local?.description || local?.photos?.length) {
       setRow(local);
+      setDraftListing({ ...local, serverListingId: local.id });
       return undefined;
     }
     let cancelled = false;

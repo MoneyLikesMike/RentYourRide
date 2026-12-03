@@ -1,5 +1,7 @@
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { useRef } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { fonts, radius, useThemeColors } from '../../constants/theme';
+import { useHostingFieldFocus } from './HostingScroll';
 
 /**
  * Capsule money field: a small label, "$", the amount, and an optional suffix.
@@ -11,30 +13,42 @@ export default function MoneyField({
   suffix,
   help,
   editable = true,
+  inputRef,
+  accessoryID,
 }) {
   const colors = useThemeColors();
+  const scrollField = useHostingFieldFocus();
+  const innerRef = useRef(null);
+  const setRef = (node) => {
+    innerRef.current = node;
+    if (typeof inputRef === 'function') inputRef(node);
+    else if (inputRef) inputRef.current = node;
+  };
 
   return (
     <View style={styles.wrap}>
-      <View style={[styles.field, { backgroundColor: colors.fill }]}>
+      <Pressable onPress={() => innerRef.current?.focus()} style={[styles.field, { backgroundColor: colors.fill }]}>
         {label ? (
           <Text style={[styles.label, { color: colors.textSecondary }]}>{label}</Text>
         ) : null}
         <View style={styles.amountRow}>
           <Text style={[styles.dollar, { color: colors.textSecondary }]}>$</Text>
           <TextInput
+            ref={setRef}
             accessibilityLabel={label || 'Amount'}
             value={value}
             onChangeText={onChangeText}
             editable={editable}
             keyboardType="decimal-pad"
+            inputAccessoryViewID={accessoryID}
+            onFocus={scrollField}
             style={[styles.amount, { color: colors.text }]}
           />
           {suffix ? (
             <Text style={[styles.suffix, { color: colors.textSecondary }]}>{suffix}</Text>
           ) : null}
         </View>
-      </View>
+      </Pressable>
       {help ? (
         <Text style={[styles.help, { color: colors.textSecondary }]}>{help}</Text>
       ) : null}

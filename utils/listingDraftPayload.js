@@ -66,6 +66,9 @@ export function draftToListingBody(draft) {
     vehicleData,
   };
   if (draft.draftStep != null) body.draftStep = draft.draftStep;
+  if (draft.smartPricing && typeof draft.smartPricing === 'object') {
+    body.smartPricing = draft.smartPricing;
+  }
   if (draft.checkInInstructions != null) body.checkInInstructions = draft.checkInInstructions;
   if (draft.checkOutInstructions != null) body.checkOutInstructions = draft.checkOutInstructions;
   if (draft.video?.uri && !isLocalPhotoUri(draft.video.uri)) {
