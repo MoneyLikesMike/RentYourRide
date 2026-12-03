@@ -1,5 +1,8 @@
 /** Where a booking notification opens. Shared by the real tap handler. */
 export function bookingPushRoute(data) {
+  if (data?.type === 'payout_requirement') {
+    return { kind: 'root', name: 'GetPaidStack', params: { screen: 'HostPayoutMoreScreen' } };
+  }
   if (!data?.bookingId) return null;
   const bookingId = String(data.bookingId);
   const host = data.role === 'host';

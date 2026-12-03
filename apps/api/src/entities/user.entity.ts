@@ -132,6 +132,12 @@ export class UserEntity {
   @Column({ name: 'stripe_connect_account_id', type: 'varchar', length: 128, nullable: true })
   stripeConnectAccountId: string | null;
 
+  @Column({ name: 'stripe_tos_accepted_at', type: 'timestamptz', nullable: true })
+  stripeTosAcceptedAt: Date | null;
+
+  @Column({ name: 'stripe_tos_ip', type: 'varchar', length: 64, nullable: true })
+  stripeTosIp: string | null;
+
   @Index({ unique: true })
   @Column({ name: 'referral_code', type: 'varchar', length: 16 })
   referralCode: string;

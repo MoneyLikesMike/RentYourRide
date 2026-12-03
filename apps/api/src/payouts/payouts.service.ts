@@ -5,9 +5,11 @@ import Stripe from 'stripe';
 import { Repository } from 'typeorm';
 import { emailTypoUserMessage } from '../common/email-domain-typos';
 import { ListingEntity } from '../entities/listing.entity';
+import { NotificationsService } from '../notifications/notifications.service';
 import { UsersService } from '../users/users.service';
 import { customAccountCreateParams, externalAccount, payoutBusinessUrl, representativeParams, PRODUCT_DESCRIPTION, RENTAL_MCC } from './custom-account';
 import { PayoutSetupDto } from './payout-setup.dto';
+import { requirementRows } from './payout-requirements';
 
 @Injectable()
 export class PayoutsService {
@@ -18,6 +20,7 @@ export class PayoutsService {
     private readonly users: UsersService,
     @InjectRepository(ListingEntity)
     private readonly listings: Repository<ListingEntity>,
+    private readonly notifications: NotificationsService,
   ) {
     const key = this.config.get<string>('STRIPE_SECRET_KEY');
     this.stripe = key ? new Stripe(key) : null;
@@ -95,6 +98,7 @@ export class PayoutsService {
       const created = await this.stripe.accounts.create(customAccountCreateParams(dto, ip, new Date(), urlInput) as never);
       accountId = created.id;
       await this.users.setStripeConnectAccountId(userId, accountId);
+      await this.users.setStripeTos(userId, new Date(), ip);
       const representative = representativeParams(dto);
       if (representative) await this.stripe.accounts.createPerson(accountId, representative as never);
     } else {
@@ -131,6 +135,92 @@ export class PayoutsService {
       currentlyDue: acct.requirements?.currently_due ?? [],
       eventuallyDue: acct.requirements?.eventually_due ?? [],
     };
+  }
+
+  async requirements(userId: string) {
+    const user = await this.users.requireById(userId);
+    const empty = {
+      express: false,
+      payoutsEnabled: false,
+      currentlyDue: [] as string[],
+      pastDue: [] as string[],
+      eventuallyDue: [] as string[],
+      deadline: null as number | null,
+      disabledReason: null as string | null,
+      payoutsPaused: false,
+      rows: [],
+      updateUrl: null as string | null,
+      bankLast4: null as string | null,
+    };
+    if (!user.stripeConnectAccountId || !this.stripe) return empty;
+    const acct = await this.stripe.accounts.retrieve(user.stripeConnectAccountId);
+    const currentlyDue = acct.requirements?.currently_due ?? [];
+    const pastDue = acct.requirements?.past_due ?? [];
+    const express = acct.type === 'express';
+    let updateUrl: string | null = null;
+    if (express && (currentlyDue.length || pastDue.length)) {
+      const link = await this.stripe.accountLinks.create({
+        account: acct.id,
+        refresh_url: 'https://bedev.rentyourride.ca',
+        return_url: 'https://bedev.rentyourride.ca',
+        type: acct.details_submitted ? 'account_update' : 'account_onboarding',
+      });
+      updateUrl = link.url;
+    }
+    const banks = await this.stripe.accounts.listExternalAccounts(acct.id, { object: 'bank_account', limit: 1 }).catch(() => null);
+    const last4 = (banks?.data?.[0] as Stripe.BankAccount | undefined)?.last4 ?? null;
+    return {
+      express,
+      payoutsEnabled: acct.payouts_enabled === true,
+      currentlyDue,
+      pastDue,
+      eventuallyDue: acct.requirements?.eventually_due ?? [],
+      deadline: acct.requirements?.current_deadline ?? null,
+      disabledReason: acct.requirements?.disabled_reason ?? null,
+      payoutsPaused: pastDue.length > 0,
+      rows: requirementRows(currentlyDue, pastDue),
+      updateUrl,
+      bankLast4: last4,
+    };
+  }
+
+  async submitDocument(userId: string, file: { buffer: Buffer; mimetype?: string; originalname?: string }, side: string) {
+    const user = await this.users.requireById(userId);
+    if (!this.stripe || !user.stripeConnectAccountId) throw new BadRequestException('Set up payouts first.');
+    if (side !== 'front' && side !== 'back' && side !== 'address') {
+      throw new BadRequestException('Choose the front, the back, or a proof of address.');
+    }
+    const uploaded = await this.stripe.files.create({
+      purpose: 'identity_document',
+      file: {
+        data: file.buffer,
+        name: file.originalname || 'id.jpg',
+        type: file.mimetype || 'image/jpeg',
+      },
+    });
+    const document = side === 'address'
+      ? { additional_document: { front: uploaded.id } }
+      : { document: { [side]: uploaded.id } };
+    await this.stripe.accounts.update(user.stripeConnectAccountId, {
+      individual: { verification: document },
+    } as never);
+    return { ok: true };
+  }
+
+  async submitSin(userId: string, sin: string) {
+    const digits = (sin || '').replace(/\D/g, '');
+    if (digits.length < 9) throw new BadRequestException('Enter the full number.');
+    const user = await this.users.requireById(userId);
+    if (!this.stripe || !user.stripeConnectAccountId) throw new BadRequestException('Set up payouts first.');
+    await this.stripe.accounts.update(user.stripeConnectAccountId, { individual: { id_number: digits } });
+    return { ok: true };
+  }
+
+  async handleAccountUpdated(accountId: string, currentlyDue: string[], pastDue: string[]) {
+    if (!currentlyDue.length && !pastDue.length) return;
+    const user = await this.users.findByStripeConnectAccountId(accountId);
+    if (!user) return;
+    this.notifications.payoutRequirementDue(user);
   }
 
   /** Point the profile URL at the first live listing, or the homepage when none is live. */

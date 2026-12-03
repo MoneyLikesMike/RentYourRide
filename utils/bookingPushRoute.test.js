@@ -22,5 +22,6 @@ describe('booking push routing', () => {
     assert.equal(bookingPushRoute({ type: 'other', bookingId: id }).name, 'GuestBookingDetailsScreen');
     assert.equal(bookingPushRoute({ type: 'other', bookingId: id, role: 'host' }).name, 'HostBookingDetailsScreen');
     assert.equal(bookingPushRoute({ type: 'after_trip_charges' }), null);
+    assert.equal(bookingPushRoute({ type: 'payout_requirement' }).name, 'GetPaidStack');
   });
 });

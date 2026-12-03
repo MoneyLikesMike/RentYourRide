@@ -26,6 +26,8 @@ import { useAuth } from '../context/AuthContext';
 import ListingCard from '../components/ListingCard';
 import { navigateRootStack, navigateToVehicleDetail } from '../utils/navigateRootStack';
 import { startListRideFlow } from '../utils/verificationGates';
+import { payoutRequirements } from '../services/payoutsApi';
+import { useThemeColors } from '../constants/theme';
 
 const BASE_WIDTH = 375;
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -245,6 +247,8 @@ export default function ListingsScreen({ navigation }) {
   const [deleteModal, setDeleteModal] = useState(null); // { id: string } | null
   const [swipeHintDone, setSwipeHintDone] = useState(true);
   const [hintPlayKey, setHintPlayKey] = useState(0);
+  const [payoutDue, setPayoutDue] = useState(null);
+  const theme = useThemeColors();
   const deleteModalCloseSwipeRef = useRef(null);
   const myListings = getMyListings();
 
@@ -274,6 +278,12 @@ export default function ListingsScreen({ navigation }) {
 
   useFocusEffect(
     useCallback(() => {
+      if (isAuthenticated && isReady) {
+        payoutRequirements().then((body) => {
+          const due = (body?.currentlyDue?.length || 0) + (body?.pastDue?.length || 0);
+          setPayoutDue(due ? body : null);
+        }).catch(() => setPayoutDue(null));
+      }
       if (!canUseListingsHub) {
         navigateRootStack(navigation, 'GetPaidStack');
         if (navigation.canGoBack()) {
@@ -537,6 +547,16 @@ export default function ListingsScreen({ navigation }) {
         ]}
         ListHeaderComponent={tab === 'active' ? (
           <View>
+            {payoutDue ? (
+              <TouchableOpacity
+                style={[styles.payoutBanner, { backgroundColor: theme.warningTint }]}
+                onPress={() => navigateRootStack(navigation, 'GetPaidStack', { screen: 'HostPayoutMoreScreen', params: { rows: payoutDue.rows, express: payoutDue.express, updateUrl: payoutDue.updateUrl, payoutsPaused: payoutDue.payoutsPaused, deadline: payoutDue.deadline } })}
+              >
+                <Text style={[styles.payoutBannerText, { color: theme.text }]}>
+                  {payoutDue.payoutsPaused ? 'Payouts are paused · Stripe needs one more thing.' : `Finish payout setup · ${payoutDue.rows?.[0]?.label || 'Stripe needs one more thing'}.`}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
             {drafts.map((item) => {
               const done = Math.max(0, Number(item.draftStep) - 1);
               return (
@@ -855,6 +875,8 @@ const styles = StyleSheet.create({
     fontSize: 16 * scale,
     color: '#fff',
   },
+  payoutBanner: { marginHorizontal: 16 * scale, marginBottom: 12 * scale, borderRadius: 16, padding: 14 * scale },
+  payoutBannerText: { fontFamily: FONTS.NUNITO_SEMIBOLD, fontSize: 15 * scale, lineHeight: 20 * scale },
   draftCard: {
     marginHorizontal: 16 * scale,
     marginBottom: 12 * scale,

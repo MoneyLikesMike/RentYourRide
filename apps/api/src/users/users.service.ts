@@ -173,6 +173,18 @@ export class UsersService {
     return user;
   }
 
+  async setStripeTos(userId: string, acceptedAt: Date, ip: string) {
+    const user = await this.requireById(userId);
+    user.stripeTosAcceptedAt = acceptedAt;
+    user.stripeTosIp = ip;
+    await this.repo.save(user);
+    return user;
+  }
+
+  async findByStripeConnectAccountId(accountId: string) {
+    return this.repo.findOne({ where: { stripeConnectAccountId: accountId } });
+  }
+
   async addCredits(userId: string, amount: number) {
     const user = await this.requireById(userId);
     const cur = Number(user.creditsBalance || '0');

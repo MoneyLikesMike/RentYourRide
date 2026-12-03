@@ -820,6 +820,17 @@ export class NotificationsService {
     );
   }
 
+  /** Host: Stripe listed something currently or past due on the payout account. */
+  payoutRequirementDue(user: Recipient): void {
+    const body = 'Stripe needs one more thing before it can send your earnings.';
+    this.run(
+      this.notifyUser(user, {
+        transactional: true,
+        push: { body, data: { type: 'payout_requirement', role: 'host' } },
+      }),
+    );
+  }
+
   /** Host: push and email when the guest was charged but the payout could not be sent. */
   payoutSetupNeeded(bookingId: string, hostCents: number): void {
     this.run(

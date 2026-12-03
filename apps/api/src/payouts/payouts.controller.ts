@@ -1,4 +1,6 @@
-import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Post, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 import type { Request } from 'express';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -31,6 +33,27 @@ export class PayoutsController {
     const forwarded = req.headers['x-forwarded-for'];
     const ip = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0]?.trim() || req.ip || '';
     return this.payouts.submitPayoutDetails(user.id, body, ip);
+  }
+
+  @Get('requirements')
+  async requirements(@ReqUser() user: UserEntity) {
+    return this.payouts.requirements(user.id);
+  }
+
+  @Post('documents')
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } }))
+  async documents(
+    @ReqUser() user: UserEntity,
+    @UploadedFile() file: { buffer: Buffer; mimetype?: string; originalname?: string },
+    @Body() body: { side?: string },
+  ) {
+    if (!file?.buffer) throw new BadRequestException('Choose a photo.');
+    return this.payouts.submitDocument(user.id, file, body?.side || '');
+  }
+
+  @Post('identity-number')
+  async identityNumber(@ReqUser() user: UserEntity, @Body() body: { sin?: string }) {
+    return this.payouts.submitSin(user.id, body?.sin || '');
   }
 
   @Get('account-status')

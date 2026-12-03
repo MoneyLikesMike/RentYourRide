@@ -81,7 +81,7 @@ export function resetToMainTabs() {
 export function openBookingPush(data) {
   const route = bookingPushRoute(data);
   if (!route || !navigationRef.isReady()) return;
-  if (route.kind === 'overlay') {
+  if (route.kind === 'overlay' || route.kind === 'root') {
     navigationRef.navigate(route.name, route.params);
     return;
   }
