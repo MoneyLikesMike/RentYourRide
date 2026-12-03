@@ -311,7 +311,12 @@ export function ListingsProvider({ children }) {
   );
 
   const getMyListings = useCallback(
-    () => listings.filter((l) => l.owned === true),
+    () => listings.filter((listing) => {
+      if (listing.owned !== true) return false;
+      // Removed listings are unpublished, inactive, and have no VIN. Snoozed rides stay published.
+      const removed = listing.published !== true && listing.active === false && !listing.vin;
+      return !removed;
+    }),
     [listings],
   );
 

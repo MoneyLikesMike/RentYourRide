@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import Button from '../../components/ui/Button';
 import Celebration from '../../components/ui/Celebration';
 import ExtensionApprovedArt from '../../components/illustrations/ExtensionApprovedArt';
@@ -5,7 +6,7 @@ import RequestAcceptedArt from '../../components/illustrations/RequestAcceptedAr
 import RequestDeclinedArt from '../../components/illustrations/RequestDeclinedArt';
 import ReviewSentArt from '../../components/illustrations/ReviewSentArt';
 import { useGuestBookings } from '../../context/GuestBookingsContext';
-import { devFinishBooking } from '../../services/bookingsApi';
+import { devFinishBooking, getBooking } from '../../services/bookingsApi';
 import { getHostNetEarnings } from '../../utils/hostBookingEarnings';
 import { blockedChip, bookingSpan, pickupSentence } from '../../utils/hostTripCopy';
 import { formatZoneWhen } from '../../utils/guestPickupTimes';
@@ -15,9 +16,19 @@ function guest(booking) {
   return String(booking?.guestName || 'Guest').trim().split(' ')[0] || 'Guest';
 }
 
-export function RequestAcceptedScreen({ navigation, route }) {
+function useFreshBooking(bookingId) {
   const { getBookingById } = useGuestBookings();
-  const booking = getBookingById(route.params?.bookingId);
+  const [fresh, setFresh] = useState(null);
+  useEffect(() => {
+    if (!bookingId) return undefined;
+    getBooking(bookingId).then(setFresh).catch(() => {});
+    return undefined;
+  }, [bookingId]);
+  return fresh || getBookingById(bookingId);
+}
+
+export function RequestAcceptedScreen({ navigation, route }) {
+  const booking = useFreshBooking(route.params?.bookingId);
   const name = guest(booking);
   const earn = booking ? getHostNetEarnings(booking) : 0;
   const span = bookingSpan(booking);
@@ -41,8 +52,7 @@ export function RequestAcceptedScreen({ navigation, route }) {
 }
 
 export function RequestDeclinedScreen({ navigation, route }) {
-  const { getBookingById } = useGuestBookings();
-  const booking = getBookingById(route.params?.bookingId);
+  const booking = useFreshBooking(route.params?.bookingId);
   const span = bookingSpan(booking);
   return (
     <Celebration
@@ -58,9 +68,8 @@ export function RequestDeclinedScreen({ navigation, route }) {
 }
 
 export function ExtensionApprovedScreen({ navigation, route }) {
-  const { getBookingById } = useGuestBookings();
   const bookingId = route.params?.bookingId;
-  const booking = getBookingById(bookingId);
+  const booking = useFreshBooking(bookingId);
   const extra = route.params?.extra;
   const tz = booking?.bookingDates?.timeZone;
   const fromMs = Number(route.params?.fromMs || booking?.extension?.previousEndMs);
