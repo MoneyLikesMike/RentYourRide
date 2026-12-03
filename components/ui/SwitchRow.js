@@ -1,4 +1,4 @@
-import { cloneElement, isValidElement, useEffect } from 'react';
+import { cloneElement, isValidElement, useEffect, useState } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
@@ -29,12 +29,17 @@ export default function SwitchRow({
   const iconColor = night ? palette.teal : colors.text;
   const paintedIcon = isValidElement(icon) ? cloneElement(icon, { color: iconColor }) : icon;
   const measured = useSharedValue(0);
+  const [contentHeight, setContentHeight] = useState(0);
   const open = useSharedValue(value ? 1 : 0);
   const tile = iconSize === 'tile';
 
   useEffect(() => {
     open.value = withTiming(value ? 1 : 0, { duration: reduce ? 0 : 200 });
   }, [open, reduce, value]);
+
+  useEffect(() => {
+    if (contentHeight > 0) measured.value = contentHeight;
+  }, [contentHeight, measured]);
 
   const revealStyle = useAnimatedStyle(() => ({
     height: measured.value * open.value,
@@ -67,17 +72,25 @@ export default function SwitchRow({
         />
       </View>
       {children ? (
-        <Animated.View style={[styles.reveal, revealStyle]}>
-          <View
-            style={styles.revealInner}
-            onLayout={(event) => {
-              const next = event.nativeEvent.layout.height;
-              if (next > 0) measured.value = next;
-            }}
-          >
-            {children}
-          </View>
-        </Animated.View>
+        <View>
+          {contentHeight === 0 ? (
+            <View
+              style={styles.measure}
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              onLayout={(event) => {
+                const next = event.nativeEvent.layout.height;
+                if (next > 0) setContentHeight(next);
+              }}
+            >
+              {children}
+            </View>
+          ) : null}
+          <Animated.View style={[styles.reveal, revealStyle]}>
+            {contentHeight > 0 ? <View style={styles.revealInner}>{children}</View> : null}
+          </Animated.View>
+        </View>
       ) : null}
     </View>
   );
@@ -118,6 +131,12 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 14,
     lineHeight: 18,
+  },
+  measure: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    opacity: 0,
   },
   reveal: {
     overflow: 'hidden',

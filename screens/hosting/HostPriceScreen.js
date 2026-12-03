@@ -78,6 +78,11 @@ export default function HostPriceScreen({ navigation, route }) {
   }, [saved?.belowPct]));
 
   useEffect(() => {
+    if (minDraft == null && saved?.minDaily) setMinDaily(money(saved.minDaily));
+    if (maxDraft == null && saved?.maxDaily) setMaxDaily(money(saved.maxDaily));
+  }, [saved?.minDaily, saved?.maxDaily, minDraft, maxDraft]);
+
+  useEffect(() => {
     const city = listing?.city || 'Winnipeg';
     const vehicleType = listing?.vehicleType || 'SUV';
     const year = listing?.vehicleData?.year;
@@ -103,7 +108,7 @@ export default function HostPriceScreen({ navigation, route }) {
 
   const patch = {
     draftStep: 5,
-    pricePerDay: smart ? agency : Number(daily) || 40,
+    pricePerDay: smart ? rateBase : Number(daily) || 40,
     smartPricing: smart ? { enabled: true, belowPct: below, minDaily: min, maxDaily: max } : { enabled: false, belowPct: below, minDaily: min, maxDaily: max },
     weeklyDiscount: smart ? weeklyShown : Number(weekly) || 0,
     monthlyDiscount: smart ? monthlyShown : Number(monthly) || 0,
