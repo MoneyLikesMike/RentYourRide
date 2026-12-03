@@ -47,14 +47,23 @@ export function formatListingVehicleType(listing) {
     .join(' ');
 }
 
-/** VIN body style for Ride details only, e.g. "2dr Coupe". */
+const BODY_STYLE_ACRONYMS = new Set(['SUV', 'AWD', '4WD', 'FWD', 'RWD', 'SE', 'SEL', 'XLT', 'GT', 'RS', 'EV']);
+
+/** VIN body style for Ride details only, e.g. "4dr Suv" → "4-door SUV". */
 export function formatVinBodyStyle(listing) {
   const vehicle = listing?.vehicleData && typeof listing.vehicleData === 'object' ? listing.vehicleData : {};
   const raw = String(vehicle.style || vehicle.bodyClass || vehicle.bodyType || '').trim();
   if (!raw) return null;
   return raw
+    .replace(/(\d+)\s*dr\b/gi, '$1-door')
     .split(/\s+/)
-    .map((word) => (/^\d/.test(word) ? word : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()))
+    .filter(Boolean)
+    .map((word) => {
+      const upper = word.toUpperCase();
+      if (BODY_STYLE_ACRONYMS.has(upper)) return upper;
+      if (/^\d+-door$/i.test(word)) return word.toLowerCase();
+      return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+    })
     .join(' ');
 }
 

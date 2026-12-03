@@ -80,12 +80,17 @@ export default function YourRidesScreen({ navigation }) {
     }).catch(() => {});
     Promise.all([payoutRequirements().catch(() => null), payoutsSummary().catch(() => null)]).then(([needs, summary]) => {
       const rows = needs?.rows || [];
-      if (!rows.length && !needs?.payoutsPaused) {
+      const unfinished = !needs?.express && !needs?.payoutsEnabled && !needs?.bankLast4;
+      if (!rows.length && !needs?.payoutsPaused && !unfinished) {
         setBanner('');
         return;
       }
       const waiting = Number(summary?.pendingAmount);
       const money = waiting > 0 ? ` before it can send $${waiting.toFixed(2)}` : '';
+      if (unfinished && !rows.length && !needs?.payoutsPaused) {
+        setBanner('Finish payout setup');
+        return;
+      }
       setBanner(`Finish payout setup · ${rows[0]?.label || 'Stripe needs one more thing'}${money}.`);
     });
     return undefined;

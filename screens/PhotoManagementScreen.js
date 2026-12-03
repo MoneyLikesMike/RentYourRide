@@ -260,7 +260,7 @@ const PhotoManagementScreen = ({ navigation, route }) => {
     const ok = await saveStep({ photos }, { uploadPhotos: true });
     if (!ok) return;
     if (editingListingId) {
-      navigation.navigate('EditYourRideScreen');
+      navigation.navigate('ManageRideScreen');
     } else {
       navigation.navigate('HostStandardsScreen');
     }

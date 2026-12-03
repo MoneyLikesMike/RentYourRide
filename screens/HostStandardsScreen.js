@@ -33,7 +33,7 @@ const HostStandardsScreen = ({ navigation }) => {
   };
 
   const handleIAgree = () => {
-    navigation.navigate('ReadyToStartEarningScreen');
+    navigation.navigate('ListingLiveScreen');
   };
 
   return (

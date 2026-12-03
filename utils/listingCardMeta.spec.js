@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { describe, it } from 'node:test';
 import { getTripBillingDays } from './rentalTripDays.js';
-import { formatCadDollars, getListingTripSubtotal } from './listingCardMeta.js';
+import { formatCadDollars, formatVinBodyStyle, getListingTripSubtotal } from './listingCardMeta.js';
 
 const require = createRequire(import.meta.url);
 const { cases, formatCases } = require('../shared/listingCardTripPricing.cases.js');
@@ -41,4 +41,12 @@ describe('formatCadDollars', () => {
       assert.equal(formatCadDollars(row.amount), row.expected);
     });
   }
+});
+
+describe('formatVinBodyStyle', () => {
+  it('expands door count and keeps SUV as an acronym', () => {
+    assert.equal(formatVinBodyStyle({ vehicleData: { style: '4dr Suv' } }), '4-door SUV');
+    assert.equal(formatVinBodyStyle({ vehicleData: { style: '2dr Coupe' } }), '2-door Coupe');
+    assert.equal(formatVinBodyStyle({ vehicleData: { style: '5dr SUV' } }), '5-door SUV');
+  });
 });

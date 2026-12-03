@@ -274,6 +274,16 @@ export default function AppNavigator() {
           });
           return;
         }
+        if (typeof __DEV__ !== 'undefined' && __DEV__ && path.endsWith('/dev-your-rides')) {
+          navigationRef.navigate('MainTabs', {
+            screen: 'ProfileScreen',
+            params: {
+              screen: 'YourRidesScreen',
+              params: { tick: parsed.searchParams.get('tick') || String(Date.now()) },
+            },
+          });
+          return;
+        }
         if (typeof __DEV__ !== 'undefined' && __DEV__ && path.endsWith('/dev-ui-kit')) {
           navigationRef.navigate('RedesignUiKit', {
             scene: parsed.searchParams.get('scene') || undefined,
@@ -327,7 +337,8 @@ export default function AppNavigator() {
           return;
         }
         if (path === '/payouts' || path.endsWith('/payouts')) {
-          const screen = parsed.searchParams.get('screen') || 'HostPayoutMoreScreen';
+          // Start routes to Ready / Details / More from live Stripe status.
+          const screen = parsed.searchParams.get('screen') || 'GetPaidLandingScreen';
           navigationRef.navigate('GetPaidStack', {
             screen,
             params: {

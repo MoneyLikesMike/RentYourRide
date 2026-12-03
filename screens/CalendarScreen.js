@@ -545,7 +545,7 @@ const CalendarScreen = ({ navigation, route }) => {
       hoursClose,
       open24Hours,
     };
-    navigation.navigate('AvailabilitySetupScreen', {
+    navigation.navigate('HostHoursScreen', {
       calendarData,
       availabilityData: availabilityDataRef.current ?? undefined,
     });

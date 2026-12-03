@@ -62,7 +62,7 @@ export async function processVinForListing({
     return false;
   }
 
-  navigation.navigate(returnScreen || 'TellUsAboutYourRideScreen1', {
+  navigation.navigate(returnScreen || 'HostVinScreen', {
     vehicleData: {
       ...decoded,
       vin: normalized,

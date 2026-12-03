@@ -138,7 +138,15 @@ export default function HostPriceScreen({ navigation, route }) {
           {suggestion?.bars?.length ? (
             <View>
               {suggestion.barTitle ? <Text style={[styles.help, { color: colors.textSecondary }]}>{suggestion.barTitle}</Text> : null}
-              <SmartPriceArt agencies={suggestion.bars} you={you} chip={applyBelow ? `${below}% below` : ''} />
+              <SmartPriceArt
+                agencies={suggestion.bars}
+                you={you}
+                chip={applyBelow
+                  ? (suggestion.basis === 'comparables'
+                    ? `${below}% below the rental counter estimate`
+                    : `${below}% below`)
+                  : ''}
+              />
             </View>
           ) : (
             <Text style={[styles.help, { color: colors.textSecondary }]}>{suggestion?.message || 'Similar rides load in a moment.'}</Text>

@@ -337,7 +337,7 @@ export default function ListingsScreen({ navigation }) {
     (listing) => {
       markSwipeHintDone();
       navigateRootStack(navigation, 'ListRideStack', {
-        screen: 'EditYourRideScreen',
+        screen: 'ManageRideScreen',
         params: { listingId: listing.id },
       });
     },

@@ -73,7 +73,7 @@ describe('smart daily price', () => {
     assert.equal(JSON.stringify(suggestion).includes('72'), false);
   });
 
-  it('prices below the comparable median times 1.15 and charts the real low, median and high', () => {
+  it('prices below the comparable median times 1.15 and charts low, median, high, and the rental counter estimate', () => {
     const suggestion = suggestionFromPrices([40, 50, 80], 30);
     assert.equal(suggestion.basis, 'comparables');
     assert.equal(suggestion.applyBelow, true);
@@ -83,6 +83,7 @@ describe('smart daily price', () => {
       { label: 'Low', price: 40 },
       { label: 'Median', price: 50 },
       { label: 'High', price: 80 },
+      { label: 'Rental counter (est.)', price: Math.round(50 * 1.15) },
     ]);
     assert.equal(clampDailyPrice({
       rateBase: suggestion.rateBase,

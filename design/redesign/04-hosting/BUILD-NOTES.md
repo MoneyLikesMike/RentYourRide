@@ -118,3 +118,28 @@ Host-picked type (Car / SUV / Truck / Van / RV / Moped) on guest/host cards; VIN
 4. 13d Continue with Stripe not screenshot-confirmed on walk host this pass.
 5. Incomplete PNG compare and a11y matrix.
 6. Cover photo for Escape was a generic camo SUV stand-in (Mercedes badge visible) — replace with real Escape photos before any external share.
+
+## Prompt 4-8 — sign-off close (3 Dec 2026)
+
+### Product fixes shipped
+- **Smart price (comparables):** API bars include `Rental counter (est.)` = median × 1.15; chip copy `% below the rental counter estimate` on 9a/9b. Agency-provider chart unchanged; host-only still hidden. Deployed to bedev with prior smart-price work.
+- **VIN body style:** `formatVinBodyStyle` expands `4dr Suv` → `4-door SUV` (title-case; keep SUV/AWD/4WD). Manage → Ride details uses it.
+- **Payout deep link:** `/payouts` defaults to `GetPaidLandingScreen` (routes from live Stripe status). Your rides unfinished banner: **Finish payout setup**.
+
+### Payout walks (light + dark in `qa/final/`, uncommitted)
+- **(a) Business:** 13a Business + Your role; 13b test bank `11000` / `000` / `000123456789`; 13c Ready for company host (`bankLast4` 6789, `currentlyDue` empty, payouts enabled).
+- **(b) Later:** “I’ll do this later” → Preview; Your rides shows **Finish payout setup**.
+- **(c) Identity:** Fresh host 13d “A quick identity check” → Continue with Stripe (Safari Connect) → back on 13d.
+
+### Navigator cleanup
+- Removed old listing screens from `ListRideStack` (files kept in git). Retargeted live pushes: Manage, HostVin, HostHours, ListingLive. Grep: no Profile/Trips/deep-link pushes to the old names (imports of `CAR_FEATURES` from `DescribeYourRideScreen` remain).
+- API tests: **160/160** pass. Smoke: Your rides, list step 1 (VIN), Manage, payouts routing.
+
+### Cleanup (this close)
+- Cancelled remaining open Escape bookings (`pending_host`, `extended`). Unpublished Escape, Biz Escape, Later Escape. **Section 3 QA Ride** left listed.
+
+### Still open
+1. Maestro hosting `TextField` typing (VIN paste/type flaky).
+2. Extension create **500** on an active trip (earlier repro).
+3. Full PNG / large-text / Reduce Motion matrix vs every reference not re-run this close.
+4. `GetPaidLandingScreen` route name still aliases the new start screen (old `GetPaidLandingScreen.js` / Step1–3 files remain unused).

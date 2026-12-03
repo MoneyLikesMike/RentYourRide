@@ -179,6 +179,8 @@ export function suggestionFromPrices(prices: number[], hostPrice: number, quote?
       { label: 'Low', price: spread.low },
       { label: 'Median', price: spread.median },
       { label: 'High', price: spread.high },
+      // The % below is measured from this estimate (median × 1.15).
+      { label: 'Rental counter (est.)', price: rateBase },
     ],
     barTitle: 'Similar rides near you',
     rydComparable: { low: spread.low, high: spread.high },
