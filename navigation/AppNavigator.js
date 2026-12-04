@@ -102,7 +102,6 @@ import HostExtensionScreen from '../screens/hosting/HostExtensionScreen';
 import HostReviewGuestScreen from '../screens/hosting/HostReviewGuestScreen';
 import { ExtensionApprovedScreen, RequestAcceptedScreen, RequestDeclinedScreen, ReviewSentScreen } from '../screens/hosting/RequestResultScreens';
 import ReferralsCreditsScreen from '../screens/ReferralsCreditsScreen';
-import InviteFriendScreen from '../screens/InviteFriendScreen';
 import ReferHostScreen from '../screens/ReferHostScreen';
 import TravelCreditScreen from '../screens/TravelCreditScreen';
 import YourInvitesScreen from '../screens/YourInvitesScreen';
@@ -167,7 +166,6 @@ function ProfileStack() {
       <ProfileStackNav.Screen name="ReferralsCreditsScreen" component={ReferralsCreditsScreen} />
       <ProfileStackNav.Screen name="YourInvitesScreen" component={YourInvitesScreen} />
       <ProfileStackNav.Screen name="CreditEarnedScreen" component={CreditEarnedScreen} />
-      <ProfileStackNav.Screen name="InviteFriendScreen" component={InviteFriendScreen} />
       <ProfileStackNav.Screen name="ReferHostScreen" component={ReferHostScreen} />
       <ProfileStackNav.Screen name="TravelCreditScreen" component={TravelCreditScreen} />
       <ProfileStackNav.Screen name="HelpScreen" component={HelpScreen} />

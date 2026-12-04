@@ -247,7 +247,7 @@ export default function AccountManagementScreen({ navigation }) {
             icon="share-outline"
             title="Invite friends"
             detail="Give credit, get credit"
-            onPress={() => navigation.navigate('InviteFriendScreen')}
+            onPress={() => navigation.navigate('ReferralsCreditsScreen')}
             colors={colors}
           />
         </Group>

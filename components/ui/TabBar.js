@@ -46,7 +46,6 @@ const HIDDEN_ROUTES = new Set([
   'NotificationsScreen',
   'NotificationInboxScreen',
   'ChatThreadScreen',
-  'InviteFriendScreen',
   'ReferHostScreen',
   'ReferralsCreditsScreen',
   'TravelCreditScreen',

@@ -1,17 +1,17 @@
-import React, { useCallback } from 'react';
-import { uiScale } from '../utils/uiScale';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Dimensions } from 'react-native';
+import { useCallback } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Svg, Path } from 'react-native-svg';
-import { FONTS } from '../constants/fonts';
+import { Ionicons } from '@expo/vector-icons';
+import Button from '../components/ui/Button';
+import RideCard from '../components/ui/RideCard';
+import ScreenHeader from '../components/ui/ScreenHeader';
+import { HostingScroll } from '../components/ui/HostingScroll';
+import { fonts, palette, spacing, type, useThemeColors } from '../constants/theme';
 import { useFavorites } from '../context/FavoritesContext';
-import ListingCard from '../components/ListingCard';
 import { navigateToVehicleDetail } from '../utils/navigateRootStack';
 
-const { width: screenWidth } = Dimensions.get('window');
-const scale = uiScale;
-
 export default function FavouritesScreen({ navigation }) {
+  const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const { favorites, isFavorited, toggleFavorite } = useFavorites();
 
@@ -19,60 +19,58 @@ export default function FavouritesScreen({ navigation }) {
     (listing) => {
       navigateToVehicleDetail(navigation, listing);
     },
-    [navigation]
+    [navigation],
   );
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-          <Svg width={24} height={24} viewBox="0 0 48 48" fill="none">
-            <Path d="M31 8L17 24L31 40" stroke="#FFB131" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
-          </Svg>
-        </TouchableOpacity>
-        <Text style={styles.title}>Favourites</Text>
-        <View style={{ width: 32 }} />
-      </View>
-
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScreenHeader title="" onBack={() => navigation.goBack()} />
+      <HostingScroll contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 24 }]}>
+        <Text style={[styles.title, { color: colors.text }]}>Favourites</Text>
         {favorites.length === 0 ? (
-          <View style={styles.emptyWrap}>
-            <Text style={styles.emptyTitle}>No favourites yet</Text>
-            <Text style={styles.emptySubtitle}>Tap the heart on a ride to save it here.</Text>
+          <View style={styles.empty}>
+            <View style={[styles.art, { backgroundColor: colors.tinted }]}>
+              <Ionicons name="heart" size={28} color={palette.teal} />
+            </View>
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>Nothing saved yet</Text>
+            <Text style={[type.body, styles.emptyBody, { color: colors.textSecondary }]}>
+              Tap the heart on any ride to keep it here.
+            </Text>
+            <Button
+              label="Browse rides"
+              onPress={() => navigation.getParent()?.navigate('HomeTab')}
+            />
           </View>
         ) : (
-          <View style={styles.list}>
-            {favorites.map((listing) => (
-              <ListingCard
-                key={listing.id}
-                listing={listing}
-                onPress={() => openListing(listing)}
-                isFavorited={isFavorited(listing.id)}
-                onToggleFavorite={toggleFavorite}
-              />
-            ))}
-          </View>
+          favorites.map((listing) => (
+            <RideCard
+              key={listing.id}
+              listing={listing}
+              onPress={() => openListing(listing)}
+              isFavorited={isFavorited(listing.id)}
+              onToggleFavorite={toggleFavorite}
+            />
+          ))
         )}
-      </ScrollView>
+      </HostingScroll>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f8f8f8' },
-  header: {
-    flexDirection: 'row',
+  screen: { flex: 1 },
+  scroll: { paddingHorizontal: spacing.screen, gap: 16 },
+  title: { fontFamily: fonts.display, fontSize: 32, lineHeight: 36 },
+  empty: { gap: 12, paddingTop: 48 },
+  art: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    alignSelf: 'center',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
+    justifyContent: 'center',
+    marginBottom: 8,
   },
-  backButton: { padding: 4, width: 32 },
-  title: { flex: 1, textAlign: 'center', fontFamily: FONTS.NUNITO_BOLD, fontSize: 18, color: '#0E262B' },
-  scrollContent: { paddingHorizontal: 20 * scale, paddingTop: 12, paddingBottom: 40 },
-  emptyWrap: { paddingTop: 56 * scale, alignItems: 'center' },
-  emptyTitle: { fontFamily: FONTS.NUNITO_BOLD, fontSize: 20, color: '#0E262B', marginBottom: 8 },
-  emptySubtitle: { fontFamily: FONTS.NUNITO_SEMIBOLD, fontSize: 14, color: '#9B9B9B', textAlign: 'center' },
-  list: { gap: 16 * scale },
+  emptyTitle: { fontFamily: fonts.display, fontSize: 26, lineHeight: 30, textAlign: 'center' },
+  emptyBody: { textAlign: 'center' },
 });
