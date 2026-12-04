@@ -242,7 +242,10 @@ export default function SearchResultsScreen({ navigation, route }) {
   });
   const [searching, setSearching] = useState(() => currentListings.length === 0);
   const useMiles = country === 'US' || country === 'USA' || country === 'United States';
-  const [searchBookingDates, setSearchBookingDates] = useState(DEFAULT_BOOKING_DATES);
+  const [searchBookingDates, setSearchBookingDates] = useState(
+    () => route.params?.bookingDates || DEFAULT_BOOKING_DATES,
+  );
+  const openingListing = useRef(false);
   const [searchOrigin, setSearchOrigin] = useState(() => {
     const lat = Number(route.params?.latitude);
     const lon = Number(route.params?.longitude);
@@ -463,10 +466,13 @@ export default function SearchResultsScreen({ navigation, route }) {
       const hasRows = Array.isArray(routeListings) && routeListings.length > 0;
       if (!hasRows) setSearching(true);
       const area = areaSearchRef.current;
+      const dateQuery = searchBookingDates?.start != null && searchBookingDates?.end != null
+        ? { start: searchBookingDates.start, end: searchBookingDates.end }
+        : {};
       try {
         if (area) {
           try {
-            const remote = await searchListings(area);
+            const remote = await searchListings({ ...area, ...dateQuery });
             if (Array.isArray(remote)) {
               mergeRemoteListings(remote);
               setCurrentListings(remote.filter(isMarketplaceListing));
@@ -482,7 +488,7 @@ export default function SearchResultsScreen({ navigation, route }) {
           setCurrentListings(routeListings.filter(isMarketplaceListing));
         }
         try {
-          const remote = await searchListings({ city: key });
+          const remote = await searchListings({ city: key, ...dateQuery });
           if (Array.isArray(remote)) {
             mergeRemoteListings(remote);
             setCurrentListings(remote.filter(isMarketplaceListing));
@@ -498,7 +504,7 @@ export default function SearchResultsScreen({ navigation, route }) {
         setSearching(false);
       }
     },
-    [getListingsByCity, mergeRemoteListings],
+    [getListingsByCity, mergeRemoteListings, searchBookingDates],
   );
 
   useEffect(() => {
@@ -513,7 +519,14 @@ export default function SearchResultsScreen({ navigation, route }) {
 
   const searchThisArea = useCallback(
     async ({ latitude, longitude, radiusKm }) => {
-      const query = { latitude, longitude, radiusKm };
+      const query = {
+        latitude,
+        longitude,
+        radiusKm,
+        ...(searchBookingDates?.start != null && searchBookingDates?.end != null
+          ? { start: searchBookingDates.start, end: searchBookingDates.end }
+          : {}),
+      };
       areaSearchRef.current = query;
       setSearchOrigin({ latitude, longitude });
       setSearching(true);
@@ -527,8 +540,15 @@ export default function SearchResultsScreen({ navigation, route }) {
         setSearching(false);
       }
     },
-    [mergeRemoteListings],
+    [mergeRemoteListings, searchBookingDates],
   );
+
+  const openListing = useCallback((listing) => {
+    if (openingListing.current) return;
+    openingListing.current = true;
+    navigation.navigate('VehicleDetailScreen', { listing, bookingDates: searchBookingDates });
+    setTimeout(() => { openingListing.current = false; }, 800);
+  }, [navigation, searchBookingDates]);
 
   const openWhereEdit = () => {
     setWhereInput(selectedCity ?? '');
@@ -1036,9 +1056,7 @@ export default function SearchResultsScreen({ navigation, route }) {
           searchOrigin={searchOrigin}
           isFavorited={isFavorited}
           onToggleFavorite={onToggleFavorite}
-          onOpenListing={(listing) =>
-            navigation.navigate('VehicleDetailScreen', { listing, bookingDates: searchBookingDates })
-          }
+          onOpenListing={openListing}
           onSearchArea={searchThisArea}
           onShowList={() => setResultsView('list')}
           bottomOffset={26 + 64 + 8 + insets.bottom}
@@ -1078,7 +1096,7 @@ export default function SearchResultsScreen({ navigation, route }) {
               size="full"
               bookingDates={searchBookingDates}
               searchOrigin={searchOrigin}
-              onPress={() => navigation.navigate('VehicleDetailScreen', { listing, bookingDates: searchBookingDates })}
+              onPress={() => openListing(listing)}
               isFavorited={isFavorited(listing.id)}
               onToggleFavorite={onToggleFavorite}
             />

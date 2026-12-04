@@ -19,6 +19,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { fonts, palette, shadow, useThemeColors } from '../constants/theme';
+import DatesTakenNote from '../components/ui/DatesTakenNote';
 import Button from '../components/ui/Button';
 import BottomActions from '../components/ui/BottomActions';
 import IconButton from '../components/ui/IconButton';
@@ -400,6 +401,7 @@ export default function BookingCheckoutScreen({ navigation, route }) {
   useFocusEffect(useCallback(() => registerVerifySheet(openVerifySheet), [openVerifySheet]));
   const [applePayLoading, setApplePayLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [datesTaken, setDatesTaken] = useState(false);
   const [confirmedPaymentIntentId, setConfirmedPaymentIntentId] = useState(null);
   const [applePayMethod, setApplePayMethod] = useState(null);
   const submittingRef = useRef(false);
@@ -720,12 +722,10 @@ export default function BookingCheckoutScreen({ navigation, route }) {
             /* use listing snapshot */
           }
           if (bookingOverlapsListingBlocks(bookingDates, resolveListingCalendarData(blockSource) || blockSource)) {
-            Alert.alert(
-              'Dates unavailable',
-              'Those dates are blocked by the host for this vehicle. Please choose different dates.',
-            );
+            setDatesTaken(true);
             return null;
           }
+          setDatesTaken(false);
         }
         if (!idempotencyKeyRef.current) {
           idempotencyKeyRef.current = `book_${checkoutSessionKey}_${Date.now()}_${Math.random()
@@ -1408,6 +1408,14 @@ export default function BookingCheckoutScreen({ navigation, route }) {
         </Text>
       </ScrollView>
 
+      {datesTaken ? (
+        <View style={{ paddingHorizontal: 20, paddingBottom: 8 }}>
+          <DatesTakenNote onChangeDates={() => {
+            setDatesTaken(false);
+            openCheckoutCalendar();
+          }} />
+        </View>
+      ) : null}
       <BottomActions>
         <TermsCheckbox
           checked={agreedToTerms}

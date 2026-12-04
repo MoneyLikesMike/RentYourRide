@@ -13,6 +13,8 @@ export async function searchListings(params = {}) {
   if (typeof params.radiusKm === 'number' && Number.isFinite(params.radiusKm)) {
     qs.set('radiusKm', String(params.radiusKm));
   }
+  if (params.start != null && params.start !== '') qs.set('start', String(params.start));
+  if (params.end != null && params.end !== '') qs.set('end', String(params.end));
   const suffix = qs.toString() ? `?${qs.toString()}` : '';
   return apiFetch(`/v1/listings/search${suffix}`, { method: 'GET', auth: false });
 }

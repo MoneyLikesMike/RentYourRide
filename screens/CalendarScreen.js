@@ -20,6 +20,7 @@ import { Picker } from '@react-native-picker/picker';
 import { COLORS } from '../constants/colors';
 import { FONTS } from '../constants/fonts';
 import { fonts, palette, radius, useThemeColors } from '../constants/theme';
+import DatesTakenNote from '../components/ui/DatesTakenNote';
 import Sheet from '../components/ui/Sheet';
 import { useListings } from '../context/ListingsContext';
 import { searchAndOpenResults } from '../utils/openRideSearch';
@@ -201,6 +202,7 @@ const CalendarScreen = ({ navigation, route }) => {
   const [timePickerField, setTimePickerField] = useState(null); // 'open' | 'close' | null
   const [tripStartTime, setTripStartTime] = useState(() => defaultTripStartTime());
   const [tripEndTime, setTripEndTime] = useState(() => defaultTripEndTime(defaultTripStartTime()));
+  const [datesTaken, setDatesTaken] = useState(false);
   const availabilityDataRef = useRef(route.params?.availabilityData);
   const startTimeScrollRef = useRef(null);
   const endTimeScrollRef = useRef(null);
@@ -364,7 +366,7 @@ const CalendarScreen = ({ navigation, route }) => {
       const todayStartMs = startOfDay(new Date());
       if (startOfDay(date) < todayStartMs) return;
       if (isBlockedForBooking) {
-        Alert.alert('Date unavailable', 'This date is blocked by the host.');
+        setDatesTaken(true);
         return;
       }
       const slotsFor = (day, kind) => offeredTimes({
@@ -403,12 +405,10 @@ const CalendarScreen = ({ navigation, route }) => {
           s,
           e,
         )) {
-          Alert.alert(
-            'Dates unavailable',
-            'Your trip includes dates blocked by the host. Choose a range that avoids the red blocked days.',
-          );
+          setDatesTaken(true);
           return;
         }
+        setDatesTaken(false);
         setSelectionStart(s);
         setSelectionEnd(e);
         if (newRules) {
@@ -1026,6 +1026,13 @@ const CalendarScreen = ({ navigation, route }) => {
               </ScrollView>
             </View>
             <View style={styles.bookingTimeBottomDivider} />
+            {datesTaken ? (
+              <DatesTakenNote onChangeDates={() => {
+                setDatesTaken(false);
+                setSelectionStart(null);
+                setSelectionEnd(null);
+              }} />
+            ) : null}
             <View style={styles.bookingBottomSummary}>
               <View style={styles.bookingBottomRow}>
                 <Text style={styles.bookingBottomLabel}>START TIME</Text>

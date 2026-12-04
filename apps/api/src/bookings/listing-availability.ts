@@ -544,3 +544,18 @@ export function legacyDayConflict(
   const blocks = manualAvailabilityToDayRanges(availability);
   return blocks.some((block) => dayRangesOverlap(block, requested));
 }
+
+/** True when the searched days overlap a booked trip or a host block. */
+export function listingBlockedForSearch(
+  searchStartMs: number,
+  searchEndMs: number,
+  blocks: Array<{ start?: string; end?: string }>,
+): boolean {
+  const wanted = toDayRangeMs(searchStartMs, searchEndMs);
+  if (!wanted) return false;
+  return blocks.some((block) => {
+    if (!block?.start || !block?.end) return false;
+    const range = toDayRangeMs(Date.parse(block.start), Date.parse(block.end));
+    return !!range && dayRangesOverlap(wanted, range);
+  });
+}

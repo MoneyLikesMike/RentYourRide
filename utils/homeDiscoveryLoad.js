@@ -190,15 +190,20 @@ async function run() {
   }
 
   const place = await resolveLaunchPlace();
+  const recents = await loadRecentSearches();
+  const savedDates = recents[0]?.dates;
+  const dateQuery = savedDates?.start != null && savedDates?.end != null
+    ? { start: savedDates.start, end: savedDates.end }
+    : {};
   const localParams = place.origin
-    ? { latitude: place.origin.latitude, longitude: place.origin.longitude, radiusKm: NEARBY_RADIUS_KM }
+    ? { latitude: place.origin.latitude, longitude: place.origin.longitude, radiusKm: NEARBY_RADIUS_KM, ...dateQuery }
     : place.city
-      ? { city: place.city }
+      ? { city: place.city, ...dateQuery }
       : null;
 
   const [localRows, everywhereRows] = await Promise.all([
     localParams ? timedSearch(place.origin ? 'search-80km' : 'search-city', localParams) : Promise.resolve([]),
-    timedSearch('search-everywhere', {}),
+    timedSearch('search-everywhere', dateQuery),
   ]);
 
   const picked = choosePool(localRows, everywhereRows).filter(isMarketplaceListing);

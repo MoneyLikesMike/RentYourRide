@@ -15,7 +15,7 @@ import { formatListingVehicleType, formatVinBodyStyle } from '../../utils/listin
 import { listingCardUri } from '../../utils/listingPhotos';
 import { extraChips, pickupHoursLine, priceSummary } from '../../utils/hostTripCopy';
 import { listingStatus, listingStatusLabel } from '../../utils/listingStatus';
-import { getListingDisplayRating } from '../../utils/listingRating';
+import { getListingDisplayRating, getListingTripCount } from '../../utils/listingRating';
 import { deviceTimeZone, formatZoneWhen } from '../../utils/guestPickupTimes';
 
 function plusDays(days) {
@@ -230,7 +230,10 @@ export default function ManageRideScreen({ navigation, route }) {
             ['Days booked', String(bookedDays)],
             ['Rating', (() => {
               const rating = getListingDisplayRating(listing);
-              return rating != null ? `★ ${rating.toFixed(1)}` : 'New';
+              const trips = getListingTripCount(listing);
+              if (rating != null) return `★ ${rating.toFixed(1)}`;
+              if (trips > 0) return `${trips} trip${trips === 1 ? '' : 's'}`;
+              return 'New';
             })()],
           ].map(([label, value]) => (
             <View key={label} style={[styles.stat, { backgroundColor: colors.surface }, night ? null : shadow.card]}>

@@ -22,6 +22,7 @@ import MapView, { Circle } from 'react-native-maps';
 import { Svg, Path, Circle as SvgCircle } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { fonts, palette, radius, useThemeColors } from '../constants/theme';
+import DatesTakenNote from '../components/ui/DatesTakenNote';
 import InstantBolt from '../components/ui/InstantBolt';
 import NewHostMark, { Sparkle } from '../components/ui/NewHostMark';
 import { useReduceMotion } from '../components/ui/useRiseIn';
@@ -211,6 +212,7 @@ export default function VehicleDetailScreen({ navigation, route }) {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const [hostPhotoFailed, setHostPhotoFailed] = useState(false);
+  const [datesTaken, setDatesTaken] = useState(false);
   const [videoProgress, setVideoProgress] = useState(0);
   const flatListRef = useRef(null);
 
@@ -254,6 +256,11 @@ export default function VehicleDetailScreen({ navigation, route }) {
   const cityBadgeLabel = provinceCode ? `${city}, ${provinceCode}` : city;
   const instantBooking = listing.instantBooking === true;
   const hostName = listing.hostName || 'Host';
+  const ownRide = !previewing && !publishedPreview && (
+    (!!user?.id && !!listing?.hostUserId && String(user.id) === String(listing.hostUserId))
+    || listing?.owned === true
+    || listings.some((row) => String(row.id) === String(listing?.id) && row.owned === true)
+  );
   const hostPhotoUri = useMemo(
     () => resolveMediaUrl(listing.hostPhotoUri),
     [listing.hostPhotoUri],
@@ -373,13 +380,10 @@ export default function VehicleDetailScreen({ navigation, route }) {
     }
     const calendarData = await refreshListingCalendarData(bookingCalendarData);
     if (bookingOverlapsListingBlocks(bookingDates, calendarData || listing)) {
-      Alert.alert(
-        'Dates unavailable',
-        'Those dates are blocked by the host. Please choose different dates.',
-        [{ text: 'OK', onPress: () => openBookingCalendar({ skipVerify: true }) }],
-      );
+      setDatesTaken(true);
       return;
     }
+    setDatesTaken(false);
     navigation.navigate('BookingCheckoutScreen', { listing, bookingDates });
   };
 
@@ -741,14 +745,14 @@ export default function VehicleDetailScreen({ navigation, route }) {
             onPress={openHostProfile}
             style={[styles.hostCard, { borderColor: colors.separator }]}
           >
-            {hostPhotoUri && !hostPhotoFailed ? (
+            {hostPhotoUri && !hostPhotoFailed && !/favicon\.ico/i.test(hostPhotoUri) ? (
               <Image
                 source={{ uri: hostPhotoUri }}
                 style={styles.hostAvatar}
                 onError={() => setHostPhotoFailed(true)}
               />
             ) : (
-              <View style={[styles.hostAvatar, styles.hostInitial, { backgroundColor: palette.mint }]}>
+              <View style={[styles.hostAvatar, styles.hostInitial, { backgroundColor: palette.teal }]}>
                 <Text style={styles.hostInitialText}>{(hostName || 'H').trim().charAt(0).toUpperCase()}</Text>
               </View>
             )}
@@ -799,24 +803,31 @@ export default function VehicleDetailScreen({ navigation, route }) {
                 </Text>
               </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.reviewRow}>
-                {guestReviews.map((review) => (
+                {guestReviews.map((review) => {
+                  const reviewer = String(review.guestName || review.reviewerName || 'Guest').trim().split(/\s+/)[0] || 'Guest';
+                  const reviewText = String(review.publicText || review.text || '').trim();
+                  const stars = Math.max(0, Math.min(5, Math.round(Number(review.rating) || 0)));
+                  return (
                   <View key={review.bookingId || review.id} style={[styles.reviewCard, { borderColor: colors.separator }]}>
                     <Text style={[styles.reviewName, { color: colors.text }]} numberOfLines={1}>
-                      {review.guestName || 'Guest'}
+                      {reviewer}
                     </Text>
                     {reviewMonth(review) ? (
                       <Text style={[styles.reviewMonth, { color: colors.textSecondary }]}>{reviewMonth(review)}</Text>
                     ) : null}
-                    <Text style={{ color: palette.yellow, fontFamily: fonts.heavy, fontSize: 13 }}>
-                      {'★'.repeat(Math.max(0, Math.min(5, Math.round(Number(review.rating) || 0))))}
-                    </Text>
-                    {review.publicText ? (
+                    {stars > 0 ? (
+                      <Text style={{ color: palette.yellow, fontFamily: fonts.heavy, fontSize: 13 }}>
+                        {'★'.repeat(stars)}
+                      </Text>
+                    ) : null}
+                    {reviewText ? (
                       <Text style={[styles.reviewBody, { color: colors.textSecondary }]} numberOfLines={4}>
-                        {review.publicText}
+                        {reviewText}
                       </Text>
                     ) : null}
                   </View>
-                ))}
+                  );
+                })}
               </ScrollView>
             </View>
           ) : (
@@ -914,6 +925,9 @@ export default function VehicleDetailScreen({ navigation, route }) {
       </Animated.View>
 
       <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 12), backgroundColor: colors.background, borderTopColor: colors.separator }]}>
+        {datesTaken ? (
+          <DatesTakenNote onChangeDates={() => openBookingCalendar({ skipVerify: true })} />
+        ) : null}
         <View style={styles.priceBlock}>
           <View style={styles.priceRow}>
             <Text maxFontSizeMultiplier={1.3} style={[styles.dayPrice, { color: colors.text }]}>{`$${Math.round(pricePerDay)}`}</Text>
@@ -939,16 +953,17 @@ export default function VehicleDetailScreen({ navigation, route }) {
         </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={publishedPreview ? 'Done' : previewing ? 'Publish' : 'Continue'}
-          onPress={publishedPreview ? () => navigation.goBack() : previewing ? async () => {
+          accessibilityLabel={publishedPreview ? 'Done' : previewing ? 'Publish' : ownRide ? 'This is your ride' : 'Continue'}
+          disabled={ownRide}
+          onPress={ownRide ? undefined : publishedPreview ? () => navigation.goBack() : previewing ? async () => {
             const ok = await ensureIdentityVerified(navigation, { alertTitle: 'Verify your account to list' });
             if (!ok) return;
             const published = await hostPublishListing(route.params?.listingId || listing.id);
             navigation.navigate('ListingLiveScreen', { listing: published || listing });
           } : proceedToCheckout}
-          style={styles.continueBtn}
+          style={[styles.continueBtn, ownRide && { opacity: 0.7 }]}
         >
-          <Text maxFontSizeMultiplier={1.2} style={styles.continueLabel}>{publishedPreview ? 'Done' : previewing ? 'Publish' : 'Continue'}</Text>
+          <Text maxFontSizeMultiplier={1.2} style={styles.continueLabel}>{publishedPreview ? 'Done' : previewing ? 'Publish' : ownRide ? 'This is your ride' : 'Continue'}</Text>
         </Pressable>
       </View>
     </View>
@@ -1049,7 +1064,7 @@ const styles = StyleSheet.create({
   },
   hostAvatar: { width: 52, height: 52, borderRadius: 26, overflow: 'hidden' },
   hostInitial: { alignItems: 'center', justifyContent: 'center' },
-  hostInitialText: { fontFamily: fonts.heavy, fontSize: 20, color: palette.teal },
+  hostInitialText: { fontFamily: fonts.heavy, fontSize: 20, color: palette.white },
   sectionTitle: { fontFamily: fonts.heavy, fontSize: 18, marginBottom: 12 },
   sectionTitleFlush: { marginBottom: 0 },
   sectionBlock: { gap: 8 },

@@ -68,10 +68,11 @@ export class HostListingsController {
     await this.listings.ensureHost(user);
     const rows = await this.listings.hostList(user.id);
     const views = await Promise.all(rows.map((row) => this.listings.viewsThisWeek(row)));
-    return rows.map((l, index) => ({
-      ...l.toDetailDto(),
+    const cards = await this.listings.hostCards(rows);
+    return cards.map((dto, index) => ({
+      ...dto,
       owned: true,
-      active: l.active,
+      active: rows[index].active,
       viewsThisWeek: views[index],
     }));
   }

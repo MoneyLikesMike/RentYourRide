@@ -7,6 +7,21 @@ import { isMarketplaceListing, resolveSearchCity, formatLocationLabel } from './
  * `bookingDates` comes from the Dates sheet. `replace` swaps the current screen for Results.
  */
 function openScreen(navigation, name, params, replace) {
+  if (replace && typeof navigation.getState === 'function' && typeof navigation.reset === 'function') {
+    const routes = navigation.getState()?.routes || [];
+    const home = routes.find((route) => route.name === 'HomeScreen');
+    const leavesSheet = routes.some((route) => route.name === 'WhereToScreen' || route.name === 'CalendarScreen');
+    if (home && leavesSheet) {
+      navigation.reset({
+        index: 1,
+        routes: [
+          { key: home.key, name: home.name, params: home.params },
+          { name, params },
+        ],
+      });
+      return;
+    }
+  }
   if (replace && typeof navigation.replace === 'function') {
     navigation.replace(name, params);
     return;
@@ -58,9 +73,15 @@ export async function searchAndOpenResults(navigation, deps, args) {
   const origin =
     Number.isFinite(latitude) && Number.isFinite(longitude) ? { latitude, longitude } : null;
 
+  const dates = args.bookingDates;
+  const dateQuery = dates?.start != null && dates?.end != null
+    ? { start: dates.start, end: dates.end }
+    : {};
   let remoteResults = null;
   try {
-    remoteResults = await searchListings(origin ? { city, latitude, longitude } : { city });
+    remoteResults = await searchListings(origin
+      ? { city, latitude, longitude, ...dateQuery }
+      : { city, ...dateQuery });
     if (Array.isArray(remoteResults)) mergeRemoteListings(remoteResults);
   } catch (_) {
     remoteResults = null;

@@ -29,6 +29,7 @@ import {
 import {
   NEW_LISTING_HOSTING_DEFAULTS,
   blockedRangesForListing,
+  listingBlockedForSearch,
   blockedYmdsFromAvailability,
   calendarMonth,
   listingZone,
@@ -88,6 +89,8 @@ export class ListingsService {
     latitude?: number,
     longitude?: number,
     radiusKm = 50,
+    startMs?: number,
+    endMs?: number,
   ): Promise<ListingEntity[]> {
     const qb = this.repo
       .createQueryBuilder('l')
@@ -162,7 +165,32 @@ export class ListingsService {
 
     qb.orderBy('l.createdAt', 'DESC');
     const rows = await qb.getMany();
-    return rows;
+    return this.omitUnavailable(rows, startMs, endMs);
+  }
+
+  /** Drop rides booked or blocked on any day of the searched range. */
+  private async omitUnavailable(
+    rows: ListingEntity[],
+    startMs?: number,
+    endMs?: number,
+  ): Promise<ListingEntity[]> {
+    if (!rows.length || !Number.isFinite(startMs) || !Number.isFinite(endMs)) return rows;
+    const bookings = await this.bookings.find({
+      where: { listingId: In(rows.map((row) => row.id)), status: In(DATE_BLOCKING_BOOKING_STATUSES) },
+    });
+    const trips = new Map<string, OccupiedTrip[]>();
+    for (const booking of bookings) {
+      const start = Number((booking.bookingDates as { start?: number } | null)?.start);
+      const end = Number((booking.bookingDates as { end?: number } | null)?.end);
+      if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
+      const list = trips.get(booking.listingId) || [];
+      list.push({ startMs: start, endMs: end });
+      trips.set(booking.listingId, list);
+    }
+    return rows.filter((row) => {
+      const blocks = blockedRangesForListing(row, trips.get(row.id) || []);
+      return !listingBlockedForSearch(startMs as number, endMs as number, blocks);
+    });
   }
 
   async citySuggestions(input: string): Promise<string[]> {
@@ -245,15 +273,21 @@ export class ListingsService {
     const out = new Map<string, { trips: number; reviews: unknown[] }>();
     if (!unique.length) return out;
     const raw = (await this.bookings.query(
-      `SELECT host_user_id,
-              COUNT(*) FILTER (WHERE status = 'completed')::int AS trips,
-              jsonb_agg(lifecycle->'guestReview') FILTER (
-                WHERE jsonb_typeof(lifecycle->'guestReview') = 'object'
-                  AND (lifecycle->'guestReview'->>'rating') IS NOT NULL
+      `SELECT b.host_user_id,
+              COUNT(*) FILTER (WHERE b.status = 'completed')::int AS trips,
+              jsonb_agg(jsonb_build_object(
+                'rating', b.lifecycle->'guestReview'->>'rating',
+                'publicText', COALESCE(b.lifecycle->'guestReview'->>'text', b.lifecycle->'guestReview'->>'publicText', ''),
+                'guestName', COALESCE(NULLIF(g.first_name, ''), 'Guest'),
+                'bookingId', b.id::text
+              )) FILTER (
+                WHERE jsonb_typeof(b.lifecycle->'guestReview') = 'object'
+                  AND (b.lifecycle->'guestReview'->>'rating') IS NOT NULL
               ) AS reviews
-       FROM bookings
-       WHERE host_user_id = ANY($1::uuid[])
-       GROUP BY host_user_id`,
+       FROM bookings b
+       LEFT JOIN users g ON g.id = b.guest_user_id
+       WHERE b.host_user_id = ANY($1::uuid[])
+       GROUP BY b.host_user_id`,
       [unique],
     )) as Array<{ host_user_id: string; trips: number; reviews: unknown[] | null }>;
     for (const row of raw) {
@@ -270,13 +304,41 @@ export class ListingsService {
     trust: { trips: number; reviews: unknown[] } | undefined,
   ): PublicListingDto {
     if (!trust) return dto;
-    const reviews = trust.reviews.length ? trust.reviews : dto.guestReviews;
+    const reviews = this.presentReviews(trust.reviews.length ? trust.reviews : dto.guestReviews);
     return {
       ...dto,
       hostTrips: trust.trips,
       guestReviews: reviews,
       hostRating: honestHostRating(reviews),
     };
+  }
+
+  private presentReviews(reviews: unknown[] | null | undefined): unknown[] {
+    if (!Array.isArray(reviews)) return [];
+    return reviews.map((raw) => {
+      const row = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
+      const rating = Number(row.rating);
+      const text = String(row.publicText || row.text || '').trim();
+      const name = String(row.guestName || row.reviewerName || 'Guest').trim().split(/\s+/)[0] || 'Guest';
+      return { ...row, rating: Number.isFinite(rating) ? rating : 0, publicText: text, text, guestName: name };
+    });
+  }
+
+  /** Host list uses the same trip count and reviews as search. */
+  async hostCards(rows: ListingEntity[]) {
+    const trust = await this.hostTrustByHost(rows.map((row) => row.hostUserId));
+    return rows.map((row) => {
+      const dto = row.toDetailDto();
+      const known = trust.get(row.hostUserId);
+      if (!known) return dto;
+      const reviews = this.presentReviews(known.reviews);
+      return {
+        ...dto,
+        hostTrips: known.trips,
+        guestReviews: reviews,
+        hostRating: honestHostRating(reviews),
+      };
+    });
   }
 
   async toPublicDetailDto(listing: ListingEntity) {

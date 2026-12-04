@@ -37,6 +37,8 @@ export class ListingsPublicController {
     @Query('latitude') latitude?: string,
     @Query('longitude') longitude?: string,
     @Query('radiusKm') radiusKm?: string,
+    @Query('start') start?: string,
+    @Query('end') end?: string,
   ) {
     let lat = latitude?.trim() ? Number(latitude) : undefined;
     let lng = longitude?.trim() ? Number(longitude) : undefined;
@@ -56,12 +58,16 @@ export class ListingsPublicController {
       }
     }
 
+    const startMs = start?.trim() ? Number(start) : undefined;
+    const endMs = end?.trim() ? Number(end) : undefined;
     const rows = await this.listings.search(
       q,
       city,
       lat,
       lng,
       Number.isFinite(radius) ? radius : undefined,
+      Number.isFinite(startMs) ? startMs : undefined,
+      Number.isFinite(endMs) ? endMs : undefined,
     );
     const cards = await this.listings.toPublicCards(rows);
     // Search cards don't need blocked ranges; keep payload light + PII-free.

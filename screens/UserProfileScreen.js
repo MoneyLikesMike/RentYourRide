@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import IconButton from '../components/ui/IconButton';
 import {
   fonts,
+  palette,
   radius,
   shadow,
   spacing,
@@ -30,6 +31,7 @@ import { ListingStarRating } from '../components/ListingCard';
 import { resolveMediaUrl } from '../utils/mediaUrl';
 import { sanitizeHostBioForDisplay } from '../utils/hostBioDisplay';
 import { getMe } from '../services/usersApi';
+import { listBookings } from '../services/bookingsApi';
 import { formatLivesIn } from '../utils/profileFormatters';
 import { getListingDisplayRating, getListingTripCount } from '../utils/listingRating';
 
@@ -92,6 +94,7 @@ export default function UserProfileScreen({ navigation, route }) {
   const [livesLine, setLivesLine] = useState(null);
   const [joinedDisplay, setJoinedDisplay] = useState(null);
   const [photoFailed, setPhotoFailed] = useState(false);
+  const [completedTrips, setCompletedTrips] = useState(0);
 
   const ownedListings = useMemo(() => {
     if (!isOwnProfile) return highlightListings || [];
@@ -100,18 +103,26 @@ export default function UserProfileScreen({ navigation, route }) {
 
   const mergedProfileReviews = useMemo(() => {
     if (!isOwnProfile) return [];
-    const fromListings = ownedListings.flatMap((l) =>
-      (Array.isArray(l.guestReviews) ? l.guestReviews : []).map((r) => ({
-        id: `l-${r.bookingId}-${r.submittedAt}`,
-        submittedAt: r.submittedAt || 0,
-        vehicleTitle: (r.vehicleTitle || l.title || 'Ride').trim() || 'Ride',
-        publicText: (r.publicText || '').trim(),
-        rating: Number(r.rating) || 0,
-        reviewerName: (r.guestName || 'Guest').trim() || 'Guest',
-        reviewerPhotoUri: r.guestPhotoUri || null,
-        reviewerRole: 'guest',
-      })),
-    );
+    const seenReviews = new Set();
+    const fromListings = [];
+    ownedListings.forEach((l) => {
+      (Array.isArray(l.guestReviews) ? l.guestReviews : []).forEach((r) => {
+        const key = r.bookingId || `${l.id}-${r.submittedAt}-${r.rating}`;
+        if (seenReviews.has(key)) return;
+        seenReviews.add(key);
+        const name = String(r.guestName || r.reviewerName || 'Guest').trim().split(/\s+/)[0] || 'Guest';
+        fromListings.push({
+          id: `l-${key}`,
+          submittedAt: r.submittedAt || 0,
+          vehicleTitle: (r.vehicleTitle || l.title || 'Ride').trim() || 'Ride',
+          publicText: String(r.publicText || r.text || '').trim(),
+          rating: Number(r.rating) || 0,
+          reviewerName: name,
+          reviewerPhotoUri: r.guestPhotoUri || null,
+          reviewerRole: 'guest',
+        });
+      });
+    });
 
     const bookingPool = [...pendingRequests, ...activeRentals];
     const fromHostReviews = bookingPool
@@ -191,6 +202,15 @@ export default function UserProfileScreen({ navigation, route }) {
             joinedYear ||
             (me.createdAt ? new Date(me.createdAt).getFullYear() : null);
           setJoinedDisplay(year ? `Joined ${year}` : null);
+          const [hostRows, guestRows] = await Promise.all([
+            listBookings('host').catch(() => []),
+            listBookings('guest').catch(() => []),
+          ]);
+          if (cancelled) return;
+          const done = (rows) => (Array.isArray(rows) ? rows : []).filter(
+            (row) => String(row?.status || '').toLowerCase() === 'completed',
+          ).length;
+          setCompletedTrips(done(hostRows) + done(guestRows));
         } catch {
           /* offline */
         }
@@ -241,8 +261,8 @@ export default function UserProfileScreen({ navigation, route }) {
               onError={() => setPhotoFailed(true)}
             />
           ) : (
-            <View style={[styles.avatar, styles.avatarFallback, { backgroundColor: colors.warningTint }]}>
-              <Text style={[styles.avatarLetter, { color: colors.text }]}>{initial}</Text>
+            <View style={[styles.avatar, styles.avatarFallback, { backgroundColor: palette.teal }]}>
+              <Text style={[styles.avatarLetter, { color: palette.white }]}>{initial}</Text>
             </View>
           )}
           <Text style={[type.screenTitleCompact, { color: colors.text }]}>{firstNameDisplay}</Text>
@@ -255,7 +275,9 @@ export default function UserProfileScreen({ navigation, route }) {
 
         <View style={[styles.stats, { backgroundColor: colors.tinted }]}>
           <StatCell
-            value={String(ownedListings.reduce((sum, listing) => sum + getListingTripCount(listing), 0))}
+            value={String(isOwnProfile
+              ? completedTrips
+              : ownedListings.reduce((max, listing) => Math.max(max, getListingTripCount(listing)), 0))}
             label="Trips"
             colors={colors}
           />

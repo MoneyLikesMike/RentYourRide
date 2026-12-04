@@ -302,6 +302,9 @@ export default function HomeScreen({ navigation }) {
             here = null;
           }
         }
+        const dateQuery = dates?.start != null && dates?.end != null
+          ? { start: dates.start, end: dates.end }
+          : {};
         let remote = [];
         try {
           if (here) {
@@ -309,10 +312,11 @@ export default function HomeScreen({ navigation }) {
               latitude: here.latitude,
               longitude: here.longitude,
               radiusKm: 80,
+              ...dateQuery,
             });
           }
           if (!Array.isArray(remote) || remote.length < 3) {
-            const all = await searchListings({});
+            const all = await searchListings(dateQuery);
             if (Array.isArray(all)) remote = all;
           }
         } catch (_) {

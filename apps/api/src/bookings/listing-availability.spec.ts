@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { zonedWallTimeToUtc } from './booking-time';
 import {
   blockedRangesForListing,
+  listingBlockedForSearch,
   clearsTurnover,
   withinWindow,
   earliestPickupMs,
@@ -160,5 +161,20 @@ describe('listing availability', () => {
     assert.equal(latest, next - 2 * 60 * 60 * 1000);
     assert.equal(tripRejection(listing, at('2026-06-16', '10:00'), at('2026-06-20', '12:00'), at('2026-06-01', '09:00'), [{ startMs: next, endMs: at('2026-06-22', '10:00') }], []), null);
     assert.match(tripRejection(listing, at('2026-06-16', '10:00'), at('2026-06-20', '12:30'), at('2026-06-01', '09:00'), [{ startMs: next, endMs: at('2026-06-22', '10:00') }], []) || '', /time between trips/);
+  });
+
+  it('treats a trip that overlaps the searched days as unavailable', () => {
+    const booked = {
+      start: new Date(at('2026-12-13', '10:00')).toISOString(),
+      end: new Date(at('2026-12-15', '10:00')).toISOString(),
+    };
+    assert.equal(
+      listingBlockedForSearch(at('2026-12-12', '10:00'), at('2026-12-14', '10:00'), [booked]),
+      true,
+    );
+    assert.equal(
+      listingBlockedForSearch(at('2026-12-16', '10:00'), at('2026-12-18', '10:00'), [booked]),
+      false,
+    );
   });
 });
