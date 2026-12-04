@@ -56,3 +56,32 @@ export function hostEarningFromBooking(booking: {
   if (!Number.isFinite(endMs)) return null;
   return { endMs, hostNetCents: hostNetCentsForPricing(booking.pricing) };
 }
+
+/**
+ * A connected-account balance row for a transfer is a destination payment
+ * (`py_…`). Its source_transfer is the platform transfer (`tr_…`).
+ */
+export function transferIdFromPayment(sourceTransfer: unknown): string | null {
+  const id = typeof sourceTransfer === 'string'
+    ? sourceTransfer
+    : sourceTransfer && typeof sourceTransfer === 'object'
+      ? (sourceTransfer as { id?: unknown }).id
+      : null;
+  return typeof id === 'string' && id.startsWith('tr_') ? id : null;
+}
+
+/** Prefer the transfer's booking id. Older transfers only match lifecycle.hostTransferId. */
+export function bookingIdFromTransfer(
+  transfer: { metadata?: Record<string, string> | null } | null | undefined,
+  fallbackBookingId: string | null | undefined,
+): string | null {
+  const fromMeta = transfer?.metadata?.bookingId?.trim();
+  if (fromMeta) return fromMeta;
+  const fallback = fallbackBookingId?.trim();
+  return fallback || null;
+}
+
+/** Stripe refuses payouts.create while the account is on an automatic schedule. */
+export function canCreateManualPayout(interval: string | null | undefined): boolean {
+  return interval === 'manual';
+}

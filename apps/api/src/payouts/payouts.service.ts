@@ -7,7 +7,15 @@ import { emailTypoUserMessage } from '../common/email-domain-typos';
 import { BookingEntity } from '../entities/booking.entity';
 import { ListingEntity } from '../entities/listing.entity';
 import { hostEarningsForPricing } from '../bookings/host-earnings';
-import { earningsByMonth, hostEarningFromBooking, payoutScheduleUpdate, type PayoutInterval } from './payout-dashboard';
+import {
+  bookingIdFromTransfer,
+  canCreateManualPayout,
+  earningsByMonth,
+  hostEarningFromBooking,
+  payoutScheduleUpdate,
+  transferIdFromPayment,
+  type PayoutInterval,
+} from './payout-dashboard';
 import { NotificationsService } from '../notifications/notifications.service';
 import { UsersService } from '../users/users.service';
 import { customAccountCreateParams, externalAccount, payoutBusinessUrl, representativeParams, PRODUCT_DESCRIPTION, RENTAL_MCC } from './custom-account';
@@ -133,7 +141,6 @@ export class PayoutsService {
     }
 
     const acct = await this.stripe.accounts.retrieve(accountId);
-    await this.replayReturnedPayout(accountId);
     return {
       url: null,
       express: false,
@@ -300,7 +307,8 @@ export class PayoutsService {
       payoutsEnabled: false,
       schedule: 'daily' as PayoutInterval,
       bank: null as { name: string; last4: string } | null,
-      failed: null as { id: string; amount: number; message: string; last4: string | null } | null,
+      failed: null as { id: string; amount: number; message: string; last4: string | null; sendsOnSchedule: boolean } | null,
+      pendingTrips: 0,
       paidThisYear: 0,
       paidTripsThisYear: 0,
       months,
@@ -311,16 +319,19 @@ export class PayoutsService {
     };
     if (!this.stripe || !user.stripeConnectAccountId) return empty;
     const accountId = user.stripeConnectAccountId;
-    const [balance, payoutList, banks, account] = await Promise.all([
+    const [balance, payoutList, banks, account, pendingTrips] = await Promise.all([
       this.stripe.balance.retrieve({ stripeAccount: accountId }),
       this.stripe.payouts.list({ limit: 20 }, { stripeAccount: accountId }).catch(() => null),
       this.stripe.accounts.listExternalAccounts(accountId, { object: 'bank_account', limit: 1 }).catch(() => null),
       this.stripe.accounts.retrieve(accountId).catch(() => null),
+      this.waitingTripCount(accountId),
     ]);
     const cad = (rows?: Stripe.Balance.Available[]) =>
       rows?.find((b) => b.currency === 'cad')?.amount ?? rows?.[0]?.amount ?? 0;
     const bank = banks?.data?.[0] as Stripe.BankAccount | undefined;
-    const schedule = account?.settings?.payouts?.schedule?.interval === 'weekly' ? 'weekly' : 'daily';
+    const interval = account?.settings?.payouts?.schedule?.interval;
+    const schedule = interval === 'weekly' ? 'weekly' : 'daily';
+    const sendsOnSchedule = !canCreateManualPayout(interval);
     const year = new Date().getFullYear();
     const payouts = (payoutList?.data ?? []).map((payout) => ({
       id: payout.id,
@@ -332,7 +343,8 @@ export class PayoutsService {
       status: payout.status || 'pending',
       failureMessage: payout.failure_message || null,
     }));
-    const failed = payouts.find((payout) => payout.status === 'failed') ?? null;
+    const latest = payouts[0] ?? null;
+    const failed = latest?.status === 'failed' ? latest : null;
     const paidThisYear = payouts
       .filter((payout) => payout.status === 'paid' && new Date(payout.date).getFullYear() === year)
       .reduce((sum, payout) => sum + payout.amount, 0);
@@ -356,8 +368,10 @@ export class PayoutsService {
             amount: failed.amount,
             message: failed.failureMessage || 'Your bank sent this payout back.',
             last4: bank?.last4 ?? null,
+            sendsOnSchedule,
           }
         : null,
+      pendingTrips,
       paidThisYear,
       paidTripsThisYear: months.reduce((sum, month) => sum + month.trips, 0),
       payouts,
@@ -407,8 +421,8 @@ export class PayoutsService {
       },
       default_for_currency: true,
     });
-    const resent = await this.replayReturnedPayout(user.stripeConnectAccountId);
-    return { ok: true, last4: account.slice(-4), resent };
+    const replay = await this.replayReturnedPayout(user.stripeConnectAccountId);
+    return { ok: true, last4: account.slice(-4), ...replay };
   }
 
   async saveGst(userId: string, gst: string) {
@@ -468,23 +482,64 @@ export class PayoutsService {
     const txns = await this.stripe.balanceTransactions
       .list({ payout: payoutId, limit: 100 }, { stripeAccount: accountId })
       .catch(() => null);
-    const transferIds = (txns?.data ?? [])
-      .map((txn) => (typeof txn.source === 'string' ? txn.source : txn.source?.id))
-      .filter((id): id is string => !!id && id.startsWith('tr_'));
     const trips: ReturnType<PayoutsService['tripBreakdown']>[] = [];
-    for (const transferId of transferIds) {
-      const transfer = await this.stripe.transfers.retrieve(transferId).catch(() => null);
-      const bookingId = transfer?.metadata?.bookingId;
-      const booking = bookingId
-        ? await this.bookings.findOne({ where: { id: bookingId } })
-        : await this.bookings
-            .createQueryBuilder('booking')
-            .where(`booking.lifecycle->>'hostTransferId' = :transferId`, { transferId })
-            .getOne();
-      if (!booking) continue;
+    const seen = new Set<string>();
+    for (const txn of txns?.data ?? []) {
+      const source = typeof txn.source === 'string' ? txn.source : txn.source?.id;
+      if (!source) continue;
+      const booking = await this.bookingForBalanceSource(accountId, source);
+      if (!booking || seen.has(booking.id)) continue;
+      seen.add(booking.id);
       trips.push(this.tripBreakdown(booking));
     }
     return trips;
+  }
+
+  /** Trips whose earnings are still pending in the balance. */
+  private async waitingTripCount(accountId: string): Promise<number> {
+    if (!this.stripe) return 0;
+    const txns = await this.stripe.balanceTransactions
+      .list({ limit: 100 }, { stripeAccount: accountId })
+      .catch(() => null);
+    const ids = new Set<string>();
+    for (const txn of txns?.data ?? []) {
+      if (txn.status !== 'pending' || txn.amount <= 0) continue;
+      const source = typeof txn.source === 'string' ? txn.source : txn.source?.id;
+      if (!source || ids.size >= 40) continue;
+      const booking = await this.bookingForBalanceSource(accountId, source);
+      if (booking) ids.add(booking.id);
+    }
+    return ids.size;
+  }
+
+  private async bookingForBalanceSource(accountId: string, sourceId: string) {
+    const transferId = sourceId.startsWith('tr_')
+      ? sourceId
+      : sourceId.startsWith('py_')
+        ? await this.transferIdForDestinationPayment(accountId, sourceId)
+        : null;
+    if (!transferId) return null;
+    const bookingId = await this.bookingIdForTransfer(transferId);
+    if (!bookingId) return null;
+    return this.bookings.findOne({ where: { id: bookingId } });
+  }
+
+  private async transferIdForDestinationPayment(accountId: string, paymentId: string): Promise<string | null> {
+    if (!this.stripe) return null;
+    const charge = await this.stripe.charges
+      .retrieve(paymentId, { stripeAccount: accountId })
+      .catch(() => null);
+    return transferIdFromPayment(charge?.source_transfer);
+  }
+
+  private async bookingIdForTransfer(transferId: string): Promise<string | null> {
+    if (!this.stripe) return null;
+    const transfer = await this.stripe.transfers.retrieve(transferId).catch(() => null);
+    const fallback = await this.bookings
+      .createQueryBuilder('booking')
+      .where(`booking.lifecycle->>'hostTransferId' = :transferId`, { transferId })
+      .getOne();
+    return bookingIdFromTransfer(transfer, fallback?.id ?? null);
   }
 
   private tripBreakdown(booking: BookingEntity) {
@@ -511,23 +566,33 @@ export class PayoutsService {
     };
   }
 
-  /** After a new bank account is saved, send the waiting balance again. */
-  private async replayReturnedPayout(accountId: string): Promise<boolean> {
-    if (!this.stripe) return false;
-    const failed = await this.stripe.payouts
-      .list({ limit: 5, status: 'failed' }, { stripeAccount: accountId })
+  /**
+   * After a replacement bank is saved, send a returned payout again.
+   * Only when the newest payout failed. Automatic schedules reject a
+   * hand-made payout, so those wait for the next scheduled one.
+   */
+  private async replayReturnedPayout(accountId: string): Promise<{ resent: boolean; scheduled: boolean }> {
+    const skip = { resent: false, scheduled: false };
+    if (!this.stripe) return skip;
+    const recent = await this.stripe.payouts
+      .list({ limit: 1 }, { stripeAccount: accountId })
       .catch(() => null);
-    if (!failed?.data?.length) return false;
+    const latest = recent?.data?.[0];
+    if (!latest || latest.status !== 'failed') return skip;
+    const account = await this.stripe.accounts.retrieve(accountId);
+    if (!canCreateManualPayout(account.settings?.payouts?.schedule?.interval)) {
+      return { resent: false, scheduled: true };
+    }
     const balance = await this.stripe.balance.retrieve({ stripeAccount: accountId });
     const available =
       balance.available.find((row) => row.currency === 'cad')?.amount
       ?? balance.available[0]?.amount
       ?? 0;
-    if (available < 100) return false;
+    if (available < 100) return skip;
     await this.stripe.payouts.create(
       { amount: available, currency: 'cad' },
-      { stripeAccount: accountId },
+      { stripeAccount: accountId, idempotencyKey: `replay-${latest.id}` },
     );
-    return true;
+    return { resent: true, scheduled: false };
   }
 }

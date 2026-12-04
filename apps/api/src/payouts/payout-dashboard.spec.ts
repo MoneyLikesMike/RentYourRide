@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { earningsByMonth, payoutScheduleUpdate } from './payout-dashboard';
+import {
+  bookingIdFromTransfer,
+  canCreateManualPayout,
+  earningsByMonth,
+  payoutScheduleUpdate,
+  transferIdFromPayment,
+} from './payout-dashboard';
 
 describe('payout schedule', () => {
   it('keeps daily as the default and anchors weekly payouts on Monday', () => {
@@ -24,5 +30,26 @@ describe('earnings by month', () => {
     assert.equal(december?.trips, 0);
     assert.equal(december?.current, true);
     assert.equal(months.length, 6);
+  });
+});
+
+describe('payout trip sources', () => {
+  it('follows a destination payment to the transfer, then the booking', () => {
+    assert.equal(transferIdFromPayment('tr_platform'), 'tr_platform');
+    assert.equal(transferIdFromPayment({ id: 'tr_from_charge' }), 'tr_from_charge');
+    assert.equal(transferIdFromPayment('py_not_a_transfer'), null);
+    assert.equal(transferIdFromPayment(null), null);
+    assert.equal(
+      bookingIdFromTransfer({ metadata: { bookingId: 'book-1' } }, 'fallback'),
+      'book-1',
+    );
+    assert.equal(bookingIdFromTransfer({ metadata: {} }, 'book-from-lifecycle'), 'book-from-lifecycle');
+    assert.equal(bookingIdFromTransfer(null, null), null);
+  });
+
+  it('only creates a payout by hand when the schedule is manual', () => {
+    assert.equal(canCreateManualPayout('manual'), true);
+    assert.equal(canCreateManualPayout('daily'), false);
+    assert.equal(canCreateManualPayout('weekly'), false);
   });
 });

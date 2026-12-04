@@ -48,7 +48,11 @@ export default function PayoutsHomeScreen({ navigation }) {
   const selected = months.find((month) => month.key === (selectedKey || months.find((m) => m.current)?.key)) || months[months.length - 1];
   const max = Math.max(1, ...months.map((month) => Number(month.amount) || 0));
   const payouts = Array.isArray(summary.payouts) ? summary.payouts : [];
-  const failed = summary.failed;
+  const failed = summary.failed && summary.failed.id ? summary.failed : null;
+  const waitingTrips = Number(summary.pendingTrips);
+  const fromTrips = Number.isFinite(waitingTrips)
+    ? waitingTrips
+    : months.reduce((n, month) => n + (Number(month.trips) || 0), 0);
   const needsSetup = summary.payoutsEnabled === false && !!summary.bank;
   const waiting = !summary.payoutsEnabled;
   const heroAmount = failed ? failed.amount : waiting ? summary.pendingAmount : (summary.availableAmount || summary.pendingAmount);
@@ -80,7 +84,9 @@ export default function PayoutsHomeScreen({ navigation }) {
               <Text style={[type.helper, { color: colors.textSecondary }]}>
                 {failed.message}
                 {failed.last4 ? ` The account ending ${failed.last4} needs replacing.` : ''}
-                {' Add a bank account that\'s open and we\'ll send it again right away.'}
+                {failed.sendsOnSchedule
+                  ? ' Your next scheduled payout will send this money.'
+                  : ' Add a bank account that\'s open and we\'ll send it again right away.'}
               </Text>
             </View>
             <Pressable
@@ -111,7 +117,7 @@ export default function PayoutsHomeScreen({ navigation }) {
           <View style={styles.heroSplit}>
             <View>
               <Text style={styles.splitLabel}>{waiting ? 'From' : 'Next payout'}</Text>
-              <Text style={styles.splitValue}>{waiting ? `${months.reduce((n, m) => n + m.trips, 0)} trips` : money(summary.pendingAmount)}</Text>
+              <Text style={styles.splitValue}>{waiting ? `${fromTrips} trip${fromTrips === 1 ? '' : 's'}` : money(summary.pendingAmount)}</Text>
             </View>
             <View>
               <Text style={styles.splitLabel}>{waiting ? 'After setup' : 'Paid out in ' + new Date().getFullYear()}</Text>
@@ -147,7 +153,9 @@ export default function PayoutsHomeScreen({ navigation }) {
               <Text style={styles.darkLabel}>Finish setup</Text>
             </Pressable>
           </View>
-        ) : (
+        ) : null}
+
+        {months.length ? (
           <View style={[styles.card, { backgroundColor: colors.surface }, night ? null : shadow.card]}>
             <View style={styles.cardHead}>
               <Text style={[type.buttonSmall, { color: colors.text }]}>Earnings</Text>
@@ -173,7 +181,7 @@ export default function PayoutsHomeScreen({ navigation }) {
               Each month counts the trips that ended in it. Tap a month to see it.
             </Text>
           </View>
-        )}
+        ) : null}
 
         <View style={[styles.card, { backgroundColor: colors.surface }, night ? null : shadow.card]}>
           <Text style={[type.buttonSmall, { color: colors.text, marginBottom: 8 }]}>Recent payouts</Text>
