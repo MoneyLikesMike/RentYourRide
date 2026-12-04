@@ -1,5 +1,6 @@
-import { PhoneNumberUtil, PhoneNumberFormat } from 'google-libphonenumber';
+import libPhoneNumber from 'google-libphonenumber';
 
+const { PhoneNumberUtil, PhoneNumberFormat, AsYouTypeFormatter } = libPhoneNumber;
 const phoneUtil = PhoneNumberUtil.getInstance();
 
 export function digitsOnly(value) {
@@ -16,9 +17,17 @@ export function countryCodeToEmoji(countryCode) {
 export function formatNationalPhone(value, countryCode = 'CA') {
   const digits = digitsOnly(value);
   if (!digits) return '';
+  if (countryCode === 'CA' || countryCode === 'US') {
+    const d = digits.slice(0, 10);
+    if (d.length <= 3) return d.length ? `(${d}` : '';
+    if (d.length <= 6) return `(${d.slice(0, 3)}) ${d.slice(3)}`;
+    return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
+  }
   try {
-    const formatter = phoneUtil.AsYouType(countryCode);
-    return formatter.input(digits);
+    const formatter = new AsYouTypeFormatter(countryCode);
+    let out = '';
+    for (const ch of digits) out = formatter.inputDigit(ch);
+    return out;
   } catch (_) {
     return digits;
   }
