@@ -5,6 +5,7 @@ import {
   shortInboxDate,
   shortInboxTripRange,
   shortVehicleName,
+  vehicleDisplayName,
 } from './inbox-copy';
 
 describe('inbox copy', () => {
@@ -19,8 +20,23 @@ describe('inbox copy', () => {
     assert.match(shortInboxTripRange(start, end), /Dec 3 – 5/);
   });
 
-  it('shortens vehicle to model', () => {
+  it('shortens year/make/model to model', () => {
     assert.equal(shortVehicleName('2019 Ford Escape'), 'Escape');
+  });
+
+  it('keeps listing titles with brackets intact', () => {
+    assert.equal(
+      shortVehicleName('Section 3 QA Ride (late cancel)'),
+      'Section 3 QA Ride (late cancel)',
+    );
+    assert.equal(
+      vehicleDisplayName({ title: 'Section 3 QA Ride (late cancel)' }),
+      'Section 3 QA Ride (late cancel)',
+    );
+    assert.equal(
+      inboxTripLine('Cancelled · $153.40 back', 'Section 3 QA Ride (late cancel)', 'Dec 3 – 6'),
+      'Cancelled · $153.40 back · Section 3 QA Ride (late cancel) · Dec 3 – 6',
+    );
   });
 
   it('builds one-line bodies', () => {

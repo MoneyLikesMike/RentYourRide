@@ -58,3 +58,7 @@ apps/api/.ssm-*.json
 design/redesign/04-hosting/qa/*.png
 design/redesign/04-hosting/qa/**/*.png
 design/redesign/04-hosting/qa/fresh-host.json
+
+# Section 5 QA screenshots (keep WALK.md; leave PNG evidence local)
+qa/section5/*.png
+qa/section5/**/*.png

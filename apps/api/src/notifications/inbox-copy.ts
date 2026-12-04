@@ -31,16 +31,38 @@ export function shortInboxTripRange(
   return `${start} – ${end}`;
 }
 
-/** Prefer model ("Escape") over a long listing title. */
+/**
+ * Inbox car label from a listing title or "year make model".
+ * Never splits on brackets — "Section 3 QA Ride (late cancel)" stays intact.
+ * Only shortens clear year/make/model strings without parentheses: "2019 Ford Escape" → "Escape".
+ */
 export function shortVehicleName(vehicle: string): string {
   const raw = String(vehicle || '').trim();
   if (!raw) return 'ride';
-  const parts = raw.split(/\s+/).filter(Boolean);
-  if (parts.length <= 1) return raw;
-  // Drop year / make when present: "2019 Ford Escape" → "Escape"
-  const year = /^\d{4}$/.test(parts[0] || '') ? 1 : 0;
-  if (parts.length - year >= 2) return parts[parts.length - 1];
-  return parts[parts.length - 1];
+  if (/[()]/.test(raw)) return raw;
+  const yearMakeModel = raw.match(/^(\d{4})\s+(\S+)\s+(.+)$/);
+  if (yearMakeModel) {
+    const model = yearMakeModel[3].trim();
+    const bits = model.split(/\s+/).filter(Boolean);
+    return bits[bits.length - 1] || model;
+  }
+  return raw;
+}
+
+/** Prefer listing title; otherwise year/make/model. Safe for inbox short names. */
+export function vehicleDisplayName(opts: {
+  title?: string | null;
+  year?: string | number | null;
+  make?: string | null;
+  model?: string | null;
+}): string {
+  const title = String(opts.title || '').trim();
+  if (title) return shortVehicleName(title);
+  const ymm = [opts.year, opts.make, opts.model]
+    .map((p) => String(p ?? '').trim())
+    .filter(Boolean)
+    .join(' ');
+  return shortVehicleName(ymm);
 }
 
 /** One-line inbox body: "Walk cancelled · Escape · Dec 3 – 5". */

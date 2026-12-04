@@ -217,7 +217,17 @@ export function buildHostCancelCopy(input: {
   emailLines.push('', `Listing ${input.listingId}`);
   const emailBody = emailLines.join('\n');
 
-  const shortVehicle = vehicle.replace(/^\d{4}\s+/, '').split(/\s+/).slice(-1)[0] || vehicle;
+  const shortVehicle = (() => {
+    const raw = String(vehicle || '').trim();
+    if (!raw) return 'ride';
+    if (/[()]/.test(raw)) return raw;
+    const m = raw.match(/^(\d{4})\s+(\S+)\s+(.+)$/);
+    if (m) {
+      const bits = m[3].trim().split(/\s+/).filter(Boolean);
+      return bits[bits.length - 1] || m[3].trim();
+    }
+    return raw;
+  })();
   const startShort = input.startLabel.replace(/,.*/, '').replace(/\s+at\s+.*/i, '');
   const endShort = input.endLabel.replace(/,.*/, '').replace(/\s+at\s+.*/i, '');
   const range =

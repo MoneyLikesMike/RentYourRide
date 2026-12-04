@@ -18,6 +18,7 @@ import { PinpointService } from '../notifications/pinpoint.service';
 import { SupportService } from '../support/support.service';
 import { usersBlockedEitherWay } from './messaging-block';
 import { listingTimeZone } from '../bookings/booking-time';
+import { formatAddressLine } from '../common/format-address';
 import {
   AutoMessageKind,
   BookingLite,
@@ -245,8 +246,7 @@ export class MessagingService {
             guestUserId: booking.guestUserId,
             hostUserId: booking.hostUserId,
             pickupAddress:
-              (typeof booking.pickupAddress === 'string' && booking.pickupAddress) ||
-              (typeof snap.pickupAddress === 'string' ? snap.pickupAddress : null),
+              formatAddressLine(booking.pickupAddress || snap.pickupAddress) || null,
             latitude:
               typeof snap.latitude === 'number'
                 ? snap.latitude
@@ -1101,7 +1101,7 @@ export class MessagingService {
       const vars: Record<string, string> = {
         guest: booking.guest?.firstName || 'there',
         car,
-        address: booking.pickupAddress || '',
+        address: formatAddressLine(booking.pickupAddress) || '',
         pickup_time: formatTripClockInZone(startMs, tz),
         return_time: formatTripClockInZone(endMs, tz),
         check_in_instructions:

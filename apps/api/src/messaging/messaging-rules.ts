@@ -131,10 +131,22 @@ export function carLabel(booking: BookingLite | null | undefined): string {
     year?: number | string;
     title?: string;
   };
-  const model = [snap.make, snap.model].filter(Boolean).join(' ').trim();
-  if (model) return model.split(' ').slice(-1)[0] || model; // short car name like Escape
-  if (snap.title) return String(snap.title).split(' ').slice(0, 2).join(' ');
-  return 'Ride';
+  const title = String(snap.title || '').trim();
+  if (title) return title;
+  const ymm = [snap.year, snap.make, snap.model]
+    .map((p) => String(p ?? '').trim())
+    .filter(Boolean)
+    .join(' ');
+  if (!ymm) return 'Ride';
+  if (/[()]/.test(ymm)) return ymm;
+  const m = ymm.match(/^(\d{4})\s+(\S+)\s+(.+)$/);
+  if (m) {
+    const bits = m[3].trim().split(/\s+/).filter(Boolean);
+    return bits[bits.length - 1] || m[3].trim();
+  }
+  const modelOnly = [snap.make, snap.model].filter(Boolean).join(' ').trim();
+  if (modelOnly) return modelOnly.split(/\s+/).slice(-1)[0] || modelOnly;
+  return ymm;
 }
 
 export function dateRangeLabel(booking: BookingLite | null | undefined): string {

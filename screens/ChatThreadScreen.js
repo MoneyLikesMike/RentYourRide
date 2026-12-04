@@ -44,6 +44,7 @@ import {
   navigateToVehicleDetail,
 } from '../utils/navigateRootStack';
 import { resolveMediaUrl } from '../utils/mediaUrl';
+import { formatAddressLine } from '../utils/formatAddress';
 import * as bookingsApi from '../services/bookingsApi';
 import { listingFromBookingSnapshot } from '../utils/bookingListing';
 import ChatOptionsSheet from '../components/messaging/ChatOptionsSheet';
@@ -631,7 +632,7 @@ export default function ChatThreadScreen({ navigation, route }) {
         lat,
         lng,
         label: 'Pickup spot',
-        address: snap.pickupAddress || undefined,
+        address: formatAddressLine(snap.pickupAddress) || undefined,
       });
       setMessages((prev) => [...prev, saved]);
       applySentMessage(conversationId, saved);

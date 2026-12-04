@@ -5,8 +5,23 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import ScreenHeader from '../components/ui/ScreenHeader';
 import Button from '../components/ui/Button';
-import { palette, radius, shadow, spacing, type, useThemeColors } from '../constants/theme';
+import { fonts, palette, radius, shadow, spacing, type, useThemeColors } from '../constants/theme';
 import { parseArticleBody } from '../utils/helpArticleBody';
+
+function RichText({ runs, style, boldStyle }) {
+  const parts = Array.isArray(runs) && runs.length ? runs : [{ type: 'text', text: '' }];
+  return (
+    <Text style={style}>
+      {parts.map((run, i) =>
+        run.type === 'bold' ? (
+          <Text key={`r-${i}`} style={boldStyle}>{run.text}</Text>
+        ) : (
+          <Text key={`r-${i}`}>{run.text}</Text>
+        ),
+      )}
+    </Text>
+  );
+}
 
 export default function HelpArticleScreen({ navigation }) {
   const colors = useThemeColors();
@@ -16,6 +31,7 @@ export default function HelpArticleScreen({ navigation }) {
   const topicTitle = route.params?.topicTitle || article?.category || 'Help';
   const [vote, setVote] = useState(null);
   const blocks = parseArticleBody(article?.body || article?.summary || '');
+  const boldStyle = { fontFamily: fonts.bold, color: colors.text };
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -34,27 +50,37 @@ export default function HelpArticleScreen({ navigation }) {
           {blocks.map((block, index) => {
             if (block.type === 'h2') {
               return (
-                <Text key={`h-${index}`} style={[type.buttonSmall, { color: colors.text, marginTop: 8 }]}>
-                  {block.text}
-                </Text>
+                <RichText
+                  key={`h-${index}`}
+                  runs={block.runs}
+                  style={[type.buttonSmall, { color: colors.text, marginTop: 8 }]}
+                  boldStyle={boldStyle}
+                />
               );
             }
             if (block.type === 'bullets') {
               return (
                 <View key={`b-${index}`} style={styles.bullets}>
-                  {block.items.map((item) => (
-                    <View key={item} style={styles.bulletRow}>
+                  {block.items.map((item, itemIndex) => (
+                    <View key={`bi-${itemIndex}`} style={styles.bulletRow}>
                       <Text style={{ color: palette.teal }}>•</Text>
-                      <Text style={[type.body, { color: colors.text, flex: 1 }]}>{item}</Text>
+                      <RichText
+                        runs={item.runs || [{ type: 'text', text: item.text || item }]}
+                        style={[type.body, { color: colors.text, flex: 1 }]}
+                        boldStyle={boldStyle}
+                      />
                     </View>
                   ))}
                 </View>
               );
             }
             return (
-              <Text key={`p-${index}`} style={[type.body, { color: colors.text }]}>
-                {block.text}
-              </Text>
+              <RichText
+                key={`p-${index}`}
+                runs={block.runs}
+                style={[type.body, { color: colors.text }]}
+                boldStyle={boldStyle}
+              />
             );
           })}
         </View>

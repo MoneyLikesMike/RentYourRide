@@ -1,572 +1,293 @@
-import React from 'react';
-import { uiScale } from '../utils/uiScale';
-import { View, Text, StyleSheet, TouchableOpacity, Image, Dimensions, ScrollView, Platform, Linking } from 'react-native';
-import { COLORS } from '../constants/colors';
-import { FONTS } from '../constants/fonts';
+import React, { useMemo } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  Pressable,
+  Image,
+  ScrollView,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { fonts, palette, radius, shadow, spacing, type, useThemeColors } from '../constants/theme';
 import { useUserProfile } from '../context/UserProfileContext';
 import { useAuth } from '../context/AuthContext';
+import { useListings } from '../context/ListingsContext';
 import { useAccountSetupSteps } from '../hooks/useAccountSetupSteps';
-import AccountSetupProgressCard from '../components/AccountSetupProgressCard';
 import { ensureIdentityVerified, ensureHostProfilePhoto } from '../utils/verificationGates';
+import { resolveMediaUrl } from '../utils/mediaUrl';
 
-const BASE_WIDTH = 375;
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const scale = uiScale;
+function RowIcon({ name, colors }) {
+  return (
+    <View style={[styles.iconTile, { backgroundColor: colors.tinted }]}>
+      <Ionicons name={name} size={20} color={palette.teal} />
+    </View>
+  );
+}
 
-const PROFILE_OPTIONS = [
-  { label: 'Contact Information', onPress: () => {} },
-  { label: 'Notification Settings', onPress: () => {} },
-  { label: 'Payment Information', onPress: () => {} },
-  { label: 'Referrals and Credits', onPress: () => {} },
-  { label: 'Listings', onPress: () => {} },
-  { label: 'Favourites', onPress: () => {} },
-  { label: 'Bug Report', onPress: () => {} },
-  { label: 'Contact Us', onPress: () => {} },
-];
+function ProfileRow({ icon, title, detail, onPress, colors, showDivider }) {
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        onPress={onPress}
+        style={styles.row}
+      >
+        <RowIcon name={icon} colors={colors} />
+        <View style={styles.rowText}>
+          <Text style={[type.buttonSmall, { color: colors.text }]}>{title}</Text>
+          {detail ? (
+            <Text style={[type.helper, { color: colors.textSecondary }]} numberOfLines={1}>
+              {detail}
+            </Text>
+          ) : null}
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
+      </Pressable>
+      {showDivider ? <View style={[styles.divider, { backgroundColor: colors.separator }]} /> : null}
+    </>
+  );
+}
+
+function Group({ children, colors }) {
+  return (
+    <View style={[styles.group, shadow.card, { backgroundColor: colors.surface }]}>
+      {children}
+    </View>
+  );
+}
 
 export default function AccountManagementScreen({ navigation }) {
-  const [selectedTab, setSelectedTab] = React.useState('profile');
+  const colors = useThemeColors();
+  const insets = useSafeAreaInsets();
   const { user, signOut } = useAuth();
   const { firstName, lastName, photoUri } = useUserProfile();
+  const { getMyListings } = useListings();
   const { stepsLeft, progress, allDone } = useAccountSetupSteps();
+
   const displayName =
     [firstName, lastName]
       .map((s) => (s ?? '').trim())
       .filter(Boolean)
       .join(' ') || 'Guest';
+  const initial = (firstName || displayName || 'G').trim().charAt(0).toUpperCase();
+  const avatarUri = resolveMediaUrl(photoUri);
+  const listedCount = useMemo(() => {
+    try {
+      return (getMyListings?.() || []).filter((l) => l.published === true || l.active !== false).length;
+    } catch {
+      return 0;
+    }
+  }, [getMyListings]);
 
-  const openUserProfile = () => {
-    navigation.navigate('UserProfileScreen');
+  const openYourRides = async () => {
+    if (!(await ensureIdentityVerified(navigation, { alertTitle: 'Verify your account to list' }))) {
+      return;
+    }
+    if (!(await ensureHostProfilePhoto(navigation))) {
+      return;
+    }
+    navigation.navigate('YourRidesScreen');
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scroll,
+          { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 120 },
+        ]}
         showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
       >
-        {/* Profile Card */}
-        <TouchableOpacity
-          style={styles.profileCard}
-          activeOpacity={0.8}
-          onPress={openUserProfile}
+        <Text style={[type.screenTitle, { color: colors.text }]}>Profile</Text>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="View profile"
+          onPress={() => navigation.navigate('UserProfileScreen')}
+          style={[styles.hero, shadow.card, { backgroundColor: colors.surface }]}
         >
-          <View style={styles.profilePhotoWrapper}>
-            {photoUri ? (
-              <Image source={{ uri: photoUri }} style={styles.profilePhoto} />
-            ) : (
-              <View style={styles.profilePhotoPlaceholder} />
-            )}
-          </View>
-          <View style={styles.profileInfoRow}>
-            <View style={styles.profileInfoTextCol}>
-              <Text style={styles.profileName} numberOfLines={1}>
-                {displayName}
-              </Text>
-              <Text style={styles.viewProfileText}>VIEW PROFILE</Text>
+          {avatarUri ? (
+            <Image source={{ uri: avatarUri }} style={styles.avatar} />
+          ) : (
+            <View style={[styles.avatar, styles.avatarFallback, { backgroundColor: palette.teal }]}>
+              <Text style={styles.avatarLetter}>{initial}</Text>
             </View>
-            <Image source={require('../assets/icons/arrow-button.png')} style={styles.arrowIcon} />
+          )}
+          <View style={styles.heroText}>
+            <Text style={[type.buttonSmall, { color: colors.text }]} numberOfLines={1}>
+              {displayName}
+            </Text>
+            <Text style={[type.helper, { color: colors.textSecondary }]}>View profile</Text>
           </View>
-        </TouchableOpacity>
+          <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
+        </Pressable>
+
         {user && !allDone ? (
-          <AccountSetupProgressCard
-            stepsLeft={stepsLeft}
-            progress={progress}
+          <Pressable
+            accessibilityRole="button"
             onPress={() => navigation.navigate('VerificationStepsScreen')}
-          />
+            style={[styles.licenceBanner, { backgroundColor: colors.tinted }]}
+          >
+            <View style={[styles.iconTile, { backgroundColor: colors.surface }]}>
+              <Ionicons name="card-outline" size={20} color={palette.teal} />
+            </View>
+            <View style={styles.heroText}>
+              <Text style={[type.buttonSmall, { color: colors.text }]}>Add your driver's licence</Text>
+              <Text style={[type.helper, { color: colors.textSecondary }]}>
+                Needed before your first trip · {Math.max(1, stepsLeft || 1)} min
+                {Number.isFinite(progress) ? ` · ${Math.round(progress * 100)}%` : ''}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
+          </Pressable>
         ) : null}
-        {/* Profile Options */}
-        <Text style={styles.basicInfoHeader}>BASIC INFORMATION</Text>
-        {/* Grouped container for four buttons */}
-        <View style={styles.infoGroupContainer}>
-          {/* Contact Information */}
-          <TouchableOpacity style={styles.infoGroupButton} onPress={() => navigation.navigate('ContactInformationScreen')}>
-            <Text style={styles.infoGroupTextContact}>Contact Information</Text>
-            <Image source={require('../assets/icons/arrow-button.png')} style={styles.infoGroupArrow} />
-          </TouchableOpacity>
-          <View style={styles.infoGroupDivider} />
-          {/* Notifications */}
-          <TouchableOpacity style={styles.infoGroupButton} onPress={() => navigation.navigate('NotificationsScreen')}>
-            <Text style={styles.infoGroupTextNotifications}>Notifications</Text>
-            <Image source={require('../assets/icons/arrow-button.png')} style={styles.infoGroupArrow} />
-          </TouchableOpacity>
-          <View style={styles.infoGroupDivider} />
-          {/* Payments Information */}
-          <TouchableOpacity style={styles.infoGroupButton} onPress={() => navigation.navigate('PaymentInformationScreen')}>
-            <Text style={styles.infoGroupTextPayments}>Payment Information</Text>
-            <Image source={require('../assets/icons/arrow-button.png')} style={styles.infoGroupArrow} />
-          </TouchableOpacity>
-          <View style={styles.infoGroupDivider} />
-          {/* Referrals & Credits */}
-          <TouchableOpacity
-            style={styles.infoGroupButton}
-            onPress={() => navigation.navigate('ReferralsCreditsScreen')}
-          >
-            <Text style={styles.infoGroupTextReferrals}>Referrals & Credits</Text>
-            <Image source={require('../assets/icons/arrow-button.png')} style={styles.infoGroupArrow} />
-          </TouchableOpacity>
-        </View>
-        {/* Rides Header */}
-        <Text style={styles.ridesHeader}>RIDES</Text>
-        {/* Rides Grouped Buttons */}
-        <View style={styles.ridesGroupContainer}>
-          {/* Listings */}
-          <TouchableOpacity
-            style={styles.ridesGroupButton}
-            onPress={async () => {
-              if (!(await ensureIdentityVerified(navigation, { alertTitle: 'Verify your account to list' }))) {
-                return;
-              }
-              if (!(await ensureHostProfilePhoto(navigation))) {
-                return;
-              }
-              navigation.navigate('YourRidesScreen');
-            }}
-          >
-            <Text style={styles.ridesGroupText}>YOUR RIDES</Text>
-            <Image source={require('../assets/icons/arrow-button.png')} style={styles.ridesGroupArrow} />
-          </TouchableOpacity>
-          <View style={styles.ridesGroupDivider} />
-          {/* Favourites */}
-          <TouchableOpacity style={styles.ridesGroupButton} onPress={() => navigation.navigate('FavouritesScreen')}>
-            <Text style={styles.ridesGroupText}>FAVOURITES</Text>
-            <Image source={require('../assets/icons/arrow-button.png')} style={styles.ridesGroupArrow} />
-          </TouchableOpacity>
-        </View>
-        {/* Support Header */}
-        <Text style={styles.supportHeader}>SUPPORT</Text>
-        <View style={styles.supportGroupContainer}>
-          <TouchableOpacity
-            style={styles.supportGroupButton}
+
+        <Group colors={colors}>
+          <ProfileRow
+            icon="person-outline"
+            title="Personal info"
+            onPress={() => navigation.navigate('EditProfileScreen')}
+            colors={colors}
+            showDivider
+          />
+          <ProfileRow
+            icon="lock-closed-outline"
+            title="Login and security"
+            onPress={() => navigation.navigate('ContactInformationScreen')}
+            colors={colors}
+            showDivider
+          />
+          <ProfileRow
+            icon="card-outline"
+            title="Payments"
+            onPress={() => navigation.navigate('PaymentInformationScreen')}
+            colors={colors}
+            showDivider
+          />
+          <ProfileRow
+            icon="notifications-outline"
+            title="Notifications"
+            onPress={() => navigation.navigate('NotificationsScreen')}
+            colors={colors}
+          />
+        </Group>
+
+        <Group colors={colors}>
+          <ProfileRow
+            icon="car-sport-outline"
+            title="Your rides"
+            detail={listedCount === 1 ? '1 listed' : listedCount > 1 ? `${listedCount} listed` : undefined}
+            onPress={openYourRides}
+            colors={colors}
+            showDivider
+          />
+          <ProfileRow
+            icon="heart-outline"
+            title="Favourites"
+            onPress={() => navigation.navigate('FavouritesScreen')}
+            colors={colors}
+            showDivider
+          />
+          <ProfileRow
+            icon="share-outline"
+            title="Invite friends"
+            detail="Give credit, get credit"
+            onPress={() => navigation.navigate('InviteFriendScreen')}
+            colors={colors}
+          />
+        </Group>
+
+        <Group colors={colors}>
+          <ProfileRow
+            icon="information-circle-outline"
+            title="Help"
             onPress={() => navigation.navigate('HelpScreen')}
-          >
-            <Text style={styles.supportGroupText}>HELP</Text>
-            <Image source={require('../assets/icons/arrow-button.png')} style={styles.supportGroupArrow} />
-          </TouchableOpacity>
-        </View>
-        {/* Account Header */}
-        <Text style={styles.supportHeader}>ACCOUNT</Text>
-        <View style={styles.accountGroupContainer}>
-          <TouchableOpacity
-            style={styles.supportGroupButton}
+            colors={colors}
+            showDivider
+          />
+          <ProfileRow
+            icon="trash-outline"
+            title="Delete account"
             onPress={() => navigation.navigate('DeleteAccountScreen')}
-          >
-            <Text style={styles.supportGroupText}>DELETE ACCOUNT</Text>
-            <Image source={require('../assets/icons/arrow-button.png')} style={styles.supportGroupArrow} />
-          </TouchableOpacity>
-        </View>
-        {/* Logout Button */}
-        <TouchableOpacity style={styles.logoutButton} onPress={() => signOut()}>
-          <Text style={styles.logoutText}>Log out</Text>
-        </TouchableOpacity>
+            colors={colors}
+          />
+        </Group>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Log out"
+          onPress={() => signOut()}
+          style={styles.logout}
+        >
+          <Text style={[type.buttonSmall, { color: palette.error }]}>Log out</Text>
+        </Pressable>
       </ScrollView>
-      {/* Menu Bar */}
-      <View style={styles.menuBar}>
-        <TouchableOpacity style={styles.menuItem} onPress={() => { setSelectedTab('home'); navigation.navigate('HomeTab'); }}>
-          <Image
-            source={require('../assets/icons/home.png')}
-            style={[styles.menuIcon, selectedTab === 'home' && styles.menuIconSelected]}
-            resizeMode="contain"
-          />
-          {selectedTab === 'home' && <View style={styles.menuDot} />}
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.menuItem} onPress={() => { setSelectedTab('rental'); navigation.navigate('RentalManagerScreen'); }}>
-          <Image
-            source={require('../assets/icons/shape2.png')}
-            style={[styles.menuIcon, selectedTab === 'rental' && styles.menuIconSelected]}
-            resizeMode="contain"
-          />
-          {selectedTab === 'rental' && <View style={styles.menuDot} />}
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.menuItem} onPress={() => setSelectedTab('chat')}>
-          <Image
-            source={require('../assets/icons/path2.png')}
-            style={[styles.menuIcon, selectedTab === 'chat' && styles.menuIconSelected]}
-            resizeMode="contain"
-          />
-          {selectedTab === 'chat' && <View style={styles.menuDot} />}
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.menuItem} onPress={() => { setSelectedTab('profile'); navigation.navigate('ProfileScreen'); }}>
-          <Image
-            source={require('../assets/icons/shape.png')}
-            style={[styles.menuIcon, selectedTab === 'profile' && styles.menuIconSelected]}
-            resizeMode="contain"
-          />
-          {selectedTab === 'profile' && <View style={styles.menuDot} />}
-        </TouchableOpacity>
-      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
+  screen: { flex: 1 },
+  scroll: {
+    paddingHorizontal: spacing.screen,
+    gap: spacing.sectionGap,
   },
-  scrollContent: {
-    alignItems: 'center',
-    paddingBottom: 40 * scale,
-    paddingTop: 129 * scale,
-    marginTop: -30 * scale,
-  },
-  profileCard: {
-    width: 344 * scale,
-    height: 94 * scale,
-    backgroundColor: '#fff',
-    borderRadius: 10 * scale,
+  hero: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 32 * scale,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    elevation: 2,
-    paddingHorizontal: 20 * scale,
+    gap: 14,
+    borderRadius: radius.card,
+    padding: 16,
   },
-  profilePhotoWrapper: {
-    width: 54 * scale,
-    height: 54 * scale,
-    borderRadius: 27 * scale,
-    backgroundColor: '#f0f0f0',
+  avatar: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+  },
+  avatarFallback: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 18 * scale,
-    marginLeft: 18 * scale,
   },
-  profilePhoto: {
-    width: 54 * scale,
-    height: 54 * scale,
-    borderRadius: 27 * scale,
+  avatarLetter: {
+    fontFamily: fonts.heavy,
+    fontSize: 22,
+    color: palette.white,
   },
-  profilePhotoPlaceholder: {
-    width: 54 * scale,
-    height: 54 * scale,
-    borderRadius: 27 * scale,
-    backgroundColor: '#e0e0e0',
-  },
-  profileInfoRow: {
-    flex: 1,
+  heroText: { flex: 1, gap: 2 },
+  licenceBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 12,
+    borderRadius: radius.card,
+    padding: 14,
   },
-  profileInfoTextCol: {
-    flexDirection: 'column',
-    justifyContent: 'center',
-    alignItems: 'flex-start',
+  group: {
+    borderRadius: radius.card,
+    overflow: 'hidden',
   },
-  profileName: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 21 * scale,
-    color: 'rgb(86,86,86)',
-    textAlign: 'left',
-    flexShrink: 1,
-    marginBottom: 4 * scale,
-    maxWidth: 200 * scale,
-  },
-  viewProfileText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 12 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-    width: 84 * scale,
-    height: 16 * scale,
-    textAlign: 'center',
-    marginRight: 6 * scale,
-    textTransform: 'uppercase',
-  },
-  arrowIcon: {
-    width: 12 * scale,
-    height: 12 * scale,
-    resizeMode: 'contain',
-  },
-  optionsSection: {
-    width: 344 * scale,
-    marginBottom: 32 * scale,
-  },
-  optionRow: {
-    paddingVertical: 14 * scale,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
-  },
-  optionLabel: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 15 * scale,
-    color: '#222',
-  },
-  logoutButton: {
-    height: 24 * scale,
-    backgroundColor: 'transparent',
-    borderRadius: 0,
-    justifyContent: 'center',
-    borderWidth: 0,
-    marginTop: 26 * scale,
-    marginBottom: 24 * scale,
-    marginLeft: 35 * scale,
-    alignSelf: 'flex-start',
-  },
-  logoutText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 18 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-    textAlign: 'left',
-    height: 24 * scale,
-  },
-  basicInfoHeader: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13 * scale,
-    color: 'rgb(193,193,193)',
-    letterSpacing: 0.4,
-    height: 42 * scale,
-    textAlign: 'left',
-    alignSelf: 'flex-start',
-    marginLeft: 35 * scale,
-    marginBottom: -10 * scale,
-  },
-  infoGroupContainer: {
-    width: 344 * scale,
-    height: 191 * scale,
-    backgroundColor: '#fff',
-    borderRadius: 10 * scale,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.1,
-    shadowRadius: 18,
-    elevation: 3,
-    marginBottom: 32 * scale,
-    alignSelf: 'center',
-    justifyContent: 'center',
-  },
-  infoGroupButton: {
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    width: 344 * scale,
-    height: 47.75 * scale,
-    paddingHorizontal: 20 * scale,
-    backgroundColor: 'transparent',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
   },
-  infoGroupTextContact: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11 * scale,
-    color: '#000',
-    letterSpacing: 0.2,
-    flex: 1,
-    height: 15 * scale,
-    textAlign: 'left',
-    opacity: 0.7,
-    textTransform: 'uppercase',
-  },
-  infoGroupTextNotifications: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11 * scale,
-    color: '#000',
-    letterSpacing: 0.2,
-    width: 85 * scale,
-    height: 15 * scale,
-    textAlign: 'left',
-    opacity: 0.7,
-    textTransform: 'uppercase',
-  },
-  infoGroupTextPayments: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11 * scale,
-    color: '#000',
-    letterSpacing: 0.2,
-    width: 140 * scale,
-    height: 15 * scale,
-    textAlign: 'left',
-    opacity: 0.7,
-    textTransform: 'uppercase',
-  },
-  infoGroupTextReferrals: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11 * scale,
-    color: '#000',
-    letterSpacing: 0.2,
-    width: 125 * scale,
-    height: 15 * scale,
-    textAlign: 'left',
-    opacity: 0.7,
-    textTransform: 'uppercase',
-  },
-  infoGroupArrow: {
-    width: 12 * scale,
-    height: 12 * scale,
-    resizeMode: 'contain',
-  },
-  infoGroupDivider: {
-    width: 344 * scale,
-    height: 1 * scale,
-    backgroundColor: 'transparent',
-    borderBottomWidth: 0.5,
-    borderBottomColor: 'rgb(235,235,235)',
-    alignSelf: 'center',
-  },
-  ridesHeader: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13 * scale,
-    color: 'rgb(193,193,193)',
-    letterSpacing: 0.4,
-    height: 42 * scale,
-    textAlign: 'left',
-    alignSelf: 'flex-start',
-    marginLeft: 35 * scale,
-    marginBottom: -10 * scale,
-  },
-  ridesGroupContainer: {
-    width: 344 * scale,
-    height: 95.5 * scale,
-    backgroundColor: '#fff',
-    borderRadius: 10 * scale,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.1,
-    shadowRadius: 18,
-    elevation: 3,
-    marginBottom: 32 * scale,
-    alignSelf: 'center',
-    justifyContent: 'center',
-  },
-  ridesGroupButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    width: 344 * scale,
-    height: 47.75 * scale,
-    paddingHorizontal: 20 * scale,
-    backgroundColor: 'transparent',
-  },
-  ridesGroupText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11 * scale,
-    color: '#000',
-    letterSpacing: 0.2,
-    flex: 1,
-    height: 15 * scale,
-    textAlign: 'left',
-    opacity: 0.7,
-    textTransform: 'uppercase',
-  },
-  ridesGroupArrow: {
-    width: 12 * scale,
-    height: 12 * scale,
-    resizeMode: 'contain',
-  },
-  ridesGroupDivider: {
-    width: 344 * scale,
-    height: 1 * scale,
-    backgroundColor: 'transparent',
-    borderBottomWidth: 0.5,
-    borderBottomColor: 'rgb(235,235,235)',
-    alignSelf: 'center',
-  },
-  supportHeader: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13 * scale,
-    color: 'rgb(193,193,193)',
-    letterSpacing: 0.4,
-    height: 42 * scale,
-    textAlign: 'left',
-    alignSelf: 'flex-start',
-    marginLeft: 35 * scale,
-    marginBottom: -10 * scale,
-  },
-  supportGroupContainer: {
-    width: 344 * scale,
-    height: 143.25 * scale,
-    backgroundColor: '#fff',
-    borderRadius: 10 * scale,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.1,
-    shadowRadius: 18,
-    elevation: 3,
-    marginBottom: 32 * scale,
-    alignSelf: 'center',
-    justifyContent: 'center',
-  },
-  supportGroupButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    width: 344 * scale,
-    height: 47.75 * scale,
-    paddingHorizontal: 20 * scale,
-    backgroundColor: 'transparent',
-  },
-  supportGroupText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11 * scale,
-    color: '#000',
-    letterSpacing: 0.2,
-    flex: 1,
-    height: 15 * scale,
-    textAlign: 'left',
-    opacity: 0.7,
-    textTransform: 'uppercase',
-  },
-  supportGroupArrow: {
-    width: 12 * scale,
-    height: 12 * scale,
-    resizeMode: 'contain',
-  },
-  supportGroupDivider: {
-    width: 344 * scale,
-    height: 1 * scale,
-    backgroundColor: 'transparent',
-    borderBottomWidth: 0.5,
-    borderBottomColor: 'rgb(235,235,235)',
-    alignSelf: 'center',
-  },
-  accountGroupContainer: {
-    width: 344 * scale,
-    height: 47.75 * scale,
-    backgroundColor: '#fff',
-    borderRadius: 10 * scale,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.1,
-    shadowRadius: 18,
-    elevation: 3,
-    marginBottom: 8 * scale,
-    alignSelf: 'center',
-    justifyContent: 'center',
-  },
-  menuBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    width: 375 * scale,
-    height: 78 * scale,
-    backgroundColor: '#fff',
-    paddingHorizontal: 24 * scale,
-    marginBottom: Platform.OS === 'ios' ? 0 : 0,
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-  },
-  menuItem: {
+  rowText: { flex: 1, gap: 2 },
+  iconTile: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    width: 24 * scale,
-    height: 22 * scale,
   },
-  menuIcon: {
-    width: 24 * scale,
-    height: 24 * scale,
-    tintColor: '#C3C3C3',
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 62,
   },
-  menuIconSelected: {
-    tintColor: COLORS.GREENY_BLUE_TWO,
+  logout: {
+    alignItems: 'center',
+    paddingVertical: 8,
   },
-  menuDot: {
-    width: 4 * scale,
-    height: 4 * scale,
-    backgroundColor: COLORS.GREENY_BLUE_TWO,
-    borderRadius: 2 * scale,
-    marginTop: 7 * scale,
-  },
-}); 
+});
