@@ -265,7 +265,11 @@ export default function ActiveTrip({ booking, navigation, part }) {
           </Card>
 
           <Text style={[styles.ended, { color: colors.textSecondary }]}>
-            Free cancellation has ended for this trip.
+            Bringing it back early?{' '}
+            <Text onPress={() => openBookingChat(navigation, booking.id)}>
+              Message your host.
+            </Text>
+            {' '}Early returns aren&apos;t refunded.
           </Text>
         </View>
       </ScrollView>

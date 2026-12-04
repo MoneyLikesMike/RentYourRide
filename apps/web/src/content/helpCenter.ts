@@ -236,7 +236,8 @@ export const HELP_ARTICLES: HelpArticle[] = [
     steps: [
       'Free: more than 24 hours before pickup, or within 1 hour of booking when the trip starts within 24 hours. Pending requests are always free. If the host cancels, you get a full refund.',
       'Late (under 24 hours) or no-show: you pay one day on a trip of two days or more, or half the trip on a shorter one, plus half of any delivery fee. The trip fee and the rest are refunded to your card.',
-      'During the trip: no refund. Travel credit you used comes back to your account. If the cancellation is due to a dispute, Rent Your Ride investigates and acts on its findings.',
+      'During the trip: no refund. Returning the car early doesn\'t give a refund for the unused days. Travel credit you used comes back to your account. If the cancellation is due to a dispute, Rent Your Ride investigates and acts on its findings.',
+      'If the car breaks down and you can\'t continue, message us. We\'ll refund the unused days.',
     ],
     link: {
       label: 'Cancellation policy',

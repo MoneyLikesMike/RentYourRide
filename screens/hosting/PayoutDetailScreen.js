@@ -74,7 +74,9 @@ export default function PayoutDetailScreen({ navigation, route }) {
             <View key={trip.id} style={[styles.card, { backgroundColor: colors.surface }, night ? null : shadow.card]}>
               <Text style={[type.buttonSmall, { color: colors.text }]}>{trip.title}</Text>
               <Text style={[type.helper, { color: colors.textSecondary }]}>
-                {`${trip.guest} · ${dayLabel(trip.start)} – ${dayLabel(trip.end)}`}
+                {trip.partLabel
+                  ? `${trip.guest} · ${trip.partLabel}`
+                  : `${trip.guest} · ${dayLabel(trip.start)} – ${dayLabel(trip.end)}`}
               </Text>
               {trip.breakdown !== false ? (
                 <>

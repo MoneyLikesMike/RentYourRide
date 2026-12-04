@@ -12,7 +12,7 @@ import { monthlyEarn } from './hostingSteps';
 const STEPS = [
   ['List it in about 15 minutes', 'Scan the VIN, take 6 photos, set your price and hours.'],
   ['You choose who books', 'Instant book, or approve each request. Every guest is verified.'],
-  ['Get paid after each trip', 'Straight to your bank, the day after the trip ends.'],
+  ['Get paid after each trip', 'Straight to your bank when the trip ends.'],
 ];
 
 export default function ListYourRideScreen({ navigation, route }) {

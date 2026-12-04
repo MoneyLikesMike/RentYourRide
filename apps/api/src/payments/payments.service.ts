@@ -734,7 +734,8 @@ export class PaymentsService {
   }
 
   /**
-   * Legacy parity: transfer host earnings after check-in, linked to the guest charge.
+   * Transfer host earnings from the guest charge. Weekly parts and the final
+   * part share that charge. The idempotency key stops a retry from paying twice.
    */
   async transferToHost(opts: {
     amountCents: number;
@@ -742,6 +743,8 @@ export class PaymentsService {
     sourceChargeId: string;
     description?: string;
     bookingId?: string;
+    idempotencyKey?: string;
+    metadata?: Record<string, string>;
   }): Promise<Stripe.Transfer | null> {
     if (!this.stripe) return null;
     const amountCents = Math.round(Number(opts.amountCents));
@@ -751,14 +754,21 @@ export class PaymentsService {
     if (!opts.connectAccountId?.trim() || !opts.sourceChargeId?.trim()) {
       throw new BadRequestException('Connect account and charge required for payout');
     }
-    return this.stripe.transfers.create({
-      amount: amountCents,
-      currency: 'cad',
-      destination: opts.connectAccountId.trim(),
-      source_transaction: opts.sourceChargeId.trim(),
-      description: opts.description,
-      metadata: opts.bookingId ? { bookingId: opts.bookingId } : undefined,
-    });
+    const metadata = {
+      ...(opts.bookingId ? { bookingId: opts.bookingId } : {}),
+      ...(opts.metadata || {}),
+    };
+    return this.stripe.transfers.create(
+      {
+        amount: amountCents,
+        currency: 'cad',
+        destination: opts.connectAccountId.trim(),
+        source_transaction: opts.sourceChargeId.trim(),
+        description: opts.description,
+        metadata: Object.keys(metadata).length ? metadata : undefined,
+      },
+      opts.idempotencyKey ? { idempotencyKey: opts.idempotencyKey } : undefined,
+    );
   }
 
   /** Immediate off-session charge, used for after-trip charges. */

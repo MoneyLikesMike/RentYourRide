@@ -8,6 +8,7 @@ export class AfterTripChargeScheduler {
 
   constructor(private readonly bookings: BookingsService) {}
 
+  /** Hourly, so a finished week is paid soon after it ends. */
   @Cron(CronExpression.EVERY_HOUR)
   async retryDeclined(): Promise<void> {
     try {
@@ -16,7 +17,7 @@ export class AfterTripChargeScheduler {
       const payouts = await this.bookings.retryPendingAfterTripPayouts();
       if (payouts) this.log.log(`Retried ${payouts} pending after-trip payout(s)`);
       const trips = await this.bookings.retryPendingTripPayouts();
-      if (trips) this.log.log(`Retried ${trips} pending trip payout(s)`);
+      if (trips) this.log.log(`Sent or retried ${trips} host trip payout(s)`);
     } catch (err) {
       this.log.warn('After-trip charge retry failed', err instanceof Error ? err.message : err);
     }

@@ -249,7 +249,7 @@ export default function PayoutsHomeScreen({ navigation }) {
           <View style={[styles.note, { backgroundColor: colors.tinted }]}>
             <Ionicons name="information-circle-outline" size={18} color={palette.teal} />
             <Text style={[type.helper, { color: colors.textSecondary, flex: 1 }]}>
-              We send your earnings the day after each trip ends. Your bank usually shows them 2 business days later.
+              We send your earnings when each trip ends. Trips longer than a week are paid weekly. Your bank usually shows it 2 business days later.
             </Text>
           </View>
         ) : null}

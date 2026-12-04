@@ -19,6 +19,6 @@ export const CANCELATION_POLICY_BLOCKS: ContentBlock[] = [
   { type: 'section', title: 'Guest Cancelation Fees' },
   {
     type: 'p',
-    text: 'If a guest cancels a trip that is two days or longer in duration less than 24 hours before pickup (or does not show up), they are charged one day’s trip cost. If a guest cancels a trip that is one day in duration or less, they are charged 50% of the trip cost. The trip fee is refunded. If a delivery fee was applicable, half of the delivery fee is kept and half is refunded, regardless of the trip length. Everything else is refunded to the guest’s card. During an active trip there is no refund. Travel credit used on the booking is returned in full.',
+    text: 'If a guest cancels a trip that is two days or longer in duration less than 24 hours before pickup (or does not show up), they are charged one day’s trip cost. If a guest cancels a trip that is one day in duration or less, they are charged 50% of the trip cost. The trip fee is refunded. If a delivery fee was applicable, half of the delivery fee is kept and half is refunded, regardless of the trip length. Everything else is refunded to the guest’s card. During an active trip there is no refund. Returning the car early doesn't give a refund for the unused days. If the car breaks down and you can't continue, message us. We'll refund the unused days. Travel credit used on the booking is returned in full.',
   },
 ];

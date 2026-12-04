@@ -32,7 +32,7 @@ export default function HostPayoutReadyScreen({ navigation, route }) {
         <PayoutsReadyArt />
         <Text style={[styles.title, { color: colors.text }]}>Payouts are set up</Text>
         <Text style={[styles.copy, { color: colors.textSecondary }]}>
-          {`Earnings go to your bank ending ${last4} the day after each trip ends. Stripe usually takes 2 business days to deliver them.`}
+          {`Earnings go to your bank ending ${last4} when each trip ends. Trips longer than a week are paid weekly. Your bank usually shows it 2 business days later.`}
         </Text>
         <View style={styles.chips}>
           <Chip label="Verified by Stripe" />

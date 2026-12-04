@@ -39,6 +39,16 @@ import {
 import { chargeWindowStartMs, quoteCharges, type ChargeFacts, type ChargeSelection } from './after-trip-charges';
 import { applyPayoutAttempt, payoutRetryDue, type PayoutState } from './after-trip-payout';
 import {
+  bookedTripDays,
+  dueHostPayoutParts,
+  hostPayoutScheduleForBooking,
+  hostShareOfRefundedDailyRate,
+  payoutFigures,
+  type BreakdownRefundRecord,
+  type PlannedHostPayoutPart,
+  type StoredHostPayoutPart,
+} from './host-payout-schedule';
+import {
   DATE_BLOCKING_BOOKING_STATUSES,
   bookingDatesToDayRange,
   dayRangesOverlap,
@@ -73,6 +83,7 @@ import {
   ymdInZone,
 } from './booking-time';
 import {
+  hostEarningsForPricing,
   hostEarningsPricingFields,
   hostNetCentsForPricing,
   lateCancellationKeep,
@@ -101,7 +112,12 @@ type TripPayoutLife = {
   hostNextPayoutRetryAt?: number | null;
   hostPayoutSupportFlaggedAt?: number | null;
   hostPayoutNotifiedAt?: number | null;
+  hostPayoutParts?: StoredHostPayoutPart[];
   stripeChargeId?: string;
+  hostCheckoutTripEndedAt?: number;
+  lateCancel?: { hostCents?: number; stripeChargeId?: string };
+  noShow?: { hostCents?: number; stripeChargeId?: string };
+  breakdownRefund?: BreakdownRefundRecord;
 };
 
 function statusLabel(status: BookingStatus): string | null {
@@ -140,6 +156,14 @@ function presentBooking(booking: BookingEntity, viewerUserId: string) {
     status: booking.status,
     tripStartMs: Number.isFinite(startMs) ? startMs : null,
   });
+  const endMs = Number((booking.bookingDates as { end?: number } | null)?.end);
+  const life = (booking.lifecycle ?? {}) as TripPayoutLife;
+  const figures = payoutFigures(booking.pricing as Record<string, unknown>);
+  const tripDays = bookedTripDays(
+    booking.pricing as { tripDays?: number },
+    Number.isFinite(startMs) ? startMs : 0,
+    Number.isFinite(endMs) ? endMs : 0,
+  );
   return redactTripAddressForGuest(
     {
       ...base,
@@ -147,6 +171,19 @@ function presentBooking(booking: BookingEntity, viewerUserId: string) {
         base.listingSnapshot as Record<string, unknown>,
         access,
       ),
+      hostPayoutSchedule: hostPayoutScheduleForBooking({
+        status: booking.status,
+        startMs: Number.isFinite(startMs) ? startMs : 0,
+        endMs: Number.isFinite(endMs) ? endMs : 0,
+        actualEndMs: life.hostCheckoutTripEndedAt ?? null,
+        tripDays,
+        ...figures,
+        breakdownHostShareCents: Math.max(0, Math.round(Number(life.breakdownRefund?.hostShareCents) || 0)),
+        parts: Array.isArray(life.hostPayoutParts) ? life.hostPayoutParts : [],
+        hostTransferId: life.hostTransferId ?? null,
+        hostTransferredAt: life.hostTransferredAt ?? null,
+        nowMs: Date.now(),
+      }),
     },
     booking.status,
     viewerIsHost,
@@ -1050,6 +1087,7 @@ export class BookingsService {
     booking.status = 'completed';
     booking.lifecycle = { ...(booking.lifecycle ?? {}), completedAt: Date.now(), devFinished: true };
     await this.bookingsRepo.save(booking);
+    await this.settleHostTripPayout(booking);
     await this.afterTripMarkedCompleted(booking);
     return presentBooking(booking, userId);
   }
@@ -1285,19 +1323,155 @@ export class BookingsService {
         status: next,
       });
     }
-    if (next === 'active' && prev === 'checkin_pending') {
-      await this.transferHostPayoutIfNeeded(b);
-    }
     if (next === 'completed' && prev === 'checkout_pending') {
       this.notifications.reviewReminder(b.id);
     }
     if (next === 'completed' && prev !== 'completed') {
+      await this.settleHostTripPayout(b);
       await this.afterTripMarkedCompleted(b);
     }
     return presentBooking(b, userId);
   }
 
-  /** Connect transfer when check-in finishes, and again until the host can receive it. */
+  /**
+   * Pay a trip under the current rule. Short trips pay once, when they are
+   * completed. Longer trips pay each finished week, then the remainder at the end.
+   * A transfer already on the booking is left alone.
+   */
+  async settleHostTripPayout(b: BookingEntity, now = Date.now()): Promise<void> {
+    const life = (b.lifecycle ?? {}) as TripPayoutLife;
+    if (life.hostTransferId) return;
+    if (b.status === 'no_show' || (b.status === 'cancelled' && Number(life.lateCancel?.hostCents) > 0)) {
+      await this.transferHostPayoutIfNeeded(b);
+      return;
+    }
+    const payable = ['active', 'extended', 'extension_declined', 'checkout_pending', 'completed'];
+    if (!payable.includes(b.status)) return;
+    if (!this.payments.isConfigured()) return;
+
+    const dates = (b.bookingDates || {}) as { start?: number; end?: number };
+    const startMs = Number(dates.start);
+    const endMs = Number(dates.end);
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return;
+    const figures = payoutFigures(b.pricing as Record<string, unknown>);
+    const completed = b.status === 'completed';
+    const due = dueHostPayoutParts({
+      tripDays: bookedTripDays(b.pricing as { tripDays?: number }, startMs, endMs),
+      startMs,
+      endMs,
+      actualEndMs: life.hostCheckoutTripEndedAt ?? (completed ? now : null),
+      completed,
+      nowMs: now,
+      ...figures,
+      breakdownHostShareCents: this.breakdownHostShare(life),
+      sent: Array.isArray(life.hostPayoutParts) ? life.hostPayoutParts : [],
+    });
+    for (const part of due) {
+      await this.sendHostPayoutPart(b, part, now);
+    }
+    await this.markHostPayoutSettled(b, now);
+  }
+
+  private async sendHostPayoutPart(
+    b: BookingEntity,
+    part: PlannedHostPayoutPart,
+    now: number,
+  ): Promise<void> {
+    const life = (b.lifecycle ?? {}) as TripPayoutLife;
+    const chargeId = life.stripeChargeId || null;
+    if (!chargeId || part.amountCents < 1) return;
+    const parts = Array.isArray(life.hostPayoutParts) ? [...life.hostPayoutParts] : [];
+    const previous = parts.find((row) => row.n === part.n);
+    const host = await this.usersRepo.findOne({ where: { id: b.hostUserId } });
+    const connectId = host?.stripeConnectAccountId?.trim() || '';
+    let transferId: string | null = null;
+    if (connectId) {
+      try {
+        const transfer = await this.payments.transferToHost({
+          amountCents: part.amountCents,
+          connectAccountId: connectId,
+          sourceChargeId: chargeId,
+          description: `RentYourRide host payout · booking ${b.id} · part ${part.n}`,
+          bookingId: b.id,
+          idempotencyKey: `${b.id}_part_${part.n}`,
+          metadata: { part: String(part.n), kind: part.kind },
+        });
+        transferId = transfer?.id ?? null;
+      } catch (err) {
+        this.log.warn(`Trip host transfer pending: ${err instanceof Error ? err.message : 'failed'}`);
+      }
+    }
+    const outcome = applyPayoutAttempt(previous, now, transferId);
+    const stored: StoredHostPayoutPart = {
+      ...part,
+      transferId: outcome.transferId,
+      sentAt: transferId ? now : null,
+      payoutPendingSince: outcome.payoutPendingSince,
+      nextPayoutRetryAt: outcome.nextPayoutRetryAt,
+    };
+    const nextParts = parts.filter((row) => row.n !== part.n);
+    nextParts.push(stored);
+    nextParts.sort((a, row) => a.n - row.n);
+    const next: TripPayoutLife = {
+      ...life,
+      hostPayoutParts: nextParts,
+      hostPayoutStatus: transferId ? (life.hostPayoutStatus === 'paid' ? 'paid' : null) : outcome.payoutStatus,
+      hostPayoutPendingSince: transferId ? life.hostPayoutPendingSince ?? null : outcome.payoutPendingSince,
+      hostNextPayoutRetryAt: transferId ? null : outcome.nextPayoutRetryAt,
+      hostPayoutSupportFlaggedAt: outcome.supportFlaggedAt,
+    };
+    if ((outcome.payoutStatus === 'pending' || outcome.payoutStatus === 'support') && !life.hostPayoutNotifiedAt && !transferId) {
+      this.notifications.payoutSetupNeeded(b.id, part.amountCents);
+      next.hostPayoutNotifiedAt = now;
+    }
+    b.lifecycle = { ...(b.lifecycle ?? {}), ...next };
+    await this.bookingsRepo.save(b);
+    if (outcome.flaggedSupport) {
+      await this.messaging.postBookingSystemMessage(
+        b.id,
+        'Trip payout is still pending after 7 days. Support has been flagged.',
+        { event: 'trip_payout_support' },
+      );
+    }
+  }
+
+  /** The final part (or a short trip's only part) closes the booking. Earlier parts stay. */
+  private async markHostPayoutSettled(b: BookingEntity, now: number): Promise<void> {
+    const life = (b.lifecycle ?? {}) as TripPayoutLife;
+    if (life.hostTransferId || b.status !== 'completed') return;
+    const parts = Array.isArray(life.hostPayoutParts) ? life.hostPayoutParts : [];
+    const dates = (b.bookingDates || {}) as { start?: number; end?: number };
+    const startMs = Number(dates.start);
+    const endMs = Number(dates.end);
+    const figures = payoutFigures(b.pricing as Record<string, unknown>);
+    const stillDue = dueHostPayoutParts({
+      tripDays: bookedTripDays(b.pricing as { tripDays?: number }, startMs, endMs),
+      startMs,
+      endMs,
+      actualEndMs: life.hostCheckoutTripEndedAt ?? now,
+      completed: true,
+      nowMs: now,
+      ...figures,
+      breakdownHostShareCents: this.breakdownHostShare(life),
+      sent: parts,
+    });
+    const unpaid = parts.filter((part) => !part.transferId);
+    if (stillDue.length || unpaid.length) return;
+    const paid = parts.filter((part) => part.transferId);
+    if (!paid.length) return;
+    const last = paid[paid.length - 1];
+    b.lifecycle = {
+      ...(b.lifecycle ?? {}),
+      hostTransferId: last.transferId,
+      hostTransferredAt: last.sentAt || now,
+      hostTransferAmountCents: paid.reduce((sum, part) => sum + part.amountCents, 0),
+      hostPayoutStatus: 'paid',
+      hostNextPayoutRetryAt: null,
+    };
+    await this.bookingsRepo.save(b);
+  }
+
+  /** One immediate transfer for a late cancel or a no-show. Trip earnings use settleHostTripPayout. */
   private async transferHostPayoutIfNeeded(b: BookingEntity): Promise<void> {
     const life = (b.lifecycle ?? {}) as TripPayoutLife;
     if (life.hostTransferId || life.hostPayoutStatus === 'paid') return;
@@ -1410,11 +1584,39 @@ export class BookingsService {
     let tried = 0;
     for (const booking of rows) {
       const life = (booking.lifecycle ?? {}) as TripPayoutLife;
-      if (life.hostPayoutStatus && !payoutRetryDue(this.tripPayoutState(life), Date.now())) continue;
+      const waitingOnThisPart = life.hostPayoutStatus
+        && !payoutRetryDue(this.tripPayoutState(life), Date.now())
+        && !this.weekIsDue(booking, Date.now());
+      if (waitingOnThisPart) continue;
       tried += 1;
-      await this.transferHostPayoutIfNeeded(booking);
+      await this.settleHostTripPayout(booking);
     }
     return tried;
+  }
+
+  /** A finished week can be paid even while an earlier failed part is waiting to retry. */
+  private weekIsDue(booking: BookingEntity, now: number): boolean {
+    const dates = (booking.bookingDates || {}) as { start?: number; end?: number };
+    const startMs = Number(dates.start);
+    const endMs = Number(dates.end);
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return false;
+    const life = (booking.lifecycle ?? {}) as TripPayoutLife;
+    const figures = payoutFigures(booking.pricing as Record<string, unknown>);
+    return dueHostPayoutParts({
+      tripDays: bookedTripDays(booking.pricing as { tripDays?: number }, startMs, endMs),
+      startMs,
+      endMs,
+      actualEndMs: life.hostCheckoutTripEndedAt ?? null,
+      completed: booking.status === 'completed',
+      nowMs: now,
+      ...figures,
+      breakdownHostShareCents: this.breakdownHostShare(life),
+      sent: Array.isArray(life.hostPayoutParts) ? life.hostPayoutParts : [],
+    }).length > 0;
+  }
+
+  private breakdownHostShare(life: TripPayoutLife): number {
+    return Math.max(0, Math.round(Number(life.breakdownRefund?.hostShareCents) || 0));
   }
 
   async signAgreement(userId: string, id: string, payload: { name?: string; signature?: string }) {
@@ -1961,6 +2163,7 @@ export class BookingsService {
       };
       booking.lifecycle = { ...life, afterTripCharges: record };
       await this.bookingsRepo.save(booking);
+      await this.settleHostTripPayout(booking);
       await this.afterTripMarkedCompleted(booking);
       return record;
     }
@@ -1977,6 +2180,7 @@ export class BookingsService {
     booking.lifecycle = { ...(booking.lifecycle ?? {}), afterTripCharges: record };
     await this.bookingsRepo.save(booking);
     if (booking.status === 'completed') {
+      await this.settleHostTripPayout(booking);
       await this.afterTripMarkedCompleted(booking);
     }
     return record;
@@ -2032,6 +2236,61 @@ export class BookingsService {
       { event: 'trip_report', report },
     );
     return report;
+  }
+
+  /**
+   * Support refunds unused daily-rate days after a breakdown or an unsafe car.
+   * Ordinary early returns are not refunded. The host's 75% of this refund
+   * comes off the final payout part. Parts already sent are not reversed.
+   */
+  async refundUnusedDaysForBreakdown(
+    bookingId: string,
+    reason: 'breakdown' | 'unsafe',
+  ): Promise<BreakdownRefundRecord> {
+    if (reason !== 'breakdown' && reason !== 'unsafe') {
+      throw new BadRequestException('Say whether the car broke down or was unsafe');
+    }
+    const booking = await this.bookingsRepo.findOne({ where: { id: bookingId } });
+    if (!booking) throw new NotFoundException('Booking not found');
+    const life = (booking.lifecycle ?? {}) as TripPayoutLife;
+    if (life.breakdownRefund?.refundedAt) return life.breakdownRefund;
+    if (booking.status !== 'completed') {
+      throw new BadRequestException('End the trip before refunding unused days');
+    }
+    const dates = (booking.bookingDates || {}) as { start?: number; end?: number };
+    const startMs = Number(dates.start);
+    const endMs = Number(dates.end);
+    const actualEnd = Number(life.hostCheckoutTripEndedAt);
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || !Number.isFinite(actualEnd)) {
+      throw new BadRequestException('This trip has no return time');
+    }
+    if (actualEnd >= endMs) throw new BadRequestException('This trip did not end early');
+    const bookedDays = bookedTripDays(booking.pricing as { tripDays?: number }, startMs, endMs);
+    const usedDays = Math.min(bookedDays, Math.max(1, getTripBillingDays(startMs, actualEnd)));
+    const unusedDays = bookedDays - usedDays;
+    if (unusedDays < 1) throw new BadRequestException('No unused days to refund');
+    const dailyRateCents = hostEarningsForPricing(booking.pricing as Record<string, unknown>).dailyRateTotalCents;
+    const refundCents = Math.round((dailyRateCents * unusedDays) / bookedDays);
+    if (refundCents < 1 || !booking.stripePaymentIntentId) {
+      throw new BadRequestException('Nothing to refund');
+    }
+    const refund = await this.payments.refundBookingPayment(
+      booking.stripePaymentIntentId,
+      reason === 'unsafe' ? 'Unused days · unsafe car' : 'Unused days · breakdown',
+      refundCents,
+    );
+    const record: BreakdownRefundRecord = {
+      reason,
+      dailyRateCents: refundCents,
+      hostShareCents: hostShareOfRefundedDailyRate(refundCents),
+      unusedDays,
+      refundedAt: Date.now(),
+      stripeRefundId: refund.refundId,
+    };
+    booking.lifecycle = { ...(booking.lifecycle ?? {}), breakdownRefund: record };
+    await this.bookingsRepo.save(booking);
+    if (!life.hostTransferId) await this.settleHostTripPayout(booking);
+    return record;
   }
 
   async refundAfterTripCharges(bookingId: string, itemType?: string) {
@@ -2262,6 +2521,7 @@ export class BookingsService {
     };
     booking.lifecycle = { ...life, afterTripCharges: record };
     await this.bookingsRepo.save(booking);
+    await this.settleHostTripPayout(booking);
     await this.afterTripMarkedCompleted(booking);
     return record;
   }

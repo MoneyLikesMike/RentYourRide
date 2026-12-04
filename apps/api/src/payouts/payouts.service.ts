@@ -7,8 +7,9 @@ import { emailTypoUserMessage } from '../common/email-domain-typos';
 import { BookingEntity } from '../entities/booking.entity';
 import { ListingEntity } from '../entities/listing.entity';
 import { hostEarningsForPricing } from '../bookings/host-earnings';
+import { hostPayoutPartLabel, type StoredHostPayoutPart } from '../bookings/host-payout-schedule';
+import { listingTimeZone } from '../bookings/booking-time';
 import {
-  allocatePayoutCredits,
   bookingIdFromDescription,
   bookingIdFromTransfer,
   canCreateManualPayout,
@@ -500,25 +501,39 @@ export class PayoutsService {
     const payments = (txns?.data ?? []).filter((txn) => txn.type !== 'payout');
     const credits = await mapWithCap(payments, 5, async (txn) => {
       const source = typeof txn.source === 'string' ? txn.source : txn.source?.id;
-      if (!source) return { bookingId: null, cents: txn.net, kind: 'other' as const };
+      if (!source) return { bookingId: null, cents: txn.net, kind: 'other' as const, transferId: null };
       return this.creditForBalanceSource(accountId, source, txn.net);
     });
-    const allocated = allocatePayoutCredits(credits);
-    const ids = allocated.trips.map((trip) => trip.bookingId);
+    const ids = [...new Set(credits.map((credit) => credit.bookingId).filter((id): id is string => !!id))];
     const rows = ids.length
       ? await this.bookings.find({ where: { id: In(ids) }, relations: ['guest'] })
       : [];
     const byId = new Map(rows.map((row) => [row.id, row]));
-    const trips: ReturnType<PayoutsService['tripBreakdown']>[] = [];
-    let otherCents = allocated.otherCents;
-    for (const part of allocated.trips) {
-      const booking = byId.get(part.bookingId);
-      if (!booking) {
-        otherCents += part.tripCents + part.afterCents;
+    const buckets = new Map<string, {
+      booking: BookingEntity;
+      tripCents: number;
+      afterCents: number;
+      part: StoredHostPayoutPart | null;
+    }>();
+    let otherCents = 0;
+    for (const credit of credits) {
+      if (!credit.bookingId || credit.kind === 'other') {
+        otherCents += credit.cents;
         continue;
       }
-      trips.push(this.tripBreakdown(booking, part));
+      const booking = byId.get(credit.bookingId);
+      if (!booking) {
+        otherCents += credit.cents;
+        continue;
+      }
+      const part = credit.transferId ? payoutPartForTransfer(booking, credit.transferId) : null;
+      const key = part ? `${booking.id}:${part.n}` : `${booking.id}:${credit.kind}`;
+      const bucket = buckets.get(key) ?? { booking, tripCents: 0, afterCents: 0, part };
+      if (credit.kind === 'after') bucket.afterCents += credit.cents;
+      else bucket.tripCents += credit.cents;
+      buckets.set(key, bucket);
     }
+    const trips = [...buckets.values()].map((bucket) => this.tripBreakdown(bucket.booking, bucket));
     return { trips, otherCents };
   }
 
@@ -551,20 +566,20 @@ export class PayoutsService {
     accountId: string,
     sourceId: string,
     cents: number,
-  ): Promise<PayoutCredit> {
+  ): Promise<PayoutCredit & { transferId: string | null }> {
     const transferId = sourceId.startsWith('tr_')
       ? sourceId
       : sourceId.startsWith('py_')
         ? await this.transferIdForDestinationPayment(accountId, sourceId)
         : null;
-    if (!transferId || !this.stripe) return { bookingId: null, cents, kind: 'other' };
+    if (!transferId || !this.stripe) return { bookingId: null, cents, kind: 'other', transferId: null };
     const transfer = await this.stripe.transfers.retrieve(transferId).catch(() => null);
     const after = transferLooksLikeAfterTrip(transfer?.description);
     const bookingId = bookingIdFromTransfer(transfer, null)
       || bookingIdFromDescription(transfer?.description)
       || await this.bookingIdForTransferRecord(transferId, after);
-    if (!bookingId) return { bookingId: null, cents, kind: 'other' };
-    return { bookingId, cents, kind: after ? 'after' : 'trip' };
+    if (!bookingId) return { bookingId: null, cents, kind: 'other', transferId };
+    return { bookingId, cents, kind: after ? 'after' : 'trip', transferId };
   }
 
   private async transferIdForDestinationPayment(accountId: string, paymentId: string): Promise<string | null> {
@@ -596,20 +611,24 @@ export class PayoutsService {
 
   private tripBreakdown(
     booking: BookingEntity,
-    part: { tripCents: number; afterCents: number },
+    part: { tripCents: number; afterCents: number; part: StoredHostPayoutPart | null },
   ) {
     const earnings = hostEarningsForPricing(booking.pricing);
     const snapshot = booking.listingSnapshot || {};
     const title = String(snapshot.title || snapshot.vehicleTitle || 'Ride');
-    const start = Number(booking.bookingDates?.start);
-    const end = Number(booking.bookingDates?.end);
+    const start = part.part?.blockStart ?? Number(booking.bookingDates?.start);
+    const end = part.part?.blockEnd ?? Number(booking.bookingDates?.end);
     const days = Math.max(1, Number((booking.pricing as { tripDays?: number } | null)?.tripDays) || 1);
     const daily = earnings.dailyRateTotalCents / 100 / days;
     const earnedCents = part.tripCents + part.afterCents;
+    const weekPart = part.part && part.part.weeks > 1 ? part.part : null;
     return {
-      id: booking.id,
+      id: weekPart ? `${booking.id}:${weekPart.n}` : booking.id,
       title,
       guest: guestFirstName(booking.guest, snapshot),
+      partLabel: weekPart
+        ? hostPayoutPartLabel(weekPart, listingTimeZone(snapshot))
+        : null,
       start,
       end,
       days,
@@ -618,7 +637,7 @@ export class PayoutsService {
       extras: earnings.extrasTotalCents / 100,
       delivery: earnings.deliveryFeeCents / 100,
       afterTrip: part.afterCents / 100,
-      breakdown: part.tripCents > 0 && part.tripCents === earnings.hostNetCents,
+      breakdown: !weekPart && part.tripCents > 0 && part.tripCents === earnings.hostNetCents,
       earned: earnedCents / 100,
     };
   }
@@ -652,4 +671,10 @@ export class PayoutsService {
     );
     return { resent: true, scheduled: false };
   }
+}
+
+function payoutPartForTransfer(booking: BookingEntity, transferId: string): StoredHostPayoutPart | null {
+  const parts = (booking.lifecycle as { hostPayoutParts?: StoredHostPayoutPart[] } | null)?.hostPayoutParts;
+  if (!Array.isArray(parts)) return null;
+  return parts.find((part) => part.transferId === transferId) ?? null;
 }

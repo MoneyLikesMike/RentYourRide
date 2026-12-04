@@ -60,7 +60,7 @@ export default function HostPayoutBankScreen({ navigation, route }) {
       <PayoutHeader navigation={navigation} inListing={inListing} title="Bank account" />
       <HostingScroll contentContainerStyle={styles.scroll}>
         <Text style={[styles.title, { color: colors.text }]}>Your bank account</Text>
-        <Text style={[styles.body, { color: colors.textSecondary }]}>Earnings land here the day after each trip ends.</Text>
+        <Text style={[styles.body, { color: colors.textSecondary }]}>Earnings land here when each trip ends.</Text>
         <SecuredByStripe />
         <ChequeDiagram transit={transitNumber} institution={institutionNumber} account={accountNumber} />
         <View style={styles.pair}>

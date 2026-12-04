@@ -163,7 +163,7 @@ export default function HostRequestScreen({ navigation, route }) {
           <View style={[styles.card, { backgroundColor: colors.surface }, night ? null : shadow.card]}>
             <Text style={[styles.section, { color: colors.text }]}>You earn</Text>
             <ReceiptLines lines={earned.lines} total={{ label: 'You earn', amount: `$${earned.net.toFixed(2)}` }} />
-            <Text style={[styles.body, { color: colors.textSecondary }]}>Paid out the day after the trip ends.</Text>
+            <Text style={[styles.body, { color: colors.textSecondary }]}>Paid out when the trip ends. Trips longer than a week are paid weekly.</Text>
           </View>
         ) : null}
         {error ? <Text style={styles.conflict}>{error}</Text> : null}

@@ -133,15 +133,48 @@ function paidOutLine(atMs, zone, payoutLabel) {
   return payoutLabel ? `${paid} · ${payoutLabel}` : paid;
 }
 
-function tripPayoutLine(booking, payoutLabel) {
-  if (booking?.status !== 'completed') return 'Scheduled for the day after the trip ends';
+function partMoney(centsAmount) {
+  const dollars = Number(centsAmount) / 100;
+  if (!Number.isFinite(dollars)) return '';
+  return Number.isInteger(dollars) ? `$${dollars}` : `$${dollars.toFixed(2)}`;
+}
+
+function partDate(ms, booking) {
+  const value = Number(ms);
+  if (!Number.isFinite(value) || value <= 0) return '';
+  return new Intl.DateTimeFormat('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    timeZone: rideTimeZone(booking?.bookingDates, booking?.listingSnapshot),
+  }).format(new Date(value));
+}
+
+function sentDate(ms, booking) {
+  const value = Number(ms);
+  if (!Number.isFinite(value) || value <= 0) return 'Sent';
+  const zone = rideTimeZone(booking?.bookingDates, booking?.listingSnapshot);
+  const formatted = new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: zone,
+  }).format(new Date(value));
+  return `Sent ${formatted}`;
+}
+
+function tripPayoutLine(booking) {
+  const schedule = booking?.hostPayoutSchedule;
+  if (schedule?.mode === 'sent') return sentDate(schedule.sentAt, booking);
+  if (schedule?.mode === 'pending') return 'Pending: finish payout setup';
+  if (schedule?.mode === 'long' && schedule.nextDueAt) {
+    return `Next part: ${partMoney(schedule.nextAmountCents)} on ${partDate(schedule.nextDueAt, booking)} · Week ${schedule.week} of ${schedule.weeks}`;
+  }
+  if (schedule?.mode === 'short' || schedule?.mode === 'long') return 'Sent when the trip ends';
+  if (booking?.status !== 'completed') return 'Sent when the trip ends';
   const transferredAt = Number(booking?.hostTransferredAt);
   const transferred = Boolean(booking?.hostTransferId) || (Number.isFinite(transferredAt) && transferredAt > 0);
   if (!transferred) return 'Pending: finish payout setup';
-  const when = Number.isFinite(transferredAt) && transferredAt > 0
-    ? transferredAt
-    : Number(booking?.bookingDates?.end) + 24 * 60 * 60 * 1000;
-  return paidOutLine(when, rideTimeZone(booking?.bookingDates, booking?.listingSnapshot), payoutLabel);
+  return sentDate(transferredAt, booking);
 }
 
 function chargePayoutLine(booking, payoutLabel) {
@@ -295,7 +328,7 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
             {extras.map((extra) => (
               <Money key={`earn-${extra.key || extra.label}`} label={EXTRA[extra.key]?.label || extra.label || 'Extra'} detail="Extras are paid to you in full" amount={cents(extra.amount)} />
             ))}
-            <Text style={[styles.kicker, { color: colors.textSecondary }]}>{tripPayoutLine(booking, payoutLabel)}</Text>
+            <Text style={[styles.kicker, { color: colors.textSecondary }]}>{tripPayoutLine(booking)}</Text>
             {chargeRows.length ? (
               <>
                 <Text style={[styles.section, { color: colors.text }]}>After-trip charges</Text>

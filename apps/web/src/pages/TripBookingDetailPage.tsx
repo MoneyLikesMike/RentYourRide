@@ -338,6 +338,16 @@ function DetailBody() {
           </>
         ) : null}
 
+        {!isHost &&
+        ['active', 'extended', 'extension_pending', 'extension_declined', 'checkout_pending'].includes(
+          booking.status,
+        ) ? (
+          <p className="trips-detail-row">
+            Bringing it back early? <Link to="/messages">Message your host.</Link> Early returns
+            aren&apos;t refunded.
+          </p>
+        ) : null}
+
         {!isPending && !isExtensionPending ? (
           <Link to="/messages" className="trips-btn trips-btn--primary">
             Message {isHost ? 'guest' : 'host'}

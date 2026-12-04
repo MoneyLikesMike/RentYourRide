@@ -40,6 +40,15 @@ export class AdminBookingsController {
     return this.bookings.getRegistration(id);
   }
 
+  @Post(':id/breakdown-refund')
+  refundUnusedDaysForBreakdown(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { reason?: 'breakdown' | 'unsafe' },
+  ) {
+    const reason = body?.reason === 'unsafe' ? 'unsafe' : 'breakdown';
+    return this.tripCharges.refundUnusedDaysForBreakdown(id, reason);
+  }
+
   @Post(':id/after-trip-charges/refund')
   refundAfterTripCharges(
     @Param('id', ParseUUIDPipe) id: string,

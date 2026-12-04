@@ -25,7 +25,7 @@ Credit comes off the trip price automatically at checkout. You can turn that off
 You can cancel from your trip screen.
 - **Free:** more than 24 hours before pickup. If you booked a trip that starts within 24 hours, cancelling within 1 hour of booking is also free.
 - **Late (less than 24 hours before pickup), or not showing up:** you pay one day on a trip of two days or more, or half the trip price on a shorter one, plus half of any delivery fee. Everything else, including the trip fee, is refunded to your card.
-- **During the trip:** no refund.
+- **During the trip:** no refund. Returning the car early doesn't give a refund for the unused days. If the car breaks down and you can't continue, message us. We'll refund the unused days.
 - **A request the host hasn't answered yet:** cancelling is always free.
 - **If the host cancels:** you get a full refund.
 - Travel credit you used comes back to your account.
@@ -95,3 +95,5 @@ You'll see each charge and its photos in the app. If something looks wrong, mess
 3. Take photos of the car, any other vehicle, the plates and the scene. Get the other driver's name, phone number and insurance.
 4. Call Rent Your Ride at 204-977-7677.
 5. Add the photos to your trip in the app.
+
+If the car breaks down and you can't continue, message us. We'll refund the unused days.

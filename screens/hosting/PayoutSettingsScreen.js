@@ -60,17 +60,17 @@ export default function PayoutSettingsScreen({ navigation }) {
         </View>
 
         <View style={[styles.card, { backgroundColor: colors.surface }, night ? null : shadow.card]}>
-          <Text style={[type.buttonSmall, { color: colors.text }]}>When we pay you</Text>
+          <Text style={[type.buttonSmall, { color: colors.text }]}>When Stripe moves your earnings to your bank.</Text>
           <Choice
             selected={schedule === 'daily'}
-            title="Day after each trip"
+            title="Daily"
             detail="Recommended. Money arrives fastest."
             onPress={() => choose('daily')}
             colors={colors}
           />
           <Choice
             selected={schedule === 'weekly'}
-            title="Weekly, on Mondays"
+            title="Weekly on Mondays"
             detail="One payout a week for everything that ended."
             onPress={() => choose('weekly')}
             colors={colors}
