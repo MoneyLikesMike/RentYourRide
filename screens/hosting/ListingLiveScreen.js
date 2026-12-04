@@ -20,9 +20,9 @@ export default function ListingLiveScreen({ navigation, route }) {
       subtitle={`Your ${name} is now showing to guests in ${city}.`}
       scene={<ListingLiveArt name={name} price={price || '$0'} city={city} />}
       chips={chips}
-      onClose={() => navigation.getParent()?.navigate('MainTabs', { screen: 'ProfileScreen', params: { screen: 'YourRidesScreen' } })}
+      onClose={() => navigation.getParent()?.navigate('MainTabs', { screen: 'ProfileScreen', params: { screen: 'YourRidesScreen', initial: false } })}
     >
-      <Button label="Go to your rides" onPress={() => navigation.getParent()?.navigate('MainTabs', { screen: 'ProfileScreen', params: { screen: 'YourRidesScreen' } })} />
+      <Button label="Go to your rides" onPress={() => navigation.getParent()?.navigate('MainTabs', { screen: 'ProfileScreen', params: { screen: 'YourRidesScreen', initial: false } })} />
     </Celebration>
   );
 }

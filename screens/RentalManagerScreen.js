@@ -267,7 +267,7 @@ export default function RentalManagerScreen({ navigation }) {
                 onOpen={openHost}
               />
             )}
-            <YourRides rides={ownedRides} onPress={() => navigation.navigate('ProfileScreen', { screen: 'YourRidesScreen' })} />
+            <YourRides rides={ownedRides} onPress={() => navigation.navigate('ProfileScreen', { screen: 'YourRidesScreen', initial: false })} />
           </>
         ) : null}
 

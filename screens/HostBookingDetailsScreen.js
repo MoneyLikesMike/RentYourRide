@@ -188,8 +188,15 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
 
   if (!booking) {
     return (
-      <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: insets.top + 24 }]}>
-        <Text style={[styles.meta, { color: colors.textSecondary }]}>Loading this booking</Text>
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        <View style={[styles.headerBar, { paddingTop: insets.top, backgroundColor: colors.surface, borderBottomColor: colors.separator }]}>
+          <Pressable accessibilityLabel="Back" onPress={() => backFromTrip(navigation)} style={styles.headerBack}>
+            <Ionicons name="chevron-back" size={22} color={colors.text} />
+          </Pressable>
+          <Text style={[styles.headerTitle, { color: colors.text }]}>Trip</Text>
+          <View style={styles.headerBack} />
+        </View>
+        <Text style={[styles.meta, { color: colors.textSecondary, padding: 20 }]}>Loading this booking</Text>
       </View>
     );
   }
@@ -203,6 +210,13 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={[styles.headerBar, { paddingTop: insets.top, backgroundColor: colors.surface, borderBottomColor: colors.separator }]}>
+        <Pressable accessibilityLabel="Back" onPress={() => backFromTrip(navigation)} style={styles.headerBack}>
+          <Ionicons name="chevron-back" size={22} color={colors.text} />
+        </Pressable>
+        <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1}>{ride}</Text>
+        <View style={styles.headerBack} />
+      </View>
       <ScrollView
         contentContainerStyle={{ paddingBottom: insets.bottom + 28 }}
         contentOffset={{ x: 0, y: part === 'middle' ? 700 : 0 }}
@@ -367,9 +381,6 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
           })()}
         </View>
       </ScrollView>
-      <Pressable accessibilityLabel="Back" onPress={() => backFromTrip(navigation)} style={[styles.back, { top: insets.top + 8, zIndex: 4 }]}>
-        <Ionicons name="chevron-back" size={22} color={palette.nightRoad} />
-      </Pressable>
     </View>
   );
 }
@@ -443,13 +454,18 @@ function Link({ icon, title, detail, onPress }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  headerBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingBottom: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  headerBack: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { flex: 1, textAlign: 'center', fontFamily: fonts.heavy, fontSize: 16 },
   hero: { height: 250 },
   heroImage: { width: '100%', height: '100%' },
   placeholder: { alignItems: 'center', justifyContent: 'center' },
-  back: {
-    position: 'absolute', left: 16, width: 40, height: 40, borderRadius: 20,
-    backgroundColor: 'rgba(254,255,255,0.92)', alignItems: 'center', justifyContent: 'center',
-  },
   sheet: { marginTop: -24, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 20, gap: 16 },
   chip: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
   chipLabel: { fontFamily: fonts.heavy, fontSize: 12 },

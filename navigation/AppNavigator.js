@@ -313,6 +313,9 @@ export default function AppNavigator() {
               days: parsed.searchParams.get('days') || undefined,
               tick: parsed.searchParams.get('tick') || String(Date.now()),
               listingId: parsed.searchParams.get('id') || undefined,
+              ...(screen === 'VehicleDetailScreen' && parsed.searchParams.get('id')
+                ? { listing: { id: parsed.searchParams.get('id') } }
+                : {}),
             },
           });
           return;
@@ -330,6 +333,7 @@ export default function AppNavigator() {
             screen: 'ProfileScreen',
             params: {
               screen,
+              initial: false,
               params: {
                 currentEmail: parsed.searchParams.get('email') || undefined,
                 mode: parsed.searchParams.get('mode') || undefined,
@@ -345,6 +349,7 @@ export default function AppNavigator() {
             screen: 'ProfileScreen',
             params: {
               screen: 'YourRidesScreen',
+              initial: false,
               params: { tick: parsed.searchParams.get('tick') || String(Date.now()) },
             },
           });
@@ -409,6 +414,7 @@ export default function AppNavigator() {
             screen: 'ProfileScreen',
             params: {
               screen,
+              initial: false,
               params: {
                 tick: parsed.searchParams.get('tick') || String(Date.now()),
               },

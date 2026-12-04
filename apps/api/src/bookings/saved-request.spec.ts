@@ -5,6 +5,7 @@ import {
   HOST_REPLY_WINDOW_MS,
   hostReplyClock,
   licensePendingForSavedRequest,
+  replyByLabel,
   savedRequestGate,
 } from './saved-request';
 import { friendlyHostReplyTime, replyDurationMs, type ReplySample } from './host-reply-time';
@@ -38,6 +39,8 @@ describe('savedRequestGate', () => {
     const clock = hostReplyClock(1_000);
     assert.equal(clock.sentToHostAt, 1_000);
     assert.equal(clock.hostReplyDeadline - clock.sentToHostAt, HOST_REPLY_WINDOW_MS);
+    assert.equal(replyByLabel(Date.parse('2026-12-04T18:12:00-06:00')), 'Reply by 6:12 PM');
+    assert.equal(replyByLabel(Number.NaN), 'Reply soon');
     const beforePickup = hostReplyClock(1_000, 1_000 + 60 * 60 * 1000);
     assert.equal(beforePickup.hostReplyDeadline, 1_000 + 60 * 60 * 1000);
     const afterWindow = hostReplyClock(1_000, 1_000 + HOST_REPLY_WINDOW_MS + 5_000);

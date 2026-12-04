@@ -86,7 +86,10 @@ export function openBookingPush(data) {
     return;
   }
   if (route.kind === 'tab') {
-    navigationRef.navigate('MainTabs', { screen: route.name, params: route.params });
+    const params = route.params?.screen
+      ? { ...route.params, initial: false }
+      : route.params;
+    navigationRef.navigate('MainTabs', { screen: route.name, params });
     return;
   }
   navigationRef.navigate('MainTabs', {

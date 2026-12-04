@@ -55,6 +55,7 @@ export function navigateToUserProfile(navigation, params) {
     tabNav.navigate('ProfileScreen', {
       screen: 'UserProfileScreen',
       params,
+      initial: false,
     });
     return;
   }
@@ -71,6 +72,7 @@ export function navigateToAddCard(navigation, params) {
     tabNav.navigate('ProfileScreen', {
       screen: 'AddCardScreen',
       params,
+      initial: false,
     });
     return;
   }
@@ -109,7 +111,7 @@ export function navigateToListingsFromRoot(navigation) {
   if (root?.navigate) {
     root.navigate('MainTabs', {
       screen: 'ProfileScreen',
-      params: { screen: 'YourRidesScreen', params: {} },
+      params: { screen: 'YourRidesScreen', params: {}, initial: false },
     });
     return;
   }

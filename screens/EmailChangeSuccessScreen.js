@@ -76,7 +76,7 @@ export default function EmailChangeSuccessScreen({ navigation: navProp, route: r
     else {
       nav.navigate('MainTabs', {
         screen: 'ProfileScreen',
-        params: { screen: 'ContactInformationScreen' },
+        params: { screen: 'ContactInformationScreen', initial: false },
       });
     }
   };

@@ -65,13 +65,13 @@ export function navigateToVerificationSteps(navigation) {
   if (routeNamesOf(root).includes('MainTabs')) {
     root.navigate('MainTabs', {
       screen: 'ProfileScreen',
-      params: { screen: 'VerificationStepsScreen' },
+      params: { screen: 'VerificationStepsScreen', initial: false },
     });
     return;
   }
   const tabNav = navigation.getParent?.();
   if (routeNamesOf(tabNav).includes('ProfileScreen')) {
-    tabNav.navigate('ProfileScreen', { screen: 'VerificationStepsScreen' });
+    tabNav.navigate('ProfileScreen', { screen: 'VerificationStepsScreen', initial: false });
     return;
   }
   navigation.navigate?.('VerificationStepsScreen');
@@ -86,13 +86,13 @@ export function navigateToEditProfile(navigation) {
   if (routeNamesOf(root).includes('MainTabs')) {
     root.navigate('MainTabs', {
       screen: 'ProfileScreen',
-      params: { screen: 'EditProfileScreen' },
+      params: { screen: 'EditProfileScreen', initial: false },
     });
     return;
   }
   const tabNav = navigation.getParent?.();
   if (routeNamesOf(tabNav).includes('ProfileScreen')) {
-    tabNav.navigate('ProfileScreen', { screen: 'EditProfileScreen' });
+    tabNav.navigate('ProfileScreen', { screen: 'EditProfileScreen', initial: false });
     return;
   }
   navigation.navigate?.('EditProfileScreen');

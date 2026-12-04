@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Svg, Circle, Path } from 'react-native-svg';
@@ -152,6 +152,7 @@ export default function WhereToScreen({ navigation }) {
           country: row.country,
           region: row.region,
           bookingDates: dates,
+          replace: true,
         },
       );
     },
@@ -176,7 +177,12 @@ export default function WhereToScreen({ navigation }) {
         <Text style={[styles.title, { color: colors.text }]}>Where to?</Text>
         <View style={styles.headerSpacer} />
       </View>
-      <View style={styles.body}>
+      <ScrollView
+        style={styles.bodyScroll}
+        contentContainerStyle={styles.body}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="none"
+      >
         <GooglePlacesAutocompleteField
           autoFocus
           placeholder="City, airport, address or hotel"
@@ -333,7 +339,7 @@ export default function WhereToScreen({ navigation }) {
             ))}
           </View>
         ) : null}
-      </View>
+      </ScrollView>
     </View>
   );
 }
@@ -349,6 +355,7 @@ const styles = StyleSheet.create({
   },
   title: { fontFamily: fonts.heavy, fontSize: 16 },
   headerSpacer: { width: 40 },
+  bodyScroll: { flex: 1 },
   body: { paddingHorizontal: 20, paddingBottom: 40, gap: 18 },
   field: { zIndex: 2 },
   input: {

@@ -18,6 +18,7 @@ import { PinpointService } from '../notifications/pinpoint.service';
 import { SupportService } from '../support/support.service';
 import { usersBlockedEitherWay } from './messaging-block';
 import { listingTimeZone } from '../bookings/booking-time';
+import { replyByLabel } from '../bookings/saved-request';
 import { formatAddressLine } from '../common/format-address';
 import {
   AutoMessageKind,
@@ -140,24 +141,37 @@ export class MessagingService {
     return this.unescape(text).replace(/\s+/g, ' ').trim();
   }
 
-  private systemLine(text: string, role: 'guest' | 'host' | null): string {
+  private systemLine(
+    text: string,
+    role: 'guest' | 'host' | null,
+    replyDeadlineMs: number | null = null,
+  ): string {
     const clean = this.readableText(text);
-    if (role === 'host' && /the host will respond shortly/i.test(clean)) {
-      return 'New request. You have 24 hours to reply.';
+    if (role === 'host' && /the host will respond shortly|you have \d+ hours to reply/i.test(clean)) {
+      return replyByLabel(replyDeadlineMs ?? Number.NaN);
     }
     return clean;
   }
 
-  private preview(text: string, type: MessageType, role: 'guest' | 'host' | null = null): string {
+  private preview(
+    text: string,
+    type: MessageType,
+    role: 'guest' | 'host' | null = null,
+    replyDeadlineMs: number | null = null,
+  ): string {
     if (type === 'image') return 'Photo';
     if (type === 'location') return 'Location';
-    const clean = type === 'system' ? this.systemLine(text, role) : this.readableText(text);
+    const clean = type === 'system' ? this.systemLine(text, role, replyDeadlineMs) : this.readableText(text);
     if (clean.length <= PREVIEW_LEN) return clean;
     return `${clean.slice(0, PREVIEW_LEN - 1)}…`;
   }
 
-  private toMessageDto(m: MessageEntity, role: 'guest' | 'host' | null = null): MessageDto {
-    const text = m.type === 'system' ? this.systemLine(m.text, role) : this.unescape(m.text);
+  private toMessageDto(
+    m: MessageEntity,
+    role: 'guest' | 'host' | null = null,
+    replyDeadlineMs: number | null = null,
+  ): MessageDto {
+    const text = m.type === 'system' ? this.systemLine(m.text, role, replyDeadlineMs) : this.unescape(m.text);
     return {
       id: m.id,
       conversationId: m.conversationId,
@@ -281,8 +295,17 @@ export class MessagingService {
       lastMessage: conv.lastMessageAt
         ? {
             text: latest
-              ? this.preview(latest.text, latest.type, conv.guestUserId === viewerUserId ? 'guest' : 'host')
-              : this.systemLine(conv.lastMessagePreview ?? '', conv.guestUserId === viewerUserId ? 'guest' : 'host'),
+              ? this.preview(
+                  latest.text,
+                  latest.type,
+                  conv.guestUserId === viewerUserId ? 'guest' : 'host',
+                  booking?.replyDeadline ? booking.replyDeadline.getTime() : null,
+                )
+              : this.systemLine(
+                  conv.lastMessagePreview ?? '',
+                  conv.guestUserId === viewerUserId ? 'guest' : 'host',
+                  booking?.replyDeadline ? booking.replyDeadline.getTime() : null,
+                ),
             createdAt: conv.lastMessageAt.getTime(),
             senderUserId: latest?.senderUserId ?? null,
             type: latest?.type ?? 'text',
@@ -556,11 +579,15 @@ export class MessagingService {
     conversationId: string,
     opts: { before?: number; take?: number } = {},
   ): Promise<{ messages: MessageDto[]; hasMore: boolean }> {
-    const conv = await this.convRepo.findOne({ where: { id: conversationId } });
+    const conv = await this.convRepo.findOne({
+      where: { id: conversationId },
+      relations: ['booking'],
+    });
     if (!conv) throw new NotFoundException('Conversation not found');
     if (conv.guestUserId !== userId && conv.hostUserId !== userId) {
       throw new ForbiddenException();
     }
+    const replyDeadlineMs = conv.booking?.replyDeadline ? conv.booking.replyDeadline.getTime() : null;
     const take = Math.max(1, Math.min(100, opts.take ?? 50));
     const where: Record<string, unknown> = { conversationId };
     if (opts.before) {
@@ -575,7 +602,11 @@ export class MessagingService {
     const trimmed = hasMore ? rows.slice(0, take) : rows;
     trimmed.reverse();
     return {
-      messages: trimmed.map((m) => this.toMessageDto(m, conv.guestUserId === userId ? 'guest' : 'host')),
+      messages: trimmed.map((m) => this.toMessageDto(
+        m,
+        conv.guestUserId === userId ? 'guest' : 'host',
+        replyDeadlineMs,
+      )),
       hasMore,
     };
   }

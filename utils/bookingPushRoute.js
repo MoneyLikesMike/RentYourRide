@@ -8,7 +8,7 @@ function payoutsTabRoute() {
   return {
     kind: 'tab',
     name: 'ProfileScreen',
-    params: { screen: 'PayoutsDashboardScreen' },
+    params: { screen: 'PayoutsDashboardScreen', initial: false },
   };
 }
 
@@ -22,6 +22,7 @@ export function bookingPushRoute(data) {
       name: 'ProfileScreen',
       params: {
         screen: 'CreditEarnedScreen',
+        initial: false,
         params: { amount: Number(data.amount || 25) },
       },
     };
@@ -36,14 +37,14 @@ export function bookingPushRoute(data) {
     return {
       kind: 'tab',
       name: 'ProfileScreen',
-      params: { screen: 'PaymentInformationScreen' },
+      params: { screen: 'PaymentInformationScreen', initial: false },
     };
   }
   if (type === 'payment_method_removed') {
     return {
       kind: 'tab',
       name: 'ProfileScreen',
-      params: { screen: 'PaymentInformationScreen' },
+      params: { screen: 'PaymentInformationScreen', initial: false },
     };
   }
   if (type === 'listing_unsnoozed' && data.listingId) {

@@ -44,6 +44,17 @@ export function replyDeadlineMs(
   return Math.min(windowEnd, pickupMs);
 }
 
+/** Clock the host sees on the request line, in the trip's timezone. */
+export function replyByLabel(deadlineMs: number, timeZone = 'America/Winnipeg'): string {
+  if (!Number.isFinite(deadlineMs)) return 'Reply soon';
+  const clock = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(deadlineMs));
+  return `Reply by ${clock}`;
+}
+
 export function hostReplyClock(
   nowMs: number,
   pickupMs?: number | null,
