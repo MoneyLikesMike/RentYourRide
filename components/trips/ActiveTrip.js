@@ -22,9 +22,11 @@ import { openCrispChat } from '../../services/crispChat';
 import { openBookingChat } from '../../utils/openBookingChat';
 import { extraName } from '../../utils/extraName';
 import { displayTitle, formatMoney, personName, tripEndMs, tripPhoto } from '../../utils/tripsList';
+import { guestTripLines } from '../../utils/tripQuote';
 import { backFromTrip } from '../../utils/tripNavigation';
 import { formatAddressLine } from '../../utils/formatAddress';
 import { formatReturnClock, rideTimeZone, tripWallDate } from '../../utils/tripLocalDate';
+import { formatZoneWhen } from '../../utils/guestPickupTimes';
 const ACTIVE = new Set(['active', 'extended', 'extension_pending', 'extension_declined', 'checkout_pending']);
 const HEADER = 400;
 
@@ -87,7 +89,10 @@ export default function ActiveTrip({ booking, navigation, part }) {
   const brand = capitalize(card.brand || card.card?.brand || 'card');
   const paid = Number(booking.pricing?.grandTotal);
   const dailyKm = kmCount(booking.listingSnapshot?.dailyKm || booking.pricing?.dailyKm);
-  const days = Number(booking.pricing?.tripDays || 1);
+  const days = Math.max(1, Math.round(Number(booking.pricing?.tripDays) || 1));
+  const checkingOut = booking.status === 'checkout_pending';
+  const extension = booking.status === 'extension_pending' ? booking.extension : null;
+  const extensionHold = Number(extension?.pricing?.grandTotal);
   const included = includedLine(booking, dailyKm, days);
   const rate = Number(booking.listingSnapshot?.kmOverageFee ?? booking.pricing?.kmOverageFee ?? 0.25);
   const tripNo = `RYR-${String(booking.id || '').replace(/-/g, '').slice(0, 4).toUpperCase()}`;
@@ -95,6 +100,7 @@ export default function ActiveTrip({ booking, navigation, part }) {
   const overdue = endMs && now > endMs;
   const cover = tripPhoto(booking);
   const zone = rideTimeZone(booking.bookingDates, booking.listingSnapshot);
+  const extensionWhen = extension?.newEndMs ? formatZoneWhen(Number(extension.newEndMs), zone) : null;
   const picked = momentLabel(readings.at || booking.tripStartedAt || booking.checkInCompletedAt, zone, 'at')
     || scheduledAt(booking.bookingDates, booking.listingSnapshot, 'start');
   const returned = scheduledAt(booking.bookingDates, booking.listingSnapshot, 'end')
@@ -151,13 +157,15 @@ export default function ActiveTrip({ booking, navigation, part }) {
                 <Animated.View style={[styles.pulse, { opacity: pulse, transform: [{ scale: pulse }] }]} />
                 <View style={styles.pulseDot} />
               </View>
-              <Text style={styles.kicker}>TRIP IN PROGRESS</Text>
+              <Text style={styles.kicker}>{checkingOut ? 'FINISH CHECKOUT' : 'TRIP IN PROGRESS'}</Text>
             </View>
-            <Text style={styles.left}>{overdue ? 'Return was due' : timeLeft(booking, now)}</Text>
+            <Text style={styles.left}>{checkingOut ? 'Finish checkout' : overdue ? 'Return was due' : timeLeft(booking, now)}</Text>
             <Text style={styles.leftDetail}>
-              {overdue
-                ? 'Head back when you can'
-                : `left · return ${formatReturnClock(booking.bookingDates, booking.listingSnapshot)}`}
+              {checkingOut
+                ? (overdue ? 'A late return can add a late fee. Finish checkout with your host.' : 'Pick up where you left off')
+                : overdue
+                  ? 'Head back when you can. A late return can add a late fee.'
+                  : `left · return ${formatReturnClock(booking.bookingDates, booking.listingSnapshot)}`}
             </Text>
           </View>
         </View>
@@ -183,6 +191,17 @@ export default function ActiveTrip({ booking, navigation, part }) {
             <Quick icon="time-outline" label="Extend" onPress={() => navigation.navigate('ExtendTripScreen', { bookingId: booking.id })} />
             <Quick icon="help-circle-outline" label="Get help" onPress={() => openCrispChat({ topic: 'trip', note: `Trip ${tripNo} · Get help` })} />
           </View>
+
+          {extension ? (
+            <Card title="Extension requested">
+              <Text style={[styles.meta, { color: colors.text }]}>
+                {extensionWhen
+                  ? `Extension to ${extensionWhen.weekday} ${extensionWhen.monthShort} ${extensionWhen.day} requested · waiting for ${host}`
+                  : `Extension requested · waiting for ${host}`}
+                {Number.isFinite(extensionHold) && extensionHold > 0 ? ` · $${extensionHold.toFixed(2)} held` : ''}
+              </Text>
+            </Card>
+          ) : null}
 
           <Card title="Your trip">
             <IconRow icon="key-outline" label="Picked up" value={picked || 'At pickup'} detail={pickup} />
@@ -239,6 +258,15 @@ export default function ActiveTrip({ booking, navigation, part }) {
             </Card>
           ) : null}
 
+          <Card title="Receipt">
+            {guestTripLines(booking).lines.map((line) => (
+              <View key={line.label} style={styles.money}>
+                <Text style={[styles.docTitle, { color: colors.text, flex: 1 }]}>{line.label}</Text>
+                <Text style={[styles.docTitle, { color: colors.text }]}>{line.amount}</Text>
+              </View>
+            ))}
+          </Card>
+
           <Card title="Documents">
             <Doc
               icon="camera-outline"
@@ -275,7 +303,7 @@ export default function ActiveTrip({ booking, navigation, part }) {
       </ScrollView>
 
       <BottomActions>
-        <Button label="End trip" variant="dark" onPress={endTrip} />
+        <Button label={checkingOut ? 'Finish checkout' : 'End trip'} variant="dark" onPress={endTrip} />
         <Text style={[styles.ended, { color: colors.textSecondary }]}>
           You'll take return photos, just like check-in.
         </Text>
@@ -436,6 +464,7 @@ const styles = StyleSheet.create({
   quick: { flex: 1, alignItems: 'center', gap: 6, paddingVertical: 12, paddingHorizontal: 4, borderRadius: 16 },
   quickLabel: { fontFamily: fonts.heavy, fontSize: 12, textAlign: 'center' },
   card: { borderRadius: 22, paddingVertical: 16, paddingHorizontal: 18, gap: 12 },
+  money: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   cardTitle: { fontFamily: fonts.heavy, fontSize: 17 },
   iconRow: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
   iconBox: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },

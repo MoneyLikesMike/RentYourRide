@@ -140,6 +140,56 @@ export function quoteExtensionStay(input: {
   return { ...pricing, ...hostEarningsPricingFields(pricing) };
 }
 
+function dollarsOf(value: unknown): number {
+  const amount = Number(value);
+  return Number.isFinite(amount) ? Math.round(amount * 100) / 100 : 0;
+}
+
+/**
+ * Fold an approved extension into the trip that was already charged.
+ * Days, totals and host earnings become the original stay plus the extension.
+ */
+export function mergeExtensionIntoTrip(
+  trip: Record<string, unknown> | null | undefined,
+  extra: Record<string, unknown> | null | undefined,
+): Record<string, unknown> {
+  const current = { ...(trip ?? {}) };
+  const added = extra ?? {};
+  const extraDays = Math.max(0, Math.round(dollarsOf(added.tripDays)));
+  const totalDays = Math.max(
+    1,
+    Math.round(Number(added.totalTripDays) || dollarsOf(current.tripDays) + extraDays),
+  );
+  const next: Record<string, unknown> = {
+    ...current,
+    tripDays: totalDays,
+    baseTripSubtotal: dollarsOf(current.baseTripSubtotal) + dollarsOf(added.baseTripSubtotal),
+    discountedTripSubtotal: dollarsOf(current.discountedTripSubtotal) + dollarsOf(added.discountedTripSubtotal),
+    tripDiscountSavings: dollarsOf(current.tripDiscountSavings) + dollarsOf(added.tripDiscountSavings),
+    appliesWeeklyDiscount: Boolean(current.appliesWeeklyDiscount || added.appliesWeeklyDiscount),
+    appliesMonthlyDiscount: Boolean(added.appliesMonthlyDiscount || current.appliesMonthlyDiscount),
+    weeklyDiscountPct: added.weeklyDiscountPct ?? current.weeklyDiscountPct,
+    monthlyDiscountPct: added.monthlyDiscountPct ?? current.monthlyDiscountPct,
+    tripFee: dollarsOf(current.tripFee) + dollarsOf(added.tripFee),
+    subtotal: dollarsOf(current.subtotal) + dollarsOf(added.discountedTripSubtotal),
+    grandTotal: dollarsOf(current.grandTotal) + dollarsOf(added.grandTotal),
+    extensionTotal: dollarsOf(added.grandTotal),
+  };
+  if (current.hostReceiveTotal != null && added.hostReceiveTotal != null) {
+    next.hostReceiveTotal = dollarsOf(current.hostReceiveTotal) + dollarsOf(added.hostReceiveTotal);
+    next.serviceFee = dollarsOf(current.serviceFee) + dollarsOf(added.serviceFee);
+    next.serviceFeeRate = added.serviceFeeRate ?? current.serviceFeeRate;
+    next.serviceFeeBase = added.serviceFeeBase ?? current.serviceFeeBase;
+  } else {
+    Object.assign(next, hostEarningsPricingFields(next));
+  }
+  const perDay = Number(added.kmPerDay ?? current.kmPerDay);
+  if (Number.isFinite(perDay) && perDay > 0) {
+    next.kmIncludedLabel = `${Math.round(perDay * totalDays)} km`;
+  }
+  return next;
+}
+
 export function extensionDayCounts(startMs: number, currentEndMs: number, newEndMs: number) {
   return {
     originalDays: getTripBillingDays(startMs, currentEndMs),

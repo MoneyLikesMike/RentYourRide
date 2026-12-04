@@ -12,6 +12,7 @@ import { useAuth } from './AuthContext';
 import * as bookingsApi from '../services/bookingsApi';
 import { isRemoteBookingId } from '../utils/bookingId';
 import { syncBookingPatchToApi as runBookingLifecycleSync } from '../utils/bookingLifecycleSync';
+import { warnIfSavedDaysDrift } from '../utils/rentalTripDays';
 
 const STORAGE_KEY = '@ryr_guest_bookings_v1';
 
@@ -69,6 +70,7 @@ export function GuestBookingsProvider({ children }) {
         const life =
           b.lifecycle && typeof b.lifecycle === 'object' ? b.lifecycle : {};
         map.set(String(b.id), { ...b, ...life, createdAt: created });
+        warnIfSavedDaysDrift(b);
       }
       const all = [...map.values()];
       const pending = all.filter(
@@ -249,7 +251,9 @@ export function GuestBookingsProvider({ children }) {
   );
 
   const rememberBookings = useCallback((rows) => {
-    setKnownBookings(Array.isArray(rows) ? rows : []);
+    const list = Array.isArray(rows) ? rows : [];
+    list.forEach(warnIfSavedDaysDrift);
+    setKnownBookings(list);
   }, []);
 
   const getBookingById = useCallback(

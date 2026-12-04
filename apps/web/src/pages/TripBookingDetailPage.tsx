@@ -256,7 +256,9 @@ function DetailBody() {
         </p>
         {tripDiscountSavings > 0 ? (
           <p className="trips-detail-row">
-            <span className="trips-detail-label">Discount</span>
+            <span className="trips-detail-label">
+              {pricing.appliesMonthlyDiscount ? 'Monthly discount' : 'Weekly discount'}
+            </span>
             −{money(tripDiscountSavings)}
           </p>
         ) : null}

@@ -151,6 +151,8 @@ function extraVariables(booking: BookingEntity): PinpointSubstitutions {
 }
 
 function tripDays(booking: BookingEntity): number {
+  const saved = Number(pricing(booking).tripDays);
+  if (Number.isFinite(saved) && saved > 0) return Math.round(saved);
   const dates = bookingDatesOf(booking);
   if (dates.start == null || dates.end == null) return 1;
   return getTripBillingDays(dates.start, dates.end);

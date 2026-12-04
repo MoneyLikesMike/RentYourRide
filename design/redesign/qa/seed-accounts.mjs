@@ -108,9 +108,10 @@ async function main() {
 
   async function ensure(letter, slot) {
     if (byLetter[letter]) return byLetter[letter];
-    const length = letter === 'e' ? 10 : 3;
-    const start = wall(400 + slot * 8, 10);
-    const end = wall(400 + slot * 8 + length, 10);
+    const threeDay = new Set(['d', 'g', 'h', 'n', 'o', 'p']);
+    const length = letter === 'e' ? 10 : threeDay.has(letter) ? 3 : 2;
+    const start = wall(400 + slot * 14, 10);
+    const end = wall(400 + slot * 14 + length, 10);
     const created = unwrap(await api('/v1/bookings', {
       method: 'POST',
       token: guest.token,
@@ -184,6 +185,13 @@ async function main() {
     });
   }
 
+  for (const row of list) {
+    if (!row.qaLetter) continue;
+    await api(`/v1/dev/qa/bookings/${row.id}`, { method: 'DELETE', token: guest.token });
+    delete byLetter[row.qaLetter];
+    process.stdout.write(`removed ${row.qaLetter}\n`);
+  }
+
   const letters = 'abcdefghijklmno'.split('');
   for (let i = 0; i < letters.length; i += 1) {
     await ensure(letters[i], i);
@@ -215,11 +223,11 @@ async function main() {
   process.stdout.write(`d ${byLetter.d.status}\n`);
 
   await shift('a', wall(3, 10), wall(5, 10));
-  process.stdout.write(`a ${byLetter.a.status}\n`);
+  process.stdout.write(`a ${byLetter.a.status} ${byLetter.a.pricing?.tripDays}d $${byLetter.a.pricing?.discountedTripSubtotal} + $${byLetter.a.pricing?.tripFee}\n`);
 
   if (open('b', ['pending_host'])) await accept('b');
   await shift('b', wall(1, 10), wall(3, 10));
-  process.stdout.write(`b ${byLetter.b.status}\n`);
+  process.stdout.write(`b ${byLetter.b.status} ${byLetter.b.pricing?.tripDays}d $${byLetter.b.pricing?.baseTripSubtotal}\n`);
 
   if (open('c', ['pending_host'])) await accept('c');
   await shift('c', wall(0, 10), wall(2, 10));
@@ -233,7 +241,7 @@ async function main() {
     await api(`/v1/dev/qa/bookings/${byLetter.e.id}/settle`, { method: 'POST', token: host.token, body: {} });
     await refresh('e');
   }
-  process.stdout.write(`e ${byLetter.e.status}\n`);
+    process.stdout.write(`e ${byLetter.e.status} ${byLetter.e.pricing?.tripDays}d $${byLetter.e.pricing?.baseTripSubtotal}\n`);
 
   if (open('f', ['pending_host', 'confirmed', 'checkin_pending', 'active', 'checkout_pending'])) {
     await accept('f');
@@ -299,6 +307,8 @@ async function main() {
       body: { cancelReason: 'Plans changed' },
     });
     await refresh('i');
+  } else {
+    await shift('i', wall(6, 10), wall(8, 10));
   }
   process.stdout.write(`i ${byLetter.i.status}\n`);
 
@@ -323,6 +333,8 @@ async function main() {
       body: { cancelReason: 'Ride needs a repair' },
     });
     await refresh('k');
+  } else {
+    await shift('k', wall(4, 10), wall(6, 10));
   }
   process.stdout.write(`k ${byLetter.k.status}\n`);
 

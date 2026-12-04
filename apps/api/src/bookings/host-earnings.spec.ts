@@ -270,7 +270,7 @@ describe('respondExtension', () => {
     const savedExtensions: Record<string, unknown>[] = [];
     const calls = { transfers: 0, refunds: 0 };
     const service = new BookingsService(
-      { findOne: async () => booking, save: async (b: unknown) => b } as never,
+      { findOne: async () => booking, find: async () => [], save: async (b: unknown) => b } as never,
       {
         findOne: async () => (ext.status === 'pending' ? ext : null),
         save: async (e: Record<string, unknown>) => {
@@ -318,6 +318,73 @@ describe('respondExtension', () => {
     assert.equal(calls.transfers, 0);
     await assert.rejects(service.respondExtension('host-1', 'booking-1', true));
     assert.equal(savedExtensions.filter((e) => e.hostPayoutStatus === 'scheduled').length, 1);
+  });
+
+  it('a 2-day trip extended by 2 days saves 4 days, the totals, and the host payout', async () => {
+    const original = quote(2);
+    const extra = quote(2);
+    const ext = {
+      id: 'ext-2',
+      bookingId: 'booking-1',
+      previousEndMs: String(START + 2 * DAY),
+      newEndMs: String(START + 4 * DAY),
+      status: 'pending',
+      pricing: extra,
+      stripePaymentIntentId: 'pi_ext',
+      stripeChargeId: null,
+      hostPayoutStatus: null,
+      hostPayoutCents: null,
+      hostPayoutScheduledAt: null,
+      hostTransferId: null,
+    } as Record<string, unknown>;
+    const booking = {
+      ...bookingFrom(original, []),
+      status: 'extension_pending',
+      bookingDates: { start: START, end: START + 2 * DAY },
+      host: {},
+      toMobileDto() {
+        return { listingSnapshot: {} };
+      },
+    } as unknown as BookingEntity;
+    const savedExtensions: Record<string, unknown>[] = [];
+    const service = new BookingsService(
+      { findOne: async () => booking, find: async () => [], save: async (b: unknown) => b } as never,
+      {
+        findOne: async () => (ext.status === 'pending' ? ext : null),
+        save: async (e: Record<string, unknown>) => {
+          savedExtensions.push({ ...e });
+          return e;
+        },
+      } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { postBookingSystemMessage: async () => undefined } as never,
+      { extensionApproved: () => undefined, extensionDenied: () => undefined } as never,
+      {
+        isConfigured: () => true,
+        captureManualHold: async () => ({
+          paymentIntentId: 'pi_ext',
+          chargeId: 'ch_ext',
+          amountCents: 0,
+          funding: null,
+        }),
+        chargeIdForPaymentIntent: async () => 'ch_ext',
+        refundBookingPayment: async () => ({ refundId: 're_1' }),
+        transferToHost: async () => null,
+      } as never,
+    );
+    await service.respondExtension('host-1', 'booking-1', true);
+    const saved = booking.pricing as Record<string, number>;
+    assert.equal(saved.tripDays, 4);
+    assert.equal(saved.baseTripSubtotal, original.baseTripSubtotal + extra.baseTripSubtotal);
+    assert.equal(saved.discountedTripSubtotal, original.discountedTripSubtotal + extra.discountedTripSubtotal);
+    assert.equal(saved.tripFee, original.tripFee + extra.tripFee);
+    assert.equal(saved.grandTotal, original.grandTotal + extra.grandTotal);
+    assert.equal(saved.hostReceiveTotal, original.hostReceiveTotal + extra.hostReceiveTotal);
+    assert.equal(saved.serviceFee, original.serviceFee + extra.serviceFee);
+    assert.equal(savedExtensions[0].hostPayoutCents, Math.round(extra.hostReceiveTotal * 100));
+    assert.equal(savedExtensions[0].hostPayoutStatus, 'scheduled');
   });
 
   it('decline schedules no host payout and refunds the guest', async () => {

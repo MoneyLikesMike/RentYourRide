@@ -1,6 +1,7 @@
 import type { ListingSummary } from '../api/listings';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const GRACE_MS = 60 * 60 * 1000;
 const MONTH_SHORT = [
   'Jan',
   'Feb',
@@ -20,7 +21,11 @@ export function getTripBillingDays(start: Date | number, end: Date | number): nu
   const startMs = start instanceof Date ? start.getTime() : Number(start);
   const endMs = end instanceof Date ? end.getTime() : Number(end);
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return 0;
-  return Math.max(1, Math.ceil(Math.abs(endMs - startMs) / MS_PER_DAY));
+  const ms = Math.abs(endMs - startMs);
+  const full = Math.floor(ms / MS_PER_DAY);
+  const extra = ms - full * MS_PER_DAY;
+  const days = extra > GRACE_MS ? full + 1 : full;
+  return Math.max(1, days);
 }
 
 export function distanceKm(

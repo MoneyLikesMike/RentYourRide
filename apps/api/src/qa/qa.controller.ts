@@ -2,6 +2,8 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
+  Get,
   HttpCode,
   NotFoundException,
   Param,
@@ -15,7 +17,7 @@ import { UserEntity } from '../entities/user.entity';
 import { BookingsService } from '../bookings/bookings.service';
 import { PaymentsService } from '../payments/payments.service';
 import { UsersService } from '../users/users.service';
-import { qaToolsAllowed } from '../auth/qa-account';
+import { qaAccountEmail, qaToolsAllowed } from '../auth/qa-account';
 
 @Controller('dev/qa')
 @UseGuards(AuthGuard('jwt'))
@@ -68,12 +70,38 @@ export class QaController {
     return { ok: true, creditsBalance: 25 };
   }
 
+  /** Saved day counts that disagree with pickup and return. No amounts. */
+  @Get('day-check')
+  dayCheck(@ReqUser() user: UserEntity) {
+    this.assertBedev();
+    if (!qaAccountEmail(user.email || '')) throw new NotFoundException();
+    return this.bookings.qaDayMismatches();
+  }
+
+  @Delete('bookings/:id')
+  @HttpCode(200)
+  discard(@ReqUser() user: UserEntity, @Param('id') id: string) {
+    this.assertBedev();
+    return this.bookings.qaDiscardBooking(user.id, id);
+  }
+
   @Post('bookings/:id/clock')
   @HttpCode(200)
   clock(
     @ReqUser() user: UserEntity,
     @Param('id') id: string,
-    @Body() body: { start?: number; end?: number; startTime?: string; endTime?: string; letter?: string; createdAt?: number },
+    @Body() body: {
+      start?: number;
+      end?: number;
+      startTime?: string;
+      endTime?: string;
+      letter?: string;
+      createdAt?: number;
+      paidAt?: number;
+      pickedUpAt?: number;
+      returnedAt?: number;
+      checkInDone?: boolean;
+    },
   ) {
     this.assertBedev();
     return this.bookings.qaShiftClock(user.id, id, body ?? {});

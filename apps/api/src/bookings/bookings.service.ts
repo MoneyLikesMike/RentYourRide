@@ -67,7 +67,7 @@ import {
   redactTripAddressForGuest,
 } from './booking-snapshot-access';
 import { resolveCreateBooking } from './booking-create-mode';
-import { getTripBillingDays } from './trip-billing-days';
+import { alignPricingToSpan, bookedWindowMs, getTripBillingDays, warnSavedTripDays } from './trip-billing-days';
 import { nextDates, stayBase } from '../listings/smart-price';
 import {
   blockedYmdsFromAvailability,
@@ -78,6 +78,7 @@ import {
 } from './listing-availability';
 import {
   extensionDayCounts,
+  mergeExtensionIntoTrip,
   quoteExtensionStay,
   type ExtensionObstacle,
 } from './extension-quote';
@@ -167,6 +168,12 @@ function presentBooking(booking: BookingEntity, viewerUserId: string) {
   const life = (booking.lifecycle ?? {}) as TripPayoutLife;
   const figures = payoutFigures(booking.pricing as Record<string, unknown>);
   const tripDays = bookedTripDays(
+    booking.pricing as { tripDays?: number },
+    Number.isFinite(startMs) ? startMs : 0,
+    Number.isFinite(endMs) ? endMs : 0,
+  );
+  warnSavedTripDays(
+    booking.id,
     booking.pricing as { tripDays?: number },
     Number.isFinite(startMs) ? startMs : 0,
     Number.isFinite(endMs) ? endMs : 0,
@@ -736,7 +743,25 @@ export class BookingsService {
 
     qb.orderBy('b.created_at', 'DESC');
     const rows = await qb.getMany();
-    return rows.map((r) => presentBooking(r, userId));
+    const pendingIds = rows.filter((row) => row.status === 'extension_pending').map((row) => row.id);
+    const extensions = pendingIds.length
+      ? await this.extensionsRepo.find({ where: { bookingId: In(pendingIds), status: 'pending' } })
+      : [];
+    const extensionByBooking = new Map(extensions.map((ext) => [ext.bookingId, ext]));
+    return rows.map((row) => {
+      const dto = presentBooking(row, userId);
+      const ext = extensionByBooking.get(row.id);
+      if (!ext) return dto;
+      return {
+        ...dto,
+        extension: {
+          status: ext.status,
+          previousEndMs: Number(ext.previousEndMs),
+          newEndMs: Number(ext.newEndMs),
+          pricing: ext.pricing ?? {},
+        },
+      };
+    });
   }
 
   async getOne(userId: string, id: string) {
@@ -754,6 +779,20 @@ export class BookingsService {
       order: { createdAt: 'DESC' },
     });
     if (!ext) return dto;
+    let conflict = false;
+    if (ext.status === 'pending') {
+      const others = await this.bookingsRepo.find({
+        where: { listingId: b.listingId, status: In(DATE_BLOCKING_BOOKING_STATUSES) },
+      });
+      const from = Number(ext.previousEndMs) || Number((b.bookingDates as { end?: number })?.end);
+      const to = Number(ext.newEndMs);
+      conflict = others.some((row) => {
+        if (row.id === b.id) return false;
+        const start = Number((row.bookingDates as { start?: number })?.start);
+        const end = Number((row.bookingDates as { end?: number })?.end);
+        return start && end && from < end && to > start;
+      });
+    }
     return {
       ...dto,
       extension: {
@@ -762,6 +801,7 @@ export class BookingsService {
         newEndMs: Number(ext.newEndMs),
         guestMessage: ext.guestMessage ?? '',
         pricing: ext.pricing ?? {},
+        conflict,
       },
     };
   }
@@ -1958,7 +1998,7 @@ export class BookingsService {
     await this.messaging.postBookingSystemMessage(
       booking.id,
       'Guest requested a trip extension. Host approval is required.',
-      { event: 'extension_requested', extensionId: savedExt.id },
+      { event: 'extension_requested', extensionId: savedExt.id, newEndMs },
     );
     this.notifications.extensionCreated(savedExt.id);
     return presentBooking(booking, guestId);
@@ -1982,6 +2022,20 @@ export class BookingsService {
     if (!ext) throw new NotFoundException('Extension not found');
 
     if (approved) {
+      const others = await this.bookingsRepo.find({
+        where: { listingId: booking.listingId, status: In(DATE_BLOCKING_BOOKING_STATUSES) },
+      });
+      const from = Number(ext.previousEndMs) || Number((booking.bookingDates as { end?: number })?.end);
+      const to = Number(ext.newEndMs);
+      const clash = others.find((row) => {
+        if (row.id === booking.id) return false;
+        const start = Number((row.bookingDates as { start?: number })?.start);
+        const end = Number((row.bookingDates as { end?: number })?.end);
+        return start && end && from < end && to > start;
+      });
+      if (clash) {
+        throw new ConflictException('You can\'t approve this extension. It overlaps another trip.');
+      }
       ext.status = 'approved';
       booking.status = 'extended';
       this.setBookingEnd(booking, Number(ext.newEndMs));
@@ -1993,14 +2047,10 @@ export class BookingsService {
         ext.stripePaymentIntentId = captured.paymentIntentId;
         if (captured.chargeId) ext.stripeChargeId = captured.chargeId;
       }
-      const pricing = booking.pricing as Record<string, unknown>;
-      const prevGrand = Number(pricing.grandTotal ?? 0);
-      const extGrand = Number((ext.pricing as Record<string, unknown>).grandTotal ?? 0);
-      booking.pricing = {
-        ...pricing,
-        grandTotal: prevGrand + extGrand,
-        extensionTotal: extGrand,
-      };
+      booking.pricing = mergeExtensionIntoTrip(
+        booking.pricing as Record<string, unknown>,
+        (ext.pricing ?? {}) as Record<string, unknown>,
+      );
       ext.stripeChargeId = await this.extensionChargeId(ext);
       const payout = planExtensionHostPayout({
         approved: true,
@@ -2498,9 +2548,8 @@ export class BookingsService {
 
   private tripDaySpan(booking: BookingEntity): number {
     const dates = (booking.bookingDates || {}) as { start?: number; end?: number };
-    const span = Number(dates.end) - Number(dates.start);
-    if (!Number.isFinite(span) || span <= 0) return 1;
-    return Math.max(1, Math.round(span / (24 * 60 * 60 * 1000)));
+    const days = getTripBillingDays(Number(dates.start), Number(dates.end));
+    return days > 0 ? days : 1;
   }
 
   /** Keep the late-cancellation amount from the trip charge, or charge the saved card. */
@@ -2841,7 +2890,18 @@ export class BookingsService {
   async qaShiftClock(
     userId: string,
     id: string,
-    body: { start?: number; end?: number; startTime?: string; endTime?: string; letter?: string; createdAt?: number },
+    body: {
+      start?: number;
+      end?: number;
+      startTime?: string;
+      endTime?: string;
+      letter?: string;
+      createdAt?: number;
+      paidAt?: number;
+      pickedUpAt?: number;
+      returnedAt?: number;
+      checkInDone?: boolean;
+    },
   ) {
     const booking = await this.qaBooking(userId, id);
     const existingDates = (booking.bookingDates ?? {}) as { timeZone?: string; startTime?: string; endTime?: string };
@@ -2857,8 +2917,47 @@ export class BookingsService {
     );
     if (!dates) throw new BadRequestException('start and end are required');
     booking.bookingDates = dates as unknown as Record<string, unknown>;
+    // A charge or a hold already happened. Keep the saved quote so the receipt
+    // stays on the Stripe amount. The QA seed rebuilds those trips instead.
+    if (!booking.stripePaymentIntentId) {
+      const aligned = alignPricingToSpan(
+        booking.pricing as Record<string, unknown>,
+        dates.start,
+        dates.end,
+      );
+      if (aligned) {
+        booking.pricing = {
+          ...aligned,
+          ...hostEarningsPricingFields(aligned),
+        };
+      }
+    }
     const life = { ...(booking.lifecycle ?? {}) } as Record<string, unknown>;
     if (body.letter) life.qaLetter = String(body.letter).slice(0, 4);
+    const paidAt = Number(body.paidAt);
+    if (Number.isFinite(paidAt) && paidAt > 0) life.paymentCapturedAt = paidAt;
+    const pickedUpAt = Number(body.pickedUpAt);
+    if (Number.isFinite(pickedUpAt) && pickedUpAt > 0) {
+      const readings = (life.guestCheckInReadings && typeof life.guestCheckInReadings === 'object'
+        ? life.guestCheckInReadings
+        : {}) as Record<string, unknown>;
+      life.guestCheckInReadings = { ...readings, at: pickedUpAt };
+      life.tripStartedAt = pickedUpAt;
+    }
+    const returnedAt = Number(body.returnedAt);
+    if (Number.isFinite(returnedAt) && returnedAt > 0) {
+      const readings = (life.guestReturnReadings && typeof life.guestReturnReadings === 'object'
+        ? life.guestReturnReadings
+        : {}) as Record<string, unknown>;
+      life.guestReturnReadings = { ...readings, at: returnedAt };
+      life.hostCheckoutTripEndedAt = returnedAt;
+    }
+    if (body.checkInDone) {
+      life.hostCheckedInAt = Number(body.pickedUpAt) || Date.now();
+      if (!Array.isArray(life.hostCheckInPhotos) || !(life.hostCheckInPhotos as unknown[]).length) {
+        life.hostCheckInPhotos = [{ id: 'qa-check-in' }];
+      }
+    }
     if (booking.status === 'pending_host') {
       const clock = hostReplyClock(Date.now(), dates.start);
       Object.assign(life, clock);
@@ -2899,5 +2998,125 @@ export class BookingsService {
     const fresh = await this.bookingsRepo.findOne({ where: { id } });
     if (!fresh) throw new NotFoundException('Booking not found');
     return presentBooking(fresh, userId);
+  }
+
+  /**
+   * Delete one QA trip and release its test-mode charge or hold.
+   * The seed then creates a new trip at the correct day count.
+   */
+  async qaDiscardBooking(userId: string, id: string) {
+    const booking = await this.qaBooking(userId, id);
+    const release = async (paymentIntentId: string) => {
+      try {
+        await this.payments.refundBookingPayment(paymentIntentId, 'QA trip rebuilt');
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (/already been refunded|has been refunded|already refunded|canceled|cancelled/i.test(message)) return;
+        throw new BadRequestException('Could not release the test charge');
+      }
+    };
+    if (booking.stripePaymentIntentId && this.payments.isConfigured()) {
+      await release(booking.stripePaymentIntentId);
+    }
+    const extensions = await this.extensionsRepo.find({ where: { bookingId: id } });
+    for (const ext of extensions) {
+      if (!ext.stripePaymentIntentId || ext.status !== 'pending' || !this.payments.isConfigured()) continue;
+      await release(ext.stripePaymentIntentId);
+    }
+    const tables = [
+      'auto_message_sends',
+      'sms_outbox',
+      'notification_dispatch_log',
+      'notification_dispatch_claim',
+      'in_app_notifications',
+    ];
+    for (const table of tables) {
+      await this.dataSource.query(`DELETE FROM ${table} WHERE booking_id = $1`, [id]).catch(() => undefined);
+    }
+    await this.dataSource.query(`UPDATE support_cases SET booking_id = NULL WHERE booking_id = $1`, [id]).catch(() => undefined);
+    await this.dataSource.query(`UPDATE credit_ledger SET booking_id = NULL WHERE booking_id = $1`, [id]).catch(() => undefined);
+    await this.bookingsRepo.delete({ id });
+    return { ok: true };
+  }
+
+  /**
+   * Saved day counts that disagree with the booked pickup and return.
+   * Approved extensions move the booked return. Check-out time is not used.
+   */
+  async qaDayMismatches() {
+    const rows = await this.bookingsRepo.find({ relations: ['guest', 'host'] });
+    const extensions = await this.extensionsRepo.find();
+    const byBooking = new Map<string, typeof extensions>();
+    for (const ext of extensions) {
+      const list = byBooking.get(ext.bookingId) || [];
+      list.push(ext);
+      byBooking.set(ext.bookingId, list);
+    }
+    const mismatches: Array<{
+      id: string;
+      status: string;
+      createdAt: Date;
+      savedDays: number;
+      billedDays: number;
+      endTime: string | null;
+      compared: 'booked';
+      checkoutAt: number | null;
+      guestQa: boolean;
+      hostQa: boolean;
+      guest: string;
+      host: string;
+      extension: {
+        extraDays: number;
+        totalDays: number;
+        daysUpdated: boolean;
+        grandUpdated: boolean;
+        hostUpdated: boolean;
+      } | null;
+    }> = [];
+    for (const row of rows) {
+      const dates = (row.bookingDates ?? {}) as { start?: number; end?: number; endTime?: string };
+      const booked = bookedWindowMs(dates, byBooking.get(row.id) || []);
+      const saved = Math.round(Number((row.pricing as { tripDays?: number })?.tripDays) || 0);
+      const live = getTripBillingDays(booked.startMs, booked.endMs);
+      if (!saved || !live || saved === live) continue;
+      const guestQa = qaAccountEmail(row.guest?.email || '') != null;
+      const hostQa = qaAccountEmail(row.host?.email || '') != null;
+      const pricing = (row.pricing ?? {}) as Record<string, unknown>;
+      const life = (row.lifecycle ?? {}) as {
+        hostCheckoutTripEndedAt?: number;
+        guestReturnReadings?: { at?: number };
+      };
+      const checkoutAt = Number(life.hostCheckoutTripEndedAt) || Number(life.guestReturnReadings?.at) || null;
+      const approved = (byBooking.get(row.id) || []).filter((ext) => ext.status === 'approved');
+      const ext = approved.sort((a, b) => Number(b.newEndMs) - Number(a.newEndMs))[0];
+      const extPricing = (ext?.pricing ?? {}) as Record<string, unknown>;
+      const totalDays = Math.round(Number(extPricing.totalTripDays) || 0);
+      const extraHost = Number(extPricing.hostReceiveTotal) || 0;
+      const bookingHost = Number(pricing.hostReceiveTotal) || 0;
+      mismatches.push({
+        id: row.id,
+        status: row.status,
+        createdAt: row.createdAt,
+        savedDays: saved,
+        billedDays: live,
+        endTime: dates.endTime || null,
+        compared: 'booked',
+        checkoutAt,
+        guestQa,
+        hostQa,
+        guest: guestQa ? 'qa' : (row.guest?.firstName || 'guest'),
+        host: hostQa ? 'qa' : (row.host?.firstName || 'host'),
+        extension: ext
+          ? {
+              extraDays: Math.round(Number(extPricing.tripDays) || 0),
+              totalDays,
+              daysUpdated: totalDays > 0 && saved === totalDays,
+              grandUpdated: Number(pricing.extensionTotal) > 0,
+              hostUpdated: totalDays > 0 && saved === totalDays && extraHost > 0 && bookingHost > extraHost,
+            }
+          : null,
+      });
+    }
+    return { mismatches };
   }
 }

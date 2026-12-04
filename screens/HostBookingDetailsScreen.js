@@ -8,6 +8,7 @@ import { fonts, palette, shadow, useThemeColors } from '../constants/theme';
 import { useGuestBookings } from '../context/GuestBookingsContext';
 import { openCrispChat } from '../services/crispChat';
 import { getHostEarningsBreakdown, hostAfterTripDollars, hostAfterTripRows, hostNoShowEarnings } from '../utils/hostBookingEarnings';
+import { tripCharge } from '../utils/tripQuote';
 import * as bookingsApi from '../services/bookingsApi';
 import { payoutsAccountStatus } from '../services/payoutsApi';
 import { openBookingChat } from '../utils/openBookingChat';
@@ -96,11 +97,11 @@ function chipFor(booking) {
   if (booking?.status === 'checkout_pending') return 'Returned';
   if (booking?.status === 'completed') return 'Completed';
   if (['confirmed', 'checkin_pending'].includes(booking?.status)) {
-    const start = tripWallDate(booking?.bookingDates, 'start', booking?.listingSnapshot);
-    const today = wallNow(rideTimeZone(booking?.bookingDates, booking?.listingSnapshot));
-    if (start && (start.y < today.y || (start.y === today.y && (start.m < today.m || (start.m === today.m && start.d < today.d))))) {
-      return 'Pickup passed';
-    }
+    const startMs = Number(booking?.bookingDates?.start);
+    if (startMs && startMs < Date.now()) return 'Pickup passed';
+  }
+  if (['active', 'extended', 'extension_declined'].includes(booking?.status) && !(booking?.hostCheckInPhotos || []).length && !booking?.hostCheckedInAt) {
+    return 'Check-in not finished';
   }
   if (booking?.status === 'checkin_pending') return 'Check-in';
   if (['active', 'extended', 'extension_pending', 'extension_declined'].includes(booking?.status)) return 'In progress';
@@ -223,9 +224,13 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
       .catch(() => {});
     return () => { live = false; };
   }, [preview, booking?.status, booking?.id]);
-  const days = Number(booking?.pricing?.tripDays || 2);
-  const rate = Number(booking?.pricing?.pricePerDay || 0);
-  const tripAmount = Number(booking?.pricing?.discountedTripSubtotal || rate * days);
+  const priced = tripCharge(booking);
+  const days = priced.days;
+  const rate = priced.rate;
+  const tripAmount = priced.base;
+  const paidWeeks = (Array.isArray(booking?.hostPayoutParts) ? booking.hostPayoutParts : [])
+    .filter((part) => part?.transferId && part.kind === 'week');
+  const extensionClash = booking?.extension?.conflict === true;
 
   if (!booking) {
     return (
@@ -374,6 +379,10 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
           <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
             <Text style={[styles.section, { color: colors.text }]}>Your earnings</Text>
             <Money label={`$${Number(rate).toFixed(0)} × ${days} day${days === 1 ? '' : 's'}`} amount={cents(tripAmount)} />
+            {priced.savings > 0 ? <Money label={`${priced.discountKind} discount`} amount={`−${cents(priced.savings)}`} /> : null}
+            {paidWeeks.map((part) => (
+              <Money key={`week-${part.week}`} label={`Week ${part.week} paid`} amount={cents(part.amountCents / 100)} />
+            ))}
             <Money label="Rent Your Ride fee" detail="25% of the daily rate" amount={`−${cents(earnings.serviceFee)}`} />
             {extras.map((extra) => (
               <Money key={`earn-${extra.key || extra.label}`} label={EXTRA[extra.key]?.label || extra.label || 'Extra'} detail="Extras are paid to you in full" amount={cents(extra.amount)} />
@@ -392,12 +401,21 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
             ) : null}
             <View style={[styles.hairline, { backgroundColor: colors.separator }]} />
             <Money label="You earn" amount={cents(youEarn)} strong />
-            <Text style={styles.link} onPress={() => navigation.navigate('PayoutsDashboardScreen')}>Payout details</Text>
+            <Text style={styles.link} onPress={() => navigation.navigate('PayoutDetailScreen', {
+              tripPayout: {
+                label: paidWeeks[0]
+                  ? `Week ${paidWeeks[0].week} of ${paidWeeks[0].weeks || paidWeeks[0].week}`
+                  : 'This trip',
+                amount: paidWeeks[0] ? paidWeeks[0].amountCents / 100 : youEarn,
+                next: tripPayoutLine(booking),
+                guest,
+              },
+            })}>Payout details</Text>
           </View>
 
           <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
             <Link icon="calendar-outline" title="Ride calendar" detail={`${range(booking)} blocked for this trip`} onPress={() => navigation.navigate('CalendarScreen', { listingId: booking.listingId })} />
-            <Link icon="document-text-outline" title="Rental agreement" detail="Signed at check-in" onPress={() => navigation.navigate('CompletedRentalAgreementScreen', { bookingId: booking.id })} />
+            <Link icon="document-text-outline" title="Rental agreement" detail={tripStarted(booking.status) && ((booking.hostCheckInPhotos || []).length || booking.hostCheckedInAt) ? 'Signed at check-in' : 'Signed when the guest checks in'} onPress={() => navigation.navigate('CompletedRentalAgreementScreen', { bookingId: booking.id })} />
             <Link icon="help-circle-outline" title="Get help" detail="Questions about this booking" onPress={() => openCrispChat({ topic: 'trip', note: `Trip ${tripNo} · Get help` })} />
             <Link icon="alert-circle-outline" title="Report an issue" detail="Damage, fuel, cleaning or a late return" onPress={() => navigation.navigate('HostReportIssueScreen', { bookingId: booking.id })} />
           </View>
@@ -423,7 +441,10 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
             { text: 'Keep', style: 'cancel' },
             { text: 'Decline', style: 'destructive', onPress: async () => { await declineGuestBooking(booking.id); backFromTrip(navigation); } },
           ])} /> : null}
-          {extension ? <Button label="Approve extension" onPress={async () => { await respondExtension(booking.id, true); backFromTrip(navigation); }} /> : null}
+          {extension && extensionClash ? (
+            <Text style={[styles.meta, { color: palette.error }]}>You can't approve — this extension overlaps another trip.</Text>
+          ) : null}
+          {extension ? <Button label="Approve extension" disabled={extensionClash} onPress={async () => { await respondExtension(booking.id, true); backFromTrip(navigation); }} /> : null}
           {extension ? <Button label="Decline extension" variant="danger" onPress={() => Alert.alert('Decline extension', 'Turn down this trip extension?', [
             { text: 'Keep', style: 'cancel' },
             { text: 'Decline', style: 'destructive', onPress: async () => { await respondExtension(booking.id, false); backFromTrip(navigation); } },

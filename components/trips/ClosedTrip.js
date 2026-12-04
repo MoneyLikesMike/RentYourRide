@@ -9,6 +9,7 @@ import { listPaymentMethods } from '../../services/paymentsApi';
 import { listingFromBookingSnapshot } from '../../utils/bookingListing';
 import { navigateInNearestStack, navigateToUserProfile, navigateToVehicleDetail } from '../../utils/navigateRootStack';
 import { rideTimeZone, tripWallDate } from '../../utils/tripLocalDate';
+import { guestTripLines, moneyLabel } from '../../utils/tripQuote';
 import { extraName } from '../../utils/extraName';
 import { hostCancellationEarnings, hostNoShowEarnings } from '../../utils/hostBookingEarnings';
 import { payoutsAccountStatus } from '../../services/payoutsApi';
@@ -49,12 +50,7 @@ function when(ms, timeZone) {
 
 function receiptLines(booking) {
   const pricing = booking.pricing || {};
-  const days = Number(pricing.tripDays || 1);
-  const rate = Number(pricing.pricePerDay || booking.listingSnapshot?.pricePerDay || 0);
-  const lines = [{
-    label: `${cents(rate)} × ${days} day${days === 1 ? '' : 's'}`,
-    amount: cents(Number(pricing.baseTripSubtotal ?? pricing.discountedTripSubtotal ?? rate * days)),
-  }];
+  const lines = guestTripLines(booking).lines.slice();
   const seen = new Set();
   const extras = [
     ...(Array.isArray(pricing.selectedExtras) ? pricing.selectedExtras : []),
@@ -82,11 +78,6 @@ function receiptLines(booking) {
   if (Number(booking.deliveryFee || pricing.deliveryFee) > 0 && !lines.some((line) => line.label === 'Delivery')) {
     lines.push({ label: 'Delivery', amount: cents(Number(booking.deliveryFee || pricing.deliveryFee)) });
   }
-  if (Number(pricing.tripDiscountSavings) > 0) {
-    const kind = pricing.appliesMonthlyDiscount ? 'Monthly' : 'Weekly';
-    lines.push({ label: `${kind} discount`, amount: `−${cents(Number(pricing.tripDiscountSavings))}` });
-  }
-  if (Number(pricing.tripFee) > 0) lines.push({ label: 'Trip fee (10%)', amount: cents(Number(pricing.tripFee)) });
   return lines;
 }
 
@@ -95,7 +86,10 @@ function happened({ booking, viewer, host, guest, cardName, zone }) {
   const who = String(booking.cancelledBy || booking.cancelledByRole || '').toLowerCase();
   const date = when(booking.cancelledAt || booking.paymentRefundedAt || booking.declinedAt, zone);
   const amount = cents(booking.pricing?.grandTotal);
-  if (status === 'no_show') return "Guest didn't show up";
+  if (status === 'no_show') {
+    return viewer === 'host' ? "Guest didn't show up" : 'You were marked as a no-show';
+  }
+  if (booking.lateCancel && viewer === 'guest') return 'Late cancellation';
   if (status === 'declined') {
     return viewer === 'host'
       ? `You declined · ${guest} wasn't charged`
@@ -129,6 +123,9 @@ export default function ClosedTrip({ booking, navigation, viewer = 'guest' }) {
   const cover = tripPhoto(booking);
   const tripNo = `RYR-${String(booking.id || '').replace(/-/g, '').slice(0, 4).toUpperCase()}`;
   const declined = String(booking.status || '').toLowerCase() === 'declined';
+  const late = booking.lateCancel && viewer === 'guest' ? booking.lateCancel : null;
+  const kept = late ? Number(late.guestCents) / 100 : 0;
+  const refunded = late ? Number(late.refundCents) / 100 : 0;
   const noShow = isClosedNoShow(booking);
   const [payoutLabel, setPayoutLabel] = useState('');
   const card = booking.selectedPaymentMethod || {};
@@ -234,7 +231,7 @@ export default function ClosedTrip({ booking, navigation, viewer = 'guest' }) {
         </View>
         <View style={[styles.sheet, { backgroundColor: colors.background }]}>
           <View style={[styles.chip, { backgroundColor: colors.surface2 }]}>
-            <Text style={[styles.chipLabel, { color: colors.textSecondary }]}>{noShow ? 'No-show' : declined ? 'Declined' : 'Cancelled'}</Text>
+            <Text style={[styles.chipLabel, { color: colors.textSecondary }]}>{noShow ? 'No-show' : declined ? 'Declined' : late ? 'Late cancellation' : 'Cancelled'}</Text>
           </View>
           <Text style={[styles.title, { color: colors.text }]}>
             {viewer === 'host' ? `${guest}’s trip` : displayTitle(booking)}
@@ -294,15 +291,27 @@ export default function ClosedTrip({ booking, navigation, viewer = 'guest' }) {
                     <Text style={[styles.rowTitle, { color: colors.text }]}>{line.amount}</Text>
                   </View>
                 ))}
+                {late ? (
+                  <View style={styles.money}>
+                    <Text style={[styles.rowTitle, { color: colors.text, flex: 1 }]}>
+                      Late cancellation · 1 day kept
+                    </Text>
+                    <Text style={[styles.rowTitle, { color: colors.text }]}>{`−${moneyLabel(kept)}`}</Text>
+                  </View>
+                ) : null}
                 <View style={styles.money}>
                   <Text style={[styles.rowTitle, { color: colors.text, flex: 1 }]}>
-                    {noShow ? noShowChargeLine(booking, zone, last4 ? cardName : '') : declined ? 'Not charged' : 'Refund'}
+                    {noShow ? noShowChargeLine(booking, zone, last4 ? cardName : '') : declined ? 'Not charged' : late ? `Refunded ${moneyLabel(refunded)}` : 'Refund'}
                   </Text>
                   <Text style={[styles.rowTitle, { color: colors.text }]}>
-                    {noShow ? cents(Number(booking.noShow?.guestCents) / 100) : declined ? '$0.00' : `−${cents(total)}`}
+                    {noShow ? cents(Number(booking.noShow?.guestCents) / 100) : declined ? '$0.00' : late ? moneyLabel(refunded) : `−${cents(total)}`}
                   </Text>
                 </View>
-                {declined || noShow || !last4 ? null : <Text style={[styles.detail, { color: colors.textSecondary, marginTop: -6 }]}>{cardName}</Text>}
+                {declined || noShow || !last4 ? null : (
+                  <Text style={[styles.detail, { color: colors.textSecondary, marginTop: -6 }]}>
+                    {late ? `to ${cardName}` : cardName}
+                  </Text>
+                )}
               </>
             )}
           </View>

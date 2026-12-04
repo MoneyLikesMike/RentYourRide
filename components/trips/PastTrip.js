@@ -9,6 +9,8 @@ import { openCrispChat } from '../../services/crispChat';
 import { listingFromBookingSnapshot } from '../../utils/bookingListing';
 import { navigateToUserProfile, navigateToVehicleDetail } from '../../utils/navigateRootStack';
 import { rideTimeZone, tripWallDate } from '../../utils/tripLocalDate';
+import { formatZoneWhen } from '../../utils/guestPickupTimes';
+import { afterTripGuestLines, guestTripLines, moneyLabel } from '../../utils/tripQuote';
 import { displayTitle, modelName, personName, tripPhoto } from '../../utils/tripsList';
 import { backFromTrip } from '../../utils/tripNavigation';
 import { formatAddressLine } from '../../utils/formatAddress';
@@ -39,10 +41,8 @@ function km(value) {
 function clock(ms, timeZone) {
   const value = Number(ms);
   if (!Number.isFinite(value) || value <= 0) return '';
-  const date = new Date(value);
-  const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone }).format(date);
-  const time = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone }).format(date);
-  return `${day} at ${time}`;
+  const when = formatZoneWhen(value, timeZone);
+  return `${when.monthShort} ${when.day} at ${when.time}`;
 }
 
 function booked(booking, which) {
@@ -61,10 +61,11 @@ function range(booking) {
   return `${MONTHS[start.m - 1]} ${start.d} – ${MONTHS[end.m - 1]} ${end.d}`;
 }
 
-function lateLine(actual, due) {
+function lateLine(actual, due, chargedLate) {
   if (!actual || !due) return '';
   const late = actual - due;
   if (late < 30 * 60 * 1000) return 'On time';
+  if (!chargedLate) return '';
   const mins = Math.round(late / 60000);
   if (mins < 60) return `${mins} min late`;
   const hours = Math.floor(mins / 60);
@@ -97,7 +98,7 @@ export default function PastTrip({ booking, navigation, part }) {
   const endKm = Number(endRead.odometerKm);
   const hasReadings = Number.isFinite(startKm) && Number.isFinite(endKm);
   const driven = hasReadings ? Math.max(0, Math.round(endKm - startKm)) : null;
-  const days = Number(booking.pricing?.tripDays || 1);
+  const days = Math.max(1, Math.round(Number(booking.pricing?.tripDays) || 1));
   const included = includedKm(booking, days);
   const extra = driven != null && included != null ? Math.max(0, driven - included) : 0;
   const checkInPhotos = Array.isArray(booking.guestCheckInPhotos) ? booking.guestCheckInPhotos : [];
@@ -117,8 +118,13 @@ export default function PastTrip({ booking, navigation, part }) {
   const last4 = card.last4 || card.card?.last4 || savedCard?.last4;
   const brand = String(card.brand || card.card?.brand || savedCard?.brand || 'Card');
   const cardName = last4 ? `${brand.charAt(0).toUpperCase()}${brand.slice(1)} ending ${last4}` : 'Card';
-  const paidAt = clock(booking.lifecycle?.paymentCapturedAt || booking.createdAt, zone).split(' at ')[0];
-  const lines = receiptLines(booking, days);
+  const paidAt = clock(booking.paymentCapturedAt || booking.lifecycle?.paymentCapturedAt || booking.createdAt, zone).split(' at ')[0];
+  const tripReceipt = guestTripLines(booking);
+  const lines = [...tripReceipt.lines, ...extraLines(booking)];
+  const chargeLines = afterTripGuestLines(charges);
+  const chargeDeclined = String(charges?.status || '') === 'declined';
+  const chargedLate = chargeItems.some((item) => /late/i.test(`${item.type || ''} ${item.label || ''}`));
+  const breakdown = booking.breakdownHold && !booking.breakdownHold.decision;
 
   useEffect(() => {
     const known = card.last4 || card.card?.last4;
@@ -164,9 +170,16 @@ export default function PastTrip({ booking, navigation, part }) {
           </Pressable>
         </View>
         <View style={[styles.sheet, { backgroundColor: colors.background }]}>
-          <View style={[styles.chip, { backgroundColor: colors.fill }]}>
-            <Text style={styles.chipLabel}>Completed</Text>
+          <View style={[styles.chip, { backgroundColor: breakdown ? palette.yellow : colors.fill }]}>
+            <Text style={[styles.chipLabel, breakdown ? { color: palette.nightRoad } : null]}>
+              {breakdown ? 'Breakdown reported' : 'Completed'}
+            </Text>
           </View>
+          {breakdown ? (
+            <Text style={[styles.detail, { color: colors.textSecondary }]}>
+              You reported a breakdown · support is reviewing a refund
+            </Text>
+          ) : null}
           <Text style={[styles.title, { color: colors.text }]}>{displayTitle(booking)}</Text>
           <Text style={[styles.meta, { color: colors.textSecondary }]}>
             {`${range(booking)} · ${days} day${days === 1 ? '' : 's'} · ${host} · Trip #${tripNo}`}
@@ -195,7 +208,7 @@ export default function PastTrip({ booking, navigation, part }) {
             <IconRow
               icon="flag-outline"
               title="Returned"
-              detail={[clock(returnedAt, zone) || booked(booking, 'end'), returnedAt ? lateLine(returnedAt, due) : ''].filter(Boolean).join(' · ')}
+              detail={[clock(returnedAt, zone) || booked(booking, 'end'), returnedAt ? lateLine(returnedAt, due, chargedLate) : ''].filter(Boolean).join(' · ')}
             />
             {hasReadings ? (
               <IconRow
@@ -225,29 +238,37 @@ export default function PastTrip({ booking, navigation, part }) {
             ))}
             <View style={styles.money}>
               <Text style={[styles.rowTitle, { color: colors.text, flex: 1 }]}>{paidAt ? `Paid ${paidAt}` : 'Paid'}</Text>
-              <Text style={[styles.rowTitle, { color: colors.text }]}>{cents(booking.pricing?.grandTotal)}</Text>
+              <Text style={[styles.rowTitle, { color: colors.text }]}>{moneyLabel(tripReceipt.total)}</Text>
             </View>
             <Text style={[styles.detail, { color: colors.textSecondary, marginTop: -6 }]}>{cardName}</Text>
-            {chargeItems.length > 0 && charges?.status !== 'none' ? (
+            {chargeLines.length > 0 && charges?.status !== 'none' ? (
               <View style={{ gap: 8, marginTop: 8 }}>
-                <Text style={[styles.rowTitle, { color: colors.text }]}>After-trip charges from {host}</Text>
-                {chargeItems.map((item) => (
-                  <View key={item.type || item.label} style={styles.money}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.detail, { color: colors.text }]}>{item.label}</Text>
-                      {item.detail ? <Text style={[styles.detail, { color: colors.textSecondary }]}>{item.detail}</Text> : null}
-                    </View>
-                    <Text style={[styles.detail, { color: colors.text }]}>{cents((item.guestCents || 0) / 100)}</Text>
+                <Text style={[styles.rowTitle, { color: colors.text }]}>
+                  {chargeDeclined ? 'Payment failed — update your card' : `After-trip charges from ${host}`}
+                </Text>
+                {chargeLines.map((item) => (
+                  <View key={item.label} style={styles.money}>
+                    <Text style={[styles.detail, { color: colors.text, flex: 1 }]}>{item.label}</Text>
+                    <Text style={[styles.detail, { color: colors.text }]}>{moneyLabel(item.amount)}</Text>
                   </View>
                 ))}
                 <View style={[styles.hairline, { backgroundColor: colors.separator }]} />
                 <View style={styles.money}>
-                  <Text style={[styles.rowTitle, { color: colors.text }]}>Total</Text>
+                  <Text style={[styles.rowTitle, { color: colors.text }]}>{chargeDeclined ? 'Not paid' : 'Total'}</Text>
                   <Text style={[styles.rowTitle, { color: colors.text }]}>
-                    {cents((Number(booking.pricing?.grandTotal) || 0) + (Number(charges.guestCents) || 0) / 100)}
+                    {chargeDeclined
+                      ? moneyLabel((Number(charges.guestCents) || 0) / 100)
+                      : moneyLabel(tripReceipt.total + (Number(charges.guestCents) || 0) / 100)}
                   </Text>
                 </View>
-                <Text style={styles.link} onPress={() => navigation.navigate('GuestAfterTripChargesScreen', { bookingId: booking.id })}>See the after-trip charges</Text>
+                {chargeDeclined ? (
+                  <>
+                    <Button label="Pay now" onPress={() => navigation.navigate('GuestAfterTripChargesScreen', { bookingId: booking.id })} />
+                    <Button label="Change card" variant="secondary" onPress={() => navigation.navigate('PaymentInformationScreen')} />
+                  </>
+                ) : (
+                  <Text style={styles.link} onPress={() => navigation.navigate('GuestAfterTripChargesScreen', { bookingId: booking.id })}>See the after-trip charges</Text>
+                )}
               </View>
             ) : null}
           </View>
@@ -291,13 +312,9 @@ export default function PastTrip({ booking, navigation, part }) {
   );
 }
 
-function receiptLines(booking, days) {
+function extraLines(booking) {
   const pricing = booking.pricing || {};
-  const rate = Number(pricing.pricePerDay || booking.listingSnapshot?.pricePerDay || 0);
-  const lines = [{
-    label: `${cents(rate)} × ${days} day${days === 1 ? '' : 's'}`,
-    amount: cents(Number(pricing.baseTripSubtotal ?? rate * days)),
-  }];
+  const lines = [];
   const seen = new Set();
   const extras = [
     ...(Array.isArray(pricing.selectedExtras) ? pricing.selectedExtras : []),
@@ -326,11 +343,6 @@ function receiptLines(booking, days) {
   if (Number(booking.deliveryFee || pricing.deliveryFee) > 0 && !seen.has('Delivery')) {
     lines.push({ label: 'Delivery', amount: cents(Number(booking.deliveryFee || pricing.deliveryFee)) });
   }
-  if (Number(pricing.tripDiscountSavings) > 0) {
-    const kind = pricing.appliesMonthlyDiscount ? 'Monthly' : 'Weekly';
-    lines.push({ label: `${kind} discount`, amount: `−${cents(Number(pricing.tripDiscountSavings))}` });
-  }
-  if (Number(pricing.tripFee) > 0) lines.push({ label: 'Trip fee (10%)', amount: cents(Number(pricing.tripFee)) });
   return lines;
 }
 
