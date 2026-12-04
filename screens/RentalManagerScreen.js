@@ -509,6 +509,17 @@ function HostUpcoming({ groups, now, onOpen }) {
   };
   return (
     <>
+      {block('Pickup passed', groups.missed || [], (booking) => (
+        <TripLine
+          key={booking.id}
+          leading="initial"
+          booking={booking}
+          title={`${personName(booking, 'guest')} · ${modelName(booking)}`}
+          detail={formatTripRangeShort(booking.bookingDates, booking.listingSnapshot)}
+          chip={{ label: 'Not checked in', tone: 'warn' }}
+          onPress={() => onOpen(booking)}
+        />
+      ))}
       {block('Needs your reply', groups.reply, (booking) => {
         const left = replyRemainingMs(booking, now);
         const range = formatTripRangeShort(booking.bookingDates, booking.listingSnapshot);
@@ -816,10 +827,13 @@ function LineChip({ chip }) {
 function EmptyTrips({ hasPast, host, onFind }) {
   const colors = useThemeColors();
   const night = useColorScheme() === 'dark';
+  const [roadWidth, setRoadWidth] = useState(0);
   return (
     <View style={styles.empty}>
-      <View style={styles.road}>
-        <RoadScene width={360} height={210} top={0.35} carSize={48} speed={0.6} night={night} />
+      <View style={styles.road} onLayout={(event) => setRoadWidth(event.nativeEvent.layout.width)}>
+        {roadWidth > 0 ? (
+          <RoadScene width={roadWidth} height={210} top={0.35} carSize={48} speed={0.6} night={night} />
+        ) : null}
       </View>
       <Text style={[styles.emptyTitle, { color: colors.text }]}>{hasPast ? 'Nothing coming up' : 'No trips yet'}</Text>
       <Text style={[styles.emptyBody, { color: colors.textSecondary }]}>

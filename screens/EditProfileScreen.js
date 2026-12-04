@@ -125,7 +125,7 @@ export default function EditProfileScreen({ navigation }) {
             me.addressPostalCode,
             me.addressCountry,
           ].filter((p) => p && String(p).trim());
-          setAddressLine(formatAddressLine(parts) || '—');
+          setAddressLine(formatAddressLine(parts));
           setAddressCity(me.addressCity || '');
           setAddressProvince(me.addressProvince || '');
         } catch {
@@ -273,8 +273,8 @@ export default function EditProfileScreen({ navigation }) {
                   onError={() => setPhotoFailed(true)}
                 />
               ) : (
-                <View style={[styles.avatar, styles.avatarFallback, { backgroundColor: colors.warningTint }]}>
-                  <Text style={[styles.avatarLetter, { color: colors.text }]}>{displayInitial}</Text>
+                <View style={[styles.avatar, styles.avatarFallback, { backgroundColor: palette.teal }]}>
+                  <Text style={[styles.avatarLetter, { color: palette.white }]}>{displayInitial}</Text>
                 </View>
               )}
               <View style={[styles.cameraBadge, { backgroundColor: colors.primary, borderColor: colors.surface }]}>
@@ -362,14 +362,14 @@ export default function EditProfileScreen({ navigation }) {
               <View style={[styles.iconTile, { backgroundColor: colors.tinted }]}>
                 <Ionicons name="location-outline" size={20} color={colors.primary} />
               </View>
-              <Text style={[type.body, styles.addressText, { color: colors.textMuted }]} numberOfLines={3}>
-                {addressLine}
+              <Text style={[type.body, styles.addressText, { color: addressLine && addressLine !== '—' ? colors.text : colors.textSecondary }]} numberOfLines={3}>
+                {addressLine && addressLine !== '—' ? addressLine : 'Add your home address'}
               </Text>
               <Pressable
                 onPress={() => navigation.navigate('ChangeAddressScreen')}
                 accessibilityRole="button"
               >
-                <Text style={[type.link, { color: colors.link }]}>Change</Text>
+                <Text style={[type.link, { color: colors.link }]}>{addressLine && addressLine !== '—' ? 'Change' : 'Add'}</Text>
               </Pressable>
             </View>
             {livesInPublic ? (

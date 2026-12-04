@@ -11,7 +11,7 @@ describe('formatAddressLine', () => {
         region: 'MB',
         country: 'CA',
       }),
-      '123 Main Street, Winnipeg, MB, CA',
+      '123 Main Street, Winnipeg, MB',
     );
   });
 
@@ -32,6 +32,13 @@ describe('formatAddressLine', () => {
     });
     const twice = JSON.stringify(once);
     assert.equal(formatAddressLine(twice), '123 Main Street, Winnipeg, MB');
+  });
+
+  it('drops a trailing country', () => {
+    assert.equal(
+      formatAddressLine('123 Main Street, Winnipeg, MB, Canada'),
+      '123 Main Street, Winnipeg, MB',
+    );
   });
 
   it('keeps a plain already-formatted string', () => {

@@ -10,6 +10,7 @@ import { fonts, palette, radius, shadow, useThemeColors } from '../../constants/
 import { useAuth } from '../../context/AuthContext';
 import { useListings } from '../../context/ListingsContext';
 import { listBookings } from '../../services/bookingsApi';
+import { hostPublishListing } from '../../services/listingsApi';
 import { payoutRequirements, payoutsSummary } from '../../services/payoutsApi';
 import { listingCardUri } from '../../utils/listingPhotos';
 import { deviceTimeZone, formatZoneWhen } from '../../utils/guestPickupTimes';
@@ -49,7 +50,8 @@ export default function YourRidesScreen({ navigation }) {
   const { getMyListings, refreshMyListingsFromApi, beginEditListing, canUseListingsHub } = useListings();
   const [earned, setEarned] = useState(0);
   const [trips, setTrips] = useState(0);
-  const [banner, setBanner] = useState('');
+  const [banner, setBanner] = useState(null);
+  const [publishingId, setPublishingId] = useState('');
   const listings = getMyListings();
 
   useFocusEffect(useCallback(() => {
@@ -112,7 +114,9 @@ export default function YourRidesScreen({ navigation }) {
       <HostingScroll contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 96 }]}>
         <Text style={[styles.title, { color: colors.text }]}>Your rides</Text>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Earnings, payouts and the rides guests can book.</Text>
-        {banner ? (
+        {banner == null ? (
+          <View style={styles.bannerSlot} />
+        ) : banner ? (
           <Pressable accessibilityRole="button" onPress={() => navigation.navigate('GetPaidLandingScreen')} style={[styles.banner, { backgroundColor: colors.warningTint }]}>
             <Text style={[styles.bannerText, { color: colors.text }]}>{banner}</Text>
           </Pressable>
@@ -144,10 +148,37 @@ export default function YourRidesScreen({ navigation }) {
                     <View style={[styles.pill, { backgroundColor: colors.fill }]}>
                       <Text style={[styles.chip, { color: colors.text }]}>Draft</Text>
                     </View>
-                    <View style={[styles.track, { backgroundColor: colors.fill }]}>
-                      <View style={[styles.bar, { width: `${(done / 8) * 100}%` }]} />
-                    </View>
-                    <Text style={[styles.meta, { color: colors.textSecondary }]}>{`${done} of 8 steps done · Continue`}</Text>
+                    {done >= 8 ? (
+                      <>
+                        <Text style={[styles.meta, { color: colors.textSecondary }]}>Ready to publish</Text>
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={publishingId === listing.id}
+                          onPress={async (event) => {
+                            event?.stopPropagation?.();
+                            setPublishingId(listing.id);
+                            try {
+                              await hostPublishListing(listing.id);
+                              await refreshMyListingsFromApi();
+                            } catch {
+                              /* the card stays a draft */
+                            } finally {
+                              setPublishingId('');
+                            }
+                          }}
+                          style={[styles.publish, { backgroundColor: palette.teal }]}
+                        >
+                          <Text style={styles.publishLabel}>{publishingId === listing.id ? 'Publishing…' : 'Publish'}</Text>
+                        </Pressable>
+                      </>
+                    ) : (
+                      <>
+                        <View style={[styles.track, { backgroundColor: colors.fill }]}>
+                          <View style={[styles.bar, { width: `${(done / 8) * 100}%` }]} />
+                        </View>
+                        <Text style={[styles.meta, { color: colors.textSecondary }]}>{`${done} of 8 steps done · Continue`}</Text>
+                      </>
+                    )}
                   </View>
                 ) : (
                   <View style={[styles.pill, { backgroundColor: status === 'snoozed' ? colors.warningTint : status === 'unpublished' ? colors.fill : colors.tinted }]}>
@@ -174,7 +205,10 @@ const styles = StyleSheet.create({
   scroll: { paddingHorizontal: 20, paddingBottom: 32, gap: 14 },
   title: { fontFamily: fonts.display, fontSize: 32, lineHeight: 36 },
   subtitle: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 22 },
+  bannerSlot: { minHeight: 48 },
   banner: { borderRadius: radius.card, padding: 14 },
+  publish: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8 },
+  publishLabel: { fontFamily: fonts.heavy, fontSize: 14, color: palette.white },
   bannerText: { fontFamily: fonts.heavy, fontSize: 15, lineHeight: 20 },
   earn: { backgroundColor: palette.nightRoad, borderRadius: radius.card, padding: 16, gap: 4 },
   earnLabel: { fontFamily: fonts.heavy, fontSize: 13, color: '#C9DCDB' },

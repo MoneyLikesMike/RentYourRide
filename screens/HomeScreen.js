@@ -194,7 +194,7 @@ export default function HomeScreen({ navigation }) {
   const [opening, setOpening] = useState(false);
   const [progress, setProgress] = useState(null);
   const [notificationUnread, setNotificationUnread] = useState(0);
-  const dates = useMemo(() => createDefaultBookingDates(), []);
+  const dates = useMemo(() => recent?.dates || createDefaultBookingDates(), [recent]);
   const first = (user?.firstName || '').trim();
   const greeting = first ? `Hi ${first}` : 'Hi there';
 

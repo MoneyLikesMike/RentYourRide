@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Svg, Circle, Path } from 'react-native-svg';
 import GooglePlacesAutocompleteField from '../components/GooglePlacesAutocompleteField';
@@ -7,7 +8,7 @@ import IconButton from '../components/ui/IconButton';
 import { useListings } from '../context/ListingsContext';
 import { fonts, palette, radius, useThemeColors } from '../constants/theme';
 import { createDefaultBookingDates, formatSearchDateRangeShort } from '../utils/bookingDatesDefaults';
-import { getCurrentCoordinates, resolveCurrentLocationQueryWithAlert } from '../utils/currentLocation';
+import { resolveCurrentLocationQueryWithAlert } from '../utils/currentLocation';
 import { searchAndOpenResults } from '../utils/openRideSearch';
 import { loadRecentSearches } from '../utils/recentSearches';
 import { formatLocationLabel } from '../utils/searchLocation';
@@ -63,6 +64,8 @@ function ClockGlyph({ color }) {
   );
 }
 
+const LOCATION_EXPLAINED = '@ryr_location_explained';
+
 function dateLine(dates) {
   if (!dates) return 'Any dates';
   return formatSearchDateRangeShort(dates).replace(' - ', ' – ') || 'Any dates';
@@ -77,6 +80,7 @@ export default function WhereToScreen({ navigation }) {
   const [focused, setFocused] = useState(true);
   const [recents, setRecents] = useState([]);
   const [bias, setBias] = useState(null);
+  const [explainLocation, setExplainLocation] = useState(false);
 
   const refreshRecents = useCallback(async () => {
     setRecents(await loadRecentSearches());
@@ -84,9 +88,6 @@ export default function WhereToScreen({ navigation }) {
 
   useEffect(() => {
     refreshRecents();
-    getCurrentCoordinates()
-      .then((coords) => setBias(coords))
-      .catch(() => setBias(null));
   }, [refreshRecents]);
 
   const openPlace = useCallback(
@@ -113,6 +114,11 @@ export default function WhereToScreen({ navigation }) {
   );
 
   const openCurrentLocation = useCallback(async () => {
+    const seen = await AsyncStorage.getItem(LOCATION_EXPLAINED).catch(() => '1');
+    if (!seen) {
+      setExplainLocation(true);
+      return;
+    }
     const loc = await resolveCurrentLocationQueryWithAlert();
     if (!loc) return;
     navigation.navigate('CalendarScreen', {
@@ -159,7 +165,7 @@ export default function WhereToScreen({ navigation }) {
       <View style={[styles.tile, { backgroundColor: palette.mint }]}>
         <LocateGlyph color={palette.teal} />
       </View>
-      <Text style={[styles.locationLabel, { color: palette.teal }]}>Use current location</Text>
+      <Text style={[styles.locationLabel, { color: palette.teal }]}>Current location</Text>
     </Pressable>
   );
 
@@ -257,6 +263,53 @@ export default function WhereToScreen({ navigation }) {
 
         {typing ? null : locationRow}
 
+        <Modal visible={explainLocation} transparent animationType="fade" onRequestClose={() => setExplainLocation(false)}>
+          <View style={styles.explainBackdrop}>
+            <View style={[styles.explainCard, { backgroundColor: colors.surface }]}>
+              <Text style={[styles.explainTitle, { color: colors.text }]}>See rides near you</Text>
+              <Text style={[styles.suggestionSub, { color: colors.textSecondary }]}>
+                Rent Your Ride uses your location to fill in where you are. You can also type a city.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={async () => {
+                  await AsyncStorage.setItem(LOCATION_EXPLAINED, '1').catch(() => {});
+                  setExplainLocation(false);
+                  const loc = await resolveCurrentLocationQueryWithAlert();
+                  if (!loc) return;
+                  if (loc.latitude && loc.longitude) setBias({ latitude: loc.latitude, longitude: loc.longitude });
+                  navigation.navigate('CalendarScreen', {
+                    mode: 'booking',
+                    purpose: 'search',
+                    bookingDates: createDefaultBookingDates(),
+                    bookingSessionKey: Date.now(),
+                    searchContext: {
+                      searchInput: loc.query,
+                      explicitCity: loc.city,
+                      latitude: loc.latitude,
+                      longitude: loc.longitude,
+                      country: loc.country,
+                      region: loc.region,
+                      label: formatLocationLabel(loc.city || loc.query),
+                    },
+                  });
+                }}
+                style={[styles.explainButton, { backgroundColor: palette.teal }]}
+              >
+                <Text style={styles.explainLabel}>Continue</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={async () => {
+                  await AsyncStorage.setItem(LOCATION_EXPLAINED, '1').catch(() => {});
+                  setExplainLocation(false);
+                }}
+              >
+                <Text style={[styles.suggestionTitle, { color: colors.textSecondary, textAlign: 'center' }]}>Not now</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
         {recents.length ? (
           <View>
             <Text style={[styles.section, { color: colors.textSecondary }]}>Recent searches</Text>
@@ -349,4 +402,14 @@ const styles = StyleSheet.create({
   suggestionText: { flex: 1 },
   suggestionTitle: { fontFamily: fonts.heavy, fontSize: 16 },
   suggestionSub: { fontFamily: fonts.semibold, fontSize: 13 },
+  explainBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(14, 38, 43, 0.45)',
+    justifyContent: 'flex-end',
+    padding: 16,
+  },
+  explainCard: { borderRadius: 28, padding: 20, gap: 12 },
+  explainTitle: { fontFamily: fonts.display, fontSize: 26, lineHeight: 30 },
+  explainButton: { borderRadius: 999, minHeight: 52, alignItems: 'center', justifyContent: 'center' },
+  explainLabel: { fontFamily: fonts.heavy, fontSize: 17, color: palette.white },
 });

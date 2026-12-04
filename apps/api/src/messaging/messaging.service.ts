@@ -132,22 +132,38 @@ export class MessagingService {
     private readonly support: SupportService,
   ) {}
 
-  private preview(text: string, type: MessageType): string {
+  private unescape(text: string): string {
+    return String(text || '').replace(/\\+"/g, '"').replace(/\\'/g, "'");
+  }
+
+  private readableText(text: string): string {
+    return this.unescape(text).replace(/\s+/g, ' ').trim();
+  }
+
+  private systemLine(text: string, role: 'guest' | 'host' | null): string {
+    const clean = this.readableText(text);
+    if (role === 'host' && /the host will respond shortly/i.test(clean)) {
+      return 'New request. You have 24 hours to reply.';
+    }
+    return clean;
+  }
+
+  private preview(text: string, type: MessageType, role: 'guest' | 'host' | null = null): string {
     if (type === 'image') return 'Photo';
     if (type === 'location') return 'Location';
-    const clean = (text || '').replace(/\s+/g, ' ').trim();
-    if (type === 'system') return clean;
+    const clean = type === 'system' ? this.systemLine(text, role) : this.readableText(text);
     if (clean.length <= PREVIEW_LEN) return clean;
     return `${clean.slice(0, PREVIEW_LEN - 1)}…`;
   }
 
-  private toMessageDto(m: MessageEntity): MessageDto {
+  private toMessageDto(m: MessageEntity, role: 'guest' | 'host' | null = null): MessageDto {
+    const text = m.type === 'system' ? this.systemLine(m.text, role) : this.unescape(m.text);
     return {
       id: m.id,
       conversationId: m.conversationId,
       senderUserId: m.senderUserId,
       type: m.type,
-      text: m.text,
+      text,
       metadata: m.metadata,
       createdAt: m.createdAt.getTime(),
     };
@@ -265,8 +281,8 @@ export class MessagingService {
       lastMessage: conv.lastMessageAt
         ? {
             text: latest
-              ? this.preview(latest.text, latest.type)
-              : (conv.lastMessagePreview ?? ''),
+              ? this.preview(latest.text, latest.type, conv.guestUserId === viewerUserId ? 'guest' : 'host')
+              : this.systemLine(conv.lastMessagePreview ?? '', conv.guestUserId === viewerUserId ? 'guest' : 'host'),
             createdAt: conv.lastMessageAt.getTime(),
             senderUserId: latest?.senderUserId ?? null,
             type: latest?.type ?? 'text',
@@ -386,7 +402,7 @@ export class MessagingService {
       });
       if (latest) {
         dto.lastMessage = {
-          text: this.preview(latest.text, latest.type),
+          text: this.preview(latest.text, latest.type, dto.role),
           createdAt: latest.createdAt.getTime(),
           senderUserId: latest.senderUserId,
           type: latest.type,
@@ -559,7 +575,7 @@ export class MessagingService {
     const trimmed = hasMore ? rows.slice(0, take) : rows;
     trimmed.reverse();
     return {
-      messages: trimmed.map((m) => this.toMessageDto(m)),
+      messages: trimmed.map((m) => this.toMessageDto(m, conv.guestUserId === userId ? 'guest' : 'host')),
       hasMore,
     };
   }

@@ -43,7 +43,7 @@ export default function BottomActions({ children, style }) {
   }, [insets.bottom, shift]);
 
   return (
-    <Animated.View style={[styles.wrap, { paddingBottom: bottom, transform: [{ translateY: shift }] }, style]}>
+    <Animated.View style={[styles.wrap, { transform: [{ translateY: shift }] }, style]}>
       <View style={styles.fade} pointerEvents="none">
         <Svg width="100%" height={24}>
           <Defs>
@@ -55,7 +55,7 @@ export default function BottomActions({ children, style }) {
           <Rect width="100%" height="24" fill={`url(#${gradientId})`} />
         </Svg>
       </View>
-      <View style={[styles.solid, { backgroundColor: colors.background }]}>
+      <View style={[styles.solid, { backgroundColor: colors.background, paddingBottom: bottom }]}>
         <View style={styles.actions}>{children}</View>
       </View>
     </Animated.View>

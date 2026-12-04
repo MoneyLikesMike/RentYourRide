@@ -69,5 +69,6 @@ export function formatAddressLine(...parts: unknown[]): string {
     .flatMap((part) => part.split(',').map((p) => p.trim()))
     .filter((part) => part && part !== 'null' && part !== 'undefined')
     .filter((part, i, arr) => arr.indexOf(part) === i)
-    .join(', ');
+    .join(', ')
+    .replace(/,\s*(ca|canada|us|usa|united states(?: of america)?)$/i, '');
 }

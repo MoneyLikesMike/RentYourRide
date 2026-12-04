@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, Line, LinearGradient, Pattern, Rect, Stop } from 'react-native-svg';
 import { fonts, palette, useThemeColors } from '../../constants/theme';
 
-const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 // Second trip in the Section 4 sample is #1F6F68. deepTeal (#2B7A78) is a different token.
 const SECOND_LIGHT = '#1F6F68';
 const SECOND_DARK = '#7FD3CC';
@@ -39,7 +39,7 @@ export default function MonthCalendar({
   const year = Number(yearText);
   const monthIndex = Number(monthText) - 1;
   const count = new Date(year, monthIndex + 1, 0).getDate();
-  const lead = new Date(year, monthIndex, 1).getDay();
+  const lead = (new Date(year, monthIndex, 1).getDay() + 6) % 7;
   const cells = [];
   for (let i = 0; i < lead; i += 1) cells.push(null);
   for (let day = 1; day <= count; day += 1) {

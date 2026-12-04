@@ -24,18 +24,23 @@ describe('inbox copy', () => {
     assert.equal(shortVehicleName('2019 Ford Escape'), 'Escape');
   });
 
+  it('shortens a year make model without leaving a bracket fragment', () => {
+    assert.equal(shortVehicleName('2019 Ford Focus (late cancel)'), 'Focus');
+    assert.equal(shortVehicleName('Focus cancel)'), 'Focus');
+  });
+
   it('keeps listing titles with brackets intact', () => {
     assert.equal(
       shortVehicleName('Section 3 QA Ride (late cancel)'),
-      'Section 3 QA Ride (late cancel)',
+      'Section 3 QA Ride',
     );
     assert.equal(
       vehicleDisplayName({ title: 'Section 3 QA Ride (late cancel)' }),
-      'Section 3 QA Ride (late cancel)',
+      'Section 3 QA Ride',
     );
     assert.equal(
       inboxTripLine('Cancelled · $153.40 back', 'Section 3 QA Ride (late cancel)', 'Dec 3 – 6'),
-      'Cancelled · $153.40 back · Section 3 QA Ride (late cancel) · Dec 3 – 6',
+      'Cancelled · $153.40 back · Section 3 QA Ride · Dec 3 – 6',
     );
   });
 

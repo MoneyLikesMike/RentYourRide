@@ -244,6 +244,7 @@ export function splitGuestUpcoming(bookings, now) {
 
 export function splitHostUpcoming(bookings, now) {
   const reply = [];
+  const missed = [];
   const today = [];
   const road = [];
   const week = [];
@@ -258,6 +259,11 @@ export function splitHostUpcoming(bookings, now) {
     const start = tripWallDate(booking?.bookingDates, 'start', booking?.listingSnapshot);
     const end = tripWallDate(booking?.bookingDates, 'end', booking?.listingSnapshot);
     const todayWallDate = todayWall(now, booking);
+    const waitingToStart = booking.status === 'confirmed' || booking.status === 'checkin_pending';
+    if (waitingToStart && start && dayNumber(start) < dayNumber(todayWallDate)) {
+      missed.push(booking);
+      continue;
+    }
     const onToday = isSameWall(start, todayWallDate) || isSameWall(end, todayWallDate);
     if (onToday) {
       today.push(booking);
@@ -277,6 +283,7 @@ export function splitHostUpcoming(bookings, now) {
   }
   const byStart = (a, b) => tripStartMs(a) - tripStartMs(b);
   reply.sort(byStart);
+  missed.sort(byStart);
   today.sort(byStart);
   road.sort(byStart);
   week.sort(byStart);
@@ -284,12 +291,13 @@ export function splitHostUpcoming(bookings, now) {
   open.sort(byStart);
   return {
     reply,
+    missed,
     today,
     road,
     week,
     later,
     open,
-    count: reply.length + today.length + road.length + week.length + later.length + open.length,
+    count: reply.length + missed.length + today.length + road.length + week.length + later.length + open.length,
   };
 }
 

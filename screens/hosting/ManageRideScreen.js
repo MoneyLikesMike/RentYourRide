@@ -15,6 +15,7 @@ import { formatListingVehicleType, formatVinBodyStyle } from '../../utils/listin
 import { listingCardUri } from '../../utils/listingPhotos';
 import { extraChips, pickupHoursLine, priceSummary } from '../../utils/hostTripCopy';
 import { listingStatus, listingStatusLabel } from '../../utils/listingStatus';
+import { getListingDisplayRating } from '../../utils/listingRating';
 import { deviceTimeZone, formatZoneWhen } from '../../utils/guestPickupTimes';
 
 function plusDays(days) {
@@ -182,9 +183,6 @@ export default function ManageRideScreen({ navigation, route }) {
               <Ionicons name="car-outline" size={48} color={palette.deepTeal} />
             </View>
           )}
-          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => navigation.goBack()} style={[styles.float, { top: insets.top + 8, left: 16 }]}>
-            <Ionicons name="chevron-back" size={22} color={palette.nightRoad} />
-          </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Share" onPress={share} style={[styles.float, { top: insets.top + 8, right: 16 }]}>
             <Ionicons name="share-outline" size={20} color={palette.nightRoad} />
           </Pressable>
@@ -230,7 +228,10 @@ export default function ManageRideScreen({ navigation, route }) {
           {[
             ['Views this week', String(listing.viewsThisWeek || 0)],
             ['Days booked', String(bookedDays)],
-            ['Rating', listing.hostRating ? `★ ${listing.hostRating}` : 'New'],
+            ['Rating', (() => {
+              const rating = getListingDisplayRating(listing);
+              return rating != null ? `★ ${rating.toFixed(1)}` : 'New';
+            })()],
           ].map(([label, value]) => (
             <View key={label} style={[styles.stat, { backgroundColor: colors.surface }, night ? null : shadow.card]}>
               <Text style={[styles.statValue, { color: colors.text }]}>{value}</Text>
@@ -259,6 +260,9 @@ export default function ManageRideScreen({ navigation, route }) {
           <Text style={styles.remove}>Remove this listing</Text>
         </Pressable>
       </HostingScroll>
+      <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => navigation.goBack()} style={[styles.float, { top: insets.top + 8, left: 16, zIndex: 4 }]}>
+        <Ionicons name="chevron-back" size={22} color={palette.nightRoad} />
+      </Pressable>
       <Sheet visible={snooze} onClose={() => setSnooze(false)} title="Snooze until">
         <Button label="Tomorrow" variant="outline" onPress={() => setSnoozedUntil(plusDays(1))} loading={busy} />
         <Button label="Next week" variant="outline" onPress={() => setSnoozedUntil(plusDays(7))} loading={busy} />

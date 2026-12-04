@@ -16,7 +16,7 @@ import { rideTimeZone, tripWallDate } from '../utils/tripLocalDate';
 import { displayTitle, formatReplyLeft, isClosedNoShow, isPastTrip, modelName, openTripNote, personName, replyRemainingMs, returnWasDue, tripPhoto } from '../utils/tripsList';
 import { backFromTrip } from '../utils/tripNavigation';
 import ClosedTrip from '../components/trips/ClosedTrip';
-import { formatAddressLine } from '../utils/formatAddress';
+import { formatAddressLine, samePlace } from '../utils/formatAddress';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -95,7 +95,15 @@ function chipFor(booking) {
   }
   if (booking?.status === 'checkout_pending') return 'Returned';
   if (booking?.status === 'completed') return 'Completed';
-  if (['active', 'extended', 'extension_pending', 'extension_declined', 'checkin_pending'].includes(booking?.status)) return 'In progress';
+  if (['confirmed', 'checkin_pending'].includes(booking?.status)) {
+    const start = tripWallDate(booking?.bookingDates, 'start', booking?.listingSnapshot);
+    const today = wallNow(rideTimeZone(booking?.bookingDates, booking?.listingSnapshot));
+    if (start && (start.y < today.y || (start.y === today.y && (start.m < today.m || (start.m === today.m && start.d < today.d))))) {
+      return 'Pickup passed';
+    }
+  }
+  if (booking?.status === 'checkin_pending') return 'Check-in';
+  if (['active', 'extended', 'extension_pending', 'extension_declined'].includes(booking?.status)) return 'In progress';
   const start = tripWallDate(booking?.bookingDates, 'start', booking?.listingSnapshot);
   const today = wallNow(rideTimeZone(booking?.bookingDates, booking?.listingSnapshot));
   if (start && today.y === start.y && today.m === start.m && today.d === start.d) return 'Confirmed · today';
@@ -208,9 +216,6 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
               <Ionicons name="car-sport" size={64} color={palette.teal} />
             </View>
           )}
-          <Pressable accessibilityLabel="Back" onPress={() => backFromTrip(navigation)} style={[styles.back, { top: insets.top + 8 }]}>
-            <Ionicons name="chevron-back" size={22} color={palette.nightRoad} />
-          </Pressable>
         </View>
         <View style={[styles.sheet, { backgroundColor: colors.background }]}>
           <View style={[styles.chip, { backgroundColor: overdue ? palette.yellow : palette.mint }]}>
@@ -251,7 +256,7 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
           <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
             <Text style={[styles.section, { color: colors.text }]}>Handover</Text>
             <Row icon="key-outline" kicker="Pickup" title={handoverMoment(booking, 'start').title} note={handoverMoment(booking, 'start').note} detail={formatAddressLine(booking.pickupAddress) || 'At your pickup spot'} />
-            <Row icon="location-outline" kicker="Return" title={handoverMoment(booking, 'end').title} note={handoverMoment(booking, 'end').note} detail={booking.dropoffAddress && booking.dropoffAddress !== booking.pickupAddress ? (formatAddressLine(booking.dropoffAddress) || 'Same spot') : 'Same spot'} />
+            <Row icon="location-outline" kicker="Return" title={handoverMoment(booking, 'end').title} note={handoverMoment(booking, 'end').note} detail={!booking.dropoffAddress || samePlace(booking.dropoffAddress, booking.pickupAddress) ? 'Same spot' : (formatAddressLine(booking.dropoffAddress) || 'Same spot')} />
             {tripStarted(booking.status) || isPastTrip(booking) || overdue ? null : (
               <View style={[styles.note, { backgroundColor: colors.fill }]}>
                 <Text style={[styles.noteText, { color: colors.text }]}>{`On the day, you and ${guest} do check-in together: photos, agreement, keys. It takes about 5 minutes.`}</Text>
@@ -303,8 +308,11 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
           {booking.status === 'checkout_pending' ? (
             <Button label="Inspect the return" onPress={() => navigation.navigate('HostReturnInspectionScreen', { bookingId: booking.id })} />
           ) : null}
-          {!pending && !extension && !overdue && !(booking.hostCheckInPhotos || []).length && ['confirmed', 'checkin_pending', 'active', 'extended', 'extension_declined'].includes(booking.status) ? (
+          {!pending && !extension && !overdue && ['confirmed', 'checkin_pending'].includes(booking.status) ? (
             <Button label="Start check-in" onPress={() => navigation.navigate('HostCheckInScreen', { bookingId: booking.id })} />
+          ) : null}
+          {!pending && !extension && !overdue && !(booking.hostCheckInPhotos || []).length && ['active', 'extended', 'extension_declined'].includes(booking.status) ? (
+            <Button label="Finish check-in" onPress={() => navigation.navigate('HostCheckInScreen', { bookingId: booking.id })} />
           ) : null}
           {pending ? <Button label="Accept" onPress={async () => { await acceptGuestBooking(booking.id); backFromTrip(navigation); }} /> : null}
           {pending ? <Button label="Decline" variant="danger" onPress={() => Alert.alert('Decline request', 'Turn down this booking request?', [
@@ -359,6 +367,9 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
           })()}
         </View>
       </ScrollView>
+      <Pressable accessibilityLabel="Back" onPress={() => backFromTrip(navigation)} style={[styles.back, { top: insets.top + 8, zIndex: 4 }]}>
+        <Ionicons name="chevron-back" size={22} color={palette.nightRoad} />
+      </Pressable>
     </View>
   );
 }

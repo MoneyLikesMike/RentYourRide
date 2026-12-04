@@ -30,7 +30,6 @@ import { ListingStarRating } from '../components/ListingCard';
 import { resolveMediaUrl } from '../utils/mediaUrl';
 import { sanitizeHostBioForDisplay } from '../utils/hostBioDisplay';
 import { getMe } from '../services/usersApi';
-import { listBookings } from '../services/bookingsApi';
 import { formatLivesIn } from '../utils/profileFormatters';
 import { getListingDisplayRating, getListingTripCount } from '../utils/listingRating';
 
@@ -85,7 +84,6 @@ export default function UserProfileScreen({ navigation, route }) {
   const { pendingRequests, activeRentals } = useGuestBookings();
 
   const [reviewsVisible, setReviewsVisible] = useState(REVIEWS_PAGE_SIZE);
-  const [tripCount, setTripCount] = useState(null);
   const [verified, setVerified] = useState({
     email: false,
     phone: false,
@@ -181,10 +179,7 @@ export default function UserProfileScreen({ navigation, route }) {
       let cancelled = false;
       (async () => {
         try {
-          const [me, bookings] = await Promise.all([
-            getMe(),
-            listBookings('guest').catch(() => []),
-          ]);
+          const me = await getMe();
           if (cancelled) return;
           setVerified({
             email: !!me.emailVerified,
@@ -196,10 +191,6 @@ export default function UserProfileScreen({ navigation, route }) {
             joinedYear ||
             (me.createdAt ? new Date(me.createdAt).getFullYear() : null);
           setJoinedDisplay(year ? `Joined ${year}` : null);
-          const trips = (bookings || []).filter(
-            (b) => b.status && !['cancelled', 'declined'].includes(String(b.status).toLowerCase()),
-          ).length;
-          setTripCount(trips);
         } catch {
           /* offline */
         }
@@ -264,7 +255,7 @@ export default function UserProfileScreen({ navigation, route }) {
 
         <View style={[styles.stats, { backgroundColor: colors.tinted }]}>
           <StatCell
-            value={tripCount != null ? String(tripCount) : '—'}
+            value={String(ownedListings.reduce((sum, listing) => sum + getListingTripCount(listing), 0))}
             label="Trips"
             colors={colors}
           />

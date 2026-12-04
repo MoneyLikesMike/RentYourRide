@@ -291,7 +291,10 @@ export default function PaymentInformationScreen({ navigation }) {
           <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.separator, marginLeft: 64 }} />
           <Pressable
             style={styles.linkRow}
-            onPress={() => navigation.getParent()?.navigate?.('TripsTab') || navigation.navigate('RentalManagerScreen')}
+            onPress={() => navigation.getParent()?.navigate('RentalManagerScreen', {
+              screen: 'RentalManagerScreen',
+              params: { role: 'guest', when: 'past' },
+            })}
           >
             <View style={[styles.iconTile, { backgroundColor: colors.tinted }]}>
               <Ionicons name="receipt-outline" size={18} color={palette.teal} />

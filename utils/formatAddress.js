@@ -75,5 +75,23 @@ export function formatAddressLine(...parts) {
     .flatMap((part) => part.split(',').map((p) => p.trim()))
     .filter((part) => part && part !== 'null' && part !== 'undefined')
     .filter((part, i, arr) => arr.indexOf(part) === i)
-    .join(', ');
+    .join(', ')
+    .replace(/,\s*(ca|canada|us|usa|united states(?: of america)?)$/i, '');
+}
+
+/** True when two addresses are the same spot once street words and country are folded. */
+export function samePlace(a, b) {
+  const fold = (value) => formatAddressLine(value)
+    .toLowerCase()
+    .replace(/\bstreet\b/g, 'st')
+    .replace(/\bavenue\b/g, 'ave')
+    .replace(/\broad\b/g, 'rd')
+    .replace(/\bdrive\b/g, 'dr')
+    .replace(/\bboulevard\b/g, 'blvd')
+    .replace(/[.]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const left = fold(a);
+  const right = fold(b);
+  return Boolean(left) && left === right;
 }

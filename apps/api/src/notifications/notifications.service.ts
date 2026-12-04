@@ -26,7 +26,7 @@ import {
   pushWhen,
   returnSoonBody,
 } from './trip-push-copy';
-import { inboxTripLine, shortInboxDate, shortInboxTripRange } from './inbox-copy';
+import { inboxTripLine, presentInboxText, presentInboxTitle, shortInboxDate, shortInboxTripRange, shortVehicleName } from './inbox-copy';
 import { PinpointService } from './pinpoint.service';
 import { TemplateName } from './template-names';
 import { TemplateVariablesBuilder } from './template-variables.builder';
@@ -315,7 +315,15 @@ export class NotificationsService {
               template: TemplateName.BookingRequest,
               vars: ctx.createRequestHostVars(),
             },
-            push: { body: hostSms, data: { type: 'booking_request', bookingId, role: 'host' } },
+            push: {
+              body: hostSms,
+              data: {
+                type: 'booking_request',
+                bookingId,
+                role: 'host',
+                title: `New request · ${shortVehicleName(ctx.vehicleLabel())}`,
+              },
+            },
           });
         } catch (err) {
           this.log.warn(
@@ -1479,8 +1487,8 @@ export class NotificationsService {
     return rows.map((row) => ({
       id: row.id,
       type: row.type,
-      title: row.title,
-      body: row.body,
+      title: presentInboxTitle(row.title, row.type),
+      body: presentInboxText(row.body),
       bookingId: row.bookingId,
       listingId: row.listingId,
       routeData: row.routeData ?? null,

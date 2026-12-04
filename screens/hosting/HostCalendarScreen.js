@@ -10,6 +10,7 @@ import ScreenHeader from '../../components/ui/ScreenHeader';
 import Sheet from '../../components/ui/Sheet';
 import { fonts, palette, useThemeColors } from '../../constants/theme';
 import { rideLabel } from '../../utils/rideLabel';
+import { listingCardUri } from '../../utils/listingPhotos';
 import { useListings } from '../../context/ListingsContext';
 import * as listingsApi from '../../services/listingsApi';
 import { useHostingListing } from './useHostingListing';
@@ -88,10 +89,7 @@ function dayTitle(date) {
 
 
 function coverUri(listing) {
-  const photos = Array.isArray(listing?.photos) ? listing.photos : [];
-  const photo = photos.find((item) => item?.cover && item.uri && item.type !== 'video')
-    || photos.find((item) => item?.uri && item.type !== 'video');
-  return photo?.uri || null;
+  return listingCardUri(listing?.photos);
 }
 
 function tripComingUp(trip, all, tz) {

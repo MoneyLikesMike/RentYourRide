@@ -33,13 +33,21 @@ export function shortInboxTripRange(
 
 /**
  * Inbox car label from a listing title or "year make model".
- * Never splits on brackets — "Section 3 QA Ride (late cancel)" stays intact.
- * Only shortens clear year/make/model strings without parentheses: "2019 Ford Escape" → "Escape".
+ * Drops a note in brackets and a cut-off fragment such as "cancel)".
+ * "2019 Ford Escape" → "Escape". "Section 3 QA Ride (late cancel)" → "Section 3 QA Ride".
  */
+/** Drop a parenthetical note and a cut-off fragment such as "cancel)". */
+function tidyVehicleLabel(raw: string): string {
+  return raw
+    .replace(/\s*\([^)]*\)/g, ' ')
+    .replace(/\s+[A-Za-z][A-Za-z-]*\)/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function shortVehicleName(vehicle: string): string {
-  const raw = String(vehicle || '').trim();
+  const raw = tidyVehicleLabel(String(vehicle || ''));
   if (!raw) return 'ride';
-  if (/[()]/.test(raw)) return raw;
   const yearMakeModel = raw.match(/^(\d{4})\s+(\S+)\s+(.+)$/);
   if (yearMakeModel) {
     const model = yearMakeModel[3].trim();
@@ -47,6 +55,34 @@ export function shortVehicleName(vehicle: string): string {
     return bits[bits.length - 1] || model;
   }
   return raw;
+}
+
+const GENERIC_INBOX_TITLE = /^(rent your ride|notification)$/i;
+
+const INBOX_TITLES: Record<string, string> = {
+  booking_request: 'New request',
+  booking_approved: 'Trip confirmed',
+  booking_denied: 'Request declined',
+  trip_cancelled: 'Trip cancelled',
+  payoutSent: 'Payout on the way',
+  payoutFailed: 'Payout sent back',
+};
+
+/** Strip the SMS prefix and a car-name fragment left by an old cut. */
+export function presentInboxText(text: string): string {
+  return String(text || '')
+    .replace(/^Rent Your Ride:\s*/i, '')
+    .replace(/\s+[A-Za-z][A-Za-z-]*\)/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+·\s+·/g, ' · ')
+    .trim();
+}
+
+/** Old rows stored "Rent Your Ride" as the title. Give them a real one. */
+export function presentInboxTitle(title: string, type: string): string {
+  const clean = presentInboxText(title);
+  if (clean && !GENERIC_INBOX_TITLE.test(clean)) return clean;
+  return INBOX_TITLES[type] || 'Update';
 }
 
 /** Prefer listing title; otherwise year/make/model. Safe for inbox short names. */

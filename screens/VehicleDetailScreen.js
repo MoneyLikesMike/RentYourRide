@@ -500,6 +500,12 @@ export default function VehicleDetailScreen({ navigation, route }) {
   };
 
   const stickyThreshold = HERO_HEIGHT - insets.top - 24;
+  const syncChrome = (y) => {
+    const next = y >= stickyThreshold - 8;
+    setStickyActive((prev) => (prev === next ? prev : next));
+    const inView = y < HERO_HEIGHT * 0.55;
+    setHeroInView((prev) => (prev === inView ? prev : inView));
+  };
   const stickyOpacity = scrollY.interpolate({
     inputRange: [stickyThreshold - 40, stickyThreshold],
     outputRange: [0, 1],
@@ -559,14 +565,10 @@ export default function VehicleDetailScreen({ navigation, route }) {
         scrollEventThrottle={16}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
           useNativeDriver: true,
-          listener: (e) => {
-            const y = e.nativeEvent.contentOffset.y;
-            const next = y >= stickyThreshold - 8;
-            setStickyActive((prev) => (prev === next ? prev : next));
-            const inView = y < HERO_HEIGHT * 0.55;
-            setHeroInView((prev) => (prev === inView ? prev : inView));
-          },
+          listener: (e) => syncChrome(e.nativeEvent.contentOffset.y),
         })}
+        onScrollEndDrag={(e) => syncChrome(e.nativeEvent.contentOffset.y)}
+        onMomentumScrollEnd={(e) => syncChrome(e.nativeEvent.contentOffset.y)}
       >
         <View style={[styles.hero, { height: HERO_HEIGHT }]}>
           {photos.length > 0 ? (
