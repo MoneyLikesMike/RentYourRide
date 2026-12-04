@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Location from 'expo-location';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Svg, Circle, Path } from 'react-native-svg';
 import GooglePlacesAutocompleteField from '../components/GooglePlacesAutocompleteField';
@@ -8,7 +9,7 @@ import IconButton from '../components/ui/IconButton';
 import { useListings } from '../context/ListingsContext';
 import { fonts, palette, radius, useThemeColors } from '../constants/theme';
 import { createDefaultBookingDates, formatSearchDateRangeShort } from '../utils/bookingDatesDefaults';
-import { resolveCurrentLocationQuery, resolveCurrentLocationQueryWithAlert } from '../utils/currentLocation';
+import { resolveCurrentLocationQueryWithAlert } from '../utils/currentLocation';
 import { searchAndOpenResults } from '../utils/openRideSearch';
 import { loadRecentSearches } from '../utils/recentSearches';
 import { formatLocationLabel } from '../utils/searchLocation';
@@ -65,10 +66,11 @@ function ClockGlyph({ color }) {
 }
 
 const LOCATION_EXPLAINED = '@ryr_location_explained';
+const WINNIPEG_BIAS = { latitude: 49.8951, longitude: -97.1384 };
 
 function dateLine(dates) {
-  if (!dates) return 'Any dates';
-  return formatSearchDateRangeShort(dates).replace(' - ', ' – ') || 'Any dates';
+  if (!dates) return 'Add dates';
+  return formatSearchDateRangeShort(dates).replace(' - ', ' – ') || 'Add dates';
 }
 
 export default function WhereToScreen({ navigation }) {
@@ -94,17 +96,30 @@ export default function WhereToScreen({ navigation }) {
     let cancelled = false;
     (async () => {
       try {
-        const loc = await resolveCurrentLocationQuery();
-        if (!cancelled && loc?.latitude && loc?.longitude) {
-          setBias({ latitude: loc.latitude, longitude: loc.longitude });
-          return;
+        const permission = await Location.getForegroundPermissionsAsync();
+        if (permission?.status === 'granted') {
+          let position = null;
+          try {
+            position = await Location.getLastKnownPositionAsync();
+          } catch {
+            position = null;
+          }
+          if (!position) {
+            position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+          }
+          const latitude = position?.coords?.latitude;
+          const longitude = position?.coords?.longitude;
+          if (!cancelled && Number.isFinite(latitude) && Number.isFinite(longitude)) {
+            setBias({ latitude, longitude });
+            return;
+          }
         }
       } catch {
-        /* location is optional */
+        /* ranking never asks for location */
       }
       const recent = await loadRecentSearches();
       const saved = (recent || []).find((row) => Number.isFinite(row?.latitude) && Number.isFinite(row?.longitude));
-      if (!cancelled && saved) setBias({ latitude: saved.latitude, longitude: saved.longitude });
+      if (!cancelled) setBias(saved ? { latitude: saved.latitude, longitude: saved.longitude } : WINNIPEG_BIAS);
     })();
     return () => {
       cancelled = true;
@@ -161,7 +176,25 @@ export default function WhereToScreen({ navigation }) {
 
   const openRecent = useCallback(
     (row) => {
-      const dates = row.dates || createDefaultBookingDates();
+      if (!row.dates) {
+        navigation.navigate('CalendarScreen', {
+          mode: 'booking',
+          purpose: 'search',
+          bookingDates: createDefaultBookingDates(),
+          bookingSessionKey: Date.now(),
+          searchContext: {
+            searchInput: row.query,
+            explicitCity: row.city,
+            latitude: row.latitude,
+            longitude: row.longitude,
+            country: row.country,
+            region: row.region,
+            label: row.label,
+          },
+        });
+        return;
+      }
+      const dates = row.dates;
       searchAndOpenResults(
         navigation,
         { getListingsByCity, mergeRemoteListings },

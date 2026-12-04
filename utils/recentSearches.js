@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { refreshSearchDates } from './bookingDatesDefaults';
 
 const KEY = '@ryr/recent-searches';
 const MAX = 5;
@@ -33,7 +34,19 @@ export async function loadRecentSearches() {
     const raw = await AsyncStorage.getItem(KEY);
     const parsed = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(parsed)) return [];
-    return parsed.map(clean).filter(Boolean).slice(0, MAX);
+    const rows = parsed.map(clean).filter(Boolean).slice(0, MAX);
+    let changed = false;
+    const fresh = rows.map((row) => {
+      if (!row.dates) return row;
+      const dates = refreshSearchDates(row.dates);
+      if (dates === row.dates) return row;
+      changed = true;
+      return { ...row, dates };
+    });
+    if (changed) {
+      await AsyncStorage.setItem(KEY, JSON.stringify(fresh));
+    }
+    return fresh;
   } catch (_) {
     return [];
   }

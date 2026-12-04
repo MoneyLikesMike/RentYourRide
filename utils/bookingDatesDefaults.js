@@ -33,6 +33,61 @@ export function defaultTripStartTime() {
   return timeStringFromMinutes(rounded);
 }
 
+function clockLabel(totalMins) {
+  const mins = ((Math.round(totalMins) % 1440) + 1440) % 1440;
+  const h24 = Math.floor(mins / 60);
+  const m = mins % 60;
+  const hour12 = h24 % 12 || 12;
+  const ampm = h24 < 12 ? 'AM' : 'PM';
+  const minStr = m === 0 ? '00' : String(m);
+  return `${hour12}:${minStr} ${ampm}`;
+}
+
+function clockInstant(dayMs, timeStr) {
+  const day = startOfDay(dayMs);
+  if (Number.isNaN(day.getTime())) return NaN;
+  return day.getTime() + getTimeToMinutes(timeStr || '12:00 AM') * 60 * 1000;
+}
+
+/** The next :00 or :30, rolling into tomorrow after 11:30 PM. */
+function nextHalfHour(now) {
+  const totalMins = now.getHours() * 60 + now.getMinutes();
+  let rounded = Math.ceil(totalMins / 30) * 30;
+  const day = startOfDay(now);
+  if (rounded >= 24 * 60) {
+    day.setDate(day.getDate() + 1);
+    rounded -= 24 * 60;
+  }
+  return { at: day.getTime() + rounded * 60 * 1000, minutes: rounded };
+}
+
+/**
+ * Saved search dates on Home and Where to.
+ * A pickup that has passed moves to the next half hour and the return keeps
+ * the same length. A range that has already ended is cleared.
+ * @returns {object|null} the same object when nothing changed, or null when cleared
+ */
+export function refreshSearchDates(dates, now = new Date()) {
+  if (!dates || dates.start == null || dates.end == null) return null;
+  const pickup = clockInstant(dates.start, dates.startTime);
+  const dropoff = clockInstant(dates.end, dates.endTime || dates.startTime);
+  if (!Number.isFinite(pickup) || !Number.isFinite(dropoff)) return dates;
+  const nowMs = now.getTime();
+  if (dropoff < nowMs) return null;
+  if (pickup >= nowMs) return dates;
+  const slot = nextHalfHour(now);
+  const newDrop = slot.at + (dropoff - pickup);
+  const endDay = startOfDay(newDrop);
+  const endMins = Math.round((newDrop - endDay.getTime()) / 60000);
+  return {
+    ...dates,
+    start: startOfDay(slot.at).getTime(),
+    end: endDay.getTime(),
+    startTime: clockLabel(slot.minutes),
+    endTime: clockLabel(endMins),
+  };
+}
+
 /** The return clock matches pickup so a default range bills the days the guest picked. */
 export function defaultTripEndTime(startTime = defaultTripStartTime()) {
   return startTime || defaultTripStartTime();

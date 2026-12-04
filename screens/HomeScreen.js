@@ -75,8 +75,9 @@ function pillLine(recent) {
   if (!recent) return 'Any dates';
   const place = recent.label || recent.city;
   const dates = recent.dates ? formatSearchDateRangeShort(recent.dates).replace(' - ', ' – ') : '';
-  if (!place) return dates || 'Any dates';
-  return `${place} · ${dates || 'Any dates'}`;
+  const when = dates || 'Add dates';
+  if (!place) return when;
+  return `${place} · ${when}`;
 }
 
 function BellIcon() {
