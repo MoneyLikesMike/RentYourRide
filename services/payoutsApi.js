@@ -23,6 +23,22 @@ export async function payoutsSummary() {
   return apiFetch(`/v1/payouts/summary`, { method: 'GET' });
 }
 
+export async function payoutDetail(payoutId) {
+  return apiFetch(`/v1/payouts/item/${encodeURIComponent(payoutId)}`, { method: 'GET' });
+}
+
+export async function setPayoutSchedule(interval) {
+  return apiFetch(`/v1/payouts/schedule`, { method: 'POST', json: { interval } });
+}
+
+export async function replacePayoutBank(body) {
+  return apiFetch(`/v1/payouts/bank`, { method: 'POST', json: body });
+}
+
+export async function savePayoutGst(gst) {
+  return apiFetch(`/v1/payouts/gst`, { method: 'POST', json: { gst } });
+}
+
 export async function submitPayoutDocument(file, side) {
   const form = new FormData();
   form.append('side', side);
