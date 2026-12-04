@@ -251,7 +251,10 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
   const startMs = Number(booking.bookingDates?.start);
   const waitingOnGuest = ['confirmed', 'checkin_pending'].includes(booking.status) && !tripStarted(booking.status);
   const pickupPassed = waitingOnGuest && Number.isFinite(startMs) && startMs < Date.now();
+  const endMs = Number(booking.bookingDates?.end);
+  const beforeEnd = Number.isFinite(endMs) ? Date.now() < endMs : !overdue;
   const noShowReady = pickupPassed && Date.now() >= startMs + 60 * 60 * 1000;
+  const canStartCheckIn = waitingOnGuest && beforeEnd;
   const pickupClock = booking.bookingDates?.startTime || 'the pickup time';
   const noShowPay = hostNoShowEarnings(booking).payout;
   const markNoShow = () => {
@@ -402,11 +405,15 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
           {booking.status === 'checkout_pending' ? (
             <Button label="Inspect the return" onPress={() => navigation.navigate('HostReturnInspectionScreen', { bookingId: booking.id })} />
           ) : null}
-          {noShowReady ? (
-            <Button label={markingNoShow ? 'Marking…' : "Guest didn't show up"} onPress={markNoShow} />
-          ) : null}
-          {!pending && !extension && !overdue && !noShowReady && ['confirmed', 'checkin_pending'].includes(booking.status) ? (
+          {canStartCheckIn ? (
             <Button label="Start check-in" onPress={() => navigation.navigate('HostCheckInScreen', { bookingId: booking.id })} />
+          ) : null}
+          {noShowReady ? (
+            <Button
+              label={markingNoShow ? 'Marking…' : "Guest didn't show up"}
+              variant="secondary"
+              onPress={markNoShow}
+            />
           ) : null}
           {!pending && !extension && !overdue && !(booking.hostCheckInPhotos || []).length && ['active', 'extended', 'extension_declined'].includes(booking.status) ? (
             <Button label="Finish check-in" onPress={() => navigation.navigate('HostCheckInScreen', { bookingId: booking.id })} />

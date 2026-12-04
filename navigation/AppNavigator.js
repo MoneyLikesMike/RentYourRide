@@ -199,6 +199,8 @@ function RentalManagerStack() {
       <RentalManagerStackNav.Screen name="ReviewSentScreen" component={ReviewSentScreen} />
       <RentalManagerStackNav.Screen name="ActiveRentalsScreen" component={ActiveRentalsScreen} />
       <RentalManagerStackNav.Screen name="GuestBookingDetailsScreen" component={GuestBookingDetailsScreen} />
+      <RentalManagerStackNav.Screen name="MessageUsScreen" component={MessageUsScreen} />
+      <RentalManagerStackNav.Screen name="MessageSentScreen" component={MessageSentScreen} />
       <RentalManagerStackNav.Screen name="GuestCheckInScreen" component={GuestCheckInScreen} />
       <RentalManagerStackNav.Screen name="GuestCheckoutScreen" component={GuestCheckoutScreen} />
       <RentalManagerStackNav.Screen name="HostCheckoutScreen" component={HostCheckoutScreen} />

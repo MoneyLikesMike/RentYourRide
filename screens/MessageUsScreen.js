@@ -102,11 +102,13 @@ export default function MessageUsScreen({ navigation }) {
         });
         if (uploaded?.url) urls.push(uploaded.url);
       }
+      const attachedId = booking?.id || route.params?.bookingId;
       const res = await createSupportCase({
         topic: TOPIC_LABELS[topic] || topic,
         message: message.trim(),
-        bookingId: showTripPicker && booking?.id ? booking.id : undefined,
+        bookingId: showTripPicker && attachedId ? attachedId : (route.params?.noShowDispute ? attachedId : undefined),
         photoUrls: urls,
+        kind: route.params?.noShowDispute ? 'no_show_dispute' : undefined,
       });
       navigation.replace('MessageSentScreen', {
         caseNumber: res.caseNumber,

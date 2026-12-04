@@ -59,6 +59,8 @@ export function payoutSetupBody(guestFirst: string, hostCents: number): string {
   return `Finish payout setup to receive ${moneyLabel(hostCents)} from ${guestFirst || 'your guest'}'s trip`;
 }
 
+export const NO_SHOW_DISPUTE_LINE = "Were you there? Message us within 24 hours and we'll look into it.";
+
 export function guestNoShowBody(amountCents: number): string {
-  return `You didn't show up for this trip. You were charged ${moneyLabel(amountCents)}, the same as a late cancellation.`;
+  return `You didn't show up for this trip. You were charged ${moneyLabel(amountCents)}, the same as a late cancellation. ${NO_SHOW_DISPUTE_LINE}`;
 }

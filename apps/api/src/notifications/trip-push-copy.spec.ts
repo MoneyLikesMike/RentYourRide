@@ -6,6 +6,7 @@ import {
   extensionDeclinedBody,
   hostCancelledBody,
   inspectionReadyBody,
+  guestNoShowBody,
   payoutSetupBody,
   pushWhen,
   returnSoonBody,
@@ -41,6 +42,10 @@ describe('trip push copy', () => {
     assert.equal(
       payoutSetupBody('Michael', 3000),
       "Finish payout setup to receive $30.00 from Michael's trip",
+    );
+    assert.equal(
+      guestNoShowBody(6500),
+      "You didn't show up for this trip. You were charged $65.00, the same as a late cancellation. Were you there? Message us within 24 hours and we'll look into it.",
     );
   });
 });

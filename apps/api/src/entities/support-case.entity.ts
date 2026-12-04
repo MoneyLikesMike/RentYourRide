@@ -28,6 +28,10 @@ export class SupportCaseEntity {
   @Column({ name: 'booking_id', type: 'uuid', nullable: true })
   bookingId: string | null;
 
+  /** Set when the guest writes in from a no-show to say they were there. */
+  @Column({ type: 'varchar', length: 32, nullable: true })
+  kind: string | null;
+
   @Column({ name: 'photo_urls', type: 'jsonb', nullable: true })
   photoUrls: string[] | null;
 

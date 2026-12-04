@@ -40,6 +40,11 @@ class CreateSupportCaseDto {
   @IsArray()
   @IsString({ each: true })
   photoUrls?: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  kind?: string;
 }
 
 function unlinkQuiet(path: string) {

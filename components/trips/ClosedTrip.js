@@ -7,7 +7,7 @@ import { fonts, palette, shadow, useThemeColors } from '../../constants/theme';
 import { openCrispChat } from '../../services/crispChat';
 import { listPaymentMethods } from '../../services/paymentsApi';
 import { listingFromBookingSnapshot } from '../../utils/bookingListing';
-import { navigateToUserProfile, navigateToVehicleDetail } from '../../utils/navigateRootStack';
+import { navigateInNearestStack, navigateToUserProfile, navigateToVehicleDetail } from '../../utils/navigateRootStack';
 import { rideTimeZone, tripWallDate } from '../../utils/tripLocalDate';
 import { extraName } from '../../utils/extraName';
 import { hostCancellationEarnings, hostNoShowEarnings } from '../../utils/hostBookingEarnings';
@@ -168,6 +168,21 @@ export default function ClosedTrip({ booking, navigation, viewer = 'guest' }) {
     const listing = listingFromBookingSnapshot(booking);
     if (listing) navigateToVehicleDetail(navigation, listing);
   };
+  const disputeNoShow = () => {
+    const params = {
+      bookingId: booking.id,
+      booking,
+      prefilledTopic: 'A trip',
+      noShowDispute: true,
+    };
+    if (navigateInNearestStack(navigation, 'MessageUsScreen', params)) return;
+    const tabNav = navigation.getParent?.();
+    if (tabNav?.navigate) {
+      tabNav.navigate('ProfileScreen', { screen: 'MessageUsScreen', params, initial: false });
+      return;
+    }
+    navigation.navigate('MessageUsScreen', params);
+  };
   const seeRides = () => {
     const snap = booking.listingSnapshot || {};
     const city = snap.city || snap.pickupCity || '';
@@ -234,6 +249,15 @@ export default function ClosedTrip({ booking, navigation, viewer = 'guest' }) {
             <Text style={[styles.rowTitle, { color: colors.text }]}>
               {happened({ booking, viewer, host, guest, cardName, zone })}
             </Text>
+            {viewer === 'guest' && noShow ? (
+              <Text style={[styles.detail, { color: colors.textSecondary }]}>
+                Were you there?{' '}
+                <Text style={{ color: colors.link, fontFamily: fonts.heavy }} onPress={disputeNoShow}>
+                  Message us
+                </Text>
+                {' '}within 24 hours and we'll look into it.
+              </Text>
+            ) : null}
           </View>
 
           <Text style={[styles.section, { color: colors.text }]}>{viewer === 'host' ? 'Earnings' : 'Receipt'}</Text>

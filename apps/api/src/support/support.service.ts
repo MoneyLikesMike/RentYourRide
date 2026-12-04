@@ -20,7 +20,20 @@ export type CreateSupportCaseInput = {
   message: string;
   bookingId?: string | null;
   photoUrls?: string[];
+  kind?: string | null;
 };
+
+/** A no-show dispute is only valid on a trip that was closed as a no-show. */
+export function supportCaseKind(
+  requested: string | null | undefined,
+  bookingStatus: string | null | undefined,
+): 'no_show_dispute' | null {
+  if (requested !== 'no_show_dispute') return null;
+  if (bookingStatus !== 'no_show') {
+    throw new BadRequestException('This trip is not a no-show.');
+  }
+  return 'no_show_dispute';
+}
 
 function randomCaseNumber(): string {
   const n = Math.floor(1000 + Math.random() * 9000);
@@ -75,6 +88,7 @@ export class SupportService {
       caseNumber = randomCaseNumber();
     }
 
+    const kind = supportCaseKind(body.kind, booking?.status);
     const row = this.cases.create({
       caseNumber,
       userId: user.id,
@@ -83,17 +97,19 @@ export class SupportService {
       bookingId,
       photoUrls,
       userEmail: user.email,
+      kind,
     });
     await this.cases.save(row);
     if (booking && isBreakdownSupportCase(topic, message)) {
       await this.holdPayoutForBreakdown(booking, row.id);
     }
 
-    const subject = `[${caseNumber}] ${topic} — message from ${user.email}`;
+    const subject = `[${caseNumber}] ${kind === 'no_show_dispute' ? 'No-show dispute' : topic} — message from ${user.email}`;
     const lines = [
       `Case: ${caseNumber}`,
       `From: ${[user.firstName, user.lastName].filter(Boolean).join(' ') || 'Guest'} <${user.email}>`,
       `Topic: ${topic}`,
+      ...(kind === 'no_show_dispute' ? ['Kind: No-show dispute'] : []),
       bookingId ? `Trip ID: ${bookingId}${bookingLabel ? ` (${bookingLabel})` : ''}` : 'Trip: (none)',
       '',
       message,
