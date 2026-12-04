@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import Button from '../../components/ui/Button';
@@ -18,7 +18,8 @@ import { listingCardUri } from '../../utils/listingPhotos';
 import { deviceTimeZone, formatZoneWhen } from '../../utils/guestPickupTimes';
 import { navigateRootStack } from '../../utils/navigateRootStack';
 import { rideLabel } from '../../utils/rideLabel';
-import { getHostNetEarnings } from '../../utils/hostBookingEarnings';
+import { countedHostDollars, countsTowardHostEarnings } from '../../utils/tripsList';
+import { tripWallDate } from '../../utils/tripLocalDate';
 import { listingPriceSummary, listingStatus, listingStatusLabel } from '../../utils/listingStatus';
 import { startListRideFlow } from '../../utils/verificationGates';
 
@@ -53,6 +54,8 @@ export default function YourRidesScreen({ navigation }) {
   const [earned, setEarned] = useState(0);
   const [trips, setTrips] = useState(0);
   const [banner, setBanner] = useState(null);
+  const [bannerReady, setBannerReady] = useState(false);
+  const [earningsReady, setEarningsReady] = useState(false);
   const [publishingId, setPublishingId] = useState('');
   const [loaded, setLoaded] = useState(false);
   const listings = getMyListings();
@@ -63,16 +66,18 @@ export default function YourRidesScreen({ navigation }) {
     } else {
       setLoaded(true);
     }
-    const month = new Date().getMonth();
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth() + 1;
     listBookings('host').then((rows) => {
       const done = (Array.isArray(rows) ? rows : []).filter((booking) => {
-        if (booking.status !== 'completed') return false;
-        const end = Number(booking.bookingDates?.end || booking.createdAt);
-        return Number.isFinite(end) && new Date(end).getMonth() === month;
+        if (!countsTowardHostEarnings(booking)) return false;
+        const wall = tripWallDate(booking.bookingDates, 'end', booking.listingSnapshot);
+        return wall && wall.y === year && wall.m === month;
       });
       setTrips(done.length);
-      setEarned(done.reduce((sum, booking) => sum + (getHostNetEarnings(booking) || 0), 0));
-    }).catch(() => {});
+      setEarned(done.reduce((sum, booking) => sum + countedHostDollars(booking), 0));
+    }).catch(() => {}).finally(() => setEarningsReady(true));
     Promise.all([payoutRequirements().catch(() => null), payoutsSummary().catch(() => null)]).then(([needs, summary]) => {
       const rows = needs?.rows || [];
       const unfinished = !needs?.express && !needs?.payoutsEnabled && !needs?.bankLast4;
@@ -87,7 +92,7 @@ export default function YourRidesScreen({ navigation }) {
         return;
       }
       setBanner(`Finish payout setup · ${rows[0]?.label || 'Stripe needs one more thing'}${money}.`);
-    });
+    }).finally(() => setBannerReady(true));
     return undefined;
   }, [isAuthenticated, isReady, refreshMyListingsFromApi]));
 
@@ -115,7 +120,16 @@ export default function YourRidesScreen({ navigation }) {
 
   const monthName = new Date().toLocaleString('en-CA', { month: 'long' });
 
-  if (loaded && listings.length === 0) {
+  if (!loaded || !earningsReady || !bannerReady) {
+    return (
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        <ScreenHeader title="" onBack={() => navigation.goBack()} />
+        <ActivityIndicator color={palette.teal} style={styles.spinner} />
+      </View>
+    );
+  }
+
+  if (listings.length === 0) {
     return (
       <ResultScreen
         onBack={() => navigation.goBack()}
@@ -134,13 +148,13 @@ export default function YourRidesScreen({ navigation }) {
       <HostingScroll contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 96 }]}>
         <Text style={[styles.title, { color: colors.text }]}>Your rides</Text>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Earnings, payouts and the rides guests can book.</Text>
-        {banner == null ? (
-          <View style={styles.bannerSlot} />
-        ) : banner ? (
-          <Pressable accessibilityRole="button" onPress={() => navigation.navigate('GetPaidLandingScreen')} style={[styles.banner, { backgroundColor: colors.warningTint }]}>
-            <Text style={[styles.bannerText, { color: colors.text }]}>{banner}</Text>
-          </Pressable>
-        ) : null}
+        <View style={styles.bannerSlot}>
+          {banner ? (
+            <Pressable accessibilityRole="button" onPress={() => navigation.navigate('GetPaidLandingScreen')} style={[styles.banner, { backgroundColor: colors.warningTint }]}>
+              <Text style={[styles.bannerText, { color: colors.text }]}>{banner}</Text>
+            </Pressable>
+          ) : null}
+        </View>
         <View style={[styles.earn, night ? null : shadow.card]}>
           <Text style={styles.earnLabel}>{`Earned in ${monthName}`}</Text>
           <Text style={styles.earnAmount}>{`$${earned.toFixed(2)}`}</Text>
@@ -222,6 +236,7 @@ export default function YourRidesScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  spinner: { marginTop: 48 },
   scroll: { paddingHorizontal: 20, paddingBottom: 32, gap: 14 },
   title: { fontFamily: fonts.display, fontSize: 32, lineHeight: 36 },
   subtitle: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 22 },

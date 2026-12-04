@@ -2535,6 +2535,29 @@ export class BookingsService {
     });
   }
 
+  /**
+   * Host marks a trip that never started, from one hour after pickup.
+   * The guest pays the late-cancellation amount, the host is paid now, and the dates reopen.
+   */
+  async markGuestNoShow(hostId: string, bookingId: string) {
+    const booking = await this.bookingsRepo.findOne({ where: { id: bookingId } });
+    if (!booking) throw new NotFoundException('Booking not found');
+    if (booking.hostUserId !== hostId) throw new ForbiddenException();
+    if (!['confirmed', 'checkin_pending'].includes(booking.status)) {
+      throw new BadRequestException('This trip has already started.');
+    }
+    const photos = (booking.lifecycle as { hostCheckInPhotos?: unknown[] } | null)?.hostCheckInPhotos;
+    if (Array.isArray(photos) && photos.length > 0) {
+      throw new BadRequestException('Check-in already started.');
+    }
+    const start = Number((booking.bookingDates as { start?: number } | null)?.start);
+    if (!Number.isFinite(start) || Date.now() < start + 60 * 60 * 1000) {
+      throw new BadRequestException('You can mark a no-show from one hour after pickup.');
+    }
+    await this.recordNoShow(booking);
+    return presentBooking(booking, hostId);
+  }
+
   /** A confirmed trip that never started is a no-show. The host keeps the late-cancellation share. */
   private async recordNoShow(booking: BookingEntity) {
     const existing = (booking.lifecycle?.noShow || null) as { chargedAt?: number } | null;

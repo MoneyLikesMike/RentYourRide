@@ -59,7 +59,7 @@ export function HostingStep({ navigation, step, label, patch, children, footer, 
     <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: editing ? 0 : insets.top + 8, marginBottom: keyboardHeight }]}>
       <View style={styles.header}>
         {editing ? (
-          <ScreenHeader title={`Edit · ${label}`} onBack={() => navigation.goBack()} />
+          <ScreenHeader title="" onBack={() => navigation.goBack()} />
         ) : (
           <HostStepHeader step={step} label={label} onBack={() => navigation.goBack()} onSaveExit={exit} />
         )}
@@ -109,7 +109,7 @@ const styles = StyleSheet.create({
   header: { paddingHorizontal: 20, paddingBottom: 8 },
   body: { flex: 1 },
   footer: { paddingHorizontal: 20, paddingTop: 8 },
-  titles: { gap: 6, marginBottom: 16 },
+  titles: { gap: 6, marginBottom: 16, marginTop: 8 },
   chip: {
     borderRadius: 999,
     paddingHorizontal: 14,

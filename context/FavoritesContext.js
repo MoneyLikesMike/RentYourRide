@@ -14,6 +14,7 @@ const FavoritesContext = createContext(null);
 export function FavoritesProvider({ children }) {
   const { isAuthenticated, isReady } = useAuth();
   const [favoritesById, setFavoritesById] = useState({});
+  const [favoritesReady, setFavoritesReady] = useState(false);
 
   const refreshFromApi = useCallback(async () => {
     if (!isAuthenticated || !isReady) return;
@@ -26,14 +27,18 @@ export function FavoritesProvider({ children }) {
       setFavoritesById(next);
     } catch (e) {
       console.warn('[Favorites] refresh failed', e?.message || e);
+    } finally {
+      setFavoritesReady(true);
     }
   }, [isAuthenticated, isReady]);
 
   useEffect(() => {
     if (!isAuthenticated || !isReady) {
       setFavoritesById({});
+      setFavoritesReady(true);
       return;
     }
+    setFavoritesReady(false);
     refreshFromApi();
   }, [isAuthenticated, isReady, refreshFromApi]);
 
@@ -70,7 +75,7 @@ export function FavoritesProvider({ children }) {
 
   const favorites = useMemo(() => Object.values(favoritesById), [favoritesById]);
 
-  const value = { favorites, favoritesById, isFavorited, toggleFavorite, refreshFavoritesFromApi: refreshFromApi };
+  const value = { favorites, favoritesById, favoritesReady, isFavorited, toggleFavorite, refreshFavoritesFromApi: refreshFromApi };
 
   return <FavoritesContext.Provider value={value}>{children}</FavoritesContext.Provider>;
 }

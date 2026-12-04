@@ -6,18 +6,19 @@ import { In, Repository } from 'typeorm';
 import { emailTypoUserMessage } from '../common/email-domain-typos';
 import { BookingEntity } from '../entities/booking.entity';
 import { ListingEntity } from '../entities/listing.entity';
-import { hostEarningsForPricing } from '../bookings/host-earnings';
+import { countedHostCents, hostEarningsForPricing } from '../bookings/host-earnings';
 import { hostPayoutPartLabel, type StoredHostPayoutPart } from '../bookings/host-payout-schedule';
-import { listingTimeZone } from '../bookings/booking-time';
+import { listingTimeZone, ymdInZone } from '../bookings/booking-time';
 import {
   bookingIdFromDescription,
   bookingIdFromTransfer,
   canCreateManualPayout,
   earningsByMonth,
   guestFirstName,
-  hostEarningFromBooking,
   mapWithCap,
   payoutScheduleUpdate,
+  statementMonths,
+  statementYear,
   titleCaseBankName,
   transferIdFromPayment,
   transferLooksLikeAfterTrip,
@@ -27,6 +28,7 @@ import {
 import { NotificationsService } from '../notifications/notifications.service';
 import { UsersService } from '../users/users.service';
 import { customAccountCreateParams, externalAccount, payoutBusinessUrl, representativeParams, PRODUCT_DESCRIPTION, RENTAL_MCC } from './custom-account';
+import { statementPdf } from './statement-pdf';
 import { PayoutSetupDto } from './payout-setup.dto';
 import { requirementRows } from './payout-requirements';
 
@@ -310,7 +312,13 @@ export class PayoutsService {
 
   async summary(userId: string) {
     const user = await this.users.requireById(userId);
-    const months = await this.earningsMonths(userId);
+    const earningRows = await this.hostEarningRows(userId);
+    const months = this.chartMonths(earningRows);
+    const statements = this.statementPayload(earningRows);
+    const details = {
+      kind: 'individual' as 'individual' | 'company',
+      name: `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'Host',
+    };
     const empty = {
       pendingAmount: 0,
       availableAmount: 0,
@@ -327,6 +335,8 @@ export class PayoutsService {
       setupRows: [] as { key: string; label: string; detail: string; done: boolean }[],
       deadline: null as number | null,
       gstLast3: user.gstLast3,
+      details,
+      statements,
     };
     if (!this.stripe || !user.stripeConnectAccountId) return empty;
     const accountId = user.stripeConnectAccountId;
@@ -365,8 +375,14 @@ export class PayoutsService {
     ];
     const idNeeded = due.some((field) => /verification\.document|proof_of_liveness/.test(field));
     const detailsDone = account?.details_submitted === true || !!user.firstName;
+    const businessType = account?.business_type === 'company' ? 'company' : 'individual';
+    const companyName = account?.company?.name?.trim();
     return {
       ...empty,
+      details: {
+        kind: businessType,
+        name: businessType === 'company' && companyName ? companyName : details.name,
+      },
       pendingAmount: cad(balance.pending) / 100,
       availableAmount: cad(balance.available) / 100,
       currency: 'cad',
@@ -474,23 +490,98 @@ export class PayoutsService {
     };
   }
 
-  private async earningsMonths(userId: string) {
-    const rows = await this.bookings.find({
-      where: { hostUserId: userId, status: 'completed' },
-    });
-    const dated = rows
-      .map((row) => hostEarningFromBooking({
-        bookingDates: row.bookingDates as { end?: number },
-        pricing: row.pricing,
-      }))
-      .filter((row): row is NonNullable<typeof row> => !!row);
-    return earningsByMonth(dated).map((month) => ({
+  private chartMonths(rows: Awaited<ReturnType<PayoutsService['hostEarningRows']>>) {
+    return earningsByMonth(rows, new Date(), 'America/Winnipeg').map((month) => ({
       key: month.key,
       label: month.label,
       amount: month.amountCents / 100,
       trips: month.trips,
       current: month.current,
     }));
+  }
+
+  private statementPayload(rows: Awaited<ReturnType<PayoutsService['hostEarningRows']>>) {
+    const year = statementYear();
+    return {
+      year,
+      yearlyLabel: `${year} earnings summary`,
+      yearlyDetail: 'Ready by Jan 31',
+      months: statementMonths(rows).map((month) => ({
+        year: month.year,
+        month: month.month,
+        label: month.label,
+        trips: month.trips,
+        amount: month.amountCents / 100,
+      })),
+    };
+  }
+
+  private async hostEarningRows(userId: string) {
+    const rows = await this.bookings.find({
+      where: { hostUserId: userId, status: In(['completed', 'no_show', 'cancelled']) },
+      relations: ['guest'],
+    });
+    const out: {
+      endMs: number;
+      startMs: number;
+      hostNetCents: number;
+      timeZone: string;
+      guest: string;
+      ride: string;
+    }[] = [];
+    for (const row of rows) {
+      const cents = countedHostCents({
+        status: row.status,
+        pricing: row.pricing as Record<string, unknown>,
+        bookingDates: row.bookingDates as { start?: number; end?: number },
+        lifecycle: (row.lifecycle ?? {}) as Record<string, unknown>,
+      });
+      if (!(cents > 0)) continue;
+      const dates = (row.bookingDates || {}) as { start?: number; end?: number };
+      const endMs = Number(dates.end);
+      if (!Number.isFinite(endMs)) continue;
+      const snap = (row.listingSnapshot || {}) as { timeZone?: string; year?: number; make?: string; model?: string };
+      out.push({
+        endMs,
+        startMs: Number(dates.start) || endMs,
+        hostNetCents: cents,
+        timeZone: snap.timeZone || 'America/Winnipeg',
+        guest: (row.guest?.firstName || 'Guest').trim() || 'Guest',
+        ride: [snap.year, snap.make, snap.model].filter(Boolean).join(' ') || 'Ride',
+      });
+    }
+    return out;
+  }
+
+  async statementFile(userId: string, year: number, month: number) {
+    if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) {
+      throw new BadRequestException('Choose a month.');
+    }
+    const rows = await this.hostEarningRows(userId);
+    const inMonth = rows.filter((row) => {
+      const ymd = ymdInZone(row.endMs, row.timeZone);
+      return ymd.startsWith(`${year}-${String(month).padStart(2, '0')}`);
+    });
+    const names = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const title = `${names[month - 1]} ${year}`;
+    const total = inMonth.reduce((sum, row) => sum + row.hostNetCents, 0) / 100;
+    const lines = [
+      'Rent Your Ride',
+      `${title} statement`,
+      `${inMonth.length} trip${inMonth.length === 1 ? '' : 's'} · $${total.toFixed(2)}`,
+      '',
+      ...inMonth.map((row) => {
+        const when = ymdInZone(row.endMs, row.timeZone);
+        return `${when} · ${row.guest} · ${row.ride} · $${(row.hostNetCents / 100).toFixed(2)}`;
+      }),
+    ];
+    if (!inMonth.length) lines.push('No trips this month.');
+    const pdf = statementPdf(lines);
+    return {
+      filename: `rent-your-ride-${year}-${String(month).padStart(2, '0')}.pdf`,
+      text: lines.join('\n'),
+      pdfBase64: pdf.toString('base64'),
+    };
   }
 
   private async tripsInPayout(accountId: string, payoutId: string) {

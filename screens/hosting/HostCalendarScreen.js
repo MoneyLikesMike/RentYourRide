@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -28,30 +28,18 @@ function monthTitle(month) {
   return `${MONTHS[mon - 1]} ${year}`;
 }
 
-function zoneOffsetMinutes(ms, tz) {
-  const year = new Date(ms).getUTCFullYear();
-  const nthSunday = (monthIndex, n) => {
-    const first = new Date(Date.UTC(year, monthIndex, 1));
-    const date = 1 + ((7 - first.getUTCDay()) % 7) + (n - 1) * 7;
-    return Date.UTC(year, monthIndex, date, 8);
-  };
-  const dst = ms >= nthSunday(2, 2) && ms < nthSunday(10, 1);
-  if (tz === 'America/Regina') return -6 * 60;
-  if (tz === 'America/Toronto' || tz === 'America/Iqaluit') return (dst ? -4 : -5) * 60;
-  if (tz === 'America/Edmonton' || tz === 'America/Yellowknife') return (dst ? -6 : -7) * 60;
-  if (tz === 'America/Vancouver') return (dst ? -7 : -8) * 60;
-  if (tz === 'America/Halifax' || tz === 'America/Moncton') return (dst ? -3 : -4) * 60;
-  return (dst ? -5 : -6) * 60;
-}
-
-function clock(ms, tz) {
+function clock(ms, tz, booked) {
+  if (booked) return booked;
   if (!ms) return '';
-  const shifted = new Date(ms + zoneOffsetMinutes(ms, tz || 'America/Winnipeg') * 60 * 1000);
-  let hour = shifted.getUTCHours();
-  const minute = String(shifted.getUTCMinutes()).padStart(2, '0');
-  const ampm = hour < 12 ? 'AM' : 'PM';
-  hour = hour % 12 || 12;
-  return `${hour}:${minute} ${ampm}`;
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: tz || 'America/Winnipeg',
+    }).format(new Date(ms));
+  } catch {
+    return '';
+  }
 }
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -97,9 +85,9 @@ function tripComingUp(trip, all, tz) {
   const range = trip.start === trip.end ? shortDate(trip.start) : `${shortDate(trip.start)} – ${shortDate(trip.end)}`;
   const earlier = all.find((other) => other.bookingId !== trip.bookingId && other.end === trip.start);
   if (earlier) {
-    return `${name} · ${range} · Picks up ${shortDate(trip.start)} at ${clock(trip.startMs, tz)} · same day ${earlier.guestFirstName} returns`;
+    return `${name} · ${range} · Picks up ${shortDate(trip.start)} at ${clock(trip.startMs, tz, trip.startTime)} · same day ${earlier.guestFirstName} returns`;
   }
-  return `${name} · ${range} · Returns ${shortDate(trip.end)} at ${clock(trip.endMs, tz)}`;
+  return `${name} · ${range} · Returns ${shortDate(trip.end)} at ${clock(trip.endMs, tz, trip.endTime)}`;
 }
 
 export function monthModel(days) {
@@ -133,15 +121,21 @@ export default function HostCalendarScreen({ navigation, route }) {
   const today = new Date();
   const [month, setMonth] = useState(`${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`);
   const [days, setDays] = useState([]);
+  const [ready, setReady] = useState(false);
   const [selected, setSelected] = useState(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const tz = current?.timeZone || 'America/Winnipeg';
 
   const load = useCallback(() => {
-    if (!listingId) return;
+    if (!listingId) {
+      setReady(true);
+      return;
+    }
     listingsApi.hostCalendar(listingId, month).then((body) => {
       setDays(Array.isArray(body?.days) ? body.days : []);
-    }).catch(() => {});
+    }).catch(() => {
+      setDays([]);
+    }).finally(() => setReady(true));
   }, [listingId, month]);
 
   useFocusEffect(useCallback(() => {
@@ -177,6 +171,9 @@ export default function HostCalendarScreen({ navigation, route }) {
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <ScreenHeader title="Calendar" onBack={() => navigation.goBack()} accessibilityLabel="Back" />
+      {!ready ? (
+        <ActivityIndicator color={palette.teal} style={styles.spinner} />
+      ) : (
       <HostingScroll contentContainerStyle={styles.scroll}>
         <Pressable
           accessibilityLabel={name}
@@ -232,6 +229,7 @@ export default function HostCalendarScreen({ navigation, route }) {
           </Pressable>
         </View>
       </HostingScroll>
+      )}
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
         <Button label="Done" onPress={() => navigation.goBack()} />
       </View>
@@ -315,6 +313,7 @@ function DaySheet({ day, tz, bufferHours, colors, onTrip }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  spinner: { marginTop: 48 },
   header: { paddingHorizontal: 20, paddingBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   scroll: { paddingHorizontal: 20, paddingBottom: 28, gap: 12 },
   switcher: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, padding: 10 },

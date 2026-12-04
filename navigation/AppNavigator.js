@@ -232,6 +232,7 @@ function RentalManagerStack() {
       <RentalManagerStackNav.Screen name="PayoutsDashboardScreen" component={PayoutsHomeScreen} />
       <RentalManagerStackNav.Screen name="PayoutDetailScreen" component={PayoutDetailScreen} />
       <RentalManagerStackNav.Screen name="PayoutSettingsScreen" component={PayoutSettingsScreen} />
+      <RentalManagerStackNav.Screen name="HostPayoutDetailsScreen" component={HostPayoutDetailsScreen} />
       <RentalManagerStackNav.Screen name="PayoutTaxScreen" component={PayoutTaxScreen} />
       <RentalManagerStackNav.Screen name="HostPayoutBankScreen" component={HostPayoutBankScreen} />
       <RentalManagerStackNav.Screen name="HostPayoutMoreScreen" component={HostPayoutMoreScreen} />

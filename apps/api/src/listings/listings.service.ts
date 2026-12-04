@@ -244,7 +244,7 @@ export class ListingsService {
     });
     const trips: Array<OccupiedTrip & { id: string; guestFirstName: string }> = [];
     for (const booking of openBookings) {
-      const dates = booking.bookingDates as { start?: number; end?: number };
+      const dates = booking.bookingDates as { start?: number; end?: number; startTime?: string; endTime?: string };
       const startMs = Number(dates?.start);
       const endMs = Number(dates?.end);
       if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) continue;
@@ -253,6 +253,8 @@ export class ListingsService {
         id: booking.id,
         startMs,
         endMs,
+        startTime: typeof dates?.startTime === 'string' ? dates.startTime : '',
+        endTime: typeof dates?.endTime === 'string' ? dates.endTime : '',
         guestFirstName: first || 'Guest',
       });
     }
@@ -541,6 +543,9 @@ export class ListingsService {
       this.assertHostProfilePhoto(host);
     }
     const listing = await this.findForHost(hostUserId, id);
+    if (published && replaceListingPhotos(listing.photos).length === 0) {
+      throw new BadRequestException('Add a photo of the ride before you publish it.');
+    }
     listing.published = published;
     if (published) {
       listing.active = true;

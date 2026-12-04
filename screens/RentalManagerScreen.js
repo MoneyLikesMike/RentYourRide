@@ -44,6 +44,8 @@ import {
   formatReplyLeft,
   guestPastStats,
   groupPast,
+  countedHostDollars,
+  countsTowardHostEarnings,
   hostEarnedDollars,
   isClosedNoShow,
   isPickupToday,
@@ -206,12 +208,13 @@ export default function RentalManagerScreen({ navigation }) {
   const earnedYear = new Date(now).getFullYear();
   const yearDone = hostBookings.filter((booking) => booking.status === 'completed' && tripEndYear(booking) === earnedYear);
   const yearNoShows = hostBookings.filter((booking) => isClosedNoShow(booking) && tripEndYear(booking) === earnedYear);
+  const yearEarned = hostBookings.filter((booking) => tripEndYear(booking) === earnedYear && countsTowardHostEarnings(booking));
   const yearRatings = yearDone.map(guestReviewRating).filter(Boolean);
-  const yearTrips = yearDone.length;
+  const yearTrips = yearEarned.length;
   const hostRating = yearRatings.length
     ? (yearRatings.reduce((sum, rating) => sum + rating, 0) / yearRatings.length).toFixed(1)
     : null;
-  const earned = [...yearDone, ...yearNoShows].reduce((sum, booking) => sum + (hostEarnedDollars(booking) || 0), 0);
+  const earned = yearEarned.reduce((sum, booking) => sum + countedHostDollars(booking), 0);
   const problem = !loading && guestRows.length === 0 && hostRows.length === 0
     ? loadFailureKind(loadProblem, online)
     : null;

@@ -1,4 +1,4 @@
-/** Soft ranking bias only — never a hard region filter. */
+/** Soft ranking bias, and a hard limit to Canada. */
 export const PLACES_BIAS_RADIUS_METERS = 50000;
 
 export const PLACES_QUERY_DEFAULTS = {
@@ -6,8 +6,8 @@ export const PLACES_QUERY_DEFAULTS = {
 };
 
 /**
- * Build Places Autocomplete query params (worldwide).
- * Optional location+radius bias ranks nearby places first without restricting.
+ * Build Places Autocomplete query params limited to Canada.
+ * Optional location+radius bias ranks nearby places first.
  */
 export function buildPlacesAutocompleteQuery({
   sessiontoken,
@@ -18,6 +18,7 @@ export function buildPlacesAutocompleteQuery({
 } = {}) {
   const query = {
     ...PLACES_QUERY_DEFAULTS,
+    components: 'country:ca',
   };
   if (sessiontoken) query.sessiontoken = sessiontoken;
   if (types) query.types = types;

@@ -25,6 +25,7 @@ import { useAuth } from '../context/AuthContext';
 import { askForAccount } from '../utils/guestIntent';
 import { useListings } from '../context/ListingsContext';
 import RideCard from '../components/ui/RideCard';
+import StateArt from '../components/states/StateArt';
 import { ResultsLoadingCards } from '../components/home/HomeLoadingStrips';
 import InstantBolt from '../components/ui/InstantBolt';
 import IconButton from '../components/ui/IconButton';
@@ -140,6 +141,17 @@ const FEATURE_SHORT = {
   snowTires: 'Snow tires',
   allWheelDrive: 'All-wheel drive',
 };
+
+function hasListingPhoto(listing) {
+  if (listing?.coverPhotoUrl || listing?.photoUrl) return true;
+  const photos = listing?.photos;
+  if (!Array.isArray(photos)) return false;
+  return photos.some((photo) => {
+    if (typeof photo === 'string') return photo.trim().length > 0;
+    if (photo?.type === 'video') return false;
+    return Boolean(photo?.uri || photo?.url);
+  });
+}
 
 function listingField(listing, keys) {
   const sources = [listing?.vehicleData, listing];
@@ -670,7 +682,12 @@ export default function SearchResultsScreen({ navigation, route }) {
       }
       return true;
     });
-    if (sortBy === 'Price low to high') {
+    if (sortBy === 'Relevance') {
+      const withPhoto = [];
+      const withoutPhoto = [];
+      rows.forEach((listing) => (hasListingPhoto(listing) ? withPhoto : withoutPhoto).push(listing));
+      rows = [...withPhoto, ...withoutPhoto];
+    } else if (sortBy === 'Price low to high') {
       rows = [...rows].sort((a, b) => (Number(a?.pricePerDay) || 0) - (Number(b?.pricePerDay) || 0));
     } else if (sortBy === 'Price high to low') {
       rows = [...rows].sort((a, b) => (Number(b?.pricePerDay) || 0) - (Number(a?.pricePerDay) || 0));
@@ -1079,6 +1096,7 @@ export default function SearchResultsScreen({ navigation, route }) {
           </View>
         ) : visibleListings.length === 0 ? (
           <View style={styles.emptyState}>
+            <StateArt name="search-outline" />
             <Text style={[styles.emptyTitle, { color: colors.text }]}>No rides match</Text>
             <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
               Try other dates or remove a filter.
@@ -1114,7 +1132,7 @@ export default function SearchResultsScreen({ navigation, route }) {
         )}
       </ScrollView>
       )}
-      {resultsView === 'list' ? (
+      {resultsView === 'list' && visibleListings.length > 0 ? (
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Map"

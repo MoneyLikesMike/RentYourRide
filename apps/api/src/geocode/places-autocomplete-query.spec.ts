@@ -34,11 +34,11 @@ describe('parsePlacesBias', () => {
 });
 
 describe('buildPlacesNewAutocompleteBody', () => {
-  it('omits region filters and bias when no location exists', () => {
+  it('limits suggestions to Canada and omits bias when no location exists', () => {
     const body = buildPlacesNewAutocompleteBody('Lagos', { language: 'en' });
     assert.equal(body.input, 'Lagos');
     assert.equal(body.languageCode, 'en');
-    assert.equal('includedRegionCodes' in body, false);
+    assert.deepEqual(body.includedRegionCodes, ['ca']);
     assert.equal('locationBias' in body, false);
   });
 
@@ -53,21 +53,21 @@ describe('buildPlacesNewAutocompleteBody', () => {
         radius: 50000,
       },
     });
-    assert.equal('includedRegionCodes' in body, false);
+    assert.deepEqual(body.includedRegionCodes, ['ca']);
   });
 });
 
 describe('buildLegacyAutocompleteQuery', () => {
-  it('omits components/country filters with no bias when no location', () => {
+  it('limits suggestions to Canada and omits bias when no location', () => {
     const params = buildLegacyAutocompleteQuery('London, UK', {
       language: 'en',
-      components: 'country:ca|country:us',
+      components: 'country:us',
     });
     assert.deepEqual(params, {
       input: 'London, UK',
       language: 'en',
+      components: 'country:ca',
     });
-    assert.equal('components' in params, false);
     assert.equal('location' in params, false);
   });
 
@@ -79,6 +79,6 @@ describe('buildLegacyAutocompleteQuery', () => {
     assert.equal(params.location, '49.8951,-97.1384');
     assert.equal(params.radius, String(PLACES_BIAS_RADIUS_METERS));
     assert.equal(params.sessiontoken, 'abc');
-    assert.equal('components' in params, false);
+    assert.equal(params.components, 'country:ca');
   });
 });

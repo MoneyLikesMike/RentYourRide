@@ -13,7 +13,6 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import ScreenHeader from '../components/ui/ScreenHeader';
 import Button from '../components/ui/Button';
-import ResultScreen from '../components/ui/ResultScreen';
 import StateArt from '../components/states/StateArt';
 import CardBrandBadge from '../components/CardBrandBadge';
 import { fonts, palette, radius, shadow, spacing, useThemeColors } from '../constants/theme';
@@ -230,31 +229,29 @@ export default function PaymentInformationScreen({ navigation }) {
     ...(night ? {} : { ...shadow.card, borderWidth: 1, borderColor: colors.separator }),
   };
 
-  if (cardsReady && sortedCards.length === 0) {
-    return (
-      <ResultScreen
-        onBack={() => navigation.goBack()}
-        title="Add a way to pay"
-        subtitle={applePayNote || 'Book in seconds next time.'}
-        illustration={<StateArt name="card-outline" badge="add" />}
-      >
-        <Button label="Add a card" onPress={() => navigation.navigate('AddCardScreen')} />
-        <Button
-          label="Set up Apple Pay"
-          variant="secondary"
-          onPress={() => setApplePayNote('Apple Pay is not available in this version yet. Add a card to pay.')}
-        />
-      </ResultScreen>
-    );
-  }
-
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <ScreenHeader title="Payments" onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={[styles.card, cardSurface]}>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>Cards</Text>
-          {sortedCards.map((method, index) => {
+          {!cardsReady ? (
+            <ActivityIndicator color={palette.teal} style={{ marginVertical: 24 }} />
+          ) : sortedCards.length === 0 ? (
+            <View style={styles.emptyPay}>
+              <StateArt name="card-outline" badge="add" />
+              <Text style={[styles.emptyPayTitle, { color: colors.text }]}>Add a way to pay</Text>
+              <Text style={[styles.hint, { color: colors.textSecondary, textAlign: 'center' }]}>
+                {applePayNote || 'Book in seconds next time.'}
+              </Text>
+              <Button label="Add a card" onPress={() => navigation.navigate('AddCardScreen')} />
+              <Button
+                label="Set up Apple Pay"
+                variant="secondary"
+                onPress={() => setApplePayNote('Apple Pay is not available in this version yet. Add a card to pay.')}
+              />
+            </View>
+          ) : sortedCards.map((method, index) => {
             const isDefault = method.id === defaultMethodId || method.isDefault;
             const exp = expiryLabel(method);
             return (
@@ -284,15 +281,17 @@ export default function PaymentInformationScreen({ navigation }) {
               </Pressable>
             );
           })}
+          {cardsReady && sortedCards.length > 0 ? (
           <Pressable
             onPress={() => navigation.navigate('AddCardScreen')}
-            style={[styles.addRow, sortedCards.length ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator } : null]}
+            style={[styles.addRow, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator }]}
           >
             <View style={[styles.addBox, { borderColor: palette.teal }]}>
               <Ionicons name="add" size={18} color={palette.teal} />
             </View>
             <Text style={[styles.addLabel, { color: palette.teal }]}>Add a card</Text>
           </Pressable>
+          ) : null}
         </View>
         <Text style={[styles.hint, { color: colors.textSecondary }]}>
           Your default card is used for new trips. Each trip keeps the card it was booked with, for any after-trip charges.
@@ -487,6 +486,8 @@ const styles = StyleSheet.create({
   card: { borderRadius: radius.card, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 4 },
   gap: { marginTop: 16 },
   sectionTitle: { fontFamily: fonts.bold, fontSize: 17, marginBottom: 4 },
+  emptyPay: { alignItems: 'center', gap: 12, paddingVertical: 12 },
+  emptyPayTitle: { fontFamily: fonts.display, fontSize: 26, lineHeight: 30, textAlign: 'center' },
   cardRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, gap: 12 },
   brand: { width: 44, height: 28 },
   cardCopy: { flex: 1 },

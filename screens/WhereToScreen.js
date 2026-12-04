@@ -8,7 +8,7 @@ import IconButton from '../components/ui/IconButton';
 import { useListings } from '../context/ListingsContext';
 import { fonts, palette, radius, useThemeColors } from '../constants/theme';
 import { createDefaultBookingDates, formatSearchDateRangeShort } from '../utils/bookingDatesDefaults';
-import { resolveCurrentLocationQueryWithAlert } from '../utils/currentLocation';
+import { resolveCurrentLocationQuery, resolveCurrentLocationQueryWithAlert } from '../utils/currentLocation';
 import { searchAndOpenResults } from '../utils/openRideSearch';
 import { loadRecentSearches } from '../utils/recentSearches';
 import { formatLocationLabel } from '../utils/searchLocation';
@@ -89,6 +89,27 @@ export default function WhereToScreen({ navigation }) {
   useEffect(() => {
     refreshRecents();
   }, [refreshRecents]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const loc = await resolveCurrentLocationQuery();
+        if (!cancelled && loc?.latitude && loc?.longitude) {
+          setBias({ latitude: loc.latitude, longitude: loc.longitude });
+          return;
+        }
+      } catch {
+        /* location is optional */
+      }
+      const recent = await loadRecentSearches();
+      const saved = (recent || []).find((row) => Number.isFinite(row?.latitude) && Number.isFinite(row?.longitude));
+      if (!cancelled && saved) setBias({ latitude: saved.latitude, longitude: saved.longitude });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const openPlace = useCallback(
     async ({ selection, typed }) => {

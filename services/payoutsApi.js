@@ -23,6 +23,10 @@ export async function payoutsSummary() {
   return apiFetch(`/v1/payouts/summary`, { method: 'GET' });
 }
 
+export async function payoutStatement(year, month) {
+  return apiFetch(`/v1/payouts/statements/${year}/${month}`, { method: 'GET' });
+}
+
 export async function payoutDetail(payoutId) {
   return apiFetch(`/v1/payouts/item/${encodeURIComponent(payoutId)}`, { method: 'GET' });
 }

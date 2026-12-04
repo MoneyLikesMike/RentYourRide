@@ -1,4 +1,4 @@
-/** Soft ranking bias only — never a hard region filter. */
+/** Soft ranking bias, plus a hard limit to Canada. */
 export const PLACES_BIAS_RADIUS_METERS = 50_000;
 
 export type PlacesBias = {
@@ -59,7 +59,7 @@ export function parsePlacesBias(
   return null;
 }
 
-/** Places API (New) autocomplete body — worldwide, optional circle bias. */
+/** Places API (New) autocomplete body — Canada only, optional circle bias. */
 export function buildPlacesNewAutocompleteBody(
   input: string,
   query: Record<string, string | string[] | undefined> = {},
@@ -68,6 +68,7 @@ export function buildPlacesNewAutocompleteBody(
   const body: Record<string, unknown> = {
     input: input.trim(),
     languageCode: language,
+    includedRegionCodes: ['ca'],
   };
   const bias = parsePlacesBias(query);
   if (bias) {
@@ -82,8 +83,8 @@ export function buildPlacesNewAutocompleteBody(
 }
 
 /**
- * Legacy Place Autocomplete query params — worldwide (no `components`),
- * optional location+radius bias. Strips any client-supplied region filter.
+ * Legacy Place Autocomplete query params — Canada only (`components=country:ca`),
+ * optional location+radius bias.
  */
 export function buildLegacyAutocompleteQuery(
   input: string,
@@ -92,6 +93,7 @@ export function buildLegacyAutocompleteQuery(
   const out: Record<string, string> = {
     input: input.trim(),
     language: firstString(query, 'language') || 'en',
+    components: 'country:ca',
   };
   const sessiontoken = firstString(query, 'sessiontoken');
   if (sessiontoken) out.sessiontoken = sessiontoken;

@@ -1,4 +1,5 @@
 import { hostNetCentsForPricing } from '../bookings/host-earnings';
+import { ymdInZone } from '../bookings/booking-time';
 
 export type PayoutInterval = 'daily' | 'weekly';
 
@@ -12,10 +13,20 @@ export function payoutScheduleUpdate(interval: PayoutInterval) {
 type DatedEarning = {
   endMs: number;
   hostNetCents: number;
+  timeZone?: string;
 };
 
+function yearMonth(ms: number, zone?: string): { year: number; month: number } {
+  if (zone) {
+    const [year, month] = ymdInZone(ms, zone).split('-').map(Number);
+    return { year, month: month - 1 };
+  }
+  const end = new Date(ms);
+  return { year: end.getFullYear(), month: end.getMonth() };
+}
+
 /** Last six months, current month last. Each month sums trips that ended in it. */
-export function earningsByMonth(rows: DatedEarning[], now = new Date()) {
+export function earningsByMonth(rows: DatedEarning[], now = new Date(), zone?: string) {
   const months: {
     key: string;
     label: string;
@@ -25,8 +36,9 @@ export function earningsByMonth(rows: DatedEarning[], now = new Date()) {
     trips: number;
     current: boolean;
   }[] = [];
+  const anchor = yearMonth(now.getTime(), zone);
   for (let offset = 5; offset >= 0; offset -= 1) {
-    const d = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+    const d = new Date(anchor.year, anchor.month - offset, 1);
     months.push({
       key: `${d.getFullYear()}-${d.getMonth()}`,
       label: d.toLocaleDateString('en-US', { month: 'short' }),
@@ -39,13 +51,46 @@ export function earningsByMonth(rows: DatedEarning[], now = new Date()) {
   }
   for (const row of rows) {
     if (!Number.isFinite(row.endMs) || row.endMs <= 0) continue;
-    const end = new Date(row.endMs);
-    const bucket = months.find((m) => m.year === end.getFullYear() && m.month === end.getMonth());
+    const end = yearMonth(row.endMs, row.timeZone || zone);
+    const bucket = months.find((m) => m.year === end.year && m.month === end.month);
     if (!bucket) continue;
     bucket.amountCents += Math.max(0, Math.round(row.hostNetCents));
     bucket.trips += 1;
   }
   return months;
+}
+
+const STATEMENT_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** Months that have host earnings, newest first. */
+export function statementMonths(
+  rows: DatedEarning[],
+  now = new Date(),
+): { year: number; month: number; label: string; amountCents: number; trips: number }[] {
+  const groups = new Map<string, { year: number; month: number; amountCents: number; trips: number }>();
+  for (const row of rows) {
+    if (!Number.isFinite(row.endMs) || row.hostNetCents <= 0) continue;
+    const end = yearMonth(row.endMs, row.timeZone || 'America/Winnipeg');
+    const key = `${end.year}-${end.month}`;
+    const bucket = groups.get(key) || { year: end.year, month: end.month, amountCents: 0, trips: 0 };
+    bucket.amountCents += Math.round(row.hostNetCents);
+    bucket.trips += 1;
+    groups.set(key, bucket);
+  }
+  return [...groups.values()]
+    .sort((a, b) => b.year - a.year || b.month - a.month)
+    .slice(0, 12)
+    .map((row) => ({
+      year: row.year,
+      month: row.month + 1,
+      label: `${STATEMENT_MONTHS[row.month]} ${row.year}`,
+      amountCents: row.amountCents,
+      trips: row.trips,
+    }));
+}
+
+export function statementYear(now = new Date()): number {
+  return yearMonth(now.getTime(), 'America/Winnipeg').year;
 }
 
 export function hostEarningFromBooking(booking: {

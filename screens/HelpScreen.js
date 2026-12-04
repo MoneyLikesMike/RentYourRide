@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   StyleSheet,
@@ -34,6 +35,7 @@ export default function HelpScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
   const [articles, setArticles] = useState([]);
+  const [articlesReady, setArticlesReady] = useState(false);
   const [liveTrip, setLiveTrip] = useState(null);
 
   useFocusEffect(
@@ -54,6 +56,8 @@ export default function HelpScreen({ navigation }) {
             setArticles([]);
             setLiveTrip(null);
           }
+        } finally {
+          if (!cancelled) setArticlesReady(true);
         }
       })();
       return () => {
@@ -162,7 +166,9 @@ export default function HelpScreen({ navigation }) {
 
         <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
           <Text style={[type.buttonSmall, { color: colors.text }]}>Popular</Text>
-          {filteredPopular.length === 0 ? (
+          {!articlesReady ? (
+            <ActivityIndicator color={palette.teal} style={{ marginVertical: 16 }} />
+          ) : filteredPopular.length === 0 ? (
             messageUsNote
           ) : (
             filteredPopular.map((article, index) => (

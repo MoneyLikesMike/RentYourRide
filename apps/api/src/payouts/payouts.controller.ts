@@ -66,6 +66,15 @@ export class PayoutsController {
     return this.payouts.summary(user.id);
   }
 
+  @Get('statements/:year/:month')
+  async statement(
+    @ReqUser() user: UserEntity,
+    @Param('year') year: string,
+    @Param('month') month: string,
+  ) {
+    return this.payouts.statementFile(user.id, Number(year), Number(month));
+  }
+
   @Get('item/:payoutId')
   async detail(@ReqUser() user: UserEntity, @Param('payoutId') payoutId: string) {
     return this.payouts.payoutDetail(user.id, payoutId);

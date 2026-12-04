@@ -102,6 +102,7 @@ function PlainPlacesRows({
           placeholder={placeholder}
           placeholderTextColor={placeholderTextColor}
           value={text}
+          clearButtonMode="never"
           autoFocus={autoFocus}
           returnKeyType="search"
           onChangeText={(next) => {
@@ -293,6 +294,7 @@ export default function GooglePlacesAutocompleteField({
         }}
         textInputProps={{
           placeholderTextColor,
+          clearButtonMode: 'never',
           autoFocus,
           onChangeText: (text) => onChangeText?.(text),
           onFocus: () => {

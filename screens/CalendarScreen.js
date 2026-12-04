@@ -234,12 +234,9 @@ const CalendarScreen = ({ navigation, route }) => {
       const pickupSlots = usesNewAvailability(listing)
         ? offeredTimes({ listing, date: startDate, kind: 'pickup', blockedRanges: ranges, times: TIME_OPTIONS })
         : [];
-      const returnSlots = usesNewAvailability(listing)
-        ? offeredTimes({ listing, date: endDate, kind: 'return', blockedRanges: ranges, times: TIME_OPTIONS })
-        : [];
       const nextStart = pickupSlots[0] || incoming.startTime || defaultTripStartTime();
       setTripStartTime(nextStart);
-      setTripEndTime(returnSlots[0] || incoming.endTime || defaultTripEndTime(nextStart));
+      setTripEndTime(incoming.endTime || defaultTripEndTime(nextStart));
     } else {
       setSelectionStart(null);
       setSelectionEnd(null);
@@ -743,9 +740,11 @@ const CalendarScreen = ({ navigation, route }) => {
                 })}
               </View>
             ))}
-            <Text style={[bookingStyles.legend, { color: colors.textSecondary }]}>
-              Greyed-out days are already booked.
-            </Text>
+            {route.params?.listingId ? (
+              <Text style={[bookingStyles.legend, { color: colors.textSecondary }]}>
+                Greyed-out days are already booked.
+              </Text>
+            ) : null}
             {timePickerField === 'start' || timePickerField === 'end' ? (
               <View style={[bookingStyles.picker, { backgroundColor: colors.fill }]}>
                 <View style={bookingStyles.pickerHead}>

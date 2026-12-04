@@ -4,6 +4,7 @@ import { BookingsService } from './bookings.service';
 import {
   computeHostEarnings,
   hostNetCentsForPricing,
+  countedHostCents,
   lateCancellationKeep,
   planExtensionHostPayout,
 } from './host-earnings';
@@ -382,5 +383,28 @@ describe('late cancellation keep', () => {
     const keep = lateCancellationKeep({ tripDays: 1, pricePerDay: 100, discountedTripSubtotal: 100 });
     assert.equal(keep.guestCents, 5000);
     assert.equal(keep.hostCents, 3750);
+  });
+});
+
+describe('counted host earnings', () => {
+  it('adds after-trip charges, no-shows, and late cancellations', () => {
+    const completed = countedHostCents({
+      status: 'completed',
+      pricing: { tripDays: 2, pricePerDay: 100, discountedTripSubtotal: 200, serviceFeeRate: 0.25 },
+      lifecycle: { afterTripCharges: { status: 'charged', hostCents: 1500 } },
+    });
+    assert.equal(completed, 15000 + 1500);
+    assert.equal(countedHostCents({
+      status: 'no_show',
+      lifecycle: { noShow: { hostCents: 4875, chargedAt: 1 } },
+    }), 4875);
+    assert.equal(countedHostCents({
+      status: 'cancelled',
+      lifecycle: { lateCancel: { hostCents: 4875 } },
+    }), 4875);
+    assert.equal(countedHostCents({
+      status: 'cancelled',
+      lifecycle: { cancelledBy: 'guest' },
+    }), 0);
   });
 });

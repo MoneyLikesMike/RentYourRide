@@ -1,4 +1,4 @@
-import { getHostNetEarnings, hostAfterTripDollars, hostNoShowEarnings } from './hostBookingEarnings';
+import { getHostNetEarnings, hostAfterTripDollars, hostCancellationEarnings, hostNoShowEarnings } from './hostBookingEarnings';
 import { rideLabel } from './rideLabel';
 import { listingCoverUri } from './listingPhotos';
 import { formatTripRangeShort, rideTimeZone, tripWallDate } from './tripLocalDate';
@@ -200,6 +200,27 @@ export function guestNeedsReview(booking) {
   if (booking?.status !== 'completed') return false;
   if (booking?.guestReviewSubmittedAt) return false;
   return !guestReviewRating(booking);
+}
+
+/** Completed trips, no-shows, and late guest cancellations, including after-trip charges. */
+export function countedHostDollars(booking) {
+  if (isClosedNoShow(booking)) {
+    const saved = Number(booking?.noShow?.hostCents);
+    if (saved > 0) return saved / 100;
+    return hostNoShowEarnings(booking).payout || 0;
+  }
+  const status = String(booking?.status || '').toLowerCase();
+  if (status === 'completed') return hostEarnedDollars(booking) || 0;
+  if (status === 'cancelled') {
+    const saved = Number(booking?.lateCancel?.hostCents);
+    if (saved > 0) return saved / 100;
+    return hostCancellationEarnings(booking).payout || 0;
+  }
+  return 0;
+}
+
+export function countsTowardHostEarnings(booking) {
+  return countedHostDollars(booking) > 0 || String(booking?.status || '').toLowerCase() === 'completed';
 }
 
 export function hostEarnedDollars(booking) {

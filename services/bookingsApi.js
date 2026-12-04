@@ -44,6 +44,13 @@ export async function acceptBooking(id) {
   });
 }
 
+export async function markGuestNoShow(id) {
+  return apiFetch(`/v1/bookings/${encodeURIComponent(id)}/no-show`, {
+    method: 'POST',
+    json: {},
+  });
+}
+
 export async function declineBooking(id, reason) {
   return apiFetch(`/v1/bookings/${encodeURIComponent(id)}/decline`, {
     method: 'POST',

@@ -129,6 +129,47 @@ export function hostNetDollarsForPricing(pricing: PricingLike): number {
   return hostNetCentsForPricing(pricing) / 100;
 }
 
+function afterTripHostCents(lifecycle: Record<string, unknown> | null | undefined): number {
+  const charges = lifecycle?.afterTripCharges as { hostCents?: number; status?: string; items?: { hostCents?: number }[] } | null;
+  if (!charges) return 0;
+  const status = String(charges.status || '');
+  if (status === 'none' || status === 'refunded') return 0;
+  const direct = Number(charges.hostCents);
+  if (Number.isFinite(direct) && direct > 0) return Math.round(direct);
+  const items = Array.isArray(charges.items) ? charges.items : [];
+  return items.reduce((sum, item) => sum + Math.max(0, Math.round(Number(item?.hostCents) || 0)), 0);
+}
+
+/**
+ * Host dollars that count toward "Earned in …", Your rides, and the payouts chart:
+ * a completed trip (plus after-trip charges), a no-show, or a late guest cancellation.
+ */
+export function countedHostCents(booking: {
+  status?: string | null;
+  pricing?: PricingLike;
+  bookingDates?: { start?: number; end?: number } | null;
+  lifecycle?: Record<string, unknown> | null;
+}): number {
+  const status = String(booking.status || '').toLowerCase();
+  const life = (booking.lifecycle ?? {}) as Record<string, unknown>;
+  if (status === 'no_show') {
+    const saved = Number((life.noShow as { hostCents?: number } | undefined)?.hostCents);
+    if (Number.isFinite(saved) && saved > 0) return Math.round(saved);
+    const dates = booking.bookingDates;
+    const span = dates?.end && dates?.start ? Math.round((Number(dates.end) - Number(dates.start)) / 86400000) : 0;
+    return lateCancellationKeep(booking.pricing, span).hostCents;
+  }
+  if (status === 'completed') {
+    return hostNetCentsForPricing(booking.pricing) + afterTripHostCents(life);
+  }
+  if (status === 'cancelled') {
+    const saved = Number((life.lateCancel as { hostCents?: number } | undefined)?.hostCents);
+    if (Number.isFinite(saved) && saved > 0) return Math.round(saved);
+    return 0;
+  }
+  return 0;
+}
+
 /** Fields saved on booking/extension pricing so every client shows the same numbers. */
 export function hostEarningsPricingFields(pricing: PricingLike, opts: HostEarningsOptions = {}) {
   const e = computeHostEarnings(pricing, opts);

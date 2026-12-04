@@ -33,15 +33,9 @@ export function defaultTripStartTime() {
   return timeStringFromMinutes(rounded);
 }
 
+/** The return clock matches pickup so a default range bills the days the guest picked. */
 export function defaultTripEndTime(startTime = defaultTripStartTime()) {
-  const startMins = getTimeToMinutes(startTime);
-  const preferredEnd = getTimeToMinutes('10:30 PM');
-  if (preferredEnd > startMins) return '10:30 PM';
-  const endMins = Math.min(
-    Math.max(Math.ceil((startMins + 8 * 60) / 30) * 30, startMins + 30),
-    23 * 60 + 30,
-  );
-  return timeStringFromMinutes(endMins);
+  return startTime || defaultTripStartTime();
 }
 
 export function startOfDay(date = new Date()) {

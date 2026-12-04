@@ -190,6 +190,13 @@ export class BookingsController {
     return this.bookings.previewAfterTripCharges(user.id, id);
   }
 
+  @Post(':id/no-show')
+  @UseGuards(AuthGuard('jwt'))
+  @ApiBearerAuth()
+  markNoShow(@ReqUser() user: UserEntity, @Param('id') id: string) {
+    return this.bookings.markGuestNoShow(user.id, id);
+  }
+
   @Post(':id/after-trip-charges')
   @UseGuards(AuthGuard('jwt'))
   @ApiBearerAuth()

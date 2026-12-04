@@ -7,7 +7,7 @@ import useTripBooking from '../components/trips/useTripBooking';
 import { fonts, palette, shadow, useThemeColors } from '../constants/theme';
 import { useGuestBookings } from '../context/GuestBookingsContext';
 import { openCrispChat } from '../services/crispChat';
-import { getHostEarningsBreakdown, hostAfterTripDollars, hostAfterTripRows } from '../utils/hostBookingEarnings';
+import { getHostEarningsBreakdown, hostAfterTripDollars, hostAfterTripRows, hostNoShowEarnings } from '../utils/hostBookingEarnings';
 import * as bookingsApi from '../services/bookingsApi';
 import { payoutsAccountStatus } from '../services/payoutsApi';
 import { openBookingChat } from '../utils/openBookingChat';
@@ -201,8 +201,10 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const { bookingId, preview, part } = route.params || {};
   const loaded = useTripBooking(bookingId);
-  const booking = preview ? previewBooking(loaded) : loaded;
-  const { acceptGuestBooking, declineGuestBooking, respondExtension } = useGuestBookings();
+  const [closedOverride, setClosedOverride] = useState(null);
+  const [markingNoShow, setMarkingNoShow] = useState(false);
+  const booking = closedOverride || (preview ? previewBooking(loaded) : loaded);
+  const { acceptGuestBooking, declineGuestBooking, respondExtension, refreshBookingsFromApi } = useGuestBookings();
   const guest = personName(booking, 'guest');
   const ride = modelName(booking) || displayTitle(booking);
   const tripNo = `RYR-${String(booking?.id || '4893').replace(/-/g, '').slice(0, 4).toUpperCase()}`;
@@ -246,6 +248,37 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
 
   const pending = booking.status === 'pending_host';
   const extension = booking.status === 'extension_pending';
+  const startMs = Number(booking.bookingDates?.start);
+  const waitingOnGuest = ['confirmed', 'checkin_pending'].includes(booking.status) && !tripStarted(booking.status);
+  const pickupPassed = waitingOnGuest && Number.isFinite(startMs) && startMs < Date.now();
+  const noShowReady = pickupPassed && Date.now() >= startMs + 60 * 60 * 1000;
+  const pickupClock = booking.bookingDates?.startTime || 'the pickup time';
+  const noShowPay = hostNoShowEarnings(booking).payout;
+  const markNoShow = () => {
+    Alert.alert(
+      'Mark as a no-show?',
+      `${guest} pays one day and you're paid ${cents(noShowPay)}.`,
+      [
+        { text: 'Not now', style: 'cancel' },
+        {
+          text: "Guest didn't show up",
+          style: 'destructive',
+          onPress: async () => {
+            if (markingNoShow) return;
+            setMarkingNoShow(true);
+            try {
+              const row = await bookingsApi.markGuestNoShow(booking.id);
+              if (row?.id) setClosedOverride(row);
+              refreshBookingsFromApi().catch(() => {});
+            } catch (err) {
+              setMarkingNoShow(false);
+              Alert.alert('Could not mark a no-show', err?.message || 'Try again.');
+            }
+          },
+        },
+      ],
+    );
+  };
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -310,7 +343,15 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
             <Text style={[styles.section, { color: colors.text }]}>Handover</Text>
             <Row icon="key-outline" kicker="Pickup" title={handoverMoment(booking, 'start').title} note={handoverMoment(booking, 'start').note} detail={formatAddressLine(booking.pickupAddress) || 'At your pickup spot'} />
             <Row icon="location-outline" kicker="Return" title={handoverMoment(booking, 'end').title} note={handoverMoment(booking, 'end').note} detail={!booking.dropoffAddress || samePlace(booking.dropoffAddress, booking.pickupAddress) ? 'Same spot' : (formatAddressLine(booking.dropoffAddress) || 'Same spot')} />
-            {tripStarted(booking.status) || isPastTrip(booking) || overdue ? null : (
+            {tripStarted(booking.status) || isPastTrip(booking) || overdue ? null : pickupPassed ? (
+              <View style={[styles.note, { backgroundColor: colors.fill }]}>
+                <Text style={[styles.noteText, { color: colors.text }]}>
+                  {noShowReady
+                    ? `${guest} has not checked in.`
+                    : `Waiting for ${guest} · pickup was at ${pickupClock}`}
+                </Text>
+              </View>
+            ) : (
               <View style={[styles.note, { backgroundColor: colors.fill }]}>
                 <Text style={[styles.noteText, { color: colors.text }]}>{`On the day, you and ${guest} do check-in together: photos, agreement, keys. It takes about 5 minutes.`}</Text>
               </View>
@@ -361,7 +402,10 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
           {booking.status === 'checkout_pending' ? (
             <Button label="Inspect the return" onPress={() => navigation.navigate('HostReturnInspectionScreen', { bookingId: booking.id })} />
           ) : null}
-          {!pending && !extension && !overdue && ['confirmed', 'checkin_pending'].includes(booking.status) ? (
+          {noShowReady ? (
+            <Button label={markingNoShow ? 'Marking…' : "Guest didn't show up"} onPress={markNoShow} />
+          ) : null}
+          {!pending && !extension && !overdue && !noShowReady && ['confirmed', 'checkin_pending'].includes(booking.status) ? (
             <Button label="Start check-in" onPress={() => navigation.navigate('HostCheckInScreen', { bookingId: booking.id })} />
           ) : null}
           {!pending && !extension && !overdue && !(booking.hostCheckInPhotos || []).length && ['active', 'extended', 'extension_declined'].includes(booking.status) ? (
@@ -393,7 +437,7 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
           {(() => {
             const hostBlocked =
               tripStarted(booking.status) || Boolean(booking.hostTransferId);
-            if (pending || overdue) return null;
+            if (pending || overdue || pickupPassed) return null;
             if (hostBlocked) {
               return (
                 <Pressable

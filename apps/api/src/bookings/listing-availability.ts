@@ -59,6 +59,8 @@ export type OccupiedTrip = {
   startMs: number;
   endMs: number;
   guestFirstName?: string;
+  startTime?: string;
+  endTime?: string;
 };
 
 export type RangeIso = { start: string; end: string };
@@ -382,6 +384,8 @@ export type CalendarTrip = {
   end: string;
   startMs: number;
   endMs: number;
+  startTime?: string;
+  endTime?: string;
   role: 'pickup' | 'return' | 'middle';
 };
 
@@ -423,6 +427,8 @@ export function calendarMonth(input: {
         end,
         startMs: trip.startMs,
         endMs: trip.endMs,
+        startTime: trip.startTime || '',
+        endTime: trip.endTime || '',
         role,
       });
     }
