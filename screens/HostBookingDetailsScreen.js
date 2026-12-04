@@ -433,7 +433,7 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
                   id: part ? `week-${booking.id}-${part.week}` : String(booking.id || ''),
                   amount: slice ? slice.earned : youEarn,
                   label,
-                  status: 'pending',
+                  status: 'balance',
                   guest,
                   endedAt: part?.blockEnd || booking.bookingDates?.end,
                   sentAt: part?.sentAt || booking.hostTransferredAt,

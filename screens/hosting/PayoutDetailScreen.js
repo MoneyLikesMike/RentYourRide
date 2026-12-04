@@ -75,7 +75,9 @@ export default function PayoutDetailScreen({ navigation, route }) {
     ? 'In your bank'
     : detail?.status === 'failed'
       ? 'Returned'
-      : 'On the way';
+      : detail?.status === 'balance'
+        ? 'Sent to your balance'
+        : 'On the way';
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>

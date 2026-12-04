@@ -372,7 +372,7 @@ export class PayoutsService {
     const failed = latest?.status === 'failed' ? latest : null;
     const weekParts = await this.sentWeekParts(userId);
     const listed = [...payouts, ...weekParts].sort((a, b) => Date.parse(String(b.date)) - Date.parse(String(a.date)));
-    const paidThisYear = listed
+    const paidThisYear = payouts
       .filter((payout) => payout.status === 'paid' && new Date(String(payout.date)).getFullYear() === year)
       .reduce((sum, payout) => sum + Number(payout.amount || 0), 0);
     const due = [
@@ -552,7 +552,7 @@ export class PayoutsService {
           amount: (part.amountCents || 0) / 100,
           currency: 'cad',
           bankLast4: null,
-          status: 'paid',
+          status: 'balance',
           failureMessage: null,
           label: `Week ${part.week} of ${part.weeks}`,
         });

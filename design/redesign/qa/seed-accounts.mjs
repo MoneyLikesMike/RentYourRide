@@ -188,12 +188,8 @@ async function main() {
     });
   }
 
-  for (const row of list) {
-    if (!row.qaLetter) continue;
-    await api(`/v1/dev/qa/bookings/${row.id}`, { method: 'DELETE', token: guest.token });
-    delete byLetter[row.qaLetter];
-    process.stdout.write(`removed ${row.qaLetter}\n`);
-  }
+  // Keep the existing lettered bookings and move them into place.
+  // Deleting trips after they have sent a host transfer leaves orphaned test money in Stripe.
 
   const letters = 'abcdefghijklmno'.split('');
   for (let i = 0; i < letters.length; i += 1) {

@@ -25,9 +25,24 @@ function dayLabel(iso) {
   return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
-function pillFor(status) {
-  if (status === 'paid') return { label: 'In your bank', icon: 'checkmark', tone: 'ok' };
-  if (status === 'failed') return { label: 'Returned', icon: 'warning', tone: 'bad' };
+function pillFor(payout, requirementsDue) {
+  if (payout?.status === 'balance') {
+    return {
+      label: requirementsDue
+        ? 'Sent to your balance · held until you finish setup'
+        : 'Sent to your balance',
+      icon: 'wallet',
+      tone: 'wait',
+    };
+  }
+  if (payout?.status === 'paid') {
+    return {
+      label: `In your bank${payout?.arrivalDate ? ` · ${dayLabel(payout.arrivalDate)}` : ''}`,
+      icon: 'checkmark',
+      tone: 'ok',
+    };
+  }
+  if (payout?.status === 'failed') return { label: 'Returned', icon: 'warning', tone: 'bad' };
   return { label: 'On the way', icon: 'time', tone: 'wait' };
 }
 
@@ -95,11 +110,12 @@ export default function PayoutsHomeScreen({ navigation }) {
   const requirementsDue = typeof summary.requirementsDue === 'boolean'
     ? summary.requirementsDue
     : setupRows.some((row) => row.done === false);
+  const stripeBalance = (Number(summary.pendingAmount) || 0) + (Number(summary.availableAmount) || 0);
   const waiting = requirementsDue;
   if (summary.hasAccount === false) {
     return <PayoutEmptyStateScreen navigation={navigation} />;
   }
-  const heroAmount = failed ? failed.amount : waiting ? bookWaiting : (summary.availableAmount || summary.pendingAmount);
+  const heroAmount = failed ? failed.amount : waiting ? stripeBalance : (summary.availableAmount || summary.pendingAmount);
   const next = payouts.find((row) => row.status === 'pending' || row.status === 'in_transit');
   const doneCount = setupRows.filter((row) => row.done).length;
 
@@ -152,7 +168,7 @@ export default function PayoutsHomeScreen({ navigation }) {
             {failed
               ? 'Returned. It stays safe here until your new account is added.'
               : waiting
-                ? 'Held until you finish setup'
+                ? `${money(stripeBalance)} is in your Stripe balance and waits here until setup is done.`
                 : summary.bank
                   ? `Arrives ${dayLabel(next?.arrivalDate) || 'soon'} · ${summary.bank.name} ending ${summary.bank.last4}`
                   : 'Add a bank account to get paid.'}
@@ -237,7 +253,7 @@ export default function PayoutsHomeScreen({ navigation }) {
               </Text>
             </View>
           ) : payouts.slice(0, 6).map((payout) => {
-            const pill = pillFor(payout.status);
+            const pill = pillFor(payout, requirementsDue);
             return (
               <Pressable
                 key={payout.id}
