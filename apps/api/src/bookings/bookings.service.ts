@@ -580,6 +580,12 @@ export class BookingsService {
       if (holdForLicence) {
         lifecycle = { awaitingVerificationSince: Date.now() };
       } else if (providedPiId) {
+        const existingByPi = await manager.findOne(BookingEntity, {
+          where: { stripePaymentIntentId: providedPiId },
+        });
+        if (existingByPi) {
+          return { kind: 'existing' as const, dto: presentBooking(existingByPi, guestId) };
+        }
         // Apple Pay / client-confirmed PI (full amount already captured).
         stripePaymentIntentId = await this.assertSucceededPaymentIntent(
           providedPiId,
@@ -862,9 +868,23 @@ export class BookingsService {
     b: BookingEntity,
     preview: CancelRefundPreview,
     cancelledBy: 'guest' | 'host',
-  ): Promise<{ stripeRefundId: string | null; chargeId: string | null }> {
+  ): Promise<{
+    stripeRefundId: string | null;
+    chargeId: string | null;
+    chargeFailed?: boolean;
+    chargeError?: string;
+  }> {
     const life = (b.lifecycle ?? {}) as TripPayoutLife;
+    const lateNeedsCharge = preview.kind === 'late' && preview.keptGuestCents >= 50;
     if (!b.stripePaymentIntentId || !this.payments.isConfigured()) {
+      if (lateNeedsCharge) {
+        return {
+          stripeRefundId: null,
+          chargeId: null,
+          chargeFailed: true,
+          chargeError: b.stripePaymentIntentId ? 'payments_not_configured' : 'no_payment_intent',
+        };
+      }
       return { stripeRefundId: null, chargeId: life.stripeChargeId || null };
     }
     const description = formatTripOutcomeStripeDescription({
@@ -889,38 +909,64 @@ export class BookingsService {
 
     // Late guest cancel: keep guestCents, refund the rest (or partial-capture the keep).
     const keepCents = preview.keptGuestCents;
-    const pi = await this.payments.retrievePaymentIntent(b.stripePaymentIntentId);
-    let chargeId = life.stripeChargeId || null;
-    let stripeRefundId: string | null = null;
+    try {
+      const pi = await this.payments.retrievePaymentIntent(b.stripePaymentIntentId);
+      let chargeId = life.stripeChargeId || null;
+      let stripeRefundId: string | null = null;
 
-    if (pi.status === 'requires_capture') {
-      if (keepCents < 50) {
-        await this.payments.refundBookingPayment(b.stripePaymentIntentId, description);
-      } else {
-        const captured = await this.payments.capturePayment(
-          b.stripePaymentIntentId,
-          keepCents,
-          description,
-        );
-        chargeId = captured.chargeId || chargeId;
+      if (pi.status === 'requires_capture') {
+        if (keepCents < 50) {
+          await this.payments.refundBookingPayment(b.stripePaymentIntentId, description);
+        } else {
+          const captured = await this.payments.capturePayment(
+            b.stripePaymentIntentId,
+            keepCents,
+            description,
+          );
+          chargeId = captured.chargeId || chargeId;
+        }
+      } else if (pi.status === 'succeeded') {
+        const received = pi.amount_received || 0;
+        const toRefund = Math.max(0, received - keepCents);
+        if (toRefund > 0) {
+          const refund = await this.payments.refundBookingPayment(
+            b.stripePaymentIntentId,
+            description,
+            toRefund,
+          );
+          stripeRefundId = refund.refundId;
+        }
+        chargeId =
+          (typeof pi.latest_charge === 'string' ? pi.latest_charge : pi.latest_charge?.id) ||
+          chargeId;
+      } else if (lateNeedsCharge) {
+        return {
+          stripeRefundId: null,
+          chargeId: null,
+          chargeFailed: true,
+          chargeError: `payment_intent_${pi.status}`,
+        };
       }
-    } else if (pi.status === 'succeeded') {
-      const received = pi.amount_received || 0;
-      const toRefund = Math.max(0, received - keepCents);
-      if (toRefund > 0) {
-        const refund = await this.payments.refundBookingPayment(
-          b.stripePaymentIntentId,
-          description,
-          toRefund,
-        );
-        stripeRefundId = refund.refundId;
+
+      if (lateNeedsCharge && !chargeId) {
+        return {
+          stripeRefundId,
+          chargeId: null,
+          chargeFailed: true,
+          chargeError: 'capture_missing_charge',
+        };
       }
-      chargeId =
-        (typeof pi.latest_charge === 'string' ? pi.latest_charge : pi.latest_charge?.id) ||
-        chargeId;
+      return { stripeRefundId, chargeId };
+    } catch (err) {
+      if (!lateNeedsCharge) throw err;
+      const declined = (err as { cardDeclined?: boolean })?.cardDeclined === true;
+      return {
+        stripeRefundId: null,
+        chargeId: null,
+        chargeFailed: true,
+        chargeError: declined ? 'card_declined' : (err instanceof Error ? err.message : 'charge_failed'),
+      };
     }
-
-    return { stripeRefundId, chargeId };
   }
 
   async cancel(userId: string, id: string, cancelReason?: string) {
@@ -959,6 +1005,7 @@ export class BookingsService {
       ...(settled.chargeId ? { stripeChargeId: settled.chargeId } : {}),
     };
     if (preview.kind === 'late') {
+      const chargeFailed = Boolean(settled.chargeFailed) || (preview.keptGuestCents >= 50 && !settled.chargeId);
       life.lateCancel = {
         guestCents: preview.keptGuestCents,
         hostCents: preview.hostCents,
@@ -966,13 +1013,25 @@ export class BookingsService {
         deliveryCents: preview.deliveryCents,
         keptBaseCents: preview.keptBaseCents,
         days: preview.days,
-        refundCents: preview.refundCents,
+        refundCents: chargeFailed ? 0 : preview.refundCents,
         chargedAt: now,
         stripeChargeId: settled.chargeId,
         paymentIntentId: b.stripePaymentIntentId,
+        status: chargeFailed ? 'declined' : 'charged',
+        declineAttempts: chargeFailed ? 1 : 0,
+        nextRetryAt: chargeFailed ? now + 24 * 60 * 60 * 1000 : null,
+        chargeError: chargeFailed ? (settled.chargeError || 'charge_failed') : null,
       };
-      if (preview.refundCents > 0 || preview.keptGuestCents === 0) {
+      if (!chargeFailed && (preview.refundCents > 0 || preview.keptGuestCents === 0)) {
         life.paymentRefundedAt = now;
+      }
+      if (chargeFailed) {
+        this.notifications.afterTripCharges(b.id, preview.keptGuestCents, true);
+        await this.messaging.postBookingSystemMessage(
+          b.id,
+          'Late-cancellation keep could not be charged. The guest needs to update their card; we will retry.',
+          { event: 'late_cancel_charge_declined', amountCents: preview.keptGuestCents },
+        );
       }
     } else if (preview.kind !== 'during_trip') {
       life.paymentRefundedAt = now;
@@ -988,7 +1047,7 @@ export class BookingsService {
       });
     }
 
-    if (preview.kind === 'late' && preview.hostCents > 0) {
+    if (preview.kind === 'late' && preview.hostCents > 0 && settled.chargeId) {
       try {
         await this.transferHostPayoutIfNeeded(b);
       } catch (err) {
@@ -2250,6 +2309,24 @@ export class BookingsService {
       if (closed) return closed;
     }
     const { booking, facts } = await this.chargeContext(hostId, bookingId);
+    if (booking.stripePaymentIntentId) {
+      const siblings = await this.bookingsRepo.find({
+        where: { stripePaymentIntentId: booking.stripePaymentIntentId },
+      });
+      const olderOwner = siblings
+        .filter((row) => row.id !== booking.id)
+        .sort((a, b) => {
+          const aKey = a.idempotencyKey ? 0 : 1;
+          const bKey = b.idempotencyKey ? 0 : 1;
+          if (aKey !== bKey) return aKey - bKey;
+          return String(a.createdAt) < String(b.createdAt) ? -1 : 1;
+        })[0];
+      if (olderOwner) {
+        throw new BadRequestException(
+          'This trip charge already belongs to another booking. Use that trip for after-trip charges.',
+        );
+      }
+    }
     const existing = (booking.lifecycle?.afterTripCharges || null) as { status?: string } | null;
     const already = existing?.status === 'none'
       || existing?.status === 'charged'
@@ -2471,6 +2548,96 @@ export class BookingsService {
       tried += 1;
       await this.collectAfterTripCharge(booking, charges as never, true);
       await this.bookingsRepo.save(booking);
+    }
+    return tried;
+  }
+
+  /** Retry a late-cancellation keep that failed silently or was declined. */
+  async retryDeclinedLateCancelCharges(): Promise<number> {
+    const rows = await this.bookingsRepo
+      .createQueryBuilder('booking')
+      .where(`booking.status = :status`, { status: 'cancelled' })
+      .andWhere(`booking.lifecycle->'lateCancel'->>'status' = :lateStatus`, { lateStatus: 'declined' })
+      .getMany();
+    let tried = 0;
+    for (const booking of rows) {
+      const late = (booking.lifecycle?.lateCancel || null) as {
+        nextRetryAt?: number;
+        declineAttempts?: number;
+        guestCents?: number;
+        hostCents?: number;
+        feeCents?: number;
+        deliveryCents?: number;
+        keptBaseCents?: number;
+        days?: number;
+        paymentIntentId?: string | null;
+      } | null;
+      if (!late || Number(late.nextRetryAt) > Date.now()) continue;
+      const guestCents = Math.round(Number(late.guestCents) || 0);
+      if (guestCents < 50) continue;
+      tried += 1;
+      const attempts = Math.max(1, Math.round(Number(late.declineAttempts) || 1)) + 1;
+      try {
+        const { charged } = await this.chargeWithBookingCardOrDefault({
+          booking,
+          amountCents: guestCents,
+          description: 'Late cancellation',
+          purpose: 'late_cancel',
+        });
+        booking.lifecycle = {
+          ...(booking.lifecycle ?? {}),
+          lateCancel: {
+            ...late,
+            status: 'charged',
+            chargedAt: Date.now(),
+            stripeChargeId: charged.chargeId,
+            paymentIntentId: charged.paymentIntentId || late.paymentIntentId || booking.stripePaymentIntentId,
+            declineAttempts: attempts - 1,
+            nextRetryAt: null,
+            chargeError: null,
+          },
+          ...(charged.chargeId ? { stripeChargeId: charged.chargeId } : {}),
+        };
+        await this.bookingsRepo.save(booking);
+        if (Math.round(Number(late.hostCents) || 0) > 0) {
+          try {
+            await this.transferHostPayoutIfNeeded(booking);
+          } catch (err) {
+            this.log.warn(
+              `Late-cancel host transfer pending after retry: ${err instanceof Error ? err.message : 'failed'}`,
+            );
+          }
+        }
+        this.notifications.afterTripCharges(booking.id, guestCents, false);
+      } catch (err) {
+        const declined = (err as { cardDeclined?: boolean })?.cardDeclined === true;
+        if (!declined) {
+          this.log.warn(
+            `Late-cancel retry failed for ${booking.id}: ${err instanceof Error ? err.message : 'failed'}`,
+          );
+        }
+        const giveUp = attempts >= 4;
+        booking.lifecycle = {
+          ...(booking.lifecycle ?? {}),
+          lateCancel: {
+            ...late,
+            status: giveUp ? 'support' : 'declined',
+            declineAttempts: attempts,
+            nextRetryAt: giveUp ? null : Date.now() + 24 * 60 * 60 * 1000,
+            supportFlaggedAt: giveUp ? Date.now() : null,
+            chargeError: declined ? 'card_declined' : (err instanceof Error ? err.message : 'charge_failed'),
+          },
+        };
+        await this.bookingsRepo.save(booking);
+        this.notifications.afterTripCharges(booking.id, guestCents, true);
+        if (giveUp) {
+          await this.messaging.postBookingSystemMessage(
+            booking.id,
+            'Late-cancellation keep was declined 3 days in a row. Support has been flagged.',
+            { event: 'late_cancel_charge_support' },
+          );
+        }
+      }
     }
     return tried;
   }

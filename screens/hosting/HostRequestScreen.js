@@ -12,6 +12,7 @@ import { useGuestBookings } from '../../context/GuestBookingsContext';
 import { acceptBooking, declineBooking, getBooking, listBookings } from '../../services/bookingsApi';
 import { hostEarnLines } from '../../utils/hostEarnLines';
 import { calendarFit, extraRows, guestStats, hostQuote, verifiedChips } from '../../utils/hostTripCopy';
+import { formatAddressLine } from '../../utils/formatAddress';
 import { tripWallMoment } from '../../utils/tripLocalDate';
 import { formatReplyLeft, replyRemainingMs } from '../../utils/tripsList';
 const REASONS = [
@@ -128,8 +129,8 @@ export default function HostRequestScreen({ navigation, route }) {
           </Text>
           <Text style={[styles.body, { color: colors.textSecondary }]}>
             {booking.deliveryEnabled
-              ? `Delivered to ${booking.dropoffAddress || 'the guest'}`
-              : (booking.pickupAddress || booking.listingSnapshot?.pickupAddress || 'Pickup at your ride')}
+              ? `Delivered to ${formatAddressLine(booking.dropoffAddress) || 'the guest'}`
+              : (formatAddressLine(booking.pickupAddress || booking.listingSnapshot?.pickupAddress) || 'Pickup at your ride')}
           </Text>
           <Text style={[styles.rowLabel, { color: colors.text }]}>Return</Text>
           <Text style={[styles.body, { color: colors.text }]}>

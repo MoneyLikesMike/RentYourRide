@@ -133,6 +133,14 @@ export default function ClosedTrip({ booking, navigation, viewer = 'guest' }) {
   const tripNo = `RYR-${String(booking.id || '').replace(/-/g, '').slice(0, 4).toUpperCase()}`;
   const declined = String(booking.status || '').toLowerCase() === 'declined';
   const late = booking.lateCancel && viewer === 'guest' ? booking.lateCancel : null;
+  const lateChargeFailed = Boolean(
+    late
+    && (
+      String(late.status || '') === 'declined'
+      || String(late.status || '') === 'support'
+      || (Number(late.guestCents) > 0 && !late.stripeChargeId && !late.paymentIntentId)
+    ),
+  );
   const kept = late ? Number(late.guestCents) / 100 : 0;
   const refunded = late ? Number(late.refundCents) / 100 : 0;
   const noShow = isClosedNoShow(booking);
@@ -257,7 +265,9 @@ export default function ClosedTrip({ booking, navigation, viewer = 'guest' }) {
             </Text>
             {late ? (
               <Text style={[styles.detail, { color: colors.textSecondary }]}>
-                {`You cancelled less than 24 h before pickup, so 1 day (${kept % 1 === 0 ? `$${kept}` : cents(kept)}) was kept.`}
+                {lateChargeFailed
+                  ? `You cancelled less than 24 h before pickup, so 1 day (${kept % 1 === 0 ? `$${kept}` : cents(kept)}) should have been kept, but we couldn't charge your card.`
+                  : `You cancelled less than 24 h before pickup, so 1 day (${kept % 1 === 0 ? `$${kept}` : cents(kept)}) was kept.`}
               </Text>
             ) : null}
             {viewer === 'guest' && noShow ? (
@@ -321,12 +331,33 @@ export default function ClosedTrip({ booking, navigation, viewer = 'guest' }) {
                 ) : null}
                 <View style={styles.money}>
                   <Text style={[styles.rowTitle, { color: colors.text, flex: 1 }]}>
-                    {noShow ? noShowChargeLine(booking, zone, last4 ? cardName : '') : declined ? 'Not charged' : late ? `Refunded to ${last4 ? `${(brand || 'Card').charAt(0).toUpperCase()}${(brand || 'card').slice(1)} ${last4}` : 'your card'}` : 'Refund'}
+                    {noShow
+                      ? noShowChargeLine(booking, zone, last4 ? cardName : '')
+                      : declined
+                        ? 'Not charged'
+                        : lateChargeFailed
+                          ? 'Payment failed — update your card'
+                          : late
+                            ? `Refunded to ${last4 ? `${(brand || 'Card').charAt(0).toUpperCase()}${(brand || 'card').slice(1)} ${last4}` : 'your card'}`
+                            : 'Refund'}
                   </Text>
                   <Text style={[styles.rowTitle, { color: colors.text }]}>
-                    {noShow ? cents(Number(booking.noShow?.guestCents) / 100) : declined ? '$0.00' : late ? `−${moneyLabel(refunded)}` : `−${cents(total)}`}
+                    {noShow
+                      ? cents(Number(booking.noShow?.guestCents) / 100)
+                      : declined
+                        ? '$0.00'
+                        : lateChargeFailed
+                          ? 'Not paid'
+                          : late
+                            ? `−${moneyLabel(refunded)}`
+                            : `−${cents(total)}`}
                   </Text>
                 </View>
+                {lateChargeFailed ? (
+                  <View style={{ gap: 8, marginTop: 8 }}>
+                    <Button label="Change card" variant="secondary" onPress={() => navigation.navigate('PaymentInformationScreen')} />
+                  </View>
+                ) : null}
                 {declined || noShow || late || !last4 ? null : (
                   <Text style={[styles.detail, { color: colors.textSecondary, marginTop: -6 }]}>
                     {cardName}

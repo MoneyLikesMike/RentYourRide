@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
@@ -26,6 +27,10 @@ export type BookingStatus =
   | 'no_show';
 
 @Entity('bookings')
+@Index('bookings_stripe_payment_intent_id_uidx', ['stripePaymentIntentId'], {
+  unique: true,
+  where: '"stripe_payment_intent_id" IS NOT NULL',
+})
 export class BookingEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;

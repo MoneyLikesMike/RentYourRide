@@ -115,11 +115,12 @@ describe('redactListingSnapshotForViewer', () => {
     );
   });
 
-  it('hides the street from a guest until the booking is confirmed', () => {
-    assert.equal(guestSeesTripAddress('pending_host'), false);
-    assert.equal(guestSeesTripAddress('awaiting_verification'), false);
+  it('shows the street on a waiting request and after the host confirms', () => {
+    assert.equal(guestSeesTripAddress('pending_host'), true);
+    assert.equal(guestSeesTripAddress('awaiting_verification'), true);
     assert.equal(guestSeesTripAddress('confirmed'), true);
-    const hidden = redactTripAddressForGuest(
+    assert.equal(guestSeesTripAddress('declined'), false);
+    const waiting = redactTripAddressForGuest(
       {
         pickupAddress: '136 Market Ave, Winnipeg, MB',
         dropoffAddress: '10 Portage Ave, Winnipeg, MB',
@@ -128,10 +129,9 @@ describe('redactListingSnapshotForViewer', () => {
       'pending_host',
       false,
     );
-    assert.equal(hidden.pickupAddress, undefined);
-    assert.equal(hidden.dropoffAddress, undefined);
-    assert.equal(hidden.listingSnapshot.pickupAddress, undefined);
-    assert.equal(hidden.listingSnapshot.title, 'Ride');
+    assert.equal(waiting.pickupAddress, '136 Market Ave, Winnipeg, MB');
+    assert.equal(waiting.dropoffAddress, '10 Portage Ave, Winnipeg, MB');
+    assert.equal(waiting.listingSnapshot.pickupAddress, '136 Market Ave, Winnipeg, MB');
     const shown = redactTripAddressForGuest(
       {
         pickupAddress: '136 Market Ave, Winnipeg, MB',

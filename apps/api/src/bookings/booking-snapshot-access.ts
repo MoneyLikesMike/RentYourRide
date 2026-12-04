@@ -19,8 +19,14 @@ const HOST_CONTACT_STATUSES: ReadonlySet<BookingStatus> = new Set([
   'completed',
 ]);
 
-/** Exact pickup / delivery address. Guests receive it only after the host has confirmed. */
+/**
+ * Exact pickup / delivery address for the guest who already requested the trip.
+ * Waiting requests need the street so the guest can plan pickup; public listing
+ * search still only shows the approximate area.
+ */
 const TRIP_ADDRESS_STATUSES: ReadonlySet<BookingStatus> = new Set([
+  'awaiting_verification',
+  'pending_host',
   'confirmed',
   'checkin_pending',
   'active',

@@ -14,6 +14,8 @@ export class AfterTripChargeScheduler {
     try {
       const tried = await this.bookings.retryDeclinedAfterTripCharges();
       if (tried) this.log.log(`Retried ${tried} declined after-trip charge(s)`);
+      const late = await this.bookings.retryDeclinedLateCancelCharges();
+      if (late) this.log.log(`Retried ${late} declined late-cancel charge(s)`);
       const payouts = await this.bookings.retryPendingAfterTripPayouts();
       if (payouts) this.log.log(`Retried ${payouts} pending after-trip payout(s)`);
       const trips = await this.bookings.retryPendingTripPayouts();

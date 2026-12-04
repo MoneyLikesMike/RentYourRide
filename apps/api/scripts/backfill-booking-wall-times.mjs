@@ -1,3 +1,20 @@
+/**
+ * One-time backfill: recompute booking start/end instants from saved wall times
+ * with current tz data.
+ *
+ * Recomputes:
+ *   - booking_dates.start / booking_dates.end
+ *   - reply_deadline + lifecycle.hostReplyDeadline (pending_host)
+ *   - lifecycle.hostPayoutParts[].blockStart / blockEnd (weekly due windows)
+ *
+ * Not stored as columns (live from start/end after this backfill):
+ *   - free-cancellation deadline (start − 24h)
+ *   - check-in window open (start − 1h)
+ *
+ * Usage:
+ *   node apps/api/scripts/backfill-booking-wall-times.mjs --env-file /tmp/nest-api.env --dry-run
+ *   node apps/api/scripts/backfill-booking-wall-times.mjs --env-file /tmp/nest-api.env --apply
+ */
 import fs from 'node:fs';
 import process from 'node:process';
 import { Client } from 'pg';
