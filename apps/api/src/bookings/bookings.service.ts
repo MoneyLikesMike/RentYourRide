@@ -79,6 +79,7 @@ import {
   planExtensionHostPayout,
 } from './host-earnings';
 import { UsersService } from '../users/users.service';
+import { maxTravelCreditFromPlatformFee } from '../users/referral-credits';
 
 export { getTripBillingDays } from './trip-billing-days';
 
@@ -302,6 +303,11 @@ export class BookingsService {
       tripFee,
       grandTotal,
       ...hostEarnings,
+      travelCreditCap: maxTravelCreditFromPlatformFee({
+        subtotal,
+        tripFee,
+        hostReceiveTotal: hostEarnings.hostReceiveTotal,
+      }),
       kmIncludedLabel: input.extraUnlimitedKm
         ? 'Unlimited kms'
         : `${Math.round(kmPerDayNumber * tripDays)} km`,
@@ -857,6 +863,7 @@ export class BookingsService {
           paymentRefundedAt: Date.now(),
         };
         await this.bookingsRepo.save(booking);
+        await this.usersService.refundTravelCreditForCancelledBooking(booking);
         await this.messaging.postBookingSystemMessage(
           booking.id,
           'This request expired before the host replied.',
@@ -914,6 +921,7 @@ export class BookingsService {
     if (trimmed) b.declineReason = trimmed;
     b.lifecycle = { ...(b.lifecycle ?? {}), declinedAt: Date.now(), paymentRefundedAt: Date.now() };
     await this.bookingsRepo.save(b);
+    await this.usersService.refundTravelCreditForCancelledBooking(b);
     await this.messaging.postBookingSystemMessage(
       b.id,
       'The host declined this trip request.',
@@ -954,6 +962,7 @@ export class BookingsService {
         cancelReason: 'license_declined',
       };
       await this.bookingsRepo.save(row);
+      await this.usersService.refundTravelCreditForCancelledBooking(row);
       this.notifications.savedRequestCancelled(row.id, 'licence');
     }
   }
@@ -1007,6 +1016,7 @@ export class BookingsService {
       fresh.status = 'cancelled';
       fresh.lifecycle = { ...lifecycle, cancelledAt: Date.now(), cancelReason: 'payment_failed' };
       await this.bookingsRepo.save(fresh);
+      await this.usersService.refundTravelCreditForCancelledBooking(fresh);
       this.notifications.savedRequestCancelled(fresh.id, 'payment');
       this.log.warn(
         `Saved request payment failed id=${fresh.id}`,
@@ -2131,7 +2141,8 @@ export class BookingsService {
 
   /**
    * Prefer the card on the booking; if missing or charge fails, try the guest's
-   * real Stripe default and notify them.
+   * real Stripe default (only when it is a different card) and notify them.
+   * Never charge the same card twice.
    */
   private async chargeWithBookingCardOrDefault(opts: {
     booking: BookingEntity;
@@ -2143,6 +2154,7 @@ export class BookingsService {
       throw new BadRequestException('A saved card is required to charge the guest');
     }
     const primary = this.paymentMethodIdFromBooking(opts.booking);
+    const idempotencyKey = `${opts.booking.id}_${opts.purpose}`;
     const tryCharge = (paymentMethodId: string) =>
       this.payments.chargeOffSession({
         guestUserId: opts.booking.guestUserId,
@@ -2150,18 +2162,16 @@ export class BookingsService {
         amountCents: opts.amountCents,
         description: opts.description,
         metadata: { bookingId: opts.booking.id, purpose: opts.purpose },
+        idempotencyKey,
       });
 
+    let primaryError: unknown = null;
     if (primary) {
       try {
         return { charged: await tryCharge(primary), usedFallback: false, paymentMethodId: primary };
       } catch (err) {
-        const declined = (err as { cardDeclined?: boolean })?.cardDeclined === true;
-        if (!declined) {
-          /* card missing/detached — fall through to default */
-        } else {
-          /* declined — still try default once */
-        }
+        primaryError = err;
+        /* fall through to a different default card when available */
       }
     }
 
@@ -2170,10 +2180,7 @@ export class BookingsService {
       ? await this.payments.defaultCardId(guest.stripeCustomerId)
       : null;
     if (!fallback || fallback === primary) {
-      if (primary) {
-        // Re-throw by charging primary again so callers keep decline handling.
-        return { charged: await tryCharge(primary), usedFallback: false, paymentMethodId: primary };
-      }
+      if (primaryError) throw primaryError;
       throw new BadRequestException('A saved card is required to charge the guest');
     }
     const charged = await tryCharge(fallback);

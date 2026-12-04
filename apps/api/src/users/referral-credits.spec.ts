@@ -7,6 +7,7 @@ import {
   computeTravelCreditApplication,
   evaluateApplyReferral,
   firstTripCompletedReferrerAward,
+  maxTravelCreditFromPlatformFee,
   tripSubtotalForCredit,
 } from './referral-credits';
 
@@ -81,14 +82,17 @@ describe('checkout travel credit', () => {
     subtotal: 120,
     tripFee: 12,
     grandTotal: 132,
+    // Host keeps 75% of daily rate; large fee leaves room for $25 credit.
+    hostReceiveTotal: 90,
   };
 
-  it('applies credit to trip subtotal only and reduces grand total', () => {
-    const { applied, pricingPatch } = computeTravelCreditApplication({
+  it('applies credit within the platform-fee cap and reduces grand total', () => {
+    const { applied, pricingPatch, travelCreditCap } = computeTravelCreditApplication({
       creditsBalance: 25,
       pricing,
       useTravelCredit: true,
     });
+    assert.equal(travelCreditCap, 42);
     assert.equal(applied, 25);
     assert.equal(pricingPatch.travelCreditApplied, 25);
     assert.equal(pricingPatch.grandTotal, 107);
@@ -107,5 +111,25 @@ describe('checkout travel credit', () => {
       creditsToApply: 10,
     });
     assert.equal(applied, 10);
+  });
+
+  it('caps credit so guest charge stays ≥ host transfer (1-day $58 + $25 credit)', () => {
+    // pricePerDay $58 → host 75% = $43.50; guest total $58 + $5.80 fee = $63.80
+    const dayTrip = {
+      subtotal: 58,
+      tripFee: 5.8,
+      grandTotal: 63.8,
+      hostReceiveTotal: 43.5,
+    };
+    assert.equal(maxTravelCreditFromPlatformFee(dayTrip), 20.3);
+    const { applied, pricingPatch } = computeTravelCreditApplication({
+      creditsBalance: 25,
+      pricing: dayTrip,
+      useTravelCredit: true,
+    });
+    assert.equal(applied, 20.3);
+    assert.equal(pricingPatch.grandTotal, 43.5);
+    // Charge (grandTotal cents) must cover host transfer cents.
+    assert.ok(Math.round(Number(pricingPatch.grandTotal) * 100) >= Math.round(43.5 * 100));
   });
 });

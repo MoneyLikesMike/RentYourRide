@@ -222,6 +222,8 @@ export class UsersService {
     bookingId?: string | null;
     friendUserId?: string | null;
     manager?: EntityManager;
+    /** When set (e.g. after pessimistic_write), skip a second user load. */
+    lockedUser?: UserEntity;
     notifyEarned?: { amountDollars: number; reason: string };
   }): Promise<void> {
     const amount = roundMoney(opts.amountDollars);
@@ -230,10 +232,16 @@ export class UsersService {
     const ledger = opts.manager
       ? opts.manager.getRepository(CreditLedgerEntity)
       : this.creditLedger;
-    const user = await users.findOne({ where: { id: opts.userId } });
+    const user =
+      opts.lockedUser ?? (await users.findOne({ where: { id: opts.userId } }));
     if (!user) throw new NotFoundException('User not found');
     const next = roundMoney(parseCreditsBalance(user.creditsBalance) + amount);
-    user.creditsBalance = String(next);
+    if (next < -1e-9) {
+      throw new BadRequestException(
+        'Not enough travel credit for this trip. Refresh checkout and try again.',
+      );
+    }
+    user.creditsBalance = String(Math.max(0, next));
     await users.save(user);
     await ledger.save(
       ledger.create({
@@ -306,8 +314,7 @@ export class UsersService {
       useTravelCredit,
       creditsToApply,
     });
-    if (applied <= 0) return pricing;
-    return { ...pricing, ...pricingPatch };
+    return { ...pricing, ...pricingPatch, ...(applied > 0 ? {} : { travelCreditApplied: 0 }) };
   }
 
   async deductTravelCreditForBooking(
@@ -318,12 +325,25 @@ export class UsersService {
   ): Promise<void> {
     const applied = Number(pricing.travelCreditApplied ?? 0);
     if (!Number.isFinite(applied) || applied <= 0) return;
+    const users = manager.getRepository(UserEntity);
+    const locked = await users.findOne({
+      where: { id: guestId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!locked) throw new NotFoundException('User not found');
+    const balance = parseCreditsBalance(locked.creditsBalance);
+    if (balance + 1e-9 < applied) {
+      throw new BadRequestException(
+        'Not enough travel credit for this trip. Refresh checkout and try again.',
+      );
+    }
     await this.creditAdjustment({
       userId: guestId,
       amountDollars: -applied,
       reason: CREDIT_REASON.CHECKOUT_APPLIED,
       bookingId,
       manager,
+      lockedUser: locked,
     });
   }
 

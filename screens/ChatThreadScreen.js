@@ -78,7 +78,7 @@ function BackIcon() {
     <Svg width={22 * scale} height={22 * scale} viewBox="0 0 48 48" fill="none">
       <Path
         d="M31 8L17 24L31 40"
-        stroke={COLORS.MANGO_TWO}
+        stroke="#3AAFA9"
         strokeWidth={4}
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -298,6 +298,17 @@ export default function ChatThreadScreen({ navigation, route }) {
     );
   }, [savedReplies]);
   const quickReplies = useMemo(() => {
+    const active = new Set([
+      'pending_host',
+      'confirmed',
+      'checkin_pending',
+      'active',
+      'checkout_pending',
+      'extended',
+      'extension_pending',
+      'extension_declined',
+    ]);
+    if (!active.has(bookingStatus)) return [];
     if (viewerRole === 'host') {
       if (bookingStatus === 'pending_host') {
         return ['Thanks for your interest!', 'Happy to host you.'];
@@ -783,6 +794,21 @@ export default function ChatThreadScreen({ navigation, route }) {
         >
           <BackIcon />
         </TouchableOpacity>
+        {conversation?.counterpart?.avatarUrl ? (
+          <Image
+            source={{ uri: resolveMediaUrl(conversation.counterpart.avatarUrl) }}
+            style={styles.headerAvatar}
+          />
+        ) : (
+          <View style={[styles.headerAvatar, styles.headerAvatarFallback]}>
+            <Text style={styles.headerAvatarInitial}>
+              {String(counterpartName || '?')
+                .trim()
+                .slice(0, 1)
+                .toUpperCase()}
+            </Text>
+          </View>
+        )}
         <View style={styles.headerBody}>
           <TouchableOpacity
             onPress={openCounterpartProfile}
@@ -793,18 +819,10 @@ export default function ChatThreadScreen({ navigation, route }) {
               {counterpartName}
             </Text>
           </TouchableOpacity>
-          {listing?.listingTitle ? (
-            <TouchableOpacity
-              onPress={() => void openListing()}
-              activeOpacity={0.85}
-              accessibilityRole="link"
-              accessibilityLabel={`Open listing ${listing.listingTitle}`}
-            >
-              <Text style={styles.headerSubtitle} numberOfLines={1}>
-                {listing.listingTitle}
-              </Text>
-            </TouchableOpacity>
-          ) : null}
+          <Text style={styles.headerSubtitle} numberOfLines={1}>
+            {viewerRole === 'guest' ? 'Host' : 'Guest'}
+            {listing?.listingTitle ? ` · ${listing.listingTitle}` : ''}
+          </Text>
         </View>
         <TouchableOpacity
           onPress={() => setOptionsOpen(true)}

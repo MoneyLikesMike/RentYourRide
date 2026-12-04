@@ -181,7 +181,39 @@ export function fillAutoPlaceholders(
   }).replace(/\s{2,}/g, ' ').trim();
 }
 
-/** Local 6 PM the calendar day before pickup (using booking start ms as UTC local stand-in if no tz). */
+/** Format a trip instant in the listing timezone for auto-message placeholders. */
+export function formatTripClockInZone(ms: number, timeZone?: string): string {
+  if (!Number.isFinite(ms) || ms <= 0) return '';
+  const tz = timeZone || 'America/Winnipeg';
+  try {
+    return new Date(ms).toLocaleTimeString('en-US', {
+      timeZone: tz,
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  } catch {
+    return new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  }
+}
+
+/** True when a booking should be considered by the auto-message scheduler window. */
+export function bookingInAutoMessageWindow(opts: {
+  nowMs: number;
+  startMs: number;
+  endMs: number;
+  checkoutMs?: number | null;
+  windowMs?: number;
+}): boolean {
+  const windowMs = opts.windowMs ?? 2 * 24 * 60 * 60 * 1000;
+  const { nowMs, startMs, endMs } = opts;
+  if (Number.isFinite(startMs) && startMs >= nowMs && startMs <= nowMs + windowMs) return true;
+  if (Number.isFinite(endMs) && endMs >= nowMs - windowMs && endMs <= nowMs + windowMs) return true;
+  const checkout = Number(opts.checkoutMs);
+  if (Number.isFinite(checkout) && checkout >= nowMs - windowMs && checkout <= nowMs) return true;
+  return false;
+}
+
+/** Local 6 PM the calendar day before pickup (listing timezone). */
 export function dayBeforePickupSendMs(pickupMs: number, timeZone?: string): number {
   if (!Number.isFinite(pickupMs) || pickupMs <= 0) return 0;
   try {
@@ -256,9 +288,25 @@ export function afterCheckoutSendMs(checkoutMs: number): number {
 
 const TRIP_ENDED_FOR_BLOCK = new Set(['completed', 'cancelled', 'declined', 'no_show']);
 
+const QUICK_REPLY_STATUSES = new Set([
+  'pending_host',
+  'confirmed',
+  'checkin_pending',
+  'active',
+  'checkout_pending',
+  'extended',
+  'extension_pending',
+  'extension_declined',
+]);
+
 export function canBlockCounterpart(booking: BookingLite | null | undefined): boolean {
   if (!booking) return false;
   return TRIP_ENDED_FOR_BLOCK.has(booking.status);
+}
+
+/** Quick replies only while the trip is upcoming or active — not after it ends. */
+export function showQuickReplies(status: string | null | undefined): boolean {
+  return !!status && QUICK_REPLY_STATUSES.has(status);
 }
 
 /** Snippet around the first case-insensitive match for search results. */

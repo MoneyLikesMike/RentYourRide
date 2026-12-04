@@ -80,16 +80,19 @@ export default function ChatOptionsSheet({
           destructive
           onPress={onReport}
         />
-        {canBlock ? (
-          <Option
-            colors={colors}
-            icon="hand-left-outline"
-            label={`Block ${name.split(' ')[0] || 'this person'}`}
-            sub="Only after your trip ends. You won't be able to book each other again."
-            destructive
-            onPress={onBlock}
-          />
-        ) : null}
+        <Option
+          colors={colors}
+          icon="hand-left-outline"
+          label={`Block ${name.split(' ')[0] || 'this person'}`}
+          sub={
+            canBlock
+              ? "You won't be able to book each other again."
+              : 'Only after your trip ends. You won’t be able to book each other again.'
+          }
+          destructive
+          disabled={!canBlock}
+          onPress={canBlock ? onBlock : undefined}
+        />
 
         <Text style={[styles.privacy, { color: colors.textTertiary }]}>
           {name.split(' ')[0] || 'They'} isn't told if you mute or archive.
@@ -102,13 +105,15 @@ export default function ChatOptionsSheet({
   );
 }
 
-function Option({ colors, icon, label, sub, onPress, destructive }) {
+function Option({ colors, icon, label, sub, onPress, destructive, disabled }) {
   return (
     <Pressable
-      onPress={onPress}
+      onPress={disabled ? undefined : onPress}
+      disabled={disabled}
       style={[
         styles.option,
         destructive && { backgroundColor: colors.errorTint },
+        disabled && { opacity: 0.45 },
       ]}
     >
       <Ionicons

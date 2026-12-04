@@ -11,6 +11,9 @@ import {
   fillAutoPlaceholders,
   beforeReturnSendMs,
   afterCheckoutSendMs,
+  formatTripClockInZone,
+  bookingInAutoMessageWindow,
+  dayBeforePickupSendMs,
 } from './messaging-rules';
 
 describe('messaging-rules', () => {
@@ -112,5 +115,26 @@ describe('messaging-rules', () => {
     const ret = Date.UTC(2026, 11, 6, 18);
     assert.equal(beforeReturnSendMs(ret), ret - 2 * 60 * 60 * 1000);
     assert.equal(afterCheckoutSendMs(ret), ret + 60 * 60 * 1000);
+  });
+
+  it('formats pickup/return clocks in the listing timezone', () => {
+    // 2026-12-06 18:00 America/Winnipeg = 2026-12-07 00:00 UTC (CST UTC-6)
+    const ms = Date.UTC(2026, 11, 7, 0, 0, 0);
+    assert.match(formatTripClockInZone(ms, 'America/Winnipeg'), /6:00\s*PM/i);
+    const due = dayBeforePickupSendMs(ms, 'America/Winnipeg');
+    assert.ok(due > 0 && due < ms);
+    const now = Date.UTC(2026, 11, 5, 12);
+    assert.equal(
+      bookingInAutoMessageWindow({ nowMs: now, startMs: now + 86400000, endMs: now + 2 * 86400000 }),
+      true,
+    );
+    assert.equal(
+      bookingInAutoMessageWindow({
+        nowMs: now,
+        startMs: now + 10 * 86400000,
+        endMs: now + 12 * 86400000,
+      }),
+      false,
+    );
   });
 });

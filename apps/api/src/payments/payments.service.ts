@@ -473,6 +473,7 @@ export class PaymentsService {
     amountCents: number;
     description: string;
     metadata?: Record<string, string>;
+    idempotencyKey?: string;
   }): Promise<BookingPaymentResult> {
     if (!this.stripe) {
       throw new BadRequestException('Stripe is not configured');
@@ -482,21 +483,28 @@ export class PaymentsService {
       throw new BadRequestException('Invalid extension amount');
     }
     const { customerId } = await this.ensureStripeCustomer(opts.guestUserId);
-    const pi = await this.stripe.paymentIntents.create({
-      amount: amountCents,
-      currency: 'cad',
-      customer: customerId,
-      payment_method: opts.paymentMethodId,
-      capture_method: 'manual',
-      confirm: true,
-      off_session: true,
-      description: opts.description,
-      metadata: {
-        guestId: opts.guestUserId,
-        purpose: 'extension_hold',
-        ...(opts.metadata || {}),
+    const bookingId = opts.metadata?.bookingId;
+    const idempotencyKey =
+      opts.idempotencyKey ||
+      (bookingId ? `${bookingId}_extension_hold` : undefined);
+    const pi = await this.stripe.paymentIntents.create(
+      {
+        amount: amountCents,
+        currency: 'cad',
+        customer: customerId,
+        payment_method: opts.paymentMethodId,
+        capture_method: 'manual',
+        confirm: true,
+        off_session: true,
+        description: opts.description,
+        metadata: {
+          guestId: opts.guestUserId,
+          purpose: 'extension_hold',
+          ...(opts.metadata || {}),
+        },
       },
-    });
+      idempotencyKey ? { idempotencyKey } : undefined,
+    );
     if (pi.status !== 'requires_capture' && pi.status !== 'succeeded') {
       this.log.error(`Extension hold unexpected status=${pi.status} pi=${pi.id}`);
       throw new BadRequestException('Could not hold the card for this extension');
@@ -756,6 +764,7 @@ export class PaymentsService {
     amountCents: number;
     description: string;
     metadata?: Record<string, string>;
+    idempotencyKey?: string;
   }): Promise<BookingPaymentResult> {
     if (!this.stripe) throw new BadRequestException('Stripe is not configured');
     const amountCents = Math.round(Number(opts.amountCents));
@@ -763,17 +772,25 @@ export class PaymentsService {
       throw new BadRequestException('Invalid charge amount');
     }
     const { customerId } = await this.ensureStripeCustomer(opts.guestUserId);
+    const bookingId = opts.metadata?.bookingId;
+    const purpose = opts.metadata?.purpose || 'off_session';
+    const idempotencyKey =
+      opts.idempotencyKey ||
+      (bookingId ? `${bookingId}_${purpose}` : undefined);
     try {
-      const pi = await this.stripe.paymentIntents.create({
-        amount: amountCents,
-        currency: 'cad',
-        customer: customerId,
-        payment_method: opts.paymentMethodId,
-        confirm: true,
-        off_session: true,
-        description: opts.description,
-        metadata: { guestId: opts.guestUserId, ...(opts.metadata || {}) },
-      });
+      const pi = await this.stripe.paymentIntents.create(
+        {
+          amount: amountCents,
+          currency: 'cad',
+          customer: customerId,
+          payment_method: opts.paymentMethodId,
+          confirm: true,
+          off_session: true,
+          description: opts.description,
+          metadata: { guestId: opts.guestUserId, ...(opts.metadata || {}) },
+        },
+        idempotencyKey ? { idempotencyKey } : undefined,
+      );
       if (pi.status !== 'succeeded') {
         throw new BadRequestException('Could not charge the saved card');
       }

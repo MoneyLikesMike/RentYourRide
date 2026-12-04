@@ -68,6 +68,20 @@ export function tripSubtotalForCredit(pricing: Record<string, unknown>): number 
   return roundMoney(Math.max(0, discounted + extras));
 }
 
+/**
+ * Guest pays grand total (subtotal + trip fee). Host transfer uses source_transaction
+ * so the charge must stay ≥ the host payout. Credit can only come out of RYR's cut:
+ * guestTotal − hostReceive.
+ */
+export function maxTravelCreditFromPlatformFee(pricing: Record<string, unknown>): number {
+  const tripFee = Number(pricing.tripFee ?? 0);
+  const subtotal = tripSubtotalForCredit(pricing);
+  const guestTotal = roundMoney(subtotal + (Number.isFinite(tripFee) ? Math.max(0, tripFee) : 0));
+  const hostReceive = Number(pricing.hostReceiveTotal ?? 0);
+  const host = Number.isFinite(hostReceive) ? Math.max(0, hostReceive) : 0;
+  return roundMoney(Math.max(0, guestTotal - host));
+}
+
 export function computeTravelCreditApplication(opts: {
   creditsBalance: number;
   pricing: Record<string, unknown>;
@@ -75,28 +89,40 @@ export function computeTravelCreditApplication(opts: {
   creditsToApply?: number;
 }): {
   applied: number;
+  travelCreditCap: number;
   pricingPatch: Record<string, unknown>;
 } {
   const tripFee = Number(opts.pricing.tripFee ?? 0);
   const subtotal = tripSubtotalForCredit(opts.pricing);
+  const travelCreditCap = maxTravelCreditFromPlatformFee(opts.pricing);
   const wantsCredit =
     opts.useTravelCredit === true || (opts.creditsToApply != null && opts.creditsToApply > 0);
-  if (!wantsCredit || subtotal <= 0 || opts.creditsBalance <= 0) {
-    return { applied: 0, pricingPatch: {} };
+  if (!wantsCredit || subtotal <= 0 || opts.creditsBalance <= 0 || travelCreditCap <= 0) {
+    return {
+      applied: 0,
+      travelCreditCap,
+      pricingPatch: { travelCreditCap },
+    };
   }
   const requested =
     opts.creditsToApply != null && opts.creditsToApply > 0
-      ? Math.min(opts.creditsToApply, opts.creditsBalance, subtotal)
-      : Math.min(opts.creditsBalance, subtotal);
+      ? Math.min(opts.creditsToApply, opts.creditsBalance, travelCreditCap)
+      : Math.min(opts.creditsBalance, travelCreditCap);
   const applied = roundMoney(Math.max(0, requested));
   if (applied <= 0) {
-    return { applied: 0, pricingPatch: {} };
+    return {
+      applied: 0,
+      travelCreditCap,
+      pricingPatch: { travelCreditCap },
+    };
   }
   const grandTotal = roundMoney(Math.max(0, subtotal - applied + tripFee));
   return {
     applied,
+    travelCreditCap,
     pricingPatch: {
       travelCreditApplied: applied,
+      travelCreditCap,
       grandTotal,
     },
   };

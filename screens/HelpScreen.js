@@ -77,9 +77,17 @@ export default function HelpScreen({ navigation }) {
     navigation.navigate('HelpTopicScreen', { topic });
   };
 
+  const messageUsNote = (
+    <Text style={[type.body, { color: colors.textSecondary }]}>
+      Nothing here yet — use Message us below and we'll help.
+    </Text>
+  );
+
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <ScreenHeader onBack={() => navigation.goBack()} />
+      <View style={{ backgroundColor: colors.surface }}>
+        <ScreenHeader onBack={() => navigation.goBack()} />
+      </View>
       <ScrollView
         contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 24 }]}
         keyboardShouldPersistTaps="handled"
@@ -155,7 +163,7 @@ export default function HelpScreen({ navigation }) {
         <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
           <Text style={[type.buttonSmall, { color: colors.text }]}>Popular</Text>
           {filteredPopular.length === 0 ? (
-            <Text style={[type.body, { color: colors.textSecondary }]}>No articles match your search.</Text>
+            messageUsNote
           ) : (
             filteredPopular.map((article, index) => (
               <Pressable

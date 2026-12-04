@@ -57,7 +57,7 @@ const CARD_FIELD_STYLE = {
   placeholderColor: '#545454',
   borderColor: '#A3A3A3',
   borderWidth: 1,
-  borderRadius: 5,
+  borderRadius: 12,
   fontSize: 13,
 };
 
@@ -77,7 +77,7 @@ function AddCardForm({ navigation, route, saveCard }) {
     isReady &&
     (!existing || existing.id?.startsWith('pm_'));
 
-  const [country, setCountry] = useState('US');
+  const [country, setCountry] = useState('CA');
   const [showDropdown, setShowDropdown] = useState(false);
   const [cardholder, setCardholder] = useState('');
   const [cardNumber, setCardNumber] = useState('');
@@ -93,14 +93,14 @@ function AddCardForm({ navigation, route, saveCard }) {
     if (!existing) return;
     setCardholder(existing.cardholderName || '');
     setExpDate(existing.expDate || '');
-    setCountry(existing.country || 'US');
+    setCountry(existing.country || 'CA');
     setAddress(existing.address || '');
     setZip(existing.zip || '');
     setCardNumber('');
   }, [existing]);
 
-  const zipLabel = country === 'US' ? 'ZIP CODE' : 'POSTAL CODE';
-  const zipPlaceholder = country === 'US' ? 'Zip Code' : 'Postal Code';
+  const zipLabel = country === 'US' ? 'Zip code' : 'Postal code';
+  const zipPlaceholder = country === 'US' ? 'Zip code' : 'Postal code';
 
   const handleBillingAddressSelected = useCallback(({ selection }) => {
     const street =
@@ -270,11 +270,11 @@ function AddCardForm({ navigation, route, saveCard }) {
       <View style={styles.headerRow}>
         <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
           <Svg width={23} height={23} viewBox="0 0 48 48" fill="none">
-            <Path d="M31 8L17 24L31 40" stroke={COLORS.MANGO_TWO} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+            <Path d="M31 8L17 24L31 40" stroke="#3AAFA9" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
           </Svg>
         </TouchableOpacity>
         <View style={styles.headerTextFlexWrapper}>
-          <Text style={styles.headerText}>{existing ? 'EDIT CARD' : 'ADD CARD'}</Text>
+          <Text style={styles.headerText}>{existing ? 'Edit card' : 'Add card'}</Text>
         </View>
         <View style={styles.headerRightSpacer} />
       </View>
@@ -294,7 +294,7 @@ function AddCardForm({ navigation, route, saveCard }) {
         Use the same name as on your verified driver&apos;s license.
       </Text>
 
-      <Text style={styles.inputHeader}>CARD NUMBER</Text>
+      <Text style={styles.inputHeader}>Card number</Text>
       {existing && !useStripeCard ? (
         <View style={[styles.inputBox, styles.maskedCardBox]}>
           <Text style={styles.maskedCardText}>XXXX - {existing.last4}</Text>
@@ -354,7 +354,7 @@ function AddCardForm({ navigation, route, saveCard }) {
       {!useStripeCard ? (
         <View style={styles.rowInputs}>
           <View style={{ width: 180 * scale, marginRight: 8 * scale }}>
-            <Text style={styles.inputHeaderSmall}>EXP. DATE</Text>
+            <Text style={styles.inputHeaderSmall}>Exp. date</Text>
             <View style={styles.inputBoxExpDate}>
               <TextInput
                 style={styles.input}
@@ -386,7 +386,7 @@ function AddCardForm({ navigation, route, saveCard }) {
         </View>
       ) : null}
 
-      <Text style={styles.inputHeader}>ADDRESS</Text>
+      <Text style={styles.inputHeader}>Address</Text>
       <View style={styles.addressSection}>
         <GooglePlacesAutocompleteField
           key={existing?.id || 'new-card-address'}
@@ -401,7 +401,7 @@ function AddCardForm({ navigation, route, saveCard }) {
       </View>
 
       <View style={styles.countrySection}>
-        <Text style={styles.inputHeader}>COUNTRY</Text>
+        <Text style={styles.inputHeader}>Country</Text>
         <TouchableOpacity
           style={styles.inputBox}
           onPress={() => setShowDropdown(!showDropdown)}

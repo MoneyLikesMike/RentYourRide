@@ -17,6 +17,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { PinpointService } from '../notifications/pinpoint.service';
 import { SupportService } from '../support/support.service';
 import { usersBlockedEitherWay } from './messaging-block';
+import { listingTimeZone } from '../bookings/booking-time';
 import {
   AutoMessageKind,
   BookingLite,
@@ -30,6 +31,7 @@ import {
   dateRangeLabel,
   dayBeforePickupSendMs,
   fillAutoPlaceholders,
+  formatTripClockInZone,
   inboxSortKey,
   isArchivedForUser,
   isOffPlatformText,
@@ -828,7 +830,8 @@ export class MessagingService {
 
   async assertUsersNotBlocked(hostUserId: string, guestUserId: string): Promise<void> {
     if (await usersBlockedEitherWay(this.blockRepo, hostUserId, guestUserId)) {
-      throw new BadRequestException('Messaging is blocked between you and this person.');
+      // Never mention blocking to the guest — looks like a normal availability miss.
+      throw new BadRequestException("This ride isn't available for your dates");
     }
   }
 
@@ -1031,9 +1034,10 @@ export class MessagingService {
       const dates = booking.bookingDates as { start?: number; end?: number };
       const startMs = Number(dates?.start);
       const endMs = Number(dates?.end);
+      const tz = listingTimeZone(booking.listing || (booking.listingSnapshot as any));
       if (kind !== 'booked') {
         let due = 0;
-        if (kind === 'day_before') due = dayBeforePickupSendMs(startMs);
+        if (kind === 'day_before') due = dayBeforePickupSendMs(startMs, tz);
         else if (kind === 'before_return') due = beforeReturnSendMs(endMs);
         else if (kind === 'after_checkout') {
           const life = (booking.lifecycle || {}) as Record<string, unknown>;
@@ -1067,8 +1071,8 @@ export class MessagingService {
         guest: booking.guest?.firstName || 'there',
         car,
         address: booking.pickupAddress || '',
-        pickup_time: startMs ? new Date(startMs).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '',
-        return_time: endMs ? new Date(endMs).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '',
+        pickup_time: formatTripClockInZone(startMs, tz),
+        return_time: formatTripClockInZone(endMs, tz),
         check_in_instructions:
           typeof snap.checkInInstructions === 'string' ? snap.checkInInstructions : '',
       };
@@ -1090,9 +1094,15 @@ export class MessagingService {
   }
 
   async runScheduledAutoMessages(): Promise<void> {
-    const active = await this.bookingsRepo.find({
-      where: {
-        status: In([
+    const now = Date.now();
+    const windowMs = 2 * 24 * 60 * 60 * 1000;
+    const upcomingEnd = now + windowMs;
+    const recentStart = now - windowMs;
+    // Only trips starting soon or ending/checking out recently — not every booking.
+    const active = await this.bookingsRepo
+      .createQueryBuilder('b')
+      .where('b.status IN (:...statuses)', {
+        statuses: [
           'confirmed',
           'checkin_pending',
           'active',
@@ -1101,9 +1111,20 @@ export class MessagingService {
           'extension_pending',
           'extension_declined',
           'completed',
-        ]),
-      },
-    });
+        ],
+      })
+      .andWhere(
+        `(
+          ((b.booking_dates->>'start')::bigint BETWEEN :now AND :upcomingEnd)
+          OR ((b.booking_dates->>'end')::bigint BETWEEN :recentStart AND :upcomingEnd)
+          OR (
+            NULLIF(b.lifecycle->>'guestCheckedOutAt', '') IS NOT NULL
+            AND (b.lifecycle->>'guestCheckedOutAt')::bigint BETWEEN :recentStart AND :now
+          )
+        )`,
+        { now, upcomingEnd, recentStart },
+      )
+      .getMany();
     for (const b of active) {
       await this.trySendAutoMessage(b.id, 'day_before');
       await this.trySendAutoMessage(b.id, 'before_return');

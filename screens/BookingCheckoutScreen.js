@@ -14,6 +14,7 @@ import {
   Animated,
   Linking,
   Platform,
+  Switch,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -48,7 +49,11 @@ import GooglePlacesAutocompleteField from '../components/GooglePlacesAutocomplet
 import { getCurrentCoordinates } from '../utils/currentLocation';
 import { reverseGeocode } from '../services/geocodeApi';
 import { MAP_PROVIDER } from '../utils/mapProvider';
-import { getUseTravelCreditAtCheckout } from '../constants/travelCreditPrefs';
+import {
+  getUseTravelCreditAtCheckout,
+  setUseTravelCreditAtCheckout,
+} from '../constants/travelCreditPrefs';
+import { getReferralsSummary } from '../services/referralsApi';
 import { isApplePayConfigured } from '../constants/stripe';
 import { useApplePayCheckout } from '../hooks/useApplePayCheckout';
 import { ensureIdentityVerified, registerVerifySheet } from '../utils/verificationGates';
@@ -372,6 +377,8 @@ export default function BookingCheckoutScreen({ navigation, route }) {
   const { isAuthenticated, isReady } = useAuth();
   const { supported: applePaySupported, payForBooking, savePaymentMethod } = useApplePayCheckout();
   const [quotePricing, setQuotePricing] = useState(null);
+  const [useTravelCredit, setUseTravelCredit] = useState(true);
+  const [creditBalance, setCreditBalance] = useState(0);
   const [selectedMethodId, setSelectedMethodId] = useState(null);
   const [paymentPickerVisible, setPaymentPickerVisible] = useState(false);
   const [verifyVisible, setVerifyVisible] = useState(false);
@@ -470,6 +477,26 @@ export default function BookingCheckoutScreen({ navigation, route }) {
       });
     }, [cardMethods])
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [pref, summary] = await Promise.all([
+          getUseTravelCreditAtCheckout(),
+          getReferralsSummary().catch(() => null),
+        ]);
+        if (cancelled) return;
+        setUseTravelCredit(pref === true);
+        setCreditBalance(Number(summary?.creditsBalance || 0));
+      } catch {
+        if (!cancelled) setCreditBalance(0);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [checkoutSessionKey]);
 
   const selectedPaymentMethod = useMemo(() => {
     if (applePayMethod) return applePayMethod;
@@ -778,10 +805,20 @@ export default function BookingCheckoutScreen({ navigation, route }) {
         };
         let saved;
         try {
-          const useTravelCredit = await getUseTravelCreditAtCheckout();
+          const cap = Number(quotePricing?.travelCreditCap ?? 0);
+          const applyCredits = useTravelCredit
+            ? Math.max(
+                0,
+                Math.min(
+                  creditBalance,
+                  Number.isFinite(cap) && cap > 0 ? cap : creditBalance,
+                ),
+              )
+            : 0;
           saved = await addGuestBooking({
             ...bookingPayload,
             useTravelCredit: useTravelCredit === true,
+            ...(applyCredits > 0 ? { creditsToApply: applyCredits } : {}),
           });
         } catch (e) {
           if (
@@ -889,6 +926,9 @@ export default function BookingCheckoutScreen({ navigation, route }) {
       selectedDeliveryFee,
       unlimitedKmFee,
       weeklyDiscountPct,
+      useTravelCredit,
+      creditBalance,
+      quotePricing,
     ],
   );
 
@@ -1034,6 +1074,17 @@ export default function BookingCheckoutScreen({ navigation, route }) {
   if (extraPrepaidClean) priceLines.push({ key: 'clean', label: 'Prepaid cleaning', amount: formatMoney(prepaidCleanFee) });
   if (selectedDeliveryFee > 0) priceLines.push({ key: 'delivery', label: 'Delivery', amount: formatMoney(selectedDeliveryFee) });
   priceLines.push({ key: 'fee', label: 'Trip fee', amount: formatMoney(effectiveTripFee) });
+  const travelCreditCap = Number(quotePricing?.travelCreditCap ?? 0);
+  const applicableCredit = Math.max(
+    0,
+    Math.min(
+      creditBalance,
+      Number.isFinite(travelCreditCap) && travelCreditCap > 0 ? travelCreditCap : creditBalance,
+    ),
+  );
+  const creditAppliedPreview =
+    useTravelCredit && applicableCredit > 0 ? applicableCredit : 0;
+  const displayGrandTotal = Math.max(0, effectiveGrandTotal - creditAppliedPreview);
   const kmTotalLabel = extraUnlimitedKm
     ? 'Unlimited'
     : `${(kmPerDayNumber * effectiveTripDays).toLocaleString('en-CA')} km`;
@@ -1291,10 +1342,37 @@ export default function BookingCheckoutScreen({ navigation, route }) {
           {priceLines.map((line) => (
             <PriceLine key={line.key} label={line.label} amount={line.amount} emphasis={line.emphasis} />
           ))}
+          {creditBalance > 0 ? (
+            <>
+              <View style={[styles.summaryRule, { backgroundColor: colors.separator }]} />
+              <View style={styles.totalRow}>
+                <View style={{ flex: 1, paddingRight: 12 }}>
+                  <Text style={[styles.totalLabel, { color: colors.text }]}>
+                    Travel credit{creditAppliedPreview > 0 ? ` −${formatMoney(creditAppliedPreview)}` : ''}
+                  </Text>
+                  {travelCreditCap > 0 && travelCreditCap < creditBalance ? (
+                    <Text style={{ color: colors.textSecondary, fontFamily: fonts.regular, fontSize: 12, marginTop: 2 }}>
+                      {`Up to ${formatMoney(travelCreditCap)} of your credit can be used on this trip`}
+                    </Text>
+                  ) : null}
+                </View>
+                <Switch
+                  value={useTravelCredit}
+                  onValueChange={(on) => {
+                    setUseTravelCredit(on);
+                    void setUseTravelCreditAtCheckout(on);
+                  }}
+                  trackColor={{ true: colors.primary, false: colors.separator }}
+                />
+              </View>
+            </>
+          ) : null}
           <View style={[styles.summaryRule, { backgroundColor: colors.separator }]} />
           <View style={styles.totalRow}>
             <Text style={[styles.totalLabel, { color: colors.text }]}>Total (CAD)</Text>
-            <Text style={[styles.totalLabel, { color: colors.text }]}>{formatMoney(effectiveGrandTotal)}</Text>
+            <Text style={[styles.totalLabel, { color: colors.text }]}>
+              {formatMoney(creditAppliedPreview > 0 ? displayGrandTotal : effectiveGrandTotal)}
+            </Text>
           </View>
           <View style={[styles.summaryRule, { backgroundColor: colors.separator }]} />
           <View style={styles.kmRow}>
