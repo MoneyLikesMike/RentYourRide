@@ -136,16 +136,16 @@ cat > "$PARAMS" <<REMOTE
     "tar -xzf /tmp/nest-api-deploy.tgz -C /tmp/nest-extract",
     "cp -a /tmp/nest-extract/. \$APP_DIR/",
     "chown -R ec2-user:ec2-user \$APP_DIR",
-    "cd \$APP_DIR && sudo -u ec2-user bash -lc 'source /home/ec2-user/.nvm/nvm.sh && nvm install $NODE_RUNTIME_VERSION >/home/ec2-user/tmp/nvm-install.log 2>&1 && nvm use $NODE_RUNTIME_VERSION >/home/ec2-user/tmp/nvm-use.log 2>&1 && npm ci --omit=dev'",
+    "cd \$APP_DIR && sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm install \"\$NODE_RUNTIME_VERSION\" >/home/ec2-user/tmp/nvm-install.log 2>&1 && nvm use \"\$NODE_RUNTIME_VERSION\" >/home/ec2-user/tmp/nvm-use.log 2>&1 && npm ci --omit=dev'",
     "pm2 kill 2>/dev/null || true",
     "chown -R ec2-user:ec2-user /home/ec2-user/.pm2 2>/dev/null || true",
-    "sudo -u ec2-user bash -lc 'source /home/ec2-user/.nvm/nvm.sh && nvm install $NODE_RUNTIME_VERSION >/home/ec2-user/tmp/nvm-install.log 2>&1 && nvm use $NODE_RUNTIME_VERSION >/home/ec2-user/tmp/nvm-use.log 2>&1 && cd /home/ec2-user/rentyourride-nest-api && pm2 delete ryr-nest-api 2>/dev/null || true'",
-    "sudo -u ec2-user bash -lc 'source /home/ec2-user/.nvm/nvm.sh && nvm install $NODE_RUNTIME_VERSION >/home/ec2-user/tmp/nvm-install.log 2>&1 && nvm use $NODE_RUNTIME_VERSION >/home/ec2-user/tmp/nvm-use.log 2>&1 && cd /home/ec2-user/rentyourride-nest-api && pm2 start dist/main.js --name ryr-nest-api'",
-    "sudo -u ec2-user bash -lc 'source /home/ec2-user/.nvm/nvm.sh && nvm install $NODE_RUNTIME_VERSION >/home/ec2-user/tmp/nvm-install.log 2>&1 && nvm use $NODE_RUNTIME_VERSION >/home/ec2-user/tmp/nvm-use.log 2>&1 && pm2 save'",
+    "sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm use \"\$NODE_RUNTIME_VERSION\" >/dev/null && cd /home/ec2-user/rentyourride-nest-api && pm2 delete ryr-nest-api 2>/dev/null || true'",
+    "sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm use \"\$NODE_RUNTIME_VERSION\" >/dev/null && cd /home/ec2-user/rentyourride-nest-api && pm2 start dist/main.js --name ryr-nest-api'",
+    "sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm use \"\$NODE_RUNTIME_VERSION\" >/dev/null && pm2 save'",
     "sleep 12",
     "curl -sf http://127.0.0.1:8081/v1/health; echo",
-    "sudo -u ec2-user bash -lc 'source /home/ec2-user/.nvm/nvm.sh && nvm use $NODE_RUNTIME_VERSION >/dev/null && node -p \"JSON.stringify({version:process.version,icu:process.versions.icu,tz:process.versions.tz})\"'",
-    "sudo -u ec2-user bash -lc 'source /home/ec2-user/.nvm/nvm.sh && nvm use $NODE_RUNTIME_VERSION >/dev/null && pm2 list' | head -8"
+    "sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm use \"\$NODE_RUNTIME_VERSION\" >/dev/null && node -p \"JSON.stringify({version:process.version,icu:process.versions.icu,tz:process.versions.tz})\"'",
+    "sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm use \"\$NODE_RUNTIME_VERSION\" >/dev/null && pm2 list' | head -8"
   ]
 }
 REMOTE
