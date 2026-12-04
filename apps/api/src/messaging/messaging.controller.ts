@@ -44,6 +44,24 @@ class FindOrCreateDto {
   bookingId?: string;
 }
 
+class SendLocationDto {
+  @IsNumber()
+  lat: number;
+
+  @IsNumber()
+  lng: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  label?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(512)
+  address?: string;
+}
+
 const CHAT_IMAGE_MIME = new Set([
   'image/jpeg',
   'image/jpg',
@@ -233,22 +251,4 @@ export class MessagingController {
   ) {
     return this.messaging.sendLocationMessage(req.user.id, id, body);
   }
-}
-
-class SendLocationDto {
-  @IsNumber()
-  lat: number;
-
-  @IsNumber()
-  lng: number;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(200)
-  label?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(512)
-  address?: string;
 }
