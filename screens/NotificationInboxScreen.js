@@ -35,6 +35,7 @@ import {
   notificationSectionKey,
   notificationTypeIcon,
 } from '../utils/inAppNotifications';
+import { presentInboxText, presentInboxTitle } from '../utils/inboxDisplay';
 
 function InboxRow({ item, colors, onPress, isLast }) {
   const unread = !item.readAt;
@@ -52,10 +53,10 @@ function InboxRow({ item, colors, onPress, isLast }) {
         </View>
         <View style={styles.rowBody}>
           <Text style={[styles.rowTitle, { color: colors.text }]} numberOfLines={2}>
-            {item.title}
+            {presentInboxTitle(item.title, item.type, item.body)}
           </Text>
           <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]} numberOfLines={2}>
-            {item.body}
+            {presentInboxText(item.body)}
           </Text>
         </View>
         <Text style={[styles.rowTime, { color: colors.textTertiary }]}>
