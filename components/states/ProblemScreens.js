@@ -3,6 +3,7 @@ import Button from '../ui/Button';
 import ResultScreen from '../ui/ResultScreen';
 import StateArt from './StateArt';
 import { openCrispChat } from '../../services/crispChat';
+import { QaWelcomeEntry } from '../dev/QaDevMenu';
 
 export function OfflineScreen({ onRetry }) {
   return (
@@ -40,6 +41,7 @@ export function SessionExpiredScreen({ onLogin }) {
       illustration={<StateArt name="shield-checkmark-outline" />}
     >
       <Button label="Log in" onPress={onLogin} />
+      <QaWelcomeEntry />
     </ResultScreen>
   );
 }

@@ -268,14 +268,14 @@ export default function PayoutsHomeScreen({ navigation }) {
                   <Ionicons name="business-outline" size={18} color={palette.teal} />
                 </View>
                 <View style={styles.flex}>
-                  <Text style={[type.buttonSmall, { color: colors.text }]}>{dayLabel(payout.date)}</Text>
-                  <Text style={[type.helper, { color: colors.textSecondary }]}>
+                  <Text numberOfLines={1} style={[type.buttonSmall, { color: colors.text }]}>{dayLabel(payout.date)}</Text>
+                  <Text numberOfLines={1} style={[type.helper, { color: colors.textSecondary }]}>
                     {payout.label || (payout.bankLast4 ? `Ending ${payout.bankLast4}` : 'Payout')}
                   </Text>
                 </View>
                 <View style={styles.payoutEnd}>
                   <Text style={[type.buttonSmall, { color: colors.text }]}>{money(payout.amount)}</Text>
-                  <Text style={[type.helper, { color: pill.tone === 'bad' ? palette.error : colors.textSecondary }]}>
+                  <Text style={[type.helper, styles.payoutStatus, { color: pill.tone === 'bad' ? palette.error : colors.textSecondary }]}>
                     {pill.label}
                   </Text>
                 </View>
@@ -316,8 +316,9 @@ const styles = StyleSheet.create({
   bar: { width: 18, borderRadius: 9 },
   payoutRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
   iconTile: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  payoutEnd: { alignItems: 'flex-end' },
-  flex: { flex: 1 },
+  payoutEnd: { alignItems: 'flex-end', width: 164, flexShrink: 0 },
+  payoutStatus: { textAlign: 'right' },
+  flex: { flex: 1, minWidth: 0 },
   note: { flexDirection: 'row', gap: 8, borderRadius: radius.card, padding: 14, alignItems: 'flex-start' },
   banner: { borderRadius: radius.card, padding: 16, gap: 10 },
   bannerCopy: { gap: 4 },

@@ -22,6 +22,15 @@ import { searchAndOpenResults } from '../../utils/openRideSearch';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+function noShowChargedDays(booking) {
+  const kept = Number(booking?.noShow?.keptBaseCents);
+  const rate = Math.round(Number(booking?.pricing?.pricePerDay || 0) * 100);
+  if (Number.isFinite(kept) && kept > 0 && rate > 0) return Math.max(1, Math.round(kept / rate));
+  const saved = Number(booking?.noShow?.days);
+  if (Number.isFinite(saved) && saved > 0) return Math.max(1, Math.round(saved));
+  return 1;
+}
+
 function cents(value) {
   const n = Math.round(Number(value) * 100) / 100;
   if (!Number.isFinite(n)) return '';
@@ -38,7 +47,7 @@ function range(booking) {
 
 function noShowChargeLine(booking, timeZone, cardName) {
   const day = when(booking.noShow?.chargedAt, timeZone);
-  const days = Math.max(1, Math.round(Number(booking.noShow?.days) || 1));
+  const days = noShowChargedDays(booking);
   return [day ? `Charged ${day}` : '', cardName && cardName !== 'Card' ? cardName : '', `No-show · ${days} day${days === 1 ? '' : 's'} charged`].filter(Boolean).join(' · ');
 }
 

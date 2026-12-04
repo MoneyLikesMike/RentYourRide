@@ -95,7 +95,8 @@ export default function YourRidesScreen({ navigation }) {
       const bookWaiting = Number.isFinite(Number(summary?.waitingAmount))
         ? Number(summary.waitingAmount)
         : Math.max(0, Math.round((earnedNet - paidOut) * 100) / 100);
-      const waiting = requirementsDue ? bookWaiting : Number(summary?.pendingAmount);
+      const stripeBalance = (Number(summary?.pendingAmount) || 0) + (Number(summary?.availableAmount) || 0);
+      const waiting = requirementsDue ? stripeBalance : bookWaiting;
       const formatted = Number.isFinite(waiting)
         ? waiting.toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
         : '';

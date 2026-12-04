@@ -7,7 +7,7 @@ import { emailTypoUserMessage } from '../common/email-domain-typos';
 import { BookingEntity } from '../entities/booking.entity';
 import { ListingEntity } from '../entities/listing.entity';
 import { countedHostCents, hostEarningsForPricing } from '../bookings/host-earnings';
-import { hostPayoutPartLabel, type StoredHostPayoutPart } from '../bookings/host-payout-schedule';
+import { TRIP_IN_PROGRESS_STATUSES, hostPayoutPartLabel, type StoredHostPayoutPart } from '../bookings/host-payout-schedule';
 import { listingTimeZone, ymdInZone } from '../bookings/booking-time';
 import {
   bookingIdFromDescription,
@@ -563,7 +563,7 @@ export class PayoutsService {
 
   private async hostEarningRows(userId: string) {
     const rows = await this.bookings.find({
-      where: { hostUserId: userId, status: In(['completed', 'no_show', 'cancelled']) },
+      where: { hostUserId: userId, status: In(['completed', 'no_show', 'cancelled', ...TRIP_IN_PROGRESS_STATUSES]) },
       relations: ['guest'],
     });
     const out: {
@@ -575,24 +575,45 @@ export class PayoutsService {
       ride: string;
     }[] = [];
     for (const row of rows) {
-      const cents = countedHostCents({
-        status: row.status,
-        pricing: row.pricing as Record<string, unknown>,
-        bookingDates: row.bookingDates as { start?: number; end?: number },
-        lifecycle: (row.lifecycle ?? {}) as Record<string, unknown>,
-      });
-      if (!(cents > 0)) continue;
       const dates = (row.bookingDates || {}) as { start?: number; end?: number };
-      const endMs = Number(dates.end);
-      if (!Number.isFinite(endMs)) continue;
       const snap = (row.listingSnapshot || {}) as { timeZone?: string; year?: number; make?: string; model?: string };
-      out.push({
-        endMs,
-        startMs: Number(dates.start) || endMs,
-        hostNetCents: cents,
-        timeZone: snap.timeZone || 'America/Winnipeg',
-        guest: (row.guest?.firstName || 'Guest').trim() || 'Guest',
-        ride: [snap.year, snap.make, snap.model].filter(Boolean).join(' ') || 'Ride',
+      const timeZone = snap.timeZone || 'America/Winnipeg';
+      const guest = (row.guest?.firstName || 'Guest').trim() || 'Guest';
+      const ride = [snap.year, snap.make, snap.model].filter(Boolean).join(' ') || 'Ride';
+      const status = String(row.status || '').toLowerCase();
+      if (['completed', 'no_show', 'cancelled'].includes(status)) {
+        const cents = countedHostCents({
+          status: row.status,
+          pricing: row.pricing as Record<string, unknown>,
+          bookingDates: row.bookingDates as { start?: number; end?: number },
+          lifecycle: (row.lifecycle ?? {}) as Record<string, unknown>,
+        });
+        const endMs = Number(dates.end);
+        if (cents > 0 && Number.isFinite(endMs)) {
+          out.push({
+            endMs,
+            startMs: Number(dates.start) || endMs,
+            hostNetCents: cents,
+            timeZone,
+            guest,
+            ride,
+          });
+        }
+        continue;
+      }
+      const parts = (row.lifecycle as { hostPayoutParts?: StoredHostPayoutPart[] } | null)?.hostPayoutParts;
+      if (!Array.isArray(parts)) continue;
+      parts.forEach((part) => {
+        const sentAt = Number(part.sentAt);
+        if (part.kind !== 'week' || !part.transferId || !(part.amountCents > 0) || !Number.isFinite(sentAt)) return;
+        out.push({
+          endMs: sentAt,
+          startMs: Number(part.blockStart) || sentAt,
+          hostNetCents: Math.round(part.amountCents),
+          timeZone,
+          guest,
+          ride,
+        });
       });
     }
     return out;

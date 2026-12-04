@@ -65,6 +65,7 @@
     "expo-status-bar": "~2.2.3",
     "expo-video": "~2.2.2",
     "google-libphonenumber": "^3.2.44",
+    "moment-timezone": "^0.6.6",
     "react": "19.0.0",
     "react-native": "0.79.5",
     "react-native-confirmation-code-field": "^9.0.0",

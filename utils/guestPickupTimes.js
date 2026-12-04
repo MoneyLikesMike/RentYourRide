@@ -1,3 +1,5 @@
+import moment from 'moment-timezone';
+
 /** Times a guest can pick once a listing has the new hours, notice and turnover. */
 
 const WEEKDAY = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -19,21 +21,6 @@ export function labelToMinutes(label) {
   return hour * 60 + Number(match[2]);
 }
 
-function zoneOffsetMinutes(ms, tz) {
-  const year = new Date(ms).getUTCFullYear();
-  const nthSunday = (monthIndex, n) => {
-    const first = new Date(Date.UTC(year, monthIndex, 1));
-    const date = 1 + ((7 - first.getUTCDay()) % 7) + (n - 1) * 7;
-    return Date.UTC(year, monthIndex, date, 8);
-  };
-  const dst = ms >= nthSunday(2, 2) && ms < nthSunday(10, 1);
-  if (tz === 'America/Regina') return -6 * 60;
-  if (tz === 'America/Toronto' || tz === 'America/Iqaluit') return (dst ? -4 : -5) * 60;
-  if (tz === 'America/Edmonton' || tz === 'America/Yellowknife') return (dst ? -6 : -7) * 60;
-  if (tz === 'America/Vancouver') return (dst ? -7 : -8) * 60;
-  if (tz === 'America/Halifax' || tz === 'America/Moncton') return (dst ? -3 : -4) * 60;
-  return (dst ? -5 : -6) * 60;
-}
 
 export function deviceTimeZone() {
   try {
@@ -47,55 +34,47 @@ const ZONE_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 const ZONE_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const ZONE_WEEKDAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-/** Calendar day of an instant in a named zone. Hermes ignores Intl timeZone, so the offset is applied by hand. */
+/** Calendar day of an instant in a named zone. */
 export function formatZoneDate(ms, tz) {
   const zone = tz || deviceTimeZone();
-  const shifted = new Date(ms + zoneOffsetMinutes(ms, zone) * 60 * 1000);
-  return `${ZONE_MONTHS[shifted.getUTCMonth()]} ${shifted.getUTCDate()}`;
+  return moment.tz(ms, zone).format('MMM D');
 }
 
 /** Weekday, date and clock time of an instant in a named zone. */
 export function formatZoneWhen(ms, tz) {
   const zone = tz || deviceTimeZone();
-  const shifted = new Date(ms + zoneOffsetMinutes(ms, zone) * 60 * 1000);
-  const hour = shifted.getUTCHours();
-  const minute = shifted.getUTCMinutes();
-  const hour12 = hour % 12 || 12;
-  const suffix = hour < 12 ? 'AM' : 'PM';
-  const time = minute ? `${hour12}:${String(minute).padStart(2, '0')} ${suffix}` : `${hour12} ${suffix}`;
-  const monthShort = ZONE_MONTHS[shifted.getUTCMonth()];
-  const day = shifted.getUTCDate();
+  const m = moment.tz(ms, zone);
+  const monthShort = ZONE_MONTHS[m.month()];
+  const day = m.date();
   return {
-    weekday: ZONE_WEEKDAYS[shifted.getUTCDay()],
-    weekdayLong: ZONE_WEEKDAYS_LONG[shifted.getUTCDay()],
+    weekday: ZONE_WEEKDAYS[m.day()],
+    weekdayLong: ZONE_WEEKDAYS_LONG[m.day()],
     monthShort,
     monthUp: monthShort.toUpperCase(),
     day,
-    time,
-    dateLine: `${ZONE_WEEKDAYS[shifted.getUTCDay()]}, ${monthShort} ${day}`,
+    time: m.format(m.minute() ? 'h:mm A' : 'h A'),
+    dateLine: `${ZONE_WEEKDAYS[m.day()]}, ${monthShort} ${day}`,
   };
 }
 
 function zonedParts(ms, tz) {
-  const shifted = new Date(ms + zoneOffsetMinutes(ms, tz) * 60 * 1000);
+  const m = moment.tz(ms, tz);
   return {
-    year: shifted.getUTCFullYear(),
-    month: shifted.getUTCMonth() + 1,
-    day: shifted.getUTCDate(),
-    minutes: shifted.getUTCHours() * 60 + shifted.getUTCMinutes(),
+    year: m.year(),
+    month: m.month() + 1,
+    day: m.date(),
+    minutes: m.hour() * 60 + m.minute(),
   };
 }
 
 /** UTC instant of a wall-clock time on the guest's picked calendar day, in the ride's zone. */
 export function zonedWallMs(date, minutes, tz) {
   const year = date.getFullYear();
-  const month = date.getMonth();
+  const month = date.getMonth() + 1;
   const day = date.getDate();
   const hour = Math.floor(minutes / 60);
   const minute = minutes % 60;
-  const wall = Date.UTC(year, month, day, hour, minute);
-  const utc = wall - zoneOffsetMinutes(wall, tz) * 60 * 1000;
-  return wall - zoneOffsetMinutes(utc, tz) * 60 * 1000;
+  return moment.tz(`${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')} ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`, 'YYYY-MM-DD HH:mm', tz).valueOf();
 }
 
 function parseWindow(window) {

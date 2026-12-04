@@ -1,3 +1,5 @@
+import moment from 'moment-timezone';
+
 /**
  * Booking times are the car's local wall-clock time (like Turo/Airbnb), never the
  * guest's device time. The server turns a trip date + picked time into an exact
@@ -107,37 +109,20 @@ export function listingTimeZone(listing: ListingTimeZoneInput): string {
 }
 
 function zonedParts(ms: number, tz: string) {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: tz,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(new Date(ms));
-  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value);
-  return { y: get('year'), m: get('month'), d: get('day'), h: get('hour'), min: get('minute') };
-}
-
-function offsetMs(ms: number, tz: string): number {
-  const p = zonedParts(ms, tz);
-  return Date.UTC(p.y, p.m - 1, p.d, p.h, p.min) - Math.floor(ms / 60000) * 60000;
+  const m = moment.tz(ms, tz);
+  return { y: m.year(), m: m.month() + 1, d: m.date(), h: m.hour(), min: m.minute() };
 }
 
 /** Exact instant for a wall-clock date + minutes-after-midnight in `tz`. */
 export function zonedWallTimeToUtc(ymd: string, minutes: number, tz: string): number {
-  const [y, m, d] = ymd.split('-').map(Number);
-  const wall = Date.UTC(y, m - 1, d, 0, minutes);
-  let guess = wall - offsetMs(wall, tz);
-  guess = wall - offsetMs(guess, tz);
-  return guess;
+  const hour = Math.floor(minutes / 60);
+  const minute = minutes % 60;
+  return moment.tz(`${ymd} ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`, 'YYYY-MM-DD HH:mm', tz).valueOf();
 }
 
 /** "YYYY-MM-DD" for `ms` in `tz`. */
 export function ymdInZone(ms: number, tz: string): string {
-  const p = zonedParts(ms, tz);
-  return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
+  return moment.tz(ms, tz).format('YYYY-MM-DD');
 }
 
 /** "10:00 AM" → 600. Returns null for anything unparseable. */
@@ -160,12 +145,26 @@ export function formatTimeLabel(minutes: number): string {
   return `${h24 % 12 || 12}:${String(m).padStart(2, '0')} ${h24 < 12 ? 'AM' : 'PM'}`;
 }
 
+const ZONE_ABBR: Record<string, string> = {
+  'America/Winnipeg': 'CT',
+  'America/Regina': 'CT',
+  'America/Chicago': 'CT',
+  'America/Toronto': 'ET',
+  'America/Iqaluit': 'ET',
+  'America/New_York': 'ET',
+  'America/Edmonton': 'MT',
+  'America/Yellowknife': 'MT',
+  'America/Denver': 'MT',
+  'America/Vancouver': 'PT',
+  'America/Los_Angeles': 'PT',
+  'America/Halifax': 'AT',
+  'America/Moncton': 'AT',
+  'America/St_Johns': 'NT',
+};
+
 /** "CT", "ET", "MT", … for display next to a booking time. */
-export function timeZoneShortName(tz: string, ms = Date.now()): string {
-  const part = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'shortGeneric' })
-    .formatToParts(new Date(ms))
-    .find((p) => p.type === 'timeZoneName');
-  return part?.value ?? '';
+export function timeZoneShortName(tz: string, _ms = Date.now()): string {
+  return ZONE_ABBR[tz] || '';
 }
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;

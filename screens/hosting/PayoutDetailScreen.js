@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { HostingScroll } from '../../components/ui/HostingScroll';
 import ScreenHeader from '../../components/ui/ScreenHeader';
 import { fonts, palette, radius, shadow, spacing, type, useThemeColors } from '../../constants/theme';
-import { payoutDetail } from '../../services/payoutsApi';
+import { payoutDetail, payoutRequirements } from '../../services/payoutsApi';
 
 function money(amount) {
   const value = Number(amount);
@@ -17,6 +17,12 @@ function dayLabel(ms) {
   const date = new Date(ms);
   if (Number.isNaN(date.getTime())) return '';
   return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+
+function endedLabel(trip) {
+  const match = /^Week (\d+)/.exec(String(trip?.partLabel || ''));
+  return match ? `Week ${match[1]} ended` : 'Trips ended';
 }
 
 function tripFromPayout(tripPayout) {
@@ -55,29 +61,41 @@ export default function PayoutDetailScreen({ navigation, route }) {
     trips: [tripFromPayout(tripPayout)],
   } : null);
   const [error, setError] = useState('');
+  const [requirementsDue, setRequirementsDue] = useState(Boolean(route.params?.requirementsDue));
 
   useEffect(() => {
-    if (tripPayout) return undefined;
     let cancelled = false;
-    payoutDetail(route.params?.payoutId)
+    if (!tripPayout) {
+      payoutDetail(route.params?.payoutId)
+        .then((body) => {
+          if (!cancelled) setDetail(body);
+        })
+        .catch((err) => {
+          if (!cancelled) setError(err?.message || 'Could not load this payout.');
+        });
+    }
+    payoutRequirements()
       .then((body) => {
-        if (!cancelled) setDetail(body);
+        if (cancelled) return;
+        const due = !body?.express || !body?.payoutsEnabled || !!(body?.rows || []).length || !!body?.payoutsPaused;
+        setRequirementsDue(due);
       })
-      .catch((err) => {
-        if (!cancelled) setError(err?.message || 'Could not load this payout.');
-      });
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, [route.params?.payoutId, tripPayout]);
 
+  const heldInBalance = detail?.status === 'balance' && requirementsDue;
   const status = detail?.status === 'paid'
     ? 'In your bank'
     : detail?.status === 'failed'
       ? 'Returned'
-      : detail?.status === 'balance'
-        ? 'Sent to your balance'
-        : 'On the way';
+      : heldInBalance
+        ? 'Held until you finish setup'
+        : detail?.status === 'balance'
+          ? 'Sent to your balance'
+          : 'On the way';
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -94,15 +112,17 @@ export default function PayoutDetailScreen({ navigation, route }) {
             </View>
             <Text style={[styles.amount, { color: colors.text }]}>{money(detail.amount)}</Text>
             <Text style={[type.helper, { color: colors.textSecondary }]}>{status}</Text>
-            <Text style={[type.helper, { color: colors.textSecondary }]}>
-              {`${detail.bankName || 'Bank'}${detail.bankLast4 ? ` · ending ${detail.bankLast4}` : ''}`}
-            </Text>
+            {detail.bankName || detail.bankLast4 ? (
+              <Text style={[type.helper, { color: colors.textSecondary }]}>
+                {[detail.bankName, detail.bankLast4 ? `ending ${detail.bankLast4}` : ''].filter(Boolean).join(' · ')}
+              </Text>
+            ) : null}
           </View>
           <View style={styles.timeline}>
             {[
-              ['Trips ended', detail.endedAt || detail.trips?.[0]?.end],
+              [endedLabel(detail.trips?.[0]), detail.endedAt || detail.trips?.[0]?.end],
               ['Sent by Rent Your Ride', detail.sentAt],
-              [status, detail.arrivedAt],
+              [heldInBalance ? 'Held until you finish setup' : status, heldInBalance ? detail.sentAt : detail.arrivedAt],
             ].map(([label, at]) => (
               <View key={label} style={styles.line}>
                 <Text style={[type.body, { color: colors.text }]}>{label}</Text>
@@ -150,10 +170,10 @@ export default function PayoutDetailScreen({ navigation, route }) {
             onPress={() => navigation.navigate('HelpScreen')}
             style={[styles.card, { backgroundColor: colors.surface }]}
           >
-            <Text style={[type.buttonSmall, { color: colors.text }]}>Payout didn't arrive?</Text>
-            <Text style={[type.helper, { color: colors.textSecondary }]}>Most banks show it within 2 business days.</Text>
+            <Text style={[type.buttonSmall, { color: colors.text }]}>{heldInBalance ? 'Finish setup to send it to your bank' : "Payout didn't arrive?"}</Text>
+            <Text style={[type.helper, { color: colors.textSecondary }]}>{heldInBalance ? 'Stripe still needs a few details before this transfer can leave your balance.' : 'Most banks show it within 2 business days.'}</Text>
           </Pressable>
-          {detail.id ? (
+          {detail.id && !String(detail.id).startsWith('week-') ? (
             <Text style={[type.helper, { color: colors.textTertiary, textAlign: 'center' }]}>
               {`Payout ID ${detail.id}`}
             </Text>

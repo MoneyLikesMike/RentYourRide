@@ -26,6 +26,7 @@ export default function UpcomingTrip({ booking, navigation }) {
   const title = rideLabel(booking.listingSnapshot);
   const photo = tripPhoto(booking);
   const address = formatAddressLine(booking.deliveryEnabled && booking.dropoffAddress ? booking.dropoffAddress : booking.pickupAddress);
+  const pickupAddress = formatAddressLine(booking.pickupAddress) || address;
   const host = personName(booking, 'host');
   const startMs = Number(booking.bookingDates?.start);
   const now = Date.now();
@@ -77,8 +78,8 @@ export default function UpcomingTrip({ booking, navigation }) {
               {`${startWhen.weekday}, ${startWhen.monthShort} ${startWhen.day}, ${startWhen.time} – ${endWhen.weekday}, ${endWhen.monthShort} ${endWhen.day}, ${endWhen.time}`}
             </Text>
           ) : null}
-          {waiting && address ? (
-            <Text style={[styles.sub, { color: colors.textSecondary }]}>{address}</Text>
+          {waiting && pickupAddress ? (
+            <Text style={[styles.sub, { color: colors.textSecondary }]}>{pickupAddress}</Text>
           ) : null}
           {waiting && Number.isFinite(held) && held > 0 ? (
             <Text style={[styles.note, { color: colors.textSecondary }]}>

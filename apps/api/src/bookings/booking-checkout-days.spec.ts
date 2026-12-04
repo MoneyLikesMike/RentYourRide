@@ -11,8 +11,8 @@ import type { ListingEntity } from '../entities/listing.entity';
  */
 describe('checkout day count', () => {
   it('books 10:00 to 10:00 as 2 days plus the fee on the PaymentIntent', async () => {
-    const start = Date.parse('2026-12-20T16:00:00.000Z');
-    const end = Date.parse('2026-12-22T16:00:00.000Z');
+    const start = Date.parse('2026-12-20T15:00:00.000Z');
+    const end = Date.parse('2026-12-22T15:00:00.000Z');
     const guest = {
       id: 'guest-1',
       email: 'guest@example.com',
