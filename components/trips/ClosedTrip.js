@@ -37,9 +37,9 @@ function range(booking) {
 }
 
 function noShowChargeLine(booking, timeZone, cardName) {
-  const end = tripWallDate(booking.bookingDates, 'end', booking.listingSnapshot);
-  const day = end ? `${MONTHS[end.m - 1]} ${end.d}` : when(booking.noShow?.chargedAt, timeZone);
-  return [`Charged ${day}`.trim(), cardName && cardName !== 'Card' ? cardName : '', 'late cancellation'].filter(Boolean).join(' · ');
+  const day = when(booking.noShow?.chargedAt, timeZone);
+  const days = Math.max(1, Math.round(Number(booking.noShow?.days) || 1));
+  return [day ? `Charged ${day}` : '', cardName && cardName !== 'Card' ? cardName : '', `No-show · ${days} day${days === 1 ? '' : 's'} charged`].filter(Boolean).join(' · ');
 }
 
 function when(ms, timeZone) {
@@ -246,6 +246,11 @@ export default function ClosedTrip({ booking, navigation, viewer = 'guest' }) {
             <Text style={[styles.rowTitle, { color: colors.text }]}>
               {happened({ booking, viewer, host, guest, cardName, zone })}
             </Text>
+            {late ? (
+              <Text style={[styles.detail, { color: colors.textSecondary }]}>
+                {`You cancelled less than 24 h before pickup, so 1 day (${kept % 1 === 0 ? `$${kept}` : cents(kept)}) was kept.`}
+              </Text>
+            ) : null}
             {viewer === 'guest' && noShow ? (
               <Text style={[styles.detail, { color: colors.textSecondary }]}>
                 Were you there?{' '}
@@ -292,24 +297,30 @@ export default function ClosedTrip({ booking, navigation, viewer = 'guest' }) {
                   </View>
                 ))}
                 {late ? (
-                  <View style={styles.money}>
-                    <Text style={[styles.rowTitle, { color: colors.text, flex: 1 }]}>
-                      Late cancellation · 1 day kept
-                    </Text>
-                    <Text style={[styles.rowTitle, { color: colors.text }]}>{`−${moneyLabel(kept)}`}</Text>
-                  </View>
+                  <>
+                    <View style={styles.money}>
+                      <Text style={[styles.rowTitle, { color: colors.text, flex: 1 }]}>Paid</Text>
+                      <Text style={[styles.rowTitle, { color: colors.text }]}>{moneyLabel(total)}</Text>
+                    </View>
+                    <View style={styles.money}>
+                      <Text style={[styles.rowTitle, { color: colors.text, flex: 1 }]}>
+                        {`Kept by ${host} · 1 day, late cancellation`}
+                      </Text>
+                      <Text style={[styles.rowTitle, { color: colors.text }]}>{moneyLabel(kept)}</Text>
+                    </View>
+                  </>
                 ) : null}
                 <View style={styles.money}>
                   <Text style={[styles.rowTitle, { color: colors.text, flex: 1 }]}>
-                    {noShow ? noShowChargeLine(booking, zone, last4 ? cardName : '') : declined ? 'Not charged' : late ? `Refunded ${moneyLabel(refunded)}` : 'Refund'}
+                    {noShow ? noShowChargeLine(booking, zone, last4 ? cardName : '') : declined ? 'Not charged' : late ? `Refunded to ${last4 ? `${(brand || 'Card').charAt(0).toUpperCase()}${(brand || 'card').slice(1)} ${last4}` : 'your card'}` : 'Refund'}
                   </Text>
                   <Text style={[styles.rowTitle, { color: colors.text }]}>
-                    {noShow ? cents(Number(booking.noShow?.guestCents) / 100) : declined ? '$0.00' : late ? moneyLabel(refunded) : `−${cents(total)}`}
+                    {noShow ? cents(Number(booking.noShow?.guestCents) / 100) : declined ? '$0.00' : late ? `−${moneyLabel(refunded)}` : `−${cents(total)}`}
                   </Text>
                 </View>
-                {declined || noShow || !last4 ? null : (
+                {declined || noShow || late || !last4 ? null : (
                   <Text style={[styles.detail, { color: colors.textSecondary, marginTop: -6 }]}>
-                    {late ? `to ${cardName}` : cardName}
+                    {cardName}
                   </Text>
                 )}
               </>

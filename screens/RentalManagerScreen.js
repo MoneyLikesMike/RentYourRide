@@ -254,10 +254,12 @@ export default function RentalManagerScreen({ navigation }) {
           value={role}
           onChange={setRole}
         />
-        <View style={[styles.tabs, { borderBottomColor: colors.separator }]}>
-          <Tab label="Upcoming" count={upcomingCount} selected={when === 'upcoming'} onPress={() => setWhen('upcoming')} />
-          <Tab label="Past" count={pastCount} selected={when === 'past'} onPress={() => setWhen('past')} />
-        </View>
+        {role === 'host' && ownedRides.length === 0 && hostUpcoming.count === 0 && hostPast.count === 0 ? null : (
+          <View style={[styles.tabs, { borderBottomColor: colors.separator }]}>
+            <Tab label="Upcoming" count={upcomingCount} selected={when === 'upcoming'} onPress={() => setWhen('upcoming')} />
+            <Tab label="Past" count={pastCount} selected={when === 'past'} onPress={() => setWhen('past')} />
+          </View>
+        )}
 
         {loading ? <ActivityIndicator color={palette.teal} style={{ marginTop: 24 }} /> : null}
 
@@ -321,7 +323,9 @@ export default function RentalManagerScreen({ navigation }) {
                 onOpen={openHost}
               />
             )}
-            <YourRides rides={ownedRides} onPress={() => navigation.navigate('ProfileScreen', { screen: 'YourRidesScreen', initial: false })} />
+            {ownedRides.length ? (
+              <YourRides rides={ownedRides} onPress={() => navigation.navigate('ProfileScreen', { screen: 'YourRidesScreen', initial: false })} />
+            ) : null}
           </>
         ) : null}
 
@@ -397,11 +401,11 @@ function GuestUpcoming({ groups, now, onOpen, onCheckIn }) {
                 titleFont={fonts.heavy}
                 detail={`${line.text}${personName(booking, 'host') ? ` · ${personName(booking, 'host')}` : ''}`}
                 detailColor={line.overdue ? palette.yellow : colors.textSecondary}
-                status="On the road"
+                status={booking.status === 'extension_pending' ? 'Extension requested' : booking.status === 'checkout_pending' ? 'Finish checkout' : 'On the road'}
                 statusTone="light"
                 progress={2}
                 secondary={{ label: 'Trip details', variant: 'secondary', onPress: () => onOpen(booking) }}
-                primary={{ label: 'End trip', variant: 'primary', onPress: () => onOpen(booking) }}
+                primary={{ label: booking.status === 'checkout_pending' ? 'Finish checkout' : 'End trip', variant: 'primary', onPress: () => onOpen(booking) }}
               />
             );
           })}
@@ -441,7 +445,7 @@ function GuestUpcoming({ groups, now, onOpen, onCheckIn }) {
                 title={displayTitle(booking)}
                 titleFont={fonts.heavy}
                 detail={comingDetail(booking, now)}
-                status="Today"
+                status={Number(booking.bookingDates?.start) < now ? 'Pickup passed' : 'Today'}
                 statusTone="light"
                 progress={booking.status === 'checkin_pending' ? 1 : 0}
                 secondary={{ label: 'Trip details', variant: 'secondary', onPress: () => onOpen(booking) }}
@@ -578,6 +582,17 @@ function HostUpcoming({ groups, now, onOpen }) {
           onPress={() => onOpen(booking)}
         />
       ))}
+      {block('Return overdue', groups.open || [], (booking) => (
+        <TripLine
+          key={booking.id}
+          leading="initial"
+          booking={booking}
+          title={`${personName(booking, 'guest')} · ${modelName(booking)}`}
+          detail={formatTripRangeShort(booking.bookingDates, booking.listingSnapshot)}
+          chip={{ label: openTripNote(booking), tone: 'warn' }}
+          onPress={() => onOpen(booking)}
+        />
+      ))}
       {block('Needs your reply', groups.reply, (booking) => {
         const left = replyRemainingMs(booking, now);
         const range = formatTripRangeShort(booking.bookingDates, booking.listingSnapshot);
@@ -640,17 +655,6 @@ function HostUpcoming({ groups, now, onOpen }) {
       })}
       {block('This week', groups.week, (booking) => (
         <DatedHostRow key={booking.id} booking={booking} earn={earn(booking)} onPress={() => onOpen(booking)} />
-      ))}
-      {block('Return overdue', groups.open || [], (booking) => (
-        <TripLine
-          key={booking.id}
-          leading="initial"
-          booking={booking}
-          title={`${personName(booking, 'guest')} · ${modelName(booking)}`}
-          detail={formatTripRangeShort(booking.bookingDates, booking.listingSnapshot)}
-          chip={{ label: openTripNote(booking), tone: 'warn' }}
-          onPress={() => onOpen(booking)}
-        />
       ))}
       {block('Later', groups.later, (booking) => (
         <DatedHostRow key={booking.id} booking={booking} earn={earn(booking)} onPress={() => onOpen(booking)} />
@@ -1108,7 +1112,7 @@ const styles = StyleSheet.create({
   chips: { gap: 8, paddingVertical: 2 },
   rideChip: { height: 36, paddingHorizontal: 14, borderRadius: radius.button, borderWidth: 1, justifyContent: 'center', maxWidth: 180 },
   rideLabel: { fontFamily: fonts.heavy, fontSize: 14 },
-  empty: { gap: 18, marginTop: 8 },
+  empty: { gap: 18, marginTop: 8, alignItems: 'center' },
   road: { height: 210, borderRadius: 28, overflow: 'hidden', backgroundColor: palette.teal },
   emptyTitle: { fontFamily: fonts.display, fontSize: 26, lineHeight: 29, textAlign: 'center' },
   emptyBody: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 23, textAlign: 'center', color: '#687175' },

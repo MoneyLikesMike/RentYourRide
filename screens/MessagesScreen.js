@@ -28,6 +28,7 @@ import { useMessaging } from '../context/MessagingContext';
 import Button from '../components/ui/Button';
 import StateArt from '../components/states/StateArt';
 import * as messagingApi from '../services/messagingApi';
+import { systemLine } from '../utils/chatSystemLine';
 import { resolveMediaUrl } from '../utils/mediaUrl';
 
 const FILTERS = [
@@ -89,7 +90,7 @@ const ConversationRow = memo(function ConversationRow({
   const cover = bookingSnapshot?.listingCoverUri;
   const preview =
     lastMessage?.type === 'system'
-      ? lastMessage.text
+      ? systemLine(lastMessage, conversation?.booking || null, conversation, currentUserId)
       : lastMessage
         ? lastMessage.senderUserId === currentUserId
           ? `You: ${lastMessage.text}`

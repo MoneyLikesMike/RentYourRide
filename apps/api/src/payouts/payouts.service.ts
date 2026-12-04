@@ -338,6 +338,9 @@ export class PayoutsService {
       details,
       statements,
       hasAccount: false,
+      requirementsDue: false,
+      earnedNet: months.reduce((sum, month) => sum + month.amount, 0),
+      waitingAmount: 0,
     };
     if (!this.stripe || !user.stripeConnectAccountId) return empty;
     const accountId = user.stripeConnectAccountId;
@@ -404,6 +407,9 @@ export class PayoutsService {
         : null,
       pendingTrips,
       paidThisYear,
+      earnedNet: Math.round(months.reduce((sum, month) => sum + month.amount, 0) * 100) / 100,
+      waitingAmount: Math.max(0, Math.round((months.reduce((sum, month) => sum + month.amount, 0) - paidThisYear) * 100) / 100),
+      requirementsDue: due.length > 0,
       paidTripsThisYear: months.reduce((sum, month) => sum + month.trips, 0),
       payouts: listed,
       setupRows: [
@@ -463,6 +469,7 @@ export class PayoutsService {
   }
 
   async payoutDetail(userId: string, payoutId: string) {
+    if (payoutId.startsWith('week-')) return this.weekPartDetail(userId, payoutId);
     const user = await this.users.requireById(userId);
     if (!this.stripe || !user.stripeConnectAccountId) {
       throw new BadRequestException('Set up payouts first.');
@@ -747,27 +754,65 @@ export class PayoutsService {
     const title = String(snapshot.title || snapshot.vehicleTitle || 'Ride');
     const start = part.part?.blockStart ?? Number(booking.bookingDates?.start);
     const end = part.part?.blockEnd ?? Number(booking.bookingDates?.end);
-    const days = Math.max(1, Number((booking.pricing as { tripDays?: number } | null)?.tripDays) || 1);
-    const daily = earnings.dailyRateTotalCents / 100 / days;
-    const earnedCents = part.tripCents + part.afterCents;
-    const weekPart = part.part && part.part.weeks > 1 ? part.part : null;
+    const bookedDays = Math.max(1, Number((booking.pricing as { tripDays?: number } | null)?.tripDays) || 1);
+    const stored = part.part && part.part.weeks > 1 ? part.part : null;
+    const weekSlice = part.part?.kind === 'week' ? part.part : null;
+    const spanDays = weekSlice
+      ? Math.max(1, Math.round((Number(weekSlice.blockEnd) - Number(weekSlice.blockStart)) / (24 * 60 * 60 * 1000)) || Math.min(7, bookedDays))
+      : bookedDays;
+    const dailyCents = earnings.dailyRateTotalCents / bookedDays;
+    const earnedCents = weekSlice ? weekSlice.amountCents : part.tripCents + part.afterCents;
+    const feeCents = weekSlice
+      ? Math.max(0, Math.round(dailyCents * spanDays) - weekSlice.amountCents)
+      : earnings.serviceFeeCents;
     return {
-      id: weekPart ? `${booking.id}:${weekPart.n}` : booking.id,
+      id: stored ? `${booking.id}:${stored.n}` : booking.id,
       title,
       guest: guestFirstName(booking.guest, snapshot),
-      partLabel: weekPart
-        ? hostPayoutPartLabel(weekPart, listingTimeZone(snapshot))
+      partLabel: stored
+        ? hostPayoutPartLabel(stored, listingTimeZone(snapshot))
         : null,
-      start,
-      end,
-      days,
-      daily,
-      fee: earnings.serviceFeeCents / 100,
-      extras: earnings.extrasTotalCents / 100,
-      delivery: earnings.deliveryFeeCents / 100,
+      start: weekSlice ? weekSlice.blockStart : start,
+      end: weekSlice ? weekSlice.blockEnd : end,
+      days: spanDays,
+      daily: dailyCents / 100,
+      fee: feeCents / 100,
+      extras: weekSlice ? 0 : earnings.extrasTotalCents / 100,
+      delivery: weekSlice ? 0 : earnings.deliveryFeeCents / 100,
       afterTrip: part.afterCents / 100,
-      breakdown: !weekPart && part.tripCents > 0 && part.tripCents === earnings.hostNetCents,
+      breakdown: weekSlice ? true : (!stored && part.tripCents > 0 && part.tripCents === earnings.hostNetCents),
       earned: earnedCents / 100,
+    };
+  }
+
+  /** A weekly transfer is not a Stripe payout. Build the same detail the trip screen shows. */
+  private async weekPartDetail(userId: string, payoutId: string) {
+    const match = /^week-(.+)-(\d+)$/.exec(payoutId);
+    if (!match) throw new BadRequestException('Unknown payout.');
+    const booking = await this.bookings.findOne({
+      where: { id: match[1], hostUserId: userId },
+      relations: ['guest'],
+    });
+    const week = Number(match[2]);
+    const parts = (booking?.lifecycle as { hostPayoutParts?: StoredHostPayoutPart[] } | null)?.hostPayoutParts;
+    const part = Array.isArray(parts) ? parts.find((row) => row.kind === 'week' && row.week === week) : undefined;
+    if (!booking || !part) throw new BadRequestException('Unknown payout.');
+    const trip = this.tripBreakdown(booking, { tripCents: part.amountCents, afterCents: 0, part });
+    return {
+      id: payoutId,
+      amount: (part.amountCents || 0) / 100,
+      status: 'pending',
+      failureMessage: null,
+      created: part.sentAt ? new Date(part.sentAt).toISOString() : null,
+      arrivalDate: null,
+      bankName: '',
+      bankLast4: null,
+      trips: [trip],
+      otherAdjustments: 0,
+      total: (part.amountCents || 0) / 100,
+      endedAt: part.blockEnd,
+      sentAt: part.sentAt,
+      arrivedAt: null,
     };
   }
 

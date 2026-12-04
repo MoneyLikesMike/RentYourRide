@@ -43,31 +43,54 @@ function when(booking, which) {
   return `${day}, ${MONTHS[wall.m - 1]} ${wall.d}${time ? ` at ${time}` : ''}`;
 }
 
-function momentLine(ms, booking) {
+function clockTitle(ms, booking) {
   const value = Number(ms);
   if (!Number.isFinite(value) || value <= 0) return '';
   const zone = rideTimeZone(booking?.bookingDates, booking?.listingSnapshot);
-  const formatted = new Intl.DateTimeFormat('en-US', {
+  const date = new Date(value);
+  const day = new Intl.DateTimeFormat('en-US', {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
+    timeZone: zone,
+  }).format(date);
+  const time = new Intl.DateTimeFormat('en-US', {
     hour: 'numeric',
     minute: '2-digit',
     timeZone: zone,
-  }).format(new Date(value));
-  const comma = formatted.lastIndexOf(',');
-  if (comma < 0) return formatted;
-  return `${formatted.slice(0, comma)} at${formatted.slice(comma + 1)}`;
+  }).format(date);
+  return `${day} at ${time}`;
 }
 
 function handoverMoment(booking, which) {
-  const booked = when(booking, which);
+  const bookedTime = (which === 'end' ? booking?.bookingDates?.endTime : booking?.bookingDates?.startTime) || '';
   const ms = which === 'end'
     ? booking?.guestReturnReadings?.at || booking?.hostReturnReadings?.at || booking?.guestCheckedOutAt
     : booking?.guestCheckInReadings?.at || booking?.hostCheckInReadings?.at || booking?.tripStartedAt || booking?.checkInCompletedAt;
-  const actual = momentLine(ms, booking);
-  if (!actual) return { title: booked, note: '' };
-  return { title: actual, note: booked ? `booked: ${booked}` : '' };
+  const actual = clockTitle(ms, booking);
+  if (!actual) return { title: when(booking, which), note: '' };
+  return { title: actual, note: bookedTime ? `Booked for ${bookedTime}` : '' };
+}
+
+function weekSlice(booking, part) {
+  const priced = tripCharge(booking);
+  const bookedDays = Math.max(1, priced.days);
+  const span = Number(part?.blockEnd) - Number(part?.blockStart);
+  const days = span > 0 ? Math.max(1, Math.round(span / 86400000)) : Math.min(7, bookedDays);
+  const daily = priced.sub / bookedDays;
+  const earned = Number(part?.amountCents) / 100;
+  const fee = Math.round((daily * days - earned) * 100) / 100;
+  return { days, daily, fee, earned };
+}
+
+function weekProgress(booking, paidWeeks) {
+  const schedule = booking?.hostPayoutSchedule;
+  const bits = paidWeeks.map((part) => `Week ${part.week} paid ${cents(part.amountCents / 100)}`);
+  if (schedule?.mode === 'long' && schedule.week && schedule.nextAmountCents != null) {
+    const due = partDate(schedule.nextDueAt, booking);
+    bits.push(`Week ${schedule.week} ${partMoney(schedule.nextAmountCents)}${due ? ` on ${due}` : ''}`);
+  }
+  return bits.join(' · ');
 }
 
 function range(booking) {
@@ -380,9 +403,6 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
             <Text style={[styles.section, { color: colors.text }]}>Your earnings</Text>
             <Money label={`$${Number(rate).toFixed(0)} × ${days} day${days === 1 ? '' : 's'}`} amount={cents(tripAmount)} />
             {priced.savings > 0 ? <Money label={`${priced.discountKind} discount`} amount={`−${cents(priced.savings)}`} /> : null}
-            {paidWeeks.map((part) => (
-              <Money key={`week-${part.week}`} label={`Week ${part.week} paid`} amount={cents(part.amountCents / 100)} />
-            ))}
             <Money label="Rent Your Ride fee" detail="25% of the daily rate" amount={`−${cents(earnings.serviceFee)}`} />
             {extras.map((extra) => (
               <Money key={`earn-${extra.key || extra.label}`} label={EXTRA[extra.key]?.label || extra.label || 'Extra'} detail="Extras are paid to you in full" amount={cents(extra.amount)} />
@@ -401,16 +421,38 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
             ) : null}
             <View style={[styles.hairline, { backgroundColor: colors.separator }]} />
             <Money label="You earn" amount={cents(youEarn)} strong />
-            <Text style={styles.link} onPress={() => navigation.navigate('PayoutDetailScreen', {
-              tripPayout: {
-                label: paidWeeks[0]
-                  ? `Week ${paidWeeks[0].week} of ${paidWeeks[0].weeks || paidWeeks[0].week}`
-                  : 'This trip',
-                amount: paidWeeks[0] ? paidWeeks[0].amountCents / 100 : youEarn,
-                next: tripPayoutLine(booking),
-                guest,
-              },
-            })}>Payout details</Text>
+            {weekProgress(booking, paidWeeks) ? (
+              <Text style={[styles.kicker, { color: colors.textSecondary }]}>{weekProgress(booking, paidWeeks)}</Text>
+            ) : null}
+            <Text style={styles.link} onPress={() => {
+              const part = paidWeeks[0];
+              const slice = part ? weekSlice(booking, part) : null;
+              const label = part ? `Week ${part.week} of ${part.weeks || part.week}` : 'This trip';
+              navigation.navigate('PayoutDetailScreen', {
+                tripPayout: {
+                  id: part ? `week-${booking.id}-${part.week}` : String(booking.id || ''),
+                  amount: slice ? slice.earned : youEarn,
+                  label,
+                  status: 'pending',
+                  guest,
+                  endedAt: part?.blockEnd || booking.bookingDates?.end,
+                  sentAt: part?.sentAt || booking.hostTransferredAt,
+                  trip: {
+                    id: part ? `week-${booking.id}-${part.week}` : String(booking.id || 'trip'),
+                    title: ride,
+                    guest,
+                    partLabel: label,
+                    start: part?.blockStart || booking.bookingDates?.start,
+                    end: part?.blockEnd || booking.bookingDates?.end,
+                    days: slice ? slice.days : priced.days,
+                    daily: slice ? slice.daily : priced.sub / Math.max(1, priced.days),
+                    fee: slice ? slice.fee : earnings.serviceFee,
+                    earned: slice ? slice.earned : youEarn,
+                    breakdown: true,
+                  },
+                },
+              });
+            }}>Payout details</Text>
           </View>
 
           <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>

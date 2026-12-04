@@ -70,7 +70,7 @@ export function calendarFit(booking, others) {
       : 'those dates';
     return {
       kind: 'conflict',
-      text: `You can't accept — it overlaps ${firstName(conflict)}'s ${when} trip. Decline or change the dates.`,
+      text: `You can't accept — it overlaps ${firstName(conflict)}'s ${when} trip. Decline, or message ${firstName(conflict)} about other dates.`,
     };
   }
   const turnover = rows.find((row) => {

@@ -313,9 +313,11 @@ export default function PaymentInformationScreen({ navigation }) {
           </Pressable>
           ) : null}
         </View>
-        <Text style={[styles.hint, { color: colors.textSecondary }]}>
-          Your default card is used for new trips. Each trip keeps the card it was booked with, for any after-trip charges.
-        </Text>
+        {cardsReady && sortedCards.length > 0 ? (
+          <Text style={[styles.hint, { color: colors.textSecondary }]}>
+            Your default card is used for new trips. Each trip keeps the card it was booked with, for any after-trip charges.
+          </Text>
+        ) : null}
 
         <View style={[styles.card, cardSurface, styles.gap]}>
           <Pressable style={styles.linkRow} onPress={() => navigation.navigate('TravelCreditScreen')}>

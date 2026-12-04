@@ -85,8 +85,21 @@ export default function YourRidesScreen({ navigation }) {
         setBanner('');
         return;
       }
-      const waiting = Number(summary?.pendingAmount);
-      const money = waiting > 0 ? ` before it can send $${waiting.toFixed(2)}` : '';
+      const earnedNet = Array.isArray(summary?.months)
+        ? summary.months.reduce((sum, month) => sum + (Number(month.amount) || 0), 0)
+        : 0;
+      const paidOut = Number(summary?.paidThisYear) || 0;
+      const requirementsDue = typeof summary?.requirementsDue === 'boolean'
+        ? summary.requirementsDue
+        : (Array.isArray(summary?.setupRows) && summary.setupRows.some((row) => row.done === false));
+      const bookWaiting = Number.isFinite(Number(summary?.waitingAmount))
+        ? Number(summary.waitingAmount)
+        : Math.max(0, Math.round((earnedNet - paidOut) * 100) / 100);
+      const waiting = requirementsDue ? bookWaiting : Number(summary?.pendingAmount);
+      const formatted = Number.isFinite(waiting)
+        ? waiting.toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        : '';
+      const money = waiting > 0 ? ` before it can send $${formatted}` : '';
       if (unfinished && !rows.length && !needs?.payoutsPaused) {
         setBanner('Finish payout setup');
         return;

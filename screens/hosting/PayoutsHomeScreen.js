@@ -14,7 +14,8 @@ import PayoutEmptyStateScreen from '../PayoutEmptyStateScreen';
 function money(amount) {
   const value = Number(amount);
   if (!Number.isFinite(value)) return '$0.00';
-  return `$${value.toFixed(2)}`;
+  const sign = value < 0 ? '-' : '';
+  return `${sign}$${Math.abs(value).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 function dayLabel(iso) {
@@ -83,15 +84,23 @@ export default function PayoutsHomeScreen({ navigation }) {
   const fromTrips = Number.isFinite(waitingTrips)
     ? waitingTrips
     : months.reduce((n, month) => n + (Number(month.trips) || 0), 0);
-  const needsSetup = summary.payoutsEnabled === false && !!summary.bank;
-  const paidAlready = Number(summary.paidThisYear) > 0 || payouts.some((row) => row.status === 'paid');
-  const waiting = !summary.payoutsEnabled && !paidAlready;
+  const setupRows = Array.isArray(summary.setupRows) ? summary.setupRows : [];
+  const earnedNet = Number.isFinite(Number(summary.earnedNet))
+    ? Number(summary.earnedNet)
+    : months.reduce((sum, month) => sum + (Number(month.amount) || 0), 0);
+  const paidOut = Number(summary.paidThisYear) || 0;
+  const bookWaiting = Number.isFinite(Number(summary.waitingAmount))
+    ? Number(summary.waitingAmount)
+    : Math.max(0, Math.round((earnedNet - paidOut) * 100) / 100);
+  const requirementsDue = typeof summary.requirementsDue === 'boolean'
+    ? summary.requirementsDue
+    : setupRows.some((row) => row.done === false);
+  const waiting = requirementsDue;
   if (summary.hasAccount === false) {
     return <PayoutEmptyStateScreen navigation={navigation} />;
   }
-  const heroAmount = failed ? failed.amount : waiting ? summary.pendingAmount : (summary.availableAmount || summary.pendingAmount);
+  const heroAmount = failed ? failed.amount : waiting ? bookWaiting : (summary.availableAmount || summary.pendingAmount);
   const next = payouts.find((row) => row.status === 'pending' || row.status === 'in_transit');
-  const setupRows = Array.isArray(summary.setupRows) ? summary.setupRows : [];
   const doneCount = setupRows.filter((row) => row.done).length;
 
   return (
@@ -136,14 +145,14 @@ export default function PayoutsHomeScreen({ navigation }) {
 
         <View style={[styles.hero, { backgroundColor: palette.nightRoad }]}>
           <Text style={styles.heroKicker}>
-            {waiting || failed ? '●  Waiting for you' : '●  On the way to your bank'}
+            {failed ? '●  Waiting for you' : waiting ? '●  Held until you finish setup' : '●  On the way to your bank'}
           </Text>
           <Text style={styles.heroAmount}>{money(heroAmount)}</Text>
           <Text style={styles.heroNote}>
             {failed
               ? 'Returned. It stays safe here until your new account is added.'
               : waiting
-                ? 'Held safely until Stripe confirms who you are. Nothing is lost.'
+                ? 'Held until you finish setup'
                 : summary.bank
                   ? `Arrives ${dayLabel(next?.arrivalDate) || 'soon'} · ${summary.bank.name} ending ${summary.bank.last4}`
                   : 'Add a bank account to get paid.'}

@@ -50,22 +50,7 @@ import { listingFromBookingSnapshot } from '../utils/bookingListing';
 import ChatOptionsSheet from '../components/messaging/ChatOptionsSheet';
 import { fonts, palette, radius, useThemeColors } from '../constants/theme';
 import useTripBooking from '../components/trips/useTripBooking';
-import { formatZoneWhen } from '../utils/guestPickupTimes';
-
-function systemLine(item, booking, conversation, userId) {
-  const text = String(item?.text || '');
-  const asked = item?.metadata?.event === 'extension_requested' || /Host approval is required/i.test(text);
-  if (!asked) return text;
-  const isGuest = conversation?.role === 'guest' || conversation?.guestUserId === userId;
-  const end = Number(item?.metadata?.newEndMs || booking?.extension?.newEndMs);
-  const when = Number.isFinite(end) && end > 0
-    ? formatZoneWhen(end, booking?.bookingDates?.timeZone)
-    : null;
-  const date = when ? `${when.monthShort} ${when.day}` : 'the new return';
-  const name = String(conversation?.counterpart?.fullName || '').trim().split(' ')[0];
-  if (isGuest) return `You asked to extend to ${date} · waiting for ${name || 'your host'}`;
-  return `${name || 'Your guest'} asked to extend to ${date}`;
-}
+import { systemLine } from '../utils/chatSystemLine';
 
 const OFF_PLATFORM_RE =
   /\b(e[-\s]?transfer|interac|cash|paypal|venmo|wire(?:\s+transfer)?)\b/i;

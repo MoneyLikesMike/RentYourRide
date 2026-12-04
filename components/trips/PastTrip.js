@@ -197,6 +197,15 @@ export default function PastTrip({ booking, navigation, part }) {
             {`${range(booking)} · ${days} day${days === 1 ? '' : 's'} · ${host} · Trip #${tripNo}`}
           </Text>
 
+          {chargeDeclined ? (
+            <View style={[styles.card, shadow.card, { backgroundColor: colors.warningTint || palette.yellow }]}>
+              <Text style={[styles.rowTitle, { color: colors.text }]}>
+                {`Payment needed · ${moneyLabel((Number(charges?.guestCents) || 0) / 100)}`}
+              </Text>
+              <Button label="Pay now" onPress={() => navigation.navigate('GuestAfterTripChargesScreen', { bookingId: booking.id })} />
+            </View>
+          ) : null}
+
           <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
             <View style={styles.reviewRow}>
               <Ionicons name="star" size={22} color={palette.yellow} />

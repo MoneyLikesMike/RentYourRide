@@ -10,7 +10,7 @@ function money(amount) {
   const value = Number(amount);
   if (!Number.isFinite(value)) return '$0.00';
   const sign = value < 0 ? '-' : '';
-  return `${sign}$${Math.abs(value).toFixed(2)}`;
+  return `${sign}$${Math.abs(value).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 function dayLabel(ms) {
@@ -19,23 +19,40 @@ function dayLabel(ms) {
   return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
+function tripFromPayout(tripPayout) {
+  const trip = tripPayout.trip || {};
+  return {
+    id: trip.id || tripPayout.id || 'trip',
+    title: trip.title || tripPayout.label,
+    guest: trip.guest || tripPayout.guest || 'Guest',
+    partLabel: trip.partLabel || tripPayout.label,
+    start: trip.start,
+    end: trip.end,
+    days: trip.days,
+    daily: trip.daily,
+    fee: trip.fee,
+    extras: trip.extras || 0,
+    delivery: trip.delivery || 0,
+    afterTrip: trip.afterTrip || 0,
+    breakdown: trip.breakdown !== false,
+    earned: trip.earned ?? tripPayout.amount,
+  };
+}
+
 export default function PayoutDetailScreen({ navigation, route }) {
   const colors = useThemeColors();
   const night = colors.background === palette.nightRoad;
   const tripPayout = route.params?.tripPayout || null;
   const [detail, setDetail] = useState(tripPayout ? {
+    id: tripPayout.id,
     amount: tripPayout.amount,
-    status: 'paid',
-    bankName: tripPayout.label,
-    bankLast4: '',
-    trips: [{
-      id: 'trip',
-      title: tripPayout.label,
-      guest: tripPayout.guest || 'Guest',
-      partLabel: tripPayout.next || tripPayout.label,
-      start: Date.now(),
-      end: Date.now(),
-    }],
+    status: tripPayout.status || 'pending',
+    bankName: tripPayout.bankName || '',
+    bankLast4: tripPayout.bankLast4 || '',
+    endedAt: tripPayout.endedAt,
+    sentAt: tripPayout.sentAt,
+    arrivedAt: tripPayout.arrivedAt,
+    trips: [tripFromPayout(tripPayout)],
   } : null);
   const [error, setError] = useState('');
 
@@ -80,9 +97,16 @@ export default function PayoutDetailScreen({ navigation, route }) {
             </Text>
           </View>
           <View style={styles.timeline}>
-            <Text style={[type.body, { color: colors.text }]}>Trips ended</Text>
-            <Text style={[type.body, { color: colors.text }]}>Sent by Rent Your Ride</Text>
-            <Text style={[type.body, { color: colors.text }]}>{status}</Text>
+            {[
+              ['Trips ended', detail.endedAt || detail.trips?.[0]?.end],
+              ['Sent by Rent Your Ride', detail.sentAt],
+              [status, detail.arrivedAt],
+            ].map(([label, at]) => (
+              <View key={label} style={styles.line}>
+                <Text style={[type.body, { color: colors.text }]}>{label}</Text>
+                <Text style={[type.body, { color: colors.textSecondary }]}>{dayLabel(at)}</Text>
+              </View>
+            ))}
           </View>
           <Text style={[type.buttonSmall, { color: colors.text }]}>Trips in this payout</Text>
           {(detail.trips || []).map((trip) => (
@@ -127,9 +151,11 @@ export default function PayoutDetailScreen({ navigation, route }) {
             <Text style={[type.buttonSmall, { color: colors.text }]}>Payout didn't arrive?</Text>
             <Text style={[type.helper, { color: colors.textSecondary }]}>Most banks show it within 2 business days.</Text>
           </Pressable>
-          <Text style={[type.helper, { color: colors.textTertiary, textAlign: 'center' }]}>
-            {`Payout ID ${detail.id}`}
-          </Text>
+          {detail.id ? (
+            <Text style={[type.helper, { color: colors.textTertiary, textAlign: 'center' }]}>
+              {`Payout ID ${detail.id}`}
+            </Text>
+          ) : null}
         </HostingScroll>
       )}
     </View>

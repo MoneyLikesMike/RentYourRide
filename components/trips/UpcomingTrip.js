@@ -35,7 +35,15 @@ export default function UpcomingTrip({ booking, navigation }) {
   const pickupClock = booking.bookingDates?.startTime || (Number.isFinite(startMs) ? formatZoneWhen(startMs, booking.bookingDates?.timeZone).time : '');
   const replyBy = Number(booking.replyDeadline);
   const reply = Number.isFinite(replyBy) && replyBy > 0 ? formatZoneWhen(replyBy, booking.bookingDates?.timeZone) : null;
-  const freeUntil = Number.isFinite(startMs) ? formatZoneWhen(startMs - 24 * 60 * 60 * 1000, booking.bookingDates?.timeZone) : null;
+  const zone = booking.bookingDates?.timeZone;
+  const endMs = Number(booking.bookingDates?.end);
+  const startWhen = Number.isFinite(startMs) ? formatZoneWhen(startMs, zone) : null;
+  const endWhen = Number.isFinite(endMs) ? formatZoneWhen(endMs, zone) : null;
+  const freeUntilMs = Number.isFinite(startMs) ? startMs - 24 * 60 * 60 * 1000 : null;
+  const freeUntil = freeUntilMs != null ? formatZoneWhen(freeUntilMs, zone) : null;
+  const daily = Number(booking.pricing?.pricePerDay);
+  const dayPrice = Number.isFinite(daily) ? (Math.abs(daily - Math.round(daily)) < 0.001 ? `$${Math.round(daily)}` : `$${daily.toFixed(2)}`) : '';
+  const held = Number(booking.pricing?.grandTotal);
 
   const directions = () => {
     if (!address) return;
@@ -64,24 +72,45 @@ export default function UpcomingTrip({ booking, navigation }) {
         <View style={{ padding: spacing.screen, gap: 16 }}>
           <Text style={[styles.headline, { color: colors.text }]}>{headline}</Text>
           <Text style={[styles.sub, { color: colors.textSecondary }]}>{subline}</Text>
-          {waiting ? null : freeUntil ? (
+          {waiting && startWhen && endWhen ? (
+            <Text style={[styles.sub, { color: colors.text }]}>
+              {`${startWhen.weekday}, ${startWhen.monthShort} ${startWhen.day}, ${startWhen.time} – ${endWhen.weekday}, ${endWhen.monthShort} ${endWhen.day}, ${endWhen.time}`}
+            </Text>
+          ) : null}
+          {waiting && address ? (
+            <Text style={[styles.sub, { color: colors.textSecondary }]}>{address}</Text>
+          ) : null}
+          {waiting && Number.isFinite(held) && held > 0 ? (
+            <Text style={[styles.note, { color: colors.textSecondary }]}>
+              {`$${held.toFixed(2)} held · you're only charged if ${host} accepts`}
+            </Text>
+          ) : null}
+          {!waiting && !pickupPassed && freeUntil && now < freeUntilMs ? (
             <Text style={[styles.note, { color: colors.textSecondary }]}>
               {`Free cancellation until ${freeUntil.weekday}, ${freeUntil.monthShort} ${freeUntil.day}, ${freeUntil.time}`}
             </Text>
           ) : null}
+          {!waiting && !pickupPassed && freeUntil && now >= freeUntilMs ? (
+            <Text style={[styles.note, { color: colors.textSecondary }]}>
+              {`Free cancellation ended ${freeUntil.monthShort} ${freeUntil.day}, ${freeUntil.time}${dayPrice ? ` · cancelling now keeps 1 day (${dayPrice})` : ''}`}
+            </Text>
+          ) : null}
           <View style={styles.actions}>
-            {[
-              ['chatbubble-outline', 'Message', () => openBookingChat(navigation, booking.id)],
-              ['navigate-outline', 'Directions', directions],
-              ['document-text-outline', 'Agreement', () => navigation.navigate('CompletedRentalAgreementScreen', { bookingId: booking.id })],
-              ['time-outline', 'Extend', () => navigation.navigate('ExtendTripScreen', { bookingId: booking.id })],
-            ].map(([icon, label, onPress]) => (
+            {(waiting
+              ? [['chatbubble-outline', 'Message', () => openBookingChat(navigation, booking.id)]]
+              : [
+                ['chatbubble-outline', 'Message', () => openBookingChat(navigation, booking.id)],
+                ['navigate-outline', 'Directions', directions],
+                ['document-text-outline', 'Agreement', () => navigation.navigate('CompletedRentalAgreementScreen', { bookingId: booking.id })],
+              ]
+            ).map(([icon, label, onPress]) => (
               <Pressable key={label} onPress={onPress} style={[styles.action, { backgroundColor: colors.fill }]}>
                 <Ionicons name={icon} size={18} color={palette.deepTeal} />
                 <Text style={[styles.actionLabel, { color: colors.text }]}>{label}</Text>
               </Pressable>
             ))}
           </View>
+          {waiting ? null : (
           <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
             <Text style={[styles.cardTitle, { color: colors.text }]}>Check-in takes about 5 minutes</Text>
             {[
@@ -95,6 +124,7 @@ export default function UpcomingTrip({ booking, navigation }) {
               </View>
             ))}
           </View>
+          )}
           {waiting ? (
             <Button label="Cancel request" variant="secondary" onPress={() => navigation.navigate('CancelTripScreen', { bookingId: booking.id })} />
           ) : checkInOpen || pickupPassed ? (

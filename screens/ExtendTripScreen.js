@@ -108,9 +108,11 @@ export default function ExtendTripScreen({ navigation, route }) {
         <View style={styles.titleRow}>
           <View style={{ flex: 1 }}>
             <Text style={[styles.title, { color: colors.text }]}>Need it longer?</Text>
-            <Text style={[styles.body, { color: colors.textSecondary }]}>
-              Your host gets a request and can approve it in one tap.
-            </Text>
+            {noRoom ? null : (
+              <Text style={[styles.body, { color: colors.textSecondary }]}>
+                Your host gets a request and can approve it in one tap.
+              </Text>
+            )}
           </View>
           <Pressable accessibilityLabel="Close" onPress={() => navigation.goBack()} style={[styles.close, { backgroundColor: colors.fill }]}>
             <Ionicons name="close" size={20} color={colors.text} />
@@ -182,7 +184,7 @@ export default function ExtendTripScreen({ navigation, route }) {
           loading={submitting}
           disabled={pendingExtension || noRoom || (loading && !preview) || (Number.isFinite(maxDays) && days > maxDays)}
         />
-        {Number.isFinite(total) ? (
+        {!noRoom && Number.isFinite(total) && total > 0 ? (
           <Text style={[styles.hold, { color: colors.textSecondary }]}>
             {`We'll hold ${formatMoney(total)} on ${cardName}. You're only charged if ${host} approves.`}
           </Text>

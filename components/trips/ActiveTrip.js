@@ -188,7 +188,9 @@ export default function ActiveTrip({ booking, navigation, part }) {
           <View style={styles.actions}>
             <Quick icon="chatbubble-outline" label="Message" onPress={() => openBookingChat(navigation, booking.id)} />
             <Quick icon="map-outline" label="Directions" onPress={directions} />
-            <Quick icon="time-outline" label="Extend" onPress={() => navigation.navigate('ExtendTripScreen', { bookingId: booking.id })} />
+            {checkingOut || overdue ? null : (
+              <Quick icon="time-outline" label="Extend" onPress={() => navigation.navigate('ExtendTripScreen', { bookingId: booking.id })} />
+            )}
             <Quick icon="help-circle-outline" label="Get help" onPress={() => openCrispChat({ topic: 'trip', note: `Trip ${tripNo} · Get help` })} />
           </View>
 
@@ -445,7 +447,7 @@ const styles = StyleSheet.create({
   pulseDot: { position: 'absolute', width: 10, height: 10, borderRadius: 5, backgroundColor: palette.yellow },
   kicker: { fontFamily: fonts.heavy, fontSize: 13, letterSpacing: 0.8, color: palette.white },
   left: { fontFamily: fonts.display, fontSize: 44, lineHeight: 48, color: palette.white },
-  leftDetail: { fontFamily: fonts.bold, fontSize: 16, color: palette.white, opacity: 0.9 },
+  leftDetail: { fontFamily: fonts.bold, fontSize: 16, color: palette.white, opacity: 0.9, maxWidth: '68%' },
   sheet: {
     marginTop: -20,
     borderTopLeftRadius: 24,
