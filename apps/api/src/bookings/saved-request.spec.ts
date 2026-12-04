@@ -39,7 +39,13 @@ describe('savedRequestGate', () => {
     const clock = hostReplyClock(1_000);
     assert.equal(clock.sentToHostAt, 1_000);
     assert.equal(clock.hostReplyDeadline - clock.sentToHostAt, HOST_REPLY_WINDOW_MS);
-    assert.equal(replyByLabel(Date.parse('2026-12-04T18:12:00-06:00')), 'Reply by 6:12 PM');
+    const noon = Date.parse('2026-12-04T12:00:00-06:00');
+    assert.equal(replyByLabel(Date.parse('2026-12-04T18:12:00-06:00'), 'America/Winnipeg', noon), 'Reply by 6:12 PM');
+    assert.equal(replyByLabel(Date.parse('2026-12-05T03:58:00-06:00'), 'America/Winnipeg', noon), 'Reply by Sat 3:58 AM');
+    assert.equal(
+      replyByLabel(Date.parse('2026-12-05T03:58:00-06:00'), 'America/Toronto', Date.parse('2026-12-04T12:00:00-05:00')),
+      'Reply by Sat 4:58 AM',
+    );
     assert.equal(replyByLabel(Number.NaN), 'Reply soon');
     const beforePickup = hostReplyClock(1_000, 1_000 + 60 * 60 * 1000);
     assert.equal(beforePickup.hostReplyDeadline, 1_000 + 60 * 60 * 1000);

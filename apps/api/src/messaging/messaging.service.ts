@@ -134,21 +134,35 @@ export class MessagingService {
   ) {}
 
   private unescape(text: string): string {
-    return String(text || '').replace(/\\+"/g, '"').replace(/\\'/g, "'");
+    return String(text || '')
+      .replace(/\\+"/g, '"')
+      .replace(/\\'/g, "'")
+      .replace(/"{2,}/g, '"');
   }
 
   private readableText(text: string): string {
     return this.unescape(text).replace(/\s+/g, ' ').trim();
   }
 
+  /** Reply-by only while the host still owes an answer. Otherwise the line is "New request". */
+  private requestLine(booking?: BookingEntity | null) {
+    const snap = (booking?.listingSnapshot ?? null) as Parameters<typeof listingTimeZone>[0];
+    return {
+      deadlineMs: booking?.replyDeadline ? booking.replyDeadline.getTime() : null,
+      status: booking?.status ?? null,
+      timeZone: listingTimeZone(snap),
+    };
+  }
+
   private systemLine(
     text: string,
     role: 'guest' | 'host' | null,
-    replyDeadlineMs: number | null = null,
+    line?: { deadlineMs?: number | null; status?: string | null; timeZone?: string | null } | null,
   ): string {
     const clean = this.readableText(text);
     if (role === 'host' && /the host will respond shortly|you have \d+ hours to reply/i.test(clean)) {
-      return replyByLabel(replyDeadlineMs ?? Number.NaN);
+      if (line?.status && line.status !== 'pending_host') return 'New request';
+      return replyByLabel(line?.deadlineMs ?? Number.NaN, line?.timeZone || 'America/Winnipeg');
     }
     return clean;
   }
@@ -157,11 +171,11 @@ export class MessagingService {
     text: string,
     type: MessageType,
     role: 'guest' | 'host' | null = null,
-    replyDeadlineMs: number | null = null,
+    line?: { deadlineMs?: number | null; status?: string | null; timeZone?: string | null } | null,
   ): string {
     if (type === 'image') return 'Photo';
     if (type === 'location') return 'Location';
-    const clean = type === 'system' ? this.systemLine(text, role, replyDeadlineMs) : this.readableText(text);
+    const clean = type === 'system' ? this.systemLine(text, role, line) : this.readableText(text);
     if (clean.length <= PREVIEW_LEN) return clean;
     return `${clean.slice(0, PREVIEW_LEN - 1)}…`;
   }
@@ -169,9 +183,9 @@ export class MessagingService {
   private toMessageDto(
     m: MessageEntity,
     role: 'guest' | 'host' | null = null,
-    replyDeadlineMs: number | null = null,
+    line?: { deadlineMs?: number | null; status?: string | null; timeZone?: string | null } | null,
   ): MessageDto {
-    const text = m.type === 'system' ? this.systemLine(m.text, role, replyDeadlineMs) : this.unescape(m.text);
+    const text = m.type === 'system' ? this.systemLine(m.text, role, line) : this.unescape(m.text);
     return {
       id: m.id,
       conversationId: m.conversationId,
@@ -299,12 +313,12 @@ export class MessagingService {
                   latest.text,
                   latest.type,
                   conv.guestUserId === viewerUserId ? 'guest' : 'host',
-                  booking?.replyDeadline ? booking.replyDeadline.getTime() : null,
+                  this.requestLine(booking),
                 )
               : this.systemLine(
                   conv.lastMessagePreview ?? '',
                   conv.guestUserId === viewerUserId ? 'guest' : 'host',
-                  booking?.replyDeadline ? booking.replyDeadline.getTime() : null,
+                  this.requestLine(booking),
                 ),
             createdAt: conv.lastMessageAt.getTime(),
             senderUserId: latest?.senderUserId ?? null,
@@ -402,7 +416,9 @@ export class MessagingService {
       .getMany();
 
     const withCounts: ConversationDto[] = [];
+    const requestLines = new Map<string, ReturnType<MessagingService['requestLine']>>();
     for (const conv of rows) {
+      requestLines.set(conv.id, this.requestLine(conv.booking));
       const isGuest = conv.guestUserId === userId;
       const counterpart = isGuest ? conv.host : conv.guest;
       if (!counterpart) continue;
@@ -425,7 +441,7 @@ export class MessagingService {
       });
       if (latest) {
         dto.lastMessage = {
-          text: this.preview(latest.text, latest.type, dto.role),
+          text: this.preview(latest.text, latest.type, dto.role, requestLines.get(dto.id)),
           createdAt: latest.createdAt.getTime(),
           senderUserId: latest.senderUserId,
           type: latest.type,
@@ -587,7 +603,7 @@ export class MessagingService {
     if (conv.guestUserId !== userId && conv.hostUserId !== userId) {
       throw new ForbiddenException();
     }
-    const replyDeadlineMs = conv.booking?.replyDeadline ? conv.booking.replyDeadline.getTime() : null;
+    const line = this.requestLine(conv.booking);
     const take = Math.max(1, Math.min(100, opts.take ?? 50));
     const where: Record<string, unknown> = { conversationId };
     if (opts.before) {
@@ -605,7 +621,7 @@ export class MessagingService {
       messages: trimmed.map((m) => this.toMessageDto(
         m,
         conv.guestUserId === userId ? 'guest' : 'host',
-        replyDeadlineMs,
+        line,
       )),
       hasMore,
     };
@@ -946,7 +962,11 @@ export class MessagingService {
       const isGuest = conv.guestUserId === userId;
       const counterpart = isGuest ? conv.host : conv.guest;
       if (!counterpart) continue;
-      const dto = this.toMessageDto(m);
+      const dto = this.toMessageDto(
+        m,
+        conv.guestUserId === userId ? 'guest' : 'host',
+        this.requestLine(conv.booking),
+      );
       const counterpartDto = {
         id: counterpart.id,
         firstName: counterpart.firstName || '',
