@@ -8,16 +8,26 @@ export default function TripCancelledScreen({ navigation, route }) {
   const booking = useTripBooking(route.params?.bookingId);
   const card = booking?.selectedPaymentMethod || {};
   const last4 = card.last4 || card.card?.last4;
+  const refundParam = Number(route.params?.refund);
   const paid = Number(route.params?.paid ?? booking?.pricing?.grandTotal);
-  const amount = Number.isFinite(paid) ? formatMoney(paid) : 'your payment';
+  const refundAmount = Number.isFinite(refundParam)
+    ? refundParam
+    : Number.isFinite(paid)
+      ? paid
+      : null;
+  const amount = refundAmount != null ? formatMoney(refundAmount) : 'your payment';
   return (
     <Celebration
       onClose={() => navigation.navigate('MainTabs', { screen: 'RentalManagerScreen' })}
       scene={<RefundArt />}
       title="Trip cancelled"
-      subtitle={last4
-        ? `Your refund of ${amount} goes back to the card ending ${last4}.`
-        : `Your refund of ${amount} goes back to the card you paid with.`}
+      subtitle={
+        refundAmount === 0
+          ? 'No refund for this cancellation.'
+          : last4
+            ? `Your refund of ${amount} goes back to the card ending ${last4}.`
+            : `Your refund of ${amount} goes back to the card you paid with.`
+      }
     >
       <Button label="Find another ride" onPress={() => navigation.navigate('MainTabs', { screen: 'HomeTab' })} />
       <Button

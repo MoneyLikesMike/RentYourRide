@@ -386,6 +386,7 @@ function GuestUpcoming({ groups, now, onOpen, onCheckIn }) {
                 status="Today"
                 statusTone="light"
                 progress={booking.status === 'checkin_pending' ? 1 : 0}
+                secondary={{ label: 'Trip details', variant: 'secondary', onPress: () => onOpen(booking) }}
                 primary={{ label: 'Start check-in', variant: 'primary', onPress: () => onCheckIn(booking) }}
               />
             ) : (
