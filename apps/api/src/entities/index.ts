@@ -5,6 +5,7 @@ export * from './listing.entity';
 export * from './listing-view.entity';
 export * from './favorite.entity';
 export * from './booking.entity';
+export * from './booking-charge-attempt.entity';
 export * from './geocode-cache.entity';
 export * from './didit-webhook-event.entity';
 export * from './conversation.entity';
@@ -31,6 +32,7 @@ import { ListingEntity } from './listing.entity';
 import { ListingViewEntity } from './listing-view.entity';
 import { FavoriteEntity } from './favorite.entity';
 import { BookingEntity } from './booking.entity';
+import { BookingChargeAttemptEntity } from './booking-charge-attempt.entity';
 import { GeocodeCacheEntity } from './geocode-cache.entity';
 import { DiditWebhookEventEntity } from './didit-webhook-event.entity';
 import { ConversationEntity } from './conversation.entity';
@@ -59,6 +61,7 @@ export const entities = [
   ListingViewEntity,
   FavoriteEntity,
   BookingEntity,
+  BookingChargeAttemptEntity,
   BookingExtensionEntity,
   GeocodeCacheEntity,
   DiditWebhookEventEntity,

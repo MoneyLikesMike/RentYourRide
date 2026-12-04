@@ -9,6 +9,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, LessThan, Repository } from 'typeorm';
 import { BookingEntity, BookingStatus } from '../entities/booking.entity';
+import { BookingChargeAttemptEntity } from '../entities/booking-charge-attempt.entity';
 import { BookingExtensionEntity } from '../entities/booking-extension.entity';
 import { ListingEntity } from '../entities/listing.entity';
 import { UserEntity } from '../entities/user.entity';
@@ -236,6 +237,8 @@ export class BookingsService {
   constructor(
     @InjectRepository(BookingEntity)
     private readonly bookingsRepo: Repository<BookingEntity>,
+    @InjectRepository(BookingChargeAttemptEntity)
+    private readonly chargeAttemptsRepo: Repository<BookingChargeAttemptEntity>,
     @InjectRepository(BookingExtensionEntity)
     private readonly extensionsRepo: Repository<BookingExtensionEntity>,
     @InjectRepository(ListingEntity)
@@ -2578,12 +2581,30 @@ export class BookingsService {
       tried += 1;
       const attempts = Math.max(1, Math.round(Number(late.declineAttempts) || 1)) + 1;
       try {
+        const chargeKey = 'late_cancel:keep';
+        await this.lockChargeAttempt({
+          bookingId: booking.id,
+          chargeKey,
+          amountCents: guestCents,
+          attemptCount: attempts,
+        });
         const { charged } = await this.chargeWithBookingCardOrDefault({
           booking,
           amountCents: guestCents,
           description: 'Late cancellation',
           purpose: 'late_cancel',
+          chargeKey,
+          attemptCount: attempts,
         });
+        await this.chargeAttemptsRepo.update(
+          { bookingId: booking.id, chargeKey },
+          {
+            status: 'charged',
+            paymentIntentId: charged.paymentIntentId,
+            stripeChargeId: charged.chargeId,
+            attemptCount: attempts,
+          },
+        );
         booking.lifecycle = {
           ...(booking.lifecycle ?? {}),
           lateCancel: {
@@ -2595,6 +2616,7 @@ export class BookingsService {
             declineAttempts: attempts - 1,
             nextRetryAt: null,
             chargeError: null,
+            chargeKey,
           },
           ...(charged.chargeId ? { stripeChargeId: charged.chargeId } : {}),
         };
@@ -2910,15 +2932,65 @@ export class BookingsService {
    * real Stripe default (only when it is a different card) and notify them.
    * Never charge the same card twice.
    */
+  private afterTripChargeKey(items: Array<{ type?: string } | string>): string {
+    const types = items
+      .map((item) => (typeof item === 'string' ? item : String(item?.type || '').trim()))
+      .filter(Boolean)
+      .sort();
+    return `after_trip:${types.join('+') || 'none'}`;
+  }
+
+  private async lockChargeAttempt(opts: {
+    bookingId: string;
+    chargeKey: string;
+    amountCents: number;
+    attemptCount: number;
+  }) {
+    let row = await this.chargeAttemptsRepo.findOne({
+      where: { bookingId: opts.bookingId, chargeKey: opts.chargeKey },
+    });
+    if (row?.status === 'charged') {
+      throw new BadRequestException('Those charges were already collected for this trip');
+    }
+    if (!row) {
+      row = this.chargeAttemptsRepo.create({
+        bookingId: opts.bookingId,
+        chargeKey: opts.chargeKey,
+        status: 'pending',
+        amountCents: opts.amountCents,
+        attemptCount: opts.attemptCount,
+        paymentIntentId: null,
+        stripeChargeId: null,
+      });
+    } else {
+      row.status = 'pending';
+      row.amountCents = opts.amountCents;
+      row.attemptCount = opts.attemptCount;
+    }
+    try {
+      return await this.chargeAttemptsRepo.save(row);
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code === '23505') {
+        throw new BadRequestException('Those charges were already collected for this trip');
+      }
+      throw err;
+    }
+  }
+
   private async chargeWithBookingCardOrDefault(opts: {
     booking: BookingEntity;
     amountCents: number;
     description: string;
     purpose: string;
+    chargeKey?: string;
+    attemptCount?: number;
   }) {
     if (!this.payments.isConfigured()) {
       throw new BadRequestException('A saved card is required to charge the guest');
     }
+    const chargeKey = opts.chargeKey || `${opts.purpose}:default`;
+    const attemptCount = Math.max(1, Math.round(Number(opts.attemptCount) || 1));
     const primary = this.paymentMethodIdFromBooking(opts.booking);
     const tryCharge = (paymentMethodId: string) =>
       this.payments.chargeOffSession({
@@ -2926,10 +2998,17 @@ export class BookingsService {
         paymentMethodId,
         amountCents: opts.amountCents,
         description: opts.description,
-        metadata: { bookingId: opts.booking.id, purpose: opts.purpose },
-        // Include the payment method so a fallback card is not rejected for
-        // reusing the primary card's Stripe idempotency key.
-        idempotencyKey: `${opts.booking.id}_${opts.purpose}_${paymentMethodId}`,
+        metadata: {
+          bookingId: opts.booking.id,
+          purpose: opts.purpose,
+          chargeKey,
+        },
+        // Booking + charge items first; payment method / retry suffix keep
+        // fallback cards and later decline retries from colliding.
+        idempotencyKey:
+          attemptCount > 1
+            ? `${opts.booking.id}_${chargeKey}_r${attemptCount}_${paymentMethodId}`
+            : `${opts.booking.id}_${chargeKey}_${paymentMethodId}`,
       });
 
     let primaryError: unknown = null;
@@ -2983,13 +3062,29 @@ export class BookingsService {
     retry = false,
   ) {
     const attempts = retry ? Number(quote.declineAttempts || 1) + 1 : 1;
+    const chargeKey = this.afterTripChargeKey(
+      (Array.isArray(quote.items) ? quote.items : []) as Array<{ type?: string }>,
+    );
+    const lock = await this.lockChargeAttempt({
+      bookingId: booking.id,
+      chargeKey,
+      amountCents: quote.guestCents,
+      attemptCount: attempts,
+    });
     try {
       const { charged } = await this.chargeWithBookingCardOrDefault({
         booking,
         amountCents: quote.guestCents,
         description: 'After-trip charges',
         purpose: 'after_trip_charges',
+        chargeKey,
+        attemptCount: attempts,
       });
+      lock.status = 'charged';
+      lock.paymentIntentId = charged.paymentIntentId;
+      lock.stripeChargeId = charged.chargeId;
+      lock.attemptCount = attempts;
+      await this.chargeAttemptsRepo.save(lock);
       const payout = await this.settleHostPayout(booking, quote.hostCents, charged.chargeId || null);
       const record = {
         ...quote,
@@ -3004,6 +3099,7 @@ export class BookingsService {
         supportFlaggedAt: payout.supportFlaggedAt,
         declineAttempts: attempts - (retry ? 1 : 0),
         nextRetryAt: null,
+        chargeKey,
       };
       booking.lifecycle = { ...(booking.lifecycle ?? {}), afterTripCharges: record };
       this.notifications.afterTripCharges(booking.id, quote.guestCents, false);
@@ -3012,12 +3108,16 @@ export class BookingsService {
       const declined = (err as { cardDeclined?: boolean })?.cardDeclined === true;
       if (!declined) throw err;
       const giveUp = attempts >= 4;
+      lock.status = giveUp ? 'support' : 'declined';
+      lock.attemptCount = attempts;
+      await this.chargeAttemptsRepo.save(lock);
       const record = {
         ...quote,
         status: giveUp ? 'support' : 'declined',
         declineAttempts: attempts,
         nextRetryAt: giveUp ? null : Date.now() + 24 * 60 * 60 * 1000,
         supportFlaggedAt: giveUp ? Date.now() : null,
+        chargeKey,
       };
       booking.lifecycle = { ...(booking.lifecycle ?? {}), afterTripCharges: record };
       this.notifications.afterTripCharges(booking.id, quote.guestCents, true);

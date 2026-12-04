@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BookingEntity } from '../entities/booking.entity';
+import { BookingChargeAttemptEntity } from '../entities/booking-charge-attempt.entity';
 import { BookingExtensionEntity } from '../entities/booking-extension.entity';
 import { ListingEntity } from '../entities/listing.entity';
 import { UserEntity } from '../entities/user.entity';
@@ -14,7 +15,13 @@ import { UsersModule } from '../users/users.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([BookingEntity, BookingExtensionEntity, ListingEntity, UserEntity]),
+    TypeOrmModule.forFeature([
+      BookingEntity,
+      BookingChargeAttemptEntity,
+      BookingExtensionEntity,
+      ListingEntity,
+      UserEntity,
+    ]),
     MessagingModule,
     PaymentsModule,
     UsersModule,
