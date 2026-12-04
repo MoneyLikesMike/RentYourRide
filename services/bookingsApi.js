@@ -165,6 +165,13 @@ export async function requestAfterTripHelp(id) {
   return apiFetch(`/v1/bookings/${encodeURIComponent(id)}/after-trip-charges/help`, { method: 'POST' });
 }
 
+export async function reportBreakdown(id, caseId) {
+  return apiFetch(`/v1/bookings/${encodeURIComponent(id)}/breakdown-hold`, {
+    method: 'POST',
+    json: caseId ? { caseId } : {},
+  });
+}
+
 export async function submitReport(id, body) {
   return apiFetch(`/v1/bookings/${encodeURIComponent(id)}/reports`, {
     method: 'POST',

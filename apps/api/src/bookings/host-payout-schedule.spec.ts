@@ -199,6 +199,18 @@ describe('host payout schedule', () => {
     assert.equal(due[0].amountCents, full[0].amountCents);
     assert.equal(due[0].amountCents + due[1].amountCents, money.hostNetCents - hostShare);
 
+    const held = dueHostPayoutParts(input({
+      ...money,
+      tripDays: 10,
+      endMs: START + 10 * DAY,
+      completed: true,
+      nowMs: earlyEnd,
+      actualEndMs: earlyEnd,
+      holdFinal: true,
+    }));
+    assert.equal(held.length, 1);
+    assert.equal(held[0].kind, 'week');
+
     const sent: StoredHostPayoutPart[] = [{
       ...due[0],
       amountCents: money.hostNetCents,
@@ -254,7 +266,11 @@ describe('settleHostTripPayout', () => {
       { findOne: async () => ({ stripeConnectAccountId: 'acct_host' }) } as never,
       {} as never,
       { postBookingSystemMessage: async () => undefined } as never,
-      { payoutSetupNeeded: () => undefined } as never,
+      {
+        payoutSetupNeeded: () => undefined,
+        breakdownPayoutHeld: () => undefined,
+        breakdownPayoutReleased: () => undefined,
+      } as never,
       {
         isConfigured: () => true,
         transferToHost: async (opts: { amountCents: number; idempotencyKey?: string }) => {
@@ -317,7 +333,11 @@ describe('settleHostTripPayout', () => {
       { findOne: async () => ({ stripeConnectAccountId: 'acct_host' }) } as never,
       {} as never,
       { postBookingSystemMessage: async () => undefined } as never,
-      { payoutSetupNeeded: () => undefined } as never,
+      {
+        payoutSetupNeeded: () => undefined,
+        breakdownPayoutHeld: () => undefined,
+        breakdownPayoutReleased: () => undefined,
+      } as never,
       {
         isConfigured: () => true,
         refundBookingPayment: async (_id: string, _description: string, amountCents: number) => {
@@ -341,5 +361,109 @@ describe('settleHostTripPayout', () => {
     const again = await service.refundUnusedDaysForBreakdown(booking.id, 'breakdown');
     assert.equal(refunds.length, 1);
     assert.equal(again.stripeRefundId, 're_1');
+  });
+
+  function heldBooking(days: number, endOffsetDays: number, extra: Record<string, unknown> = {}) {
+    return {
+      id: 'book-held',
+      status: 'completed',
+      hostUserId: 'host-1',
+      stripePaymentIntentId: 'pi_1',
+      bookingDates: { start: START, end: START + days * DAY },
+      pricing: pricing(days),
+      lifecycle: {
+        stripeChargeId: 'ch_1',
+        hostCheckoutTripEndedAt: START + endOffsetDays * DAY,
+        breakdownHold: { reportedAt: START, caseId: 'case-1' },
+        ...extra,
+      },
+    } as unknown as BookingEntity;
+  }
+
+  it('does not send a held final part when the trip is completed', async () => {
+    const booking = heldBooking(3, 3);
+    const { service, calls } = harness(booking);
+    await service.settleHostTripPayout(booking, START + 3 * DAY);
+    assert.equal(calls.length, 0);
+    const hold = (booking.lifecycle as { breakdownHold: { decision?: string; completedAt?: number } }).breakdownHold;
+    assert.equal(hold.decision ?? null, null);
+    assert.equal(hold.completedAt, START + 3 * DAY);
+  });
+
+  it('sends the final part minus the host share when support refunds', async () => {
+    const booking = heldBooking(3, 1);
+    const calls: { amountCents: number }[] = [];
+    const service = new BookingsService(
+      { findOne: async () => booking, save: async (row: BookingEntity) => row } as never,
+      {} as never,
+      {} as never,
+      { findOne: async () => ({ stripeConnectAccountId: 'acct_host' }) } as never,
+      {} as never,
+      { postBookingSystemMessage: async () => undefined } as never,
+      { payoutSetupNeeded: () => undefined, breakdownPayoutHeld: () => undefined, breakdownPayoutReleased: () => undefined } as never,
+      {
+        isConfigured: () => true,
+        refundBookingPayment: async () => ({ refundId: 're_hold' }),
+        transferToHost: async (opts: { amountCents: number }) => {
+          calls.push({ amountCents: opts.amountCents });
+          return { id: `tr_${calls.length}` };
+        },
+      } as never,
+      {} as never,
+    );
+    const result = await service.refundUnusedDaysForBreakdown(booking.id, 'breakdown');
+    const refundCents = Math.round((10000 * 3 * 2) / 3);
+    const share = Math.round(refundCents * 0.75);
+    const paid = calls.reduce((sum, call) => sum + call.amountCents, 0);
+    assert.equal(calls.length, 1);
+    assert.equal(paid, figures(3).hostNetCents - share);
+    assert.equal(result.hostShareRecovered, share);
+    assert.equal((booking.lifecycle as { breakdownHold: { decision: string } }).breakdownHold.decision, 'refund');
+  });
+
+  it('sends the final part in full when support chooses no refund', async () => {
+    const booking = heldBooking(3, 3);
+    const { service, calls } = harness(booking);
+    const result = await service.declineBreakdownRefund(booking.id);
+    assert.equal(result.decision, 'declined');
+    assert.equal(calls.reduce((sum, call) => sum + call.amountCents, 0), figures(3).hostNetCents);
+  });
+
+  it('sends the final part in full 72 hours after completion', async () => {
+    const completedAt = START + 3 * DAY;
+    const booking = heldBooking(3, 3, {
+      breakdownHold: { reportedAt: START, caseId: 'case-1', completedAt },
+    });
+    const { service, calls } = harness(booking);
+    await service.settleHostTripPayout(booking, completedAt + 73 * 60 * 60 * 1000);
+    assert.equal(calls.reduce((sum, call) => sum + call.amountCents, 0), figures(3).hostNetCents);
+    assert.equal((booking.lifecycle as { breakdownHold: { decision: string } }).breakdownHold.decision, 'timeout');
+  });
+
+  it('reports hostShareRecovered 0 when the final part was already sent', async () => {
+    const booking = heldBooking(10, 6, { hostTransferId: 'tr_done' });
+    const calls: { amountCents: number }[] = [];
+    const service = new BookingsService(
+      { findOne: async () => booking, save: async (row: BookingEntity) => row } as never,
+      {} as never,
+      {} as never,
+      { findOne: async () => ({ stripeConnectAccountId: 'acct_host' }) } as never,
+      {} as never,
+      { postBookingSystemMessage: async () => undefined } as never,
+      { payoutSetupNeeded: () => undefined, breakdownPayoutReleased: () => undefined } as never,
+      {
+        isConfigured: () => true,
+        refundBookingPayment: async () => ({ refundId: 're_late' }),
+        transferToHost: async (opts: { amountCents: number }) => {
+          calls.push({ amountCents: opts.amountCents });
+          return { id: 'tr_new' };
+        },
+      } as never,
+      {} as never,
+    );
+    const result = await service.refundUnusedDaysForBreakdown(booking.id, 'breakdown');
+    assert.equal(calls.length, 0);
+    assert.equal(result.hostShareRecovered, 0);
+    assert.equal((booking.lifecycle as { hostTransferId: string }).hostTransferId, 'tr_done');
   });
 });

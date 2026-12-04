@@ -201,6 +201,17 @@ export class BookingsController {
     return this.bookings.submitAfterTripCharges(user.id, id, body.items ?? []);
   }
 
+  @Post(':id/breakdown-hold')
+  @UseGuards(AuthGuard('jwt'))
+  @ApiBearerAuth()
+  reportBreakdown(
+    @ReqUser() user: UserEntity,
+    @Param('id') id: string,
+    @Body() body: { caseId?: string | null },
+  ) {
+    return this.bookings.reportBreakdown(user.id, id, body?.caseId);
+  }
+
   @Post(':id/reports')
   @UseGuards(AuthGuard('jwt'))
   @ApiBearerAuth()

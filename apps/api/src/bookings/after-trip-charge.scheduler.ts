@@ -8,7 +8,7 @@ export class AfterTripChargeScheduler {
 
   constructor(private readonly bookings: BookingsService) {}
 
-  /** Hourly, so a finished week is paid soon after it ends. */
+  /** Hourly, so a finished week is paid soon after it ends and a 72-hour breakdown hold can release. */
   @Cron(CronExpression.EVERY_HOUR)
   async retryDeclined(): Promise<void> {
     try {

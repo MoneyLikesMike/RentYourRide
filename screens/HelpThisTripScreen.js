@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import ScreenHeader from '../components/ui/ScreenHeader';
 import { palette, radius, shadow, spacing, type, useThemeColors } from '../constants/theme';
 import { COMPANY_PHONE_DISPLAY, COMPANY_PHONE_TEL } from '../constants/companyContact';
-import { getBooking } from '../services/bookingsApi';
+import { getBooking, reportBreakdown } from '../services/bookingsApi';
 import { tripCardTitle } from '../utils/activeGuestTrip';
 import { openBookingChat } from '../utils/openBookingChat';
 
@@ -49,6 +49,7 @@ export default function HelpThisTripScreen({ navigation }) {
 
   const onIssue = (issue) => {
     if (issue.key === 'accident') {
+      if (bookingId) reportBreakdown(bookingId).catch(() => {});
       navigation.navigate('AccidentBreakdownScreen', { bookingId });
       return;
     }

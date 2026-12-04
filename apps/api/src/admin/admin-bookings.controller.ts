@@ -40,6 +40,11 @@ export class AdminBookingsController {
     return this.bookings.getRegistration(id);
   }
 
+  @Post(':id/breakdown-decline')
+  declineBreakdownRefund(@Param('id', ParseUUIDPipe) id: string) {
+    return this.tripCharges.declineBreakdownRefund(id);
+  }
+
   @Post(':id/breakdown-refund')
   refundUnusedDaysForBreakdown(
     @Param('id', ParseUUIDPipe) id: string,

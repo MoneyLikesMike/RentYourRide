@@ -3,8 +3,15 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { SupportCaseEntity } from '../entities/support-case.entity';
 import { PinpointService } from '../notifications/pinpoint.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { UserEntity } from '../entities/user.entity';
 import { BookingEntity } from '../entities/booking.entity';
+import {
+  freshBreakdownHold,
+  isBreakdownSupportCase,
+  TRIP_IN_PROGRESS_STATUSES,
+  type BreakdownHold,
+} from '../bookings/host-payout-schedule';
 
 const SUPPORT_INBOX = 'support@rentyourride.ca';
 
@@ -28,6 +35,7 @@ export class SupportService {
     @InjectRepository(BookingEntity)
     private readonly bookings: Repository<BookingEntity>,
     private readonly pinpoint: PinpointService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async create(user: UserEntity, body: CreateSupportCaseInput) {
@@ -38,9 +46,10 @@ export class SupportService {
     if (message.length > 1000) throw new BadRequestException('Message must be under 1000 characters');
 
     let bookingLabel = '';
+    let booking: BookingEntity | null = null;
     const bookingId = body.bookingId?.trim() || null;
     if (bookingId) {
-      const booking = await this.bookings.findOne({
+      booking = await this.bookings.findOne({
         where: { id: bookingId },
         relations: ['listing'],
       });
@@ -76,6 +85,9 @@ export class SupportService {
       userEmail: user.email,
     });
     await this.cases.save(row);
+    if (booking && isBreakdownSupportCase(topic, message)) {
+      await this.holdPayoutForBreakdown(booking, row.id);
+    }
 
     const subject = `[${caseNumber}] ${topic} — message from ${user.email}`;
     const lines = [
@@ -97,5 +109,21 @@ export class SupportService {
       bookingId,
       bookingLabel,
     };
+  }
+
+  /** A breakdown or unsafe-car case during the trip holds the host's final payout. */
+  private async holdPayoutForBreakdown(booking: BookingEntity, caseId: string): Promise<void> {
+    if (!TRIP_IN_PROGRESS_STATUSES.includes(booking.status)) return;
+    const life = (booking.lifecycle ?? {}) as { breakdownHold?: BreakdownHold };
+    const existing = life.breakdownHold;
+    if (existing?.reportedAt) {
+      if (existing.caseId) return;
+      booking.lifecycle = { ...(booking.lifecycle ?? {}), breakdownHold: { ...existing, caseId } };
+      await this.bookings.save(booking);
+      return;
+    }
+    booking.lifecycle = { ...(booking.lifecycle ?? {}), breakdownHold: freshBreakdownHold(Date.now(), caseId) };
+    await this.bookings.save(booking);
+    this.notifications.breakdownPayoutHeld(booking.id);
   }
 }

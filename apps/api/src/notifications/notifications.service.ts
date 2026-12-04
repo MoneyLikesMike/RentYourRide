@@ -1093,6 +1093,36 @@ export class NotificationsService {
     );
   }
 
+  /** Host: the final payout is waiting on a breakdown report. */
+  breakdownPayoutHeld(bookingId: string): void {
+    this.run(
+      (async () => {
+        const ctx = await this.loadBooking(bookingId);
+        if (!ctx) return;
+        const body = "We're holding this trip's payout while we look at a breakdown report.";
+        await this.notifyUser(ctx.host, {
+          topic: 'trips',
+          push: { body, data: { type: 'breakdown_payout_held', bookingId, role: 'host' } },
+        });
+      })(),
+    );
+  }
+
+  /** Host: support decided, or the 72-hour hold ran out, and the final payout can go. */
+  breakdownPayoutReleased(bookingId: string): void {
+    this.run(
+      (async () => {
+        const ctx = await this.loadBooking(bookingId);
+        if (!ctx) return;
+        const body = "The breakdown review is done. The rest of this trip's earnings are on the way.";
+        await this.notifyUser(ctx.host, {
+          topic: 'trips',
+          push: { body, data: { type: 'breakdown_payout_released', bookingId, role: 'host' } },
+        });
+      })(),
+    );
+  }
+
   /** Host: push and email when the guest was charged but the payout could not be sent. */
   payoutSetupNeeded(bookingId: string, hostCents: number): void {
     this.run(

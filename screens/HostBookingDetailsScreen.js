@@ -165,6 +165,12 @@ function sentDate(ms, booking) {
 function tripPayoutLine(booking) {
   const schedule = booking?.hostPayoutSchedule;
   if (schedule?.mode === 'sent') return sentDate(schedule.sentAt, booking);
+  if (schedule?.mode === 'held') {
+    const when = partDate(schedule.releaseBy, booking);
+    return when
+      ? `Held while we look at a breakdown report. Sent by ${when} at the latest.`
+      : 'Held while we look at a breakdown report.';
+  }
   if (schedule?.mode === 'pending') return 'Pending: finish payout setup';
   if (schedule?.mode === 'long' && schedule.nextDueAt) {
     return `Next part: ${partMoney(schedule.nextAmountCents)} on ${partDate(schedule.nextDueAt, booking)} · Week ${schedule.week} of ${schedule.weeks}`;

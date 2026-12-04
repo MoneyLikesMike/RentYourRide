@@ -31,13 +31,54 @@ export type PlannedHostPayoutPart = {
 };
 
 export type HostPayoutScheduleView = {
-  mode: 'sent' | 'pending' | 'short' | 'long';
+  mode: 'sent' | 'pending' | 'short' | 'long' | 'held';
   sentAt: number | null;
   nextAmountCents: number | null;
   nextDueAt: number | null;
   week: number | null;
   weeks: number | null;
+  /** When a breakdown hold releases the final part if support has not decided. */
+  releaseBy: number | null;
 };
+
+export type BreakdownHoldDecision = 'refund' | 'declined' | 'timeout';
+
+/** Final payout waits while support looks at a breakdown reported during the trip. */
+export type BreakdownHold = {
+  reportedAt: number;
+  caseId: string | null;
+  decision?: BreakdownHoldDecision | null;
+  decidedAt?: number | null;
+  completedAt?: number | null;
+};
+
+export const BREAKDOWN_HOLD_MS = 72 * 60 * 60 * 1000;
+
+export const TRIP_IN_PROGRESS_STATUSES = [
+  'active',
+  'extended',
+  'extension_pending',
+  'extension_declined',
+  'checkout_pending',
+];
+
+export function freshBreakdownHold(nowMs: number, caseId: string | null): BreakdownHold {
+  return { reportedAt: nowMs, caseId, decision: null, decidedAt: null, completedAt: null };
+}
+
+export function isBreakdownSupportCase(topic: string, message: string): boolean {
+  return /breakdown|unsafe|accident/i.test(`${topic} ${message}`);
+}
+
+/** True while the final part must wait. A decision, or 72 hours after completion, releases it. */
+export function breakdownHoldOpen(hold: BreakdownHold | null | undefined, nowMs: number): boolean {
+  if (!hold?.reportedAt || hold.decision) return false;
+  const completedAt = Number(hold.completedAt);
+  if (Number.isFinite(completedAt) && completedAt > 0 && nowMs >= completedAt + BREAKDOWN_HOLD_MS) {
+    return false;
+  }
+  return true;
+}
 
 /** Support refunded the guest for unused days after a breakdown. The host's 75% comes off the final part. */
 export type BreakdownRefundRecord = {
@@ -47,6 +88,8 @@ export type BreakdownRefundRecord = {
   unusedDays: number;
   refundedAt: number;
   stripeRefundId: string | null;
+  /** Cents taken off the final part. 0 when that part had already been sent. */
+  hostShareRecovered?: number;
 };
 
 /** Host share of a daily-rate refund. The platform's 25% is not taken from the host again. */
@@ -68,6 +111,8 @@ type PlanInput = {
   deliveryCents: number;
   /** Taken off the final part only. Already-sent parts are never reduced. */
   breakdownHostShareCents?: number;
+  /** A breakdown report is open, so the final part waits. Weekly parts still go out. */
+  holdFinal?: boolean;
   sent?: StoredHostPayoutPart[];
 };
 
@@ -141,7 +186,7 @@ export function dueHostPayoutParts(input: PlanInput): PlannedHostPayoutPart[] {
     });
   }
 
-  if (!input.completed) return due;
+  if (!input.completed || input.holdFinal) return due;
 
   const finalN = (bookedDays > 7 ? included.length : 0) + 1;
   if (sentTransfer(sent, finalN) || retryWaiting(sent, finalN, input.nowMs)) return due;
@@ -227,6 +272,7 @@ export function hostPayoutScheduleForBooking(input: {
   extrasCents: number;
   deliveryCents: number;
   breakdownHostShareCents?: number;
+  breakdownHold?: BreakdownHold | null;
   parts: StoredHostPayoutPart[];
   hostTransferId?: string | null;
   hostTransferredAt?: number | null;
@@ -246,6 +292,20 @@ export function hostPayoutScheduleForBooking(input: {
       nextDueAt: null,
       week: null,
       weeks: null,
+      releaseBy: null,
+    };
+  }
+  if (breakdownHoldOpen(input.breakdownHold, input.nowMs)) {
+    const completedAt = Number(input.breakdownHold?.completedAt)
+      || (completed ? Number(input.actualEndMs) || input.nowMs : 0);
+    return {
+      mode: 'held',
+      sentAt: null,
+      nextAmountCents: null,
+      nextDueAt: null,
+      week: null,
+      weeks: null,
+      releaseBy: completedAt > 0 ? completedAt + BREAKDOWN_HOLD_MS : null,
     };
   }
   const failed = completed && input.parts.some((part) => !part.transferId && Number(part.payoutPendingSince) > 0);
@@ -257,6 +317,7 @@ export function hostPayoutScheduleForBooking(input: {
       nextDueAt: null,
       week: null,
       weeks: null,
+      releaseBy: null,
     };
   }
   if (input.tripDays <= 7) {
@@ -267,6 +328,7 @@ export function hostPayoutScheduleForBooking(input: {
       nextDueAt: null,
       week: null,
       weeks: null,
+      releaseBy: null,
     };
   }
   const next = nextHostPayoutPart({
@@ -290,6 +352,7 @@ export function hostPayoutScheduleForBooking(input: {
     nextDueAt: next?.blockEnd ?? null,
     week: next?.week ?? null,
     weeks: next?.weeks ?? null,
+    releaseBy: null,
   };
 }
 
