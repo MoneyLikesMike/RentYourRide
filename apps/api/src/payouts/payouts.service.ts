@@ -6,8 +6,8 @@ import { In, Repository } from 'typeorm';
 import { emailTypoUserMessage } from '../common/email-domain-typos';
 import { BookingEntity } from '../entities/booking.entity';
 import { ListingEntity } from '../entities/listing.entity';
-import { countedHostCents, hostEarningsForPricing } from '../bookings/host-earnings';
-import { TRIP_IN_PROGRESS_STATUSES, hostPayoutPartLabel, type StoredHostPayoutPart } from '../bookings/host-payout-schedule';
+import { countedHostCents, hostEarningsForPricing, hostNetCentsForPricing } from '../bookings/host-earnings';
+import { TRIP_IN_PROGRESS_STATUSES, breakdownHoldOpen, hostPayoutPartLabel, type StoredHostPayoutPart } from '../bookings/host-payout-schedule';
 import { listingTimeZone, ymdInZone } from '../bookings/booking-time';
 import {
   bookingIdFromDescription,
@@ -565,6 +565,7 @@ export class PayoutsService {
     const rows = await this.bookings.find({
       where: { hostUserId: userId, status: In(['completed', 'no_show', 'cancelled', ...TRIP_IN_PROGRESS_STATUSES]) },
       relations: ['guest'],
+      order: { createdAt: 'ASC' },
     });
     const out: {
       endMs: number;
@@ -574,6 +575,7 @@ export class PayoutsService {
       guest: string;
       ride: string;
     }[] = [];
+    const seenTripCharges = new Set<string>();
     for (const row of rows) {
       const dates = (row.bookingDates || {}) as { start?: number; end?: number };
       const snap = (row.listingSnapshot || {}) as { timeZone?: string; year?: number; make?: string; model?: string };
@@ -581,13 +583,32 @@ export class PayoutsService {
       const guest = (row.guest?.firstName || 'Guest').trim() || 'Guest';
       const ride = [snap.year, snap.make, snap.model].filter(Boolean).join(' ') || 'Ride';
       const status = String(row.status || '').toLowerCase();
+      const life = (row.lifecycle ?? {}) as Record<string, unknown>;
       if (['completed', 'no_show', 'cancelled'].includes(status)) {
-        const cents = countedHostCents({
+        let cents = countedHostCents({
           status: row.status,
           pricing: row.pricing as Record<string, unknown>,
           bookingDates: row.bookingDates as { start?: number; end?: number },
-          lifecycle: (row.lifecycle ?? {}) as Record<string, unknown>,
+          lifecycle: life,
         });
+        if (status === 'cancelled') {
+          const late = (life.lateCancel ?? {}) as { stripeChargeId?: string | null; paymentIntentId?: string | null };
+          if (!late.stripeChargeId && !late.paymentIntentId && !(life.hostTransferId as string | undefined)) cents = 0;
+        }
+        if (status === 'completed') {
+          const parts = Array.isArray((life.hostPayoutParts as StoredHostPayoutPart[] | undefined)) ? life.hostPayoutParts as StoredHostPayoutPart[] : [];
+          const finalSent = parts.some((part) => part.kind === 'final' && !!part.transferId);
+          if (breakdownHoldOpen(life.breakdownHold as Parameters<typeof breakdownHoldOpen>[0], Date.now()) && !life.hostTransferId && !finalSent) {
+            cents = 0;
+          } else {
+            const chargeId = String(life.stripeChargeId || '');
+            const duplicateBase = chargeId && seenTripCharges.has(chargeId);
+            const base = duplicateBase ? 0 : hostNetCentsForPricing(row.pricing as Record<string, unknown>);
+            const afterTrip = cents > 0 ? Math.max(0, cents - hostNetCentsForPricing(row.pricing as Record<string, unknown>)) : 0;
+            cents = base + afterTrip;
+            if (chargeId) seenTripCharges.add(chargeId);
+          }
+        }
         const endMs = Number(dates.end);
         if (cents > 0 && Number.isFinite(endMs)) {
           out.push({

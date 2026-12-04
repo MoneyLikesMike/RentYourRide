@@ -88,7 +88,7 @@ export function formatCheckInTripEnd(bookingDates) {
   return `${mon} ${day}, ${year} - ${timePart}`;
 }
 
-export function formatTripDateTime(ts, timeFallback) {
+export function formatTripDateTime(ts, timeFallback, dateFallback) {
   if (ts == null || ts === '') return { dateLine: '', timeLine: '' };
   let ms = ts;
   if (typeof ts === 'string') {
@@ -100,10 +100,16 @@ export function formatTripDateTime(ts, timeFallback) {
     }
   }
   const d = new Date(ms);
-  if (Number.isNaN(d.getTime())) return { dateLine: '', timeLine: '' };
+  if (Number.isNaN(d.getTime()) && !(typeof dateFallback === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateFallback))) return { dateLine: '', timeLine: '' };
   const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-  const dayOrd = ordinal(d.getDate());
-  const dateLine = `${months[d.getMonth()]} ${dayOrd.toUpperCase()}, ${d.getFullYear()}`;
+  let dateLine = '';
+  if (typeof dateFallback === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateFallback)) {
+    const [year, month, day] = dateFallback.split('-').map(Number);
+    dateLine = `${months[month - 1]} ${ordinal(day).toUpperCase()}, ${year}`;
+  } else {
+    const dayOrd = ordinal(d.getDate());
+    dateLine = `${months[d.getMonth()]} ${dayOrd.toUpperCase()}, ${d.getFullYear()}`;
+  }
   let hours = d.getHours();
   const minutes = d.getMinutes();
   const ampm = hours >= 12 ? 'PM' : 'AM';

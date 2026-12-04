@@ -11,15 +11,12 @@ import ScreenHeader from '../../components/ui/ScreenHeader';
 import { fonts, palette, radius, shadow, useThemeColors } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
 import { useListings } from '../../context/ListingsContext';
-import { listBookings } from '../../services/bookingsApi';
 import { hostPublishListing } from '../../services/listingsApi';
 import { payoutRequirements, payoutsSummary } from '../../services/payoutsApi';
 import { listingCardUri } from '../../utils/listingPhotos';
 import { deviceTimeZone, formatZoneWhen } from '../../utils/guestPickupTimes';
 import { navigateRootStack } from '../../utils/navigateRootStack';
 import { rideLabel } from '../../utils/rideLabel';
-import { countedHostDollars, countsTowardHostEarnings } from '../../utils/tripsList';
-import { tripWallDate } from '../../utils/tripLocalDate';
 import { listingPriceSummary, listingStatus, listingStatusLabel } from '../../utils/listingStatus';
 import { startListRideFlow } from '../../utils/verificationGates';
 
@@ -69,14 +66,10 @@ export default function YourRidesScreen({ navigation }) {
     const now = new Date();
     const year = now.getFullYear();
     const month = now.getMonth() + 1;
-    listBookings('host').then((rows) => {
-      const done = (Array.isArray(rows) ? rows : []).filter((booking) => {
-        if (!countsTowardHostEarnings(booking)) return false;
-        const wall = tripWallDate(booking.bookingDates, 'end', booking.listingSnapshot);
-        return wall && wall.y === year && wall.m === month;
-      });
-      setTrips(done.length);
-      setEarned(done.reduce((sum, booking) => sum + countedHostDollars(booking), 0));
+    payoutsSummary().then((summary) => {
+      const current = (summary?.months || []).find((row) => row?.year === year && row?.month === month);
+      setTrips(Number(current?.trips) || 0);
+      setEarned(Number(current?.amount) || 0);
     }).catch(() => {}).finally(() => setEarningsReady(true));
     Promise.all([payoutRequirements().catch(() => null), payoutsSummary().catch(() => null)]).then(([needs, summary]) => {
       const rows = needs?.rows || [];

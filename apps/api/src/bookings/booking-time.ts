@@ -225,3 +225,22 @@ export function isTripStartInPast(startMs: number, nowMs = Date.now()): boolean 
 export function isTripEndOnOrBeforeStart(endMs: number, startMs: number): boolean {
   return Number.isFinite(endMs) && Number.isFinite(startMs) && endMs <= startMs;
 }
+
+
+export function bundledTimeZoneHealth() {
+  const zone = 'America/Winnipeg';
+  const expectedUtc = zonedWallTimeToUtc('2026-12-04', 10 * 60, zone);
+  const intlClock = new Intl.DateTimeFormat('en-CA', {
+    timeZone: zone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(new Date(expectedUtc));
+  return {
+    zone,
+    bundledUtcIso: new Date(expectedUtc).toISOString(),
+    intlClock,
+    bundledClock: '10:00',
+    ok: intlClock === '10:00',
+  };
+}

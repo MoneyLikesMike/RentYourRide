@@ -12,7 +12,7 @@ import { useGuestBookings } from '../../context/GuestBookingsContext';
 import { acceptBooking, declineBooking, getBooking, listBookings } from '../../services/bookingsApi';
 import { hostEarnLines } from '../../utils/hostEarnLines';
 import { calendarFit, extraRows, guestStats, hostQuote, verifiedChips } from '../../utils/hostTripCopy';
-import { formatZoneWhen } from '../../utils/guestPickupTimes';
+import { tripWallMoment } from '../../utils/tripLocalDate';
 import { formatReplyLeft, replyRemainingMs } from '../../utils/tripsList';
 const REASONS = [
   "The dates don't work any more",
@@ -55,9 +55,8 @@ export default function HostRequestScreen({ navigation, route }) {
   const fit = booking ? calendarFit(booking, hostBookings) : { kind: 'free', text: 'Your calendar is free' };
   const stats = booking ? guestStats(booking, hostBookings) : { rating: null, trips: null };
   const quote = booking ? hostQuote(booking, hostBookings) : '';
-  const when = (ms) => (ms ? formatZoneWhen(Number(ms), booking?.bookingDates?.timeZone) : null);
-  const pickup = when(booking?.bookingDates?.start);
-  const dropoff = when(booking?.bookingDates?.end);
+  const pickup = tripWallMoment(booking?.bookingDates, 'start', booking?.listingSnapshot);
+  const dropoff = tripWallMoment(booking?.bookingDates, 'end', booking?.listingSnapshot);
   const pickupClock = String(booking?.bookingDates?.startTime || '').trim() || pickup?.time || '';
   const returnClock = String(booking?.bookingDates?.endTime || '').trim() || dropoff?.time || '';
   const deliveryFee = Number(booking?.pricing?.selectedDeliveryFee || booking?.pricing?.deliveryFee || 0);
@@ -130,7 +129,7 @@ export default function HostRequestScreen({ navigation, route }) {
           <Text style={[styles.body, { color: colors.textSecondary }]}>
             {booking.deliveryEnabled
               ? `Delivered to ${booking.dropoffAddress || 'the guest'}`
-              : (booking.pickupAddress || 'Pickup at your ride')}
+              : (booking.pickupAddress || booking.listingSnapshot?.pickupAddress || 'Pickup at your ride')}
           </Text>
           <Text style={[styles.rowLabel, { color: colors.text }]}>Return</Text>
           <Text style={[styles.body, { color: colors.text }]}>

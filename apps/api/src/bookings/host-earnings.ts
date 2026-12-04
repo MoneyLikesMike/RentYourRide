@@ -133,7 +133,7 @@ function afterTripHostCents(lifecycle: Record<string, unknown> | null | undefine
   const charges = lifecycle?.afterTripCharges as { hostCents?: number; status?: string; items?: { hostCents?: number }[] } | null;
   if (!charges) return 0;
   const status = String(charges.status || '');
-  if (status === 'none' || status === 'refunded') return 0;
+  if (status === 'none' || status === 'refunded' || status === 'declined') return 0;
   const direct = Number(charges.hostCents);
   if (Number.isFinite(direct) && direct > 0) return Math.round(direct);
   const items = Array.isArray(charges.items) ? charges.items : [];

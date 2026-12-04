@@ -3,6 +3,12 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const MONTHS_UP = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
+function weekdayFromWall(wall, width = 'short') {
+  return new Intl.DateTimeFormat('en-US', { weekday: width, timeZone: 'UTC' }).format(
+    new Date(Date.UTC(wall.y, wall.m - 1, wall.d)),
+  );
+}
+
 export function rideTimeZone(bookingDates, listing) {
   const tz = bookingDates?.timeZone || listing?.timeZone;
   return typeof tz === 'string' && tz.trim() ? tz.trim() : DEFAULT_TZ;
@@ -23,26 +29,20 @@ function partsInZone(ms, tz) {
   return { y, m, d };
 }
 
-/** Calendar day of the trip in the ride's time zone. The stored instant wins when the YYYY-MM-DD is stale (an approved extension). */
+/** Calendar day of the trip in the ride's time zone. Saved wall time is the source of truth. */
 export function tripWallDate(bookingDates, which, listing) {
-  const ms = Number(bookingDates?.[which === 'end' ? 'end' : 'start']);
-  const fromMs = Number.isFinite(ms) ? partsInZone(ms, rideTimeZone(bookingDates, listing)) : null;
   const dateKey = which === 'end' ? 'endDate' : 'startDate';
   const raw = bookingDates?.[dateKey];
   if (typeof raw === 'string' && YMD.test(raw)) {
     const [y, m, d] = raw.split('-').map(Number);
-    if (y && m && d) {
-      if (fromMs && (fromMs.y !== y || fromMs.m !== m || fromMs.d !== d)) return fromMs;
-      return { y, m, d };
-    }
+    if (y && m && d) return { y, m, d };
   }
-  return fromMs;
+  const ms = Number(bookingDates?.[which === 'end' ? 'end' : 'start']);
+  return Number.isFinite(ms) ? partsInZone(ms, rideTimeZone(bookingDates, listing)) : null;
 }
 
 function weekdayOf(wall) {
-  return new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'UTC' }).format(
-    new Date(Date.UTC(wall.y, wall.m - 1, wall.d)),
-  );
+  return weekdayFromWall(wall, 'long');
 }
 
 function clockOf(bookingDates, listing, which) {
@@ -55,6 +55,25 @@ function clockOf(bookingDates, listing, which) {
     hour: 'numeric',
     minute: '2-digit',
   }).format(new Date(ms));
+}
+
+
+export function tripWallMoment(bookingDates, which, listing) {
+  const wall = tripWallDate(bookingDates, which, listing);
+  if (!wall) return null;
+  const monthShort = MONTHS[wall.m - 1];
+  return {
+    y: wall.y,
+    m: wall.m,
+    d: wall.d,
+    day: wall.d,
+    monthShort,
+    monthUp: MONTHS_UP[wall.m - 1],
+    weekday: weekdayFromWall(wall, 'short'),
+    weekdayLong: weekdayFromWall(wall, 'long'),
+    time: clockOf(bookingDates, listing, which),
+    dateLine: `${weekdayFromWall(wall, 'short')}, ${monthShort} ${wall.d}`,
+  };
 }
 
 /** "Nov 29, 10:00 AM" for the agreement's return row. */

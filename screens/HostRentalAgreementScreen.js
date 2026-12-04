@@ -60,11 +60,11 @@ export default function HostRentalAgreementScreen({ navigation, route }) {
   const hostPhoto = ls.hostPhotoUri ? { uri: String(ls.hostPhotoUri) } : PLACEHOLDER;
 
   const startFmt = useMemo(
-    () => formatTripDateTime(booking?.bookingDates?.start, booking?.bookingDates?.startTime),
+    () => formatTripDateTime(booking?.bookingDates?.start, booking?.bookingDates?.startTime, booking?.bookingDates?.startDate),
     [booking?.bookingDates?.start, booking?.bookingDates?.startTime]
   );
   const endFmt = useMemo(
-    () => formatTripDateTime(booking?.bookingDates?.end, booking?.bookingDates?.endTime),
+    () => formatTripDateTime(booking?.bookingDates?.end, booking?.bookingDates?.endTime, booking?.bookingDates?.endDate),
     [booking?.bookingDates?.end, booking?.bookingDates?.endTime]
   );
 

@@ -6,6 +6,7 @@ export AWS_REGION="${AWS_REGION:-us-east-2}"
 BACKEND_INSTANCE_ID="${BACKEND_INSTANCE_ID:-i-0107286b48e4e5189}"
 BUCKET="dev-ryrbs"
 KEY="deploy/nest-api-deploy.tgz"
+NODE_RUNTIME_VERSION="${NODE_RUNTIME_VERSION:-24}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -131,7 +132,8 @@ cat > "$PARAMS" <<'REMOTE'
   "commands": [
     "set -e",
     "export HOME=/home/ec2-user",
-    "source /home/ec2-user/.nvm/nvm.sh",
+    "export NODE_RUNTIME_VERSION=24",
+    "source /home/ec2-user/.nvm/nvm.sh && nvm install $NODE_RUNTIME_VERSION >/tmp/nvm-install.log 2>&1 && nvm use $NODE_RUNTIME_VERSION >/tmp/nvm-use.log 2>&1",
     "APP_DIR=/home/ec2-user/rentyourride-nest-api",
     "UPLOADS_DIR=/home/ec2-user/rentyourride-uploads",
     "mkdir -p $UPLOADS_DIR/listings $UPLOADS_DIR/avatars $UPLOADS_DIR/articles $UPLOADS_DIR/team",
@@ -144,16 +146,16 @@ cat > "$PARAMS" <<'REMOTE'
     "cp -a /tmp/nest-extract/. $APP_DIR/",
     "chown -R ec2-user:ec2-user $APP_DIR",
     "swapon --show | grep -q /swapfile || { fallocate -l 1G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile; }",
-    "cd $APP_DIR && sudo -u ec2-user bash -lc 'source /home/ec2-user/.nvm/nvm.sh && npm ci --omit=dev > /tmp/nest-npm.log 2>&1' || { tail -40 /tmp/nest-npm.log; exit 1; }",
+    "cd $APP_DIR && sudo -u ec2-user bash -lc 'source /home/ec2-user/.nvm/nvm.sh && nvm install $NODE_RUNTIME_VERSION >/tmp/nvm-install.log 2>&1 && nvm use $NODE_RUNTIME_VERSION >/tmp/nvm-use.log 2>&1 && npm ci --omit=dev > /tmp/nest-npm.log 2>&1' || { tail -40 /tmp/nest-npm.log; exit 1; }",
     "tail -5 /tmp/nest-npm.log",
     "pm2 kill 2>/dev/null || true",
     "chown -R ec2-user:ec2-user /home/ec2-user/.pm2 2>/dev/null || true",
-    "sudo -u ec2-user bash -lc 'source /home/ec2-user/.nvm/nvm.sh && cd /home/ec2-user/rentyourride-nest-api && pm2 delete ryr-nest-api 2>/dev/null || true'",
-    "sudo -u ec2-user bash -lc 'source /home/ec2-user/.nvm/nvm.sh && cd /home/ec2-user/rentyourride-nest-api && pm2 start dist/main.js --name ryr-nest-api'",
-    "sudo -u ec2-user bash -lc 'source /home/ec2-user/.nvm/nvm.sh && pm2 save'",
+    "sudo -u ec2-user bash -lc 'source /home/ec2-user/.nvm/nvm.sh && nvm install $NODE_RUNTIME_VERSION >/tmp/nvm-install.log 2>&1 && nvm use $NODE_RUNTIME_VERSION >/tmp/nvm-use.log 2>&1 && cd /home/ec2-user/rentyourride-nest-api && pm2 delete ryr-nest-api 2>/dev/null || true'",
+    "sudo -u ec2-user bash -lc 'source /home/ec2-user/.nvm/nvm.sh && nvm install $NODE_RUNTIME_VERSION >/tmp/nvm-install.log 2>&1 && nvm use $NODE_RUNTIME_VERSION >/tmp/nvm-use.log 2>&1 && cd /home/ec2-user/rentyourride-nest-api && pm2 start dist/main.js --name ryr-nest-api'",
+    "sudo -u ec2-user bash -lc 'source /home/ec2-user/.nvm/nvm.sh && nvm install $NODE_RUNTIME_VERSION >/tmp/nvm-install.log 2>&1 && nvm use $NODE_RUNTIME_VERSION >/tmp/nvm-use.log 2>&1 && pm2 save'",
     "sleep 12",
     "curl -sf http://127.0.0.1:8081/v1/health; echo",
-    "sudo -u ec2-user bash -lc 'source /home/ec2-user/.nvm/nvm.sh && pm2 list' | head -8"
+    "sudo -u ec2-user bash -lc 'source /home/ec2-user/.nvm/nvm.sh && nvm install $NODE_RUNTIME_VERSION >/tmp/nvm-install.log 2>&1 && nvm use $NODE_RUNTIME_VERSION >/tmp/nvm-use.log 2>&1 && pm2 list' | head -8"
   ]
 }
 REMOTE

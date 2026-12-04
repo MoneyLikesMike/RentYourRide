@@ -1,4 +1,5 @@
 import { formatZoneWhen } from './guestPickupTimes';
+import { tripWallMoment } from './tripLocalDate';
 
 const BLOCKING = new Set([
   'pending_host',
@@ -20,8 +21,8 @@ export function bookingSpan(booking) {
   const endMs = Number(dates.end);
   if (!startMs || !endMs) return null;
   const tz = dates.timeZone;
-  const start = formatZoneWhen(startMs, tz);
-  const end = formatZoneWhen(endMs, tz);
+  const start = tripWallMoment(booking?.bookingDates, 'start', booking?.listingSnapshot) || formatZoneWhen(startMs, tz);
+  const end = tripWallMoment(booking?.bookingDates, 'end', booking?.listingSnapshot) || formatZoneWhen(endMs, tz);
   const days = [];
   for (let t = startMs; t <= endMs && days.length < 16; t += 6 * 60 * 60 * 1000) {
     const part = formatZoneWhen(t, tz);

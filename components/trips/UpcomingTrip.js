@@ -8,7 +8,7 @@ import { tripPhoto } from '../../utils/tripsList';
 import { rideLabel } from '../../utils/rideLabel';
 import { backFromTrip } from '../../utils/tripNavigation';
 import { formatAddressLine } from '../../utils/formatAddress';
-import { tripWallDate } from '../../utils/tripLocalDate';
+import { tripWallDate, tripWallMoment } from '../../utils/tripLocalDate';
 import { formatZoneWhen } from '../../utils/guestPickupTimes';
 import { personName } from '../../utils/tripsList';
 
@@ -25,8 +25,8 @@ export default function UpcomingTrip({ booking, navigation }) {
   const insets = useSafeAreaInsets();
   const title = rideLabel(booking.listingSnapshot);
   const photo = tripPhoto(booking);
-  const address = formatAddressLine(booking.deliveryEnabled && booking.dropoffAddress ? booking.dropoffAddress : booking.pickupAddress);
-  const pickupAddress = formatAddressLine(booking.pickupAddress) || address;
+  const address = formatAddressLine(booking.deliveryEnabled && booking.dropoffAddress ? booking.dropoffAddress : (booking.pickupAddress || booking.listingSnapshot?.pickupAddress));
+  const pickupAddress = formatAddressLine(booking.pickupAddress || booking.listingSnapshot?.pickupAddress) || address;
   const host = personName(booking, 'host');
   const startMs = Number(booking.bookingDates?.start);
   const now = Date.now();
@@ -38,8 +38,10 @@ export default function UpcomingTrip({ booking, navigation }) {
   const reply = Number.isFinite(replyBy) && replyBy > 0 ? formatZoneWhen(replyBy, booking.bookingDates?.timeZone) : null;
   const zone = booking.bookingDates?.timeZone;
   const endMs = Number(booking.bookingDates?.end);
-  const startWhen = Number.isFinite(startMs) ? formatZoneWhen(startMs, zone) : null;
-  const endWhen = Number.isFinite(endMs) ? formatZoneWhen(endMs, zone) : null;
+  const startWhen = tripWallMoment(booking.bookingDates, 'start', booking.listingSnapshot)
+    || (Number.isFinite(startMs) ? formatZoneWhen(startMs, zone) : null);
+  const endWhen = tripWallMoment(booking.bookingDates, 'end', booking.listingSnapshot)
+    || (Number.isFinite(endMs) ? formatZoneWhen(endMs, zone) : null);
   const freeUntilMs = Number.isFinite(startMs) ? startMs - 24 * 60 * 60 * 1000 : null;
   const freeUntil = freeUntilMs != null ? formatZoneWhen(freeUntilMs, zone) : null;
   const daily = Number(booking.pricing?.pricePerDay);

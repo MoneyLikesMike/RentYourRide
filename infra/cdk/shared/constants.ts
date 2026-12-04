@@ -89,8 +89,8 @@ curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.5/install.sh | bash
 export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/nvm.sh" ] && \\. "$NVM_DIR/nvm.sh"
 
-# Install Node.js 20
-nvm install 20
+# Install Node.js 24
+nvm install 24
 
 # Install PM2 globally
 npm install -g pm2

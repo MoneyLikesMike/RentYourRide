@@ -103,8 +103,8 @@ export default function GuestBookingDetailsScreen({ navigation, route }) {
 
   const ls = booking.listingSnapshot || {};
   const p = booking.pricing || {};
-  const startFmt = formatTripDateTime(booking.bookingDates?.start, booking.bookingDates?.startTime);
-  const endFmt = formatTripDateTime(booking.bookingDates?.end, booking.bookingDates?.endTime);
+  const startFmt = formatTripDateTime(booking.bookingDates?.start, booking.bookingDates?.startTime, booking.bookingDates?.startDate);
+  const endFmt = formatTripDateTime(booking.bookingDates?.end, booking.bookingDates?.endTime, booking.bookingDates?.endDate);
 
   const tripDays = p.tripDays ?? 1;
   const pricePerDay = Number(p.pricePerDay ?? ls.pricePerDay ?? 0);

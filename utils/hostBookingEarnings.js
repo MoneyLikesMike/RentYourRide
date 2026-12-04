@@ -38,7 +38,7 @@ export function getHostNetEarnings(booking) {
 export function hostAfterTripDollars(booking) {
   const charges = booking?.afterTripCharges;
   const status = String(charges?.status || '');
-  if (!charges || status === 'none' || status === 'refunded') return 0;
+  if (!charges || status === 'none' || status === 'refunded' || status === 'declined') return 0;
   const direct = Number(charges.hostCents);
   if (Number.isFinite(direct) && direct > 0) return direct / 100;
   const items = Array.isArray(charges.items) ? charges.items : [];
