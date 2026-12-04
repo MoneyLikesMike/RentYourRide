@@ -35,6 +35,12 @@ import { CarterOne_400Regular } from '@expo-google-fonts/carter-one';
 import { useReduceMotion } from './components/ui/useRiseIn';
 import { subscribeFirstScreenReady } from './utils/launchReady';
 import { startHomeDiscovery } from './utils/homeDiscoveryLoad';
+
+function QaDevTools() {
+  if (typeof __DEV__ === 'undefined' || !__DEV__) return null;
+  const Menu = require('./components/dev/QaDevMenu').default;
+  return <Menu />;
+}
 import { dark } from './constants/theme';
 
 const SPLASH_BG = '#DFF2F1';
@@ -89,6 +95,7 @@ function AppProviders() {
                 <NotificationPromptGate />
                 <SessionExpiredGate />
                 <UpdateRequiredGate />
+                <QaDevTools />
               </MessagingProvider>
             </FavoritesProvider>
           </GuestBookingsProvider>

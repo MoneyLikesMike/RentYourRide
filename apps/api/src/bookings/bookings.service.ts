@@ -18,6 +18,7 @@ import { isConfirmedTripStatus } from '../notifications/host-cancel-notify';
 import { PaymentsService } from '../payments/payments.service';
 import { assertIdentityVerified } from '../common/user-verification';
 import { hostReplyClock, savedRequestGate } from './saved-request';
+import { qaAccountEmail, qaToolsAllowed } from '../auth/qa-account';
 import {
   RENTAL_TERMS_VERSION,
   normalizeFuel,
@@ -1039,9 +1040,11 @@ export class BookingsService {
   }
 
   /** Pending requests past replyDeadline are cancelled and the authorisation is released. */
-  async expireDueReplies(now = new Date()): Promise<number> {
+  async expireDueReplies(now = new Date(), onlyId?: string): Promise<number> {
     const due = await this.bookingsRepo.find({
-      where: { status: 'pending_host', replyDeadline: LessThan(now) },
+      where: onlyId
+        ? { id: onlyId, status: 'pending_host' }
+        : { status: 'pending_host', replyDeadline: LessThan(now) },
       relations: ['host'],
     });
     let count = 0;
@@ -2810,5 +2813,91 @@ export class BookingsService {
       }
       return record;
     }
+  }
+
+  private assertQaTools() {
+    if (!qaToolsAllowed(process.env.PUBLIC_BASE_URL)) {
+      throw new NotFoundException();
+    }
+  }
+
+  private async qaBooking(userId: string, id: string) {
+    this.assertQaTools();
+    const booking = await this.bookingsRepo.findOne({
+      where: { id },
+      relations: ['guest', 'host'],
+    });
+    if (!booking) throw new NotFoundException('Booking not found');
+    if (booking.guestUserId !== userId && booking.hostUserId !== userId) {
+      throw new ForbiddenException();
+    }
+    if (!qaAccountEmail(booking.guest?.email) || !qaAccountEmail(booking.host?.email)) {
+      throw new NotFoundException();
+    }
+    return booking;
+  }
+
+  /** Move a QA trip's clock after the real payment, and remember which scenario it is. */
+  async qaShiftClock(
+    userId: string,
+    id: string,
+    body: { start?: number; end?: number; startTime?: string; endTime?: string; letter?: string; createdAt?: number },
+  ) {
+    const booking = await this.qaBooking(userId, id);
+    const existingDates = (booking.bookingDates ?? {}) as { timeZone?: string; startTime?: string; endTime?: string };
+    const dates = normalizeBookingDates(
+      {
+        start: body.start,
+        end: body.end,
+        startTime: body.startTime || existingDates.startTime,
+        endTime: body.endTime || existingDates.endTime,
+        timeZone: existingDates.timeZone || 'America/Winnipeg',
+      },
+      existingDates.timeZone || 'America/Winnipeg',
+    );
+    if (!dates) throw new BadRequestException('start and end are required');
+    booking.bookingDates = dates as unknown as Record<string, unknown>;
+    const life = { ...(booking.lifecycle ?? {}) } as Record<string, unknown>;
+    if (body.letter) life.qaLetter = String(body.letter).slice(0, 4);
+    if (booking.status === 'pending_host') {
+      const clock = hostReplyClock(Date.now(), dates.start);
+      Object.assign(life, clock);
+      booking.replyDeadline = new Date(clock.hostReplyDeadline);
+    }
+    booking.lifecycle = life;
+    await this.bookingsRepo.save(booking);
+    const createdAt = Number(body.createdAt);
+    if (Number.isFinite(createdAt) && createdAt > 0) {
+      await this.bookingsRepo
+        .createQueryBuilder()
+        .update(BookingEntity)
+        .set({ createdAt: new Date(createdAt) })
+        .where('id = :id', { id: booking.id })
+        .execute();
+    }
+    const fresh = await this.bookingsRepo.findOne({ where: { id: booking.id } });
+    return presentBooking(fresh || booking, userId);
+  }
+
+  /** Pay any host payout parts that are due at the trip's current dates. */
+  async qaSettlePayout(userId: string, id: string) {
+    const booking = await this.qaBooking(userId, id);
+    await this.settleHostTripPayout(booking);
+    const fresh = await this.bookingsRepo.findOne({ where: { id } });
+    return presentBooking(fresh || booking, userId);
+  }
+
+  /** Expire one pending QA request and release the card authorisation. */
+  async qaExpireReply(userId: string, id: string) {
+    const booking = await this.qaBooking(userId, id);
+    if (booking.status !== 'pending_host') {
+      throw new BadRequestException('This request is not waiting for the host');
+    }
+    booking.replyDeadline = new Date(Date.now() - 60_000);
+    await this.bookingsRepo.save(booking);
+    await this.expireDueReplies(new Date(), booking.id);
+    const fresh = await this.bookingsRepo.findOne({ where: { id } });
+    if (!fresh) throw new NotFoundException('Booking not found');
+    return presentBooking(fresh, userId);
   }
 }

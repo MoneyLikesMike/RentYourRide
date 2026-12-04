@@ -105,6 +105,16 @@ export function AuthProvider({ children }) {
     return data;
   }, []);
 
+  const signInAsQa = useCallback(async (email) => {
+    if (typeof __DEV__ === 'undefined' || !__DEV__) {
+      throw new Error('QA sign-in is only in a development build');
+    }
+    const data = await postJson('/v1/auth/qa-login', { email: String(email || '').trim() });
+    const c = await persistSession(data);
+    setUser(c);
+    return data;
+  }, []);
+
   const signUp = useCallback(async ({ email, password, firstName, lastName, referralCode }) => {
     const body = {
       email: email.trim(),
@@ -189,6 +199,7 @@ export function AuthProvider({ children }) {
       isAuthenticated: !!user,
       user,
       signIn,
+      signInAsQa,
       signUp,
       signInWithGoogle,
       signInWithApple,
@@ -196,7 +207,7 @@ export function AuthProvider({ children }) {
       applyUser,
       acceptTerms,
     }),
-    [ready, user, signIn, signUp, signInWithGoogle, signInWithApple, signOut, applyUser, acceptTerms],
+    [ready, user, signIn, signInAsQa, signUp, signInWithGoogle, signInWithApple, signOut, applyUser, acceptTerms],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -301,6 +301,13 @@ export class UsersService {
     return user.toPublicDto();
   }
 
+  async setCreditsBalance(userId: string, dollars: number) {
+    const user = await this.requireById(userId);
+    user.creditsBalance = String(dollars);
+    await this.repo.save(user);
+    return user.toPublicDto();
+  }
+
   async ensureStripeCustomerId(userId: string, stripeCustomerId: string) {
     const user = await this.requireById(userId);
     if (!user.stripeCustomerId) {

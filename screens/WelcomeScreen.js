@@ -123,6 +123,7 @@ export default function WelcomeScreen({ navigation }) {
             Log in
           </Text>
         </Text>
+        <QaWelcomeEntry />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Just looking? Explore rides first"
@@ -164,6 +165,12 @@ export default function WelcomeScreen({ navigation }) {
       />
     </View>
   );
+}
+
+function QaWelcomeEntry() {
+  if (typeof __DEV__ === 'undefined' || !__DEV__) return null;
+  const Entry = require('../components/dev/QaDevMenu').QaWelcomeEntry;
+  return <Entry />;
 }
 
 function Rise({ index, children }) {

@@ -38,6 +38,7 @@ import { AppleAuthService } from './apple-auth.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { MailerliteService } from '../mailerlite/mailerlite.service';
 import { UsersService } from '../users/users.service';
+import { qaAccountEmail, qaToolsAllowed } from './qa-account';
 import { CURRENT_TERMS_VERSION, TERMS_ONBOARDING_PATCH_ID } from './terms';
 
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -317,6 +318,80 @@ export class AuthService implements OnModuleInit {
     }
     const deletionCancelled = await this.users.restoreIfPendingDeletion(user);
     return this.issueLoginPayload(user, false, deletionCancelled);
+  }
+
+  /**
+   * Bedev only. Signs in a qa-* account with no password.
+   * Creates the account the first time, except Section Host, which already exists.
+   */
+  async qaLogin(email: string) {
+    if (!qaToolsAllowed(this.config.get<string>('PUBLIC_BASE_URL'))) {
+      throw new NotFoundException();
+    }
+    const allowed = qaAccountEmail(email);
+    if (!allowed) throw new NotFoundException();
+    let user = await this.usersRepo.findOne({ where: { email: allowed } });
+    if (!user) {
+      if (allowed === 'qa-host+s3@rentyourride.ca') {
+        throw new NotFoundException();
+      }
+      user = await this.createQaUser(allowed);
+    }
+    if (allowed !== 'qa-host+s3@rentyourride.ca') {
+      await this.healQaProfile(user);
+    }
+    return this.issueLoginPayload(user, false, false);
+  }
+
+  private async createQaUser(email: string): Promise<UserEntity> {
+    const names: Record<string, [string, string]> = {
+      'qa-fresh@rentyourride.ca': ['Avery', 'Fresh'],
+      'qa-guest@rentyourride.ca': ['Quinn', 'Guest'],
+      'qa-host-new@rentyourride.ca': ['Casey', 'Host'],
+    };
+    const [firstName, lastName] = names[email] || ['QA', 'Account'];
+    let referralCode = randomReferralCode();
+    for (let i = 0; i < 5; i++) {
+      const clash = await this.usersRepo.findOne({ where: { referralCode } });
+      if (!clash) break;
+      referralCode = randomReferralCode();
+    }
+    const user = this.usersRepo.create({
+      email,
+      passwordHash: await bcrypt.hash(randomRefreshToken(), 10),
+      firstName,
+      lastName,
+      role: 'guest',
+      referralCode,
+      creditsBalance: '0',
+      termsAcceptedAt: new Date(),
+      termsVersion: CURRENT_TERMS_VERSION,
+      emailVerified: true,
+    });
+    await this.usersRepo.save(user);
+    await this.healQaProfile(user);
+    return user;
+  }
+
+  /** Phone verified for every QA account. Licence too, except the fresh account. */
+  private async healQaProfile(user: UserEntity): Promise<void> {
+    const phones: Record<string, string> = {
+      'qa-fresh@rentyourride.ca': '+12045550111',
+      'qa-guest@rentyourride.ca': '+12045550112',
+      'qa-host-new@rentyourride.ca': '+12045550113',
+    };
+    user.emailVerified = true;
+    user.phoneVerified = true;
+    user.phone = user.phone || phones[user.email] || null;
+    user.termsAcceptedAt = user.termsAcceptedAt || new Date();
+    user.onboardingCompletedAt = user.onboardingCompletedAt || new Date();
+    if (user.email !== 'qa-fresh@rentyourride.ca') {
+      user.licenseVerified = true;
+      user.licenseVerificationStatus = user.licenseVerificationStatus || 'approved';
+      user.licenseFirstName = user.licenseFirstName || user.firstName;
+      user.licenseLastName = user.licenseLastName || user.lastName;
+    }
+    await this.usersRepo.save(user);
   }
 
   async adminLogin(email: string, password: string) {

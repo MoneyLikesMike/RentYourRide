@@ -140,6 +140,13 @@ export class AuthController {
     return this.auth.login(body.email, body.password);
   }
 
+  /** Bedev only. One-tap sign-in for qa-* accounts. Production 404s. */
+  @Post('qa-login')
+  @HttpCode(200)
+  async qaLogin(@Body() body: { email?: string }) {
+    return this.auth.qaLogin(String(body?.email || ''));
+  }
+
   @Post('admin/login')
   @HttpCode(200)
   async adminLogin(@Body() body: LoginDto) {

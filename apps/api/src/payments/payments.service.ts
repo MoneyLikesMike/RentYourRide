@@ -14,6 +14,7 @@ import {
   type BookingPmCheck,
 } from './payment-method-rules';
 import { cardDeclineMessage } from './card-decline';
+import { qaToolsAllowed } from '../auth/qa-account';
 
 /** How long after Stripe creates a card we still treat it as newly added. */
 const NEW_CARD_WINDOW_MS = 30 * 60 * 1000;
@@ -416,12 +417,6 @@ export class PaymentsService {
     return typeof c === 'string' ? c : c.id;
   }
 
-  private async fundingForPaymentMethod(paymentMethodId: string): Promise<string | null> {
-    if (!this.stripe) return null;
-    const pm = await this.stripe.paymentMethods.retrieve(paymentMethodId);
-    return pm.card?.funding ?? null;
-  }
-
   /**
    * Legacy parity: uncaptured hold on booking create.
    * Credit cards authorize $1; debit/prepaid authorize the full trip amount.
@@ -440,16 +435,23 @@ export class PaymentsService {
     if (!Number.isFinite(fullAmountCents) || fullAmountCents < 50) {
       throw new BadRequestException('Invalid booking amount');
     }
-    const funding = await this.fundingForPaymentMethod(opts.paymentMethodId);
+    const pm = await this.stripe.paymentMethods.retrieve(opts.paymentMethodId);
+    const funding = pm.card?.funding ?? null;
     const holdCents = funding === 'credit' ? 100 : fullAmountCents;
     const { customerId } = await this.ensureStripeCustomer(opts.guestUserId);
+    // Stripe declines 0002 when it is attached, so the one-off QA attempt uses
+    // the unattached test card and must not be tied to the customer first.
+    const unattachedDecline =
+      qaToolsAllowed(this.config.get<string>('PUBLIC_BASE_URL')) &&
+      !pm.customer &&
+      pm.card?.last4 === '0002';
 
     let pi: Stripe.PaymentIntent;
     try {
       pi = await this.stripe.paymentIntents.create({
         amount: holdCents,
         currency: 'cad',
-        customer: customerId,
+        ...(unattachedDecline ? {} : { customer: customerId }),
         payment_method: opts.paymentMethodId,
         capture_method: 'manual',
         confirm: true,
@@ -846,6 +848,55 @@ export class PaymentsService {
     if (!this.stripe || !transferId) return;
     await this.stripe.transfers.createReversal(transferId, {
       ...(amountCents && amountCents > 0 ? { amount: Math.round(amountCents) } : {}),
+    });
+  }
+
+  /**
+   * Bedev QA guest only. Visa 4242 is the default and Mastercard 4444 is saved.
+   * 0341 attaches and declines when charged. 0002 declines on attach, so it is
+   * returned unattached for a one-off booking attempt.
+   */
+  async ensureQaTestCards(userId: string): Promise<{
+    visaId: string;
+    mastercardId: string;
+    declinedId: string;
+    rawDeclinedId: string;
+  }> {
+    if (!this.stripe) throw new BadRequestException('Stripe is not configured');
+    const { customerId } = await this.ensureStripeCustomer(userId);
+    const listed = await this.stripe.paymentMethods.list({ customer: customerId, type: 'card' });
+    const byLast4 = (last4: string) => listed.data.find((pm) => pm.card?.last4 === last4)?.id;
+    const attach = async (token: string) => {
+      const pm = await this.stripe!.paymentMethods.create({ type: 'card', card: { token } });
+      await this.stripe!.paymentMethods.attach(pm.id, { customer: customerId });
+      return pm.id;
+    };
+    const visaId = byLast4('4242') || (await attach('tok_visa'));
+    const mastercardId = byLast4('4444') || (await attach('tok_mastercard'));
+    const declinedId = byLast4('0341') || (await attach('tok_chargeCustomerFail'));
+    let rawDeclinedId = '';
+    try {
+      const pm = await this.stripe.paymentMethods.create({
+        type: 'card',
+        card: { token: 'tok_chargeDeclined' },
+      });
+      rawDeclinedId = pm.id;
+    } catch (err) {
+      this.log.warn(`QA 0002 card was not created: ${(err as Error).message}`);
+    }
+    await this.stripe.customers.update(customerId, {
+      invoice_settings: { default_payment_method: visaId },
+    });
+    return { visaId, mastercardId, declinedId, rawDeclinedId };
+  }
+
+  /** Bedev QA only. Points the guest's Stripe default at one of their saved cards. */
+  async setQaDefaultCard(userId: string, paymentMethodId: string): Promise<void> {
+    if (!this.stripe) throw new BadRequestException('Stripe is not configured');
+    const { customerId } = await this.ensureStripeCustomer(userId);
+    await this.assertPaymentMethodOwnedByUser(userId, paymentMethodId);
+    await this.stripe.customers.update(customerId, {
+      invoice_settings: { default_payment_method: paymentMethodId },
     });
   }
 }
