@@ -1079,13 +1079,23 @@ export default function SearchResultsScreen({ navigation, route }) {
           </View>
         ) : visibleListings.length === 0 ? (
           <View style={styles.emptyState}>
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>No rides match your filters</Text>
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>No rides match</Text>
+            <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
+              Try other dates or remove a filter.
+            </Text>
             <Pressable
               accessibilityRole="button"
               onPress={clearFilters}
               style={[styles.clearFilters, { backgroundColor: palette.teal }]}
             >
               <Text style={styles.clearFiltersLabel}>Clear filters</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={openDates}
+              style={[styles.clearFilters, { backgroundColor: colors.fill }]}
+            >
+              <Text style={[styles.clearFiltersLabel, { color: colors.text }]}>Change dates</Text>
             </Pressable>
           </View>
         ) : (
@@ -1153,8 +1163,9 @@ const styles = StyleSheet.create({
   quickChips: { gap: 8, paddingHorizontal: 20, paddingTop: 12 },
   resultCount: { fontFamily: fonts.bold, fontSize: 14, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 8 },
   clearFilters: {
-    marginTop: 16,
-    height: 48,
+    alignSelf: 'stretch',
+    marginTop: 4,
+    height: 52,
     paddingHorizontal: 18,
     borderRadius: radius.button,
     alignItems: 'center',
@@ -1786,6 +1797,8 @@ const styles = StyleSheet.create({
   emptyState: {
     alignItems: 'center',
     paddingTop: 48 * scale,
+    gap: 12,
+    paddingHorizontal: 24,
   },
   emptyTitle: {
     fontFamily: FONTS.NUNITO_SEMIBOLD,

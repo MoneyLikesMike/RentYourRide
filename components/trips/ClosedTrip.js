@@ -14,6 +14,10 @@ import { hostCancellationEarnings, hostNoShowEarnings } from '../../utils/hostBo
 import { payoutsAccountStatus } from '../../services/payoutsApi';
 import { displayTitle, isClosedNoShow, personName, tripPhoto } from '../../utils/tripsList';
 import { backFromTrip } from '../../utils/tripNavigation';
+import ResultScreen from '../ui/ResultScreen';
+import StateArt from '../states/StateArt';
+import { useListings } from '../../context/ListingsContext';
+import { searchAndOpenResults } from '../../utils/openRideSearch';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -118,6 +122,7 @@ function noPayout(booking, guest) {
 export default function ClosedTrip({ booking, navigation, viewer = 'guest' }) {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
+  const { getListingsByCity, mergeRemoteListings } = useListings();
   const zone = rideTimeZone(booking.bookingDates, booking.listingSnapshot);
   const host = personName(booking, 'host');
   const guest = personName(booking, 'guest');
@@ -163,6 +168,36 @@ export default function ClosedTrip({ booking, navigation, viewer = 'guest' }) {
     const listing = listingFromBookingSnapshot(booking);
     if (listing) navigateToVehicleDetail(navigation, listing);
   };
+  const seeRides = () => {
+    const snap = booking.listingSnapshot || {};
+    const city = snap.city || snap.pickupCity || '';
+    searchAndOpenResults(navigation, { getListingsByCity, mergeRemoteListings }, {
+      searchInput: snap.pickupAddress || city,
+      explicitCity: city,
+      latitude: snap.latitude,
+      longitude: snap.longitude,
+      bookingDates: booking.bookingDates,
+    }).catch(() => {});
+  };
+  const expired = String(booking.cancelReason || '') === 'reply_timeout';
+  if (expired) {
+    const guestCopy = viewer !== 'host';
+    return (
+      <ResultScreen
+        onBack={() => backFromTrip(navigation)}
+        title={guestCopy ? 'Your request expired' : 'Request expired'}
+        subtitle={guestCopy ? `${host} didn't reply in time. No charge.` : "You didn't reply in time."}
+        illustration={<StateArt name="paper-plane-outline" />}
+      >
+        {guestCopy ? (
+          <>
+            <Button label="Request again" onPress={again} />
+            <Button label="Find another ride" variant="secondary" onPress={seeRides} />
+          </>
+        ) : null}
+      </ResultScreen>
+    );
+  }
   const person = viewer === 'host'
     ? { title: guest, detail: 'Guest', userId: booking.guestUserId, name: booking.guestName, photo: booking.guestPhotoUri }
     : { title: host, detail: 'Your host', userId: booking.hostUserId, name: host, photo: booking.listingSnapshot?.hostPhotoUri };
@@ -264,7 +299,8 @@ export default function ClosedTrip({ booking, navigation, viewer = 'guest' }) {
               onPress={() => openCrispChat({ topic: 'trip', note: `Trip ${tripNo} · Get help` })}
             />
           </View>
-          {viewer === 'guest' ? <Button label="Book this ride again" onPress={again} /> : null}
+          {viewer === 'guest' && declined ? <Button label="See available rides" onPress={seeRides} /> : null}
+          {viewer === 'guest' ? <Button label="Book this ride again" variant={declined ? 'secondary' : 'primary'} onPress={again} /> : null}
         </View>
       </ScrollView>
     </View>

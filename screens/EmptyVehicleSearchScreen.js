@@ -104,13 +104,9 @@ export default function EmptyVehicleSearchScreen({ navigation, route }) {
         <CityArt />
         <Text style={[styles.title, { color: colors.text }]}>{`Not in ${city} yet`}</Text>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-          We need hosts here first. Ask us to come, or be the first to list a ride.
+          We need hosts here first. Get notified when rides arrive — or be the first host.
         </Text>
-        <View style={[styles.card, { backgroundColor: colors.fill }]}>
-          <Text style={[styles.cardTitle, { color: colors.text }]}>{`Want us in ${city}?`}</Text>
-          <Text style={[styles.cardBody, { color: colors.textSecondary }]}>
-            Tell us and we’ll email you the moment rides arrive.
-          </Text>
+        <View style={[styles.notifyRow, { backgroundColor: colors.fill }]}>
           {sent ? (
             <View style={[styles.thanks, { backgroundColor: colors.surface }]}>
               <View style={styles.check}>
@@ -127,35 +123,27 @@ export default function EmptyVehicleSearchScreen({ navigation, route }) {
             </View>
           ) : (
             <>
-              {accountEmail ? null : (
-                <View style={[styles.field, { backgroundColor: colors.surface, borderColor: colors.separator }]}>
-                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-                    <Rect x="3" y="5" width="18" height="14" rx="3" stroke={colors.textTertiary} strokeWidth={2} />
-                    <Path d="M4 7l8 6 8-6" stroke={colors.textTertiary} strokeWidth={2} strokeLinecap="round" />
-                  </Svg>
-                  <TextInput
-                    value={email}
-                    onChangeText={setEmail}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    keyboardType="email-address"
-                    placeholder="you@email.com"
-                    placeholderTextColor={colors.textTertiary}
-                    style={[styles.input, { color: colors.text }]}
-                    accessibilityLabel="Email"
-                  />
-                </View>
-              )}
+              <TextInput
+                value={email}
+                onChangeText={setEmail}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="email-address"
+                placeholder="you@email.com"
+                placeholderTextColor={colors.textTertiary}
+                style={[styles.input, { color: colors.text }]}
+                accessibilityLabel="Email"
+              />
               <Pressable
                 accessibilityRole="button"
                 onPress={send}
-                disabled={sending || !(accountEmail || email.trim())}
-                style={[styles.primary, sending || !(accountEmail || email.trim()) ? styles.primaryOff : null]}
+                disabled={sending || !email.trim()}
+                style={[styles.notify, sending || !email.trim() ? styles.primaryOff : null]}
               >
                 {sending ? (
                   <ActivityIndicator color={palette.white} />
                 ) : (
-                  <Text style={styles.primaryLabel}>{`Bring Rent Your Ride to ${city}`}</Text>
+                  <Text style={styles.primaryLabel}>Notify me</Text>
                 )}
               </Pressable>
             </>
@@ -170,9 +158,6 @@ export default function EmptyVehicleSearchScreen({ navigation, route }) {
         >
           <Text style={[styles.secondaryLabel, { color: colors.text }]}>List my ride here</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => navigation.navigate('WhereToScreen')}>
-          <Text style={styles.link}>Search another city</Text>
-        </Pressable>
       </View>
     </View>
   );
@@ -184,6 +169,25 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: 24, alignItems: 'center', gap: 8 },
   title: { fontFamily: fonts.display, fontSize: 28, lineHeight: 32, textAlign: 'center', marginTop: 8 },
   subtitle: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 23, textAlign: 'center' },
+  notifyRow: {
+    alignSelf: 'stretch',
+    marginTop: 16,
+    borderRadius: 999,
+    paddingLeft: 18,
+    paddingRight: 6,
+    paddingVertical: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  notify: {
+    height: 44,
+    borderRadius: 999,
+    backgroundColor: palette.teal,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
   card: { alignSelf: 'stretch', borderRadius: 22, padding: 18, gap: 12, marginTop: 10 },
   cardTitle: { fontFamily: fonts.heavy, fontSize: 17 },
   cardBody: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20 },

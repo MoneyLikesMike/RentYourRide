@@ -21,6 +21,8 @@ export const SHARED_BROWSE_ROUTE_NAMES = [
   'RequestSavedScreen',
   'YoureBookedScreen',
   'AddCardScreen',
+  'CardDeclinedScreen',
+  'DatesJustBookedScreen',
   'AddPaymentMethodScreen',
   'VerificationStepsScreen',
   'AddPhoneNumberScreen',
@@ -111,6 +113,14 @@ export function SharedBrowseScreens({
           <Stack.Screen
             name="AddCardScreen"
             getComponent={() => require('../screens/AddCardScreen').default}
+          />
+          <Stack.Screen
+            name="CardDeclinedScreen"
+            getComponent={() => require('../screens/CardDeclinedScreen').default}
+          />
+          <Stack.Screen
+            name="DatesJustBookedScreen"
+            getComponent={() => require('../screens/DatesJustBookedScreen').default}
           />
         </>
       ) : null}

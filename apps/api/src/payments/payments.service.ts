@@ -13,6 +13,7 @@ import {
   tripLabelForBooking,
   type BookingPmCheck,
 } from './payment-method-rules';
+import { cardDeclineMessage } from './card-decline';
 
 /** How long after Stripe creates a card we still treat it as newly added. */
 const NEW_CARD_WINDOW_MS = 30 * 60 * 1000;
@@ -399,6 +400,16 @@ export class PaymentsService {
     return this.chargeIdFromPi(pi);
   }
 
+  private rethrowCard(err: unknown): never {
+    const plain = cardDeclineMessage(err);
+    if (plain) {
+      const declined = new BadRequestException(plain);
+      (declined as { cardDeclined?: boolean }).cardDeclined = true;
+      throw declined;
+    }
+    throw err;
+  }
+
   private chargeIdFromPi(pi: Stripe.PaymentIntent): string | null {
     const c = pi.latest_charge;
     if (!c) return null;
@@ -433,23 +444,28 @@ export class PaymentsService {
     const holdCents = funding === 'credit' ? 100 : fullAmountCents;
     const { customerId } = await this.ensureStripeCustomer(opts.guestUserId);
 
-    const pi = await this.stripe.paymentIntents.create({
-      amount: holdCents,
-      currency: 'cad',
-      customer: customerId,
-      payment_method: opts.paymentMethodId,
-      capture_method: 'manual',
-      confirm: true,
-      off_session: true,
-      description: opts.description,
-      metadata: {
-        guestId: opts.guestUserId,
-        purpose: 'booking_preauth',
-        fullAmountCents: String(fullAmountCents),
-        funding: funding ?? '',
-        ...(opts.metadata || {}),
-      },
-    });
+    let pi: Stripe.PaymentIntent;
+    try {
+      pi = await this.stripe.paymentIntents.create({
+        amount: holdCents,
+        currency: 'cad',
+        customer: customerId,
+        payment_method: opts.paymentMethodId,
+        capture_method: 'manual',
+        confirm: true,
+        off_session: true,
+        description: opts.description,
+        metadata: {
+          guestId: opts.guestUserId,
+          purpose: 'booking_preauth',
+          fullAmountCents: String(fullAmountCents),
+          funding: funding ?? '',
+          ...(opts.metadata || {}),
+        },
+      });
+    } catch (err) {
+      this.rethrowCard(err);
+    }
 
     if (pi.status !== 'requires_capture' && pi.status !== 'succeeded') {
       this.log.error(`Preauth unexpected status=${pi.status} pi=${pi.id}`);
@@ -489,24 +505,29 @@ export class PaymentsService {
       (bookingId
         ? `${bookingId}_extension_hold_${opts.paymentMethodId}`
         : undefined);
-    const pi = await this.stripe.paymentIntents.create(
-      {
-        amount: amountCents,
-        currency: 'cad',
-        customer: customerId,
-        payment_method: opts.paymentMethodId,
-        capture_method: 'manual',
-        confirm: true,
-        off_session: true,
-        description: opts.description,
-        metadata: {
-          guestId: opts.guestUserId,
-          purpose: 'extension_hold',
-          ...(opts.metadata || {}),
+    let pi: Stripe.PaymentIntent;
+    try {
+      pi = await this.stripe.paymentIntents.create(
+        {
+          amount: amountCents,
+          currency: 'cad',
+          customer: customerId,
+          payment_method: opts.paymentMethodId,
+          capture_method: 'manual',
+          confirm: true,
+          off_session: true,
+          description: opts.description,
+          metadata: {
+            guestId: opts.guestUserId,
+            purpose: 'extension_hold',
+            ...(opts.metadata || {}),
+          },
         },
-      },
-      idempotencyKey ? { idempotencyKey } : undefined,
-    );
+        idempotencyKey ? { idempotencyKey } : undefined,
+      );
+    } catch (err) {
+      this.rethrowCard(err);
+    }
     if (pi.status !== 'requires_capture' && pi.status !== 'succeeded') {
       this.log.error(`Extension hold unexpected status=${pi.status} pi=${pi.id}`);
       throw new BadRequestException('Could not hold the card for this extension');
@@ -817,15 +838,7 @@ export class PaymentsService {
         funding: null,
       };
     } catch (err) {
-      const code = (err as { code?: string; raw?: { code?: string }; type?: string })?.code
-        || (err as { raw?: { code?: string } })?.raw?.code;
-      const type = (err as { type?: string })?.type;
-      if (code === 'card_declined' || type === 'StripeCardError') {
-        const declined = new BadRequestException('The guest’s card was declined');
-        (declined as { cardDeclined?: boolean }).cardDeclined = true;
-        throw declined;
-      }
-      throw err;
+      this.rethrowCard(err);
     }
   }
 

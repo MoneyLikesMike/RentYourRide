@@ -2,6 +2,8 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
+import { WentWrongScreen, OfflineScreen, loadFailureKind } from '../../components/states/ProblemScreens';
+import { useNetwork } from '../../context/NetworkContext';
 import { HostingScroll } from '../../components/ui/HostingScroll';
 import IconButton from '../../components/ui/IconButton';
 import ScreenHeader from '../../components/ui/ScreenHeader';
@@ -30,8 +32,9 @@ function pillFor(status) {
 export default function PayoutsHomeScreen({ navigation }) {
   const colors = useThemeColors();
   const night = colors.background === palette.nightRoad;
+  const { online, epoch, refresh } = useNetwork();
   const [data, setData] = useState(null);
-  const [loadError, setLoadError] = useState('');
+  const [loadError, setLoadError] = useState(null);
   const [selectedKey, setSelectedKey] = useState(null);
 
   useFocusEffect(useCallback(() => {
@@ -40,17 +43,20 @@ export default function PayoutsHomeScreen({ navigation }) {
       if (cancelled) return;
       if (body) {
         setData(body);
-        setLoadError('');
+        setLoadError(null);
       }
     }).catch((err) => {
-      if (!cancelled) setLoadError(err?.message || 'Could not load payouts.');
+      if (!cancelled) setLoadError(err);
     });
     return () => {
       cancelled = true;
     };
-  }, []));
+  }, [epoch]));
 
   if (!data) {
+    const kind = loadFailureKind(loadError, online);
+    if (kind === 'offline') return <OfflineScreen onRetry={refresh} />;
+    if (kind === 'wrong') return <WentWrongScreen onRetry={refresh} />;
     return (
       <View style={[styles.screen, { backgroundColor: colors.background }]}>
         <ScreenHeader
@@ -59,7 +65,7 @@ export default function PayoutsHomeScreen({ navigation }) {
         />
         <View style={styles.loading}>
           {loadError
-            ? <Text style={[type.body, { color: colors.textSecondary, textAlign: 'center' }]}>{loadError}</Text>
+            ? <Text style={[type.body, { color: colors.textSecondary, textAlign: 'center' }]}>{loadError.message || 'Could not load payouts.'}</Text>
             : <ActivityIndicator color={palette.teal} />}
         </View>
       </View>

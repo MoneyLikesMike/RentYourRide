@@ -4,6 +4,8 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import Button from '../../components/ui/Button';
+import ResultScreen from '../../components/ui/ResultScreen';
+import StateArt from '../../components/states/StateArt';
 import { HostingScroll } from '../../components/ui/HostingScroll';
 import ScreenHeader from '../../components/ui/ScreenHeader';
 import { fonts, palette, radius, shadow, useThemeColors } from '../../constants/theme';
@@ -52,10 +54,15 @@ export default function YourRidesScreen({ navigation }) {
   const [trips, setTrips] = useState(0);
   const [banner, setBanner] = useState(null);
   const [publishingId, setPublishingId] = useState('');
+  const [loaded, setLoaded] = useState(false);
   const listings = getMyListings();
 
   useFocusEffect(useCallback(() => {
-    if (isAuthenticated && isReady) refreshMyListingsFromApi();
+    if (isAuthenticated && isReady) {
+      Promise.resolve(refreshMyListingsFromApi()).finally(() => setLoaded(true));
+    } else {
+      setLoaded(true);
+    }
     const month = new Date().getMonth();
     listBookings('host').then((rows) => {
       const done = (Array.isArray(rows) ? rows : []).filter((booking) => {
@@ -107,6 +114,19 @@ export default function YourRidesScreen({ navigation }) {
   };
 
   const monthName = new Date().toLocaleString('en-CA', { month: 'long' });
+
+  if (loaded && listings.length === 0) {
+    return (
+      <ResultScreen
+        onBack={() => navigation.goBack()}
+        title="No rides listed"
+        subtitle="List yours in minutes and earn when you're not driving."
+        illustration={<StateArt name="key-outline" />}
+      >
+        <Button label="List your ride" onPress={() => startListRideFlow(navigation)} />
+      </ResultScreen>
+    );
+  }
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>

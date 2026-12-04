@@ -14,6 +14,7 @@ export default function ResultScreen({
   subtitle,
   illustration,
   onBack,
+  hideBack = false,
   children,
 }) {
   const colors = useThemeColors();
@@ -29,7 +30,7 @@ export default function ResultScreen({
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <ScreenHeader onBack={onBack} />
+      {hideBack ? <View style={{ height: insets.top + 8 }} /> : <ScreenHeader onBack={onBack} />}
       <ScrollView
         style={[styles.column, { top, bottom: actionsClearance }]}
         contentContainerStyle={styles.columnContent}

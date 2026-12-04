@@ -10,6 +10,7 @@ import { useGuestBookings } from '../context/GuestBookingsContext';
 import * as bookingsApi from '../services/bookingsApi';
 import { formatMoney, personName } from '../utils/tripsList';
 import { formatReturnClock } from '../utils/tripLocalDate';
+import { openCardDeclined } from './CardDeclinedScreen';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -75,7 +76,7 @@ export default function ExtendTripScreen({ navigation, route }) {
         newEndMs: newEnd,
       });
     } catch (err) {
-      setError(err?.message || 'Could not request the extension.');
+      if (!openCardDeclined(navigation, err)) setError(err?.message || 'Could not request the extension.');
     } finally {
       setSubmitting(false);
     }

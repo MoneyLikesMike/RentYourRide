@@ -1,4 +1,4 @@
-import { NativeModules, Platform } from 'react-native';
+import { Linking, NativeModules, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
@@ -43,21 +43,8 @@ function getExpoProjectId() {
   );
 }
 
-export async function registerForPushNotificationsAsync() {
-  configurePushNotifications();
-  if (!isPhysicalDevice()) {
-    return null;
-  }
-
-  const { status: existing } = await Notifications.getPermissionsAsync();
-  let finalStatus = existing;
-  if (existing !== 'granted') {
-    const { status } = await Notifications.requestPermissionsAsync();
-    finalStatus = status;
-  }
-  if (finalStatus !== 'granted') {
-    return null;
-  }
+async function storePushToken() {
+  if (!isPhysicalDevice()) return null;
 
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('default', {
@@ -84,6 +71,33 @@ export async function registerForPushNotificationsAsync() {
   }
 
   return token;
+}
+
+/** Register only when iOS already allowed notifications. Never shows the system prompt. */
+export async function registerForPushNotificationsAsync() {
+  configurePushNotifications();
+  const { status } = await Notifications.getPermissionsAsync();
+  if (status !== 'granted') return null;
+  return storePushToken();
+}
+
+/**
+ * Called only from the in-app pre-prompt. Asks iOS once, or opens Settings when already denied.
+ */
+export async function turnOnNotifications() {
+  configurePushNotifications();
+  const existing = await Notifications.getPermissionsAsync();
+  if (existing.status === 'denied') {
+    await Linking.openSettings();
+    return 'settings';
+  }
+  let status = existing.status;
+  if (status !== 'granted') {
+    status = (await Notifications.requestPermissionsAsync()).status;
+  }
+  if (status !== 'granted') return 'denied';
+  await storePushToken();
+  return 'granted';
 }
 
 export function getLastRegisteredPushToken() {

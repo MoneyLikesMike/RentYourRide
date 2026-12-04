@@ -10,6 +10,7 @@ import useTripBooking from '../components/trips/useTripBooking';
 import { fonts, palette, shadow, useThemeColors } from '../constants/theme';
 import * as bookingsApi from '../services/bookingsApi';
 import { personName, modelName } from '../utils/tripsList';
+import { openCardDeclined } from './CardDeclinedScreen';
 
 const FUEL = { E: 'E', '1/4': '¼', '1/2': '½', '3/4': '¾', F: 'Full' };
 const ICONS = {
@@ -166,7 +167,7 @@ export default function HostReturnInspectionScreen({ navigation, route }) {
         payoutPending: record.payoutStatus === 'pending' || record.payoutStatus === 'support',
       });
     } catch (err) {
-      setError(err?.message || 'Try again.');
+      if (!openCardDeclined(navigation, err, { addCard: false })) setError(err?.message || 'Try again.');
     } finally {
       setBusy(false);
     }

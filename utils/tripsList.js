@@ -172,6 +172,7 @@ export function pastReason(booking, viewer = 'guest') {
     return viewer === 'host' ? 'Declined by you' : 'Declined by host · Not charged';
   }
   if (status !== 'cancelled') return '';
+  if (booking.cancelReason === 'reply_timeout') return 'Expired';
   const who = String(booking.cancelledBy || booking.cancelledByRole || '').toLowerCase();
   if (viewer === 'host') {
     if (who === 'host') return 'Cancelled by you';

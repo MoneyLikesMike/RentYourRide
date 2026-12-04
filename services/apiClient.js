@@ -1,12 +1,13 @@
 import { getApiBaseUrl } from '../constants/api';
 import * as tokens from './authTokens';
 import { ApiError, parseErrorMessage } from './authApi';
+import { expireSessionOnce, isSessionExpired } from './sessionGate';
 
 let refreshInFlight = null;
 
 async function postRefresh() {
   const rt = await tokens.getRefreshToken();
-  if (!rt) return null;
+  if (!rt) return { access: null, rejected: false };
   const base = getApiBaseUrl();
   let res;
   try {
@@ -19,7 +20,7 @@ async function postRefresh() {
       body: JSON.stringify({ refreshToken: rt }),
     });
   } catch {
-    return null;
+    return { access: null, rejected: false };
   }
   const text = await res.text();
   let parsed = null;
@@ -29,16 +30,17 @@ async function postRefresh() {
     parsed = null;
   }
   if (!res.ok || !parsed?.accessToken || !parsed?.refreshToken) {
-    return null;
+    return { access: null, rejected: res.status === 401 || res.status === 403 };
   }
   await tokens.setTokenPair(parsed.accessToken, parsed.refreshToken);
-  return parsed.accessToken;
+  return { access: parsed.accessToken, rejected: false };
 }
 
 async function getValidAccessToken() {
   const existing = await tokens.getAccessToken();
   if (existing) return existing;
-  return postRefresh();
+  const refreshed = await postRefresh();
+  return refreshed.access;
 }
 
 /**
@@ -54,6 +56,10 @@ export async function apiFetch(path, opts = {}) {
     headers: hdrs = {},
     ...rest
   } = opts;
+
+  if (auth && isSessionExpired()) {
+    throw new ApiError('Please log in again', 401, { code: 'session_expired' });
+  }
 
   const base = getApiBaseUrl();
   const url = `${base}${path.startsWith('/') ? path : `/${path}`}`;
@@ -91,8 +97,13 @@ export async function apiFetch(path, opts = {}) {
         refreshInFlight = null;
       });
     }
-    const newAccess = await refreshInFlight;
-    if (newAccess) res = await doRequest(newAccess);
+    const refreshed = await refreshInFlight;
+    if (refreshed?.access) {
+      res = await doRequest(refreshed.access);
+    } else if (refreshed?.rejected) {
+      await expireSessionOnce();
+      throw new ApiError('Please log in again', 401, { code: 'session_expired' });
+    }
   }
 
   const text = await res.text();

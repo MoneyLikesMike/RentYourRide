@@ -13,6 +13,8 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import ScreenHeader from '../components/ui/ScreenHeader';
 import Button from '../components/ui/Button';
+import ResultScreen from '../components/ui/ResultScreen';
+import StateArt from '../components/states/StateArt';
 import CardBrandBadge from '../components/CardBrandBadge';
 import { fonts, palette, radius, shadow, spacing, useThemeColors } from '../constants/theme';
 import { usePaymentMethods } from '../context/PaymentMethodsContext';
@@ -74,6 +76,8 @@ export default function PaymentInformationScreen({ navigation }) {
   const [toast, setToast] = useState(null);
   const [creditBalance, setCreditBalance] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [cardsReady, setCardsReady] = useState(false);
+  const [applePayNote, setApplePayNote] = useState('');
 
   const cards = useMemo(
     () => (methods || []).filter((m) => m.type !== 'paypal'),
@@ -92,7 +96,7 @@ export default function PaymentInformationScreen({ navigation }) {
 
   useFocusEffect(
     useCallback(() => {
-      refreshFromApi?.();
+      Promise.resolve(refreshFromApi?.()).finally(() => setCardsReady(true));
       let cancelled = false;
       if (isAuthenticated && isReady) {
         getReferralsSummary()
@@ -225,6 +229,24 @@ export default function PaymentInformationScreen({ navigation }) {
     backgroundColor: colors.surface,
     ...(night ? {} : { ...shadow.card, borderWidth: 1, borderColor: colors.separator }),
   };
+
+  if (cardsReady && sortedCards.length === 0) {
+    return (
+      <ResultScreen
+        onBack={() => navigation.goBack()}
+        title="Add a way to pay"
+        subtitle={applePayNote || 'Book in seconds next time.'}
+        illustration={<StateArt name="card-outline" badge="add" />}
+      >
+        <Button label="Add a card" onPress={() => navigation.navigate('AddCardScreen')} />
+        <Button
+          label="Set up Apple Pay"
+          variant="secondary"
+          onPress={() => setApplePayNote('Apple Pay is not available in this version yet. Add a card to pay.')}
+        />
+      </ResultScreen>
+    );
+  }
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>

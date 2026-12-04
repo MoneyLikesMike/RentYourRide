@@ -15,14 +15,21 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import RoadScene from '../components/RoadScene';
+import StateArt from '../components/states/StateArt';
+import Button from '../components/ui/Button';
 import Segmented from '../components/ui/Segmented';
 import TripCard from '../components/ui/TripCard';
 import { fonts, palette, radius, shadow, spacing, useThemeColors } from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
 import { useGuestBookings } from '../context/GuestBookingsContext';
 import { useListings } from '../context/ListingsContext';
+import { useNetwork } from '../context/NetworkContext';
+import { loadFailureKind, OfflineScreen, WentWrongScreen } from '../components/states/ProblemScreens';
 import { useUserProfile } from '../context/UserProfileContext';
 import { listBookings } from '../services/bookingsApi';
+import { listingStatus } from '../utils/listingStatus';
+import { navigateRootStack } from '../utils/navigateRootStack';
+import { startListRideFlow } from '../utils/verificationGates';
 import { rideLabel } from '../utils/rideLabel';
 import { filterBookingsForGuest, filterBookingsForHost } from '../utils/hostBookingFilter';
 import { listingCoverUri } from '../utils/listingPhotos';
@@ -87,6 +94,8 @@ export default function RentalManagerScreen({ navigation }) {
   const [openGroups, setOpenGroups] = useState({});
   const [shownMonths, setShownMonths] = useState({});
   const [busyId, setBusyId] = useState(null);
+  const [loadProblem, setLoadProblem] = useState(null);
+  const { online, epoch, refresh } = useNetwork();
 
   useEffect(() => {
     let live = true;
@@ -122,14 +131,16 @@ export default function RentalManagerScreen({ navigation }) {
       ]);
       setGuestRows(withLifecycle(guest));
       setHostRows(withLifecycle(host));
+      setLoadProblem(null);
       rememberBookings?.([...(guest || []), ...(host || [])]);
       refreshBookingsFromApi?.();
     } catch (error) {
       console.warn('[Trips] load failed', error?.message || error);
+      setLoadProblem(error);
     } finally {
       setLoading(false);
     }
-  }, [refreshBookingsFromApi, rememberBookings]);
+  }, [epoch, refreshBookingsFromApi, rememberBookings]);
 
   useFocusEffect(useCallback(() => {
     load();
@@ -201,6 +212,15 @@ export default function RentalManagerScreen({ navigation }) {
     ? (yearRatings.reduce((sum, rating) => sum + rating, 0) / yearRatings.length).toFixed(1)
     : null;
   const earned = [...yearDone, ...yearNoShows].reduce((sum, booking) => sum + (hostEarnedDollars(booking) || 0), 0);
+  const problem = !loading && guestRows.length === 0 && hostRows.length === 0
+    ? loadFailureKind(loadProblem, online)
+    : null;
+  if (problem === 'offline') {
+    return <OfflineScreen onRetry={() => { setLoading(true); refresh(); load(); }} />;
+  }
+  if (problem === 'wrong') {
+    return <WentWrongScreen onRetry={() => { setLoading(true); load(); }} />;
+  }
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -242,6 +262,9 @@ export default function RentalManagerScreen({ navigation }) {
         ) : null}
 
         {!loading && role === 'guest' && when === 'past' ? (
+          guestPast.count === 0 ? (
+            <PastEmpty onFind={() => navigation.navigate('HomeTab')} />
+          ) : (
           <GuestPast
             bookings={guestBookings}
             grouped={guestPast}
@@ -251,6 +274,7 @@ export default function RentalManagerScreen({ navigation }) {
             onOpen={openGuest}
             onReview={(booking) => navigation.navigate('GuestHostReviewScreen', { bookingId: booking.id })}
           />
+          )
         ) : null}
 
         {!loading && role === 'host' && when === 'upcoming' ? (
@@ -259,7 +283,21 @@ export default function RentalManagerScreen({ navigation }) {
               <RideChips rides={ownedRides} rideId={rideId} onRide={setRideId} />
             ) : null}
             {hostUpcoming.count === 0 ? (
-              <EmptyTrips host hasPast={hostPast.count > 0} onFind={() => navigation.navigate('GetPaidStack')} />
+              <EmptyHostTrips
+                listed={ownedRides.some((listing) => listingStatus(listing) === 'listed' || listingStatus(listing) === 'snoozed')}
+                onAvailability={() => {
+                  const ride = ownedRides.find((listing) => listingStatus(listing) === 'listed') || ownedRides[0];
+                  if (!ride?.id) {
+                    startListRideFlow(navigation);
+                    return;
+                  }
+                  navigateRootStack(navigation, 'ListRideStack', {
+                    screen: 'HostCalendarScreen',
+                    params: { listingId: ride.id },
+                  });
+                }}
+                onList={() => startListRideFlow(navigation)}
+              />
             ) : (
               <HostUpcoming
                 groups={hostUpcoming}
@@ -272,6 +310,9 @@ export default function RentalManagerScreen({ navigation }) {
         ) : null}
 
         {!loading && role === 'host' && when === 'past' ? (
+          hostPast.count === 0 ? (
+            <PastEmpty onFind={() => navigation.navigate('HomeTab')} />
+          ) : (
           <HostPast
             grouped={hostPast}
             earnedLabel={`Earned in ${earnedYear}`}
@@ -289,6 +330,7 @@ export default function RentalManagerScreen({ navigation }) {
             onOpen={openHost}
             onPayouts={openPayouts}
           />
+          )
         ) : null}
       </ScrollView>
     </View>
@@ -820,6 +862,35 @@ function LineChip({ chip }) {
     <View style={[styles.chip, { backgroundColor: bg }]}>
       {clock ? <Ionicons name="time-outline" size={13} color={fg} /> : null}
       <Text style={[styles.chipLabel, { color: fg }]}>{chip.label}</Text>
+    </View>
+  );
+}
+
+function EmptyHostTrips({ listed, onAvailability, onList }) {
+  const colors = useThemeColors();
+  return (
+    <View style={styles.empty}>
+      <StateArt name="car-sport-outline" />
+      <Text style={[styles.emptyTitle, { color: colors.text }]}>No requests yet</Text>
+      <Text style={[styles.emptyBody, { color: colors.textSecondary }]}>
+        Keep your calendar up to date so guests can book.
+      </Text>
+      <Button label="Update availability" onPress={onAvailability} />
+      <Button label={listed ? 'List another ride' : 'List your ride'} variant="secondary" onPress={onList} />
+    </View>
+  );
+}
+
+function PastEmpty({ onFind }) {
+  const colors = useThemeColors();
+  return (
+    <View style={styles.empty}>
+      <StateArt name="trail-sign-outline" />
+      <Text style={[styles.emptyTitle, { color: colors.text }]}>No past trips</Text>
+      <Text style={[styles.emptyBody, { color: colors.textSecondary }]}>
+        Finished trips, as a guest or host, are listed here.
+      </Text>
+      <Button label="Find a ride" onPress={onFind} />
     </View>
   );
 }

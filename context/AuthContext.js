@@ -11,6 +11,7 @@ import {
 import { PROFILE_STORAGE_KEYS, STORAGE_AUTH_USER } from '../constants/storageKeys';
 import { resetToWelcome } from '../navigation/navigationRef';
 import { clearGuestIntent } from '../utils/guestIntent';
+import { clearSessionExpired } from '../services/sessionGate';
 
 const AuthContext = createContext(null);
 
@@ -41,6 +42,7 @@ async function persistSession(loginPayload) {
     throw new Error('Sign-in response was missing tokens. Try again or contact support.');
   }
   const c = compactUser(apiUser);
+  clearSessionExpired();
   await tokens.setTokenPair(token.accessToken, token.refreshToken);
   await AsyncStorage.setItem(STORAGE_AUTH_USER, JSON.stringify(c));
   return c;

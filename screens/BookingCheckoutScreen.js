@@ -20,6 +20,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { fonts, palette, shadow, useThemeColors } from '../constants/theme';
 import DatesTakenNote from '../components/ui/DatesTakenNote';
+import { openCardDeclined } from './CardDeclinedScreen';
+import { bookedRangeLabel, isDatesTakenError } from './DatesJustBookedScreen';
+import { maybeOpenNotificationPrompt } from '../services/notificationPrompt';
+import { isSessionExpiredError } from '../services/sessionGate';
 import Button from '../components/ui/Button';
 import BottomActions from '../components/ui/BottomActions';
 import IconButton from '../components/ui/IconButton';
@@ -722,7 +726,11 @@ export default function BookingCheckoutScreen({ navigation, route }) {
             /* use listing snapshot */
           }
           if (bookingOverlapsListingBlocks(bookingDates, resolveListingCalendarData(blockSource) || blockSource)) {
-            setDatesTaken(true);
+            navigation.navigate('DatesJustBookedScreen', {
+              range: bookedRangeLabel(bookingDates),
+              listing,
+              bookingDates,
+            });
             return null;
           }
           setDatesTaken(false);
@@ -830,11 +838,19 @@ export default function BookingCheckoutScreen({ navigation, route }) {
             return previewSavedRequest();
           }
           if (!verificationBlocked(e)) {
-            Alert.alert(
-              'Booking not saved',
-              e?.message ||
-                'This trip could not be saved to the server. Messaging and trip updates require a synced booking.',
-            );
+            if (isDatesTakenError(e)) {
+              navigation.navigate('DatesJustBookedScreen', {
+                range: bookedRangeLabel(bookingDates),
+                listing,
+                bookingDates,
+              });
+            } else if (!isSessionExpiredError(e) && !openCardDeclined(navigation, e)) {
+              Alert.alert(
+                'Booking not saved',
+                e?.message ||
+                  'This trip could not be saved to the server. Messaging and trip updates require a synced booking.',
+              );
+            }
             return null;
           }
           const ok = await ensureIdentityVerified(navigation, {
@@ -849,14 +865,23 @@ export default function BookingCheckoutScreen({ navigation, route }) {
             saved = await addGuestBooking(bookingPayload);
           } catch (retryError) {
             if (verificationBlocked(retryError)) return null;
-            Alert.alert(
-              'Could not send your request',
-              retryError?.message || 'This trip could not be saved. Try again.',
-            );
+            if (isDatesTakenError(retryError)) {
+              navigation.navigate('DatesJustBookedScreen', {
+                range: bookedRangeLabel(bookingDates),
+                listing,
+                bookingDates,
+              });
+            } else if (!isSessionExpiredError(retryError) && !openCardDeclined(navigation, retryError)) {
+              Alert.alert(
+                'Could not send your request',
+                retryError?.message || 'This trip could not be saved. Try again.',
+              );
+            }
             return null;
           }
         }
         succeeded = true;
+        maybeOpenNotificationPrompt('request');
         const bookingId = saved?.id ?? saved;
         const savedStatus = saved?.status;
         const screen =

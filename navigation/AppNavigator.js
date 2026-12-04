@@ -487,6 +487,8 @@ export default function AppNavigator() {
         <Stack.Screen name="TermsAndConditionsScreen" component={TermsAndConditionsScreen} />
         <Stack.Screen name="CommunityGuidelinesScreen" component={CommunityGuidelinesScreen} />
         <Stack.Screen name="EmailVerificationScreen" component={EmailVerificationScreen} />
+        <Stack.Screen name="CardDeclinedScreen" getComponent={() => require('../screens/CardDeclinedScreen').default} options={fullScreen} />
+        <Stack.Screen name="DatesJustBookedScreen" getComponent={() => require('../screens/DatesJustBookedScreen').default} options={fullScreen} />
         <Stack.Screen name="ExtendTripScreen" component={ExtendTripScreen} options={{ presentation: 'transparentModal', animation: 'fade' }} />
         <Stack.Screen name="ExtensionResultScreen" component={ExtensionResultScreen} options={fullScreen} />
         <Stack.Screen name="TripEndingSoonScreen" component={TripEndingSoonScreen} options={fullScreen} />

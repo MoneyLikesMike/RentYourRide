@@ -92,6 +92,12 @@ describe('messaging-rules', () => {
     assert.equal(needsReplySection(pending.booking, 'h'), true);
     assert.equal(needsReplySection(pending.booking, 'g'), false);
     assert.equal(statusPill(pending.booking, 'h'), 'Request');
+    assert.equal(statusPill({
+      status: 'cancelled',
+      guestUserId: 'g',
+      hostUserId: 'h',
+      lifecycle: { cancelReason: 'reply_timeout' },
+    }, 'g'), 'Expired');
     assert.equal(
       upcomingSection({ status: 'confirmed', guestUserId: 'g', hostUserId: 'h' }),
       true,

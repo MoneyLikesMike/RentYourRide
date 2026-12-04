@@ -66,9 +66,11 @@ export function isArchivedForUser(
 export function statusPill(
   booking: BookingLite | null | undefined,
   viewerUserId: string,
-): 'Request' | 'Your trip' | 'Booked' | 'Done' | 'Cancelled' {
+): 'Request' | 'Your trip' | 'Booked' | 'Done' | 'Cancelled' | 'Expired' {
   const status = String(booking?.status || '');
+  const reason = String((booking?.lifecycle as { cancelReason?: string } | null)?.cancelReason || '');
   if (status === 'pending_host' || status === 'awaiting_verification') return 'Request';
+  if (status === 'cancelled' && reason === 'reply_timeout') return 'Expired';
   if (status === 'cancelled' || status === 'declined' || status === 'no_show') return 'Cancelled';
   if (status === 'completed') return 'Done';
   if (

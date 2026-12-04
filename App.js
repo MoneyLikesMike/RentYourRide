@@ -6,6 +6,13 @@ import * as SplashScreen from 'expo-splash-screen';
 import AppNavigator from './navigation/AppNavigator';
 import LaunchSplashVideo from './components/LaunchSplashVideo';
 import AppErrorBoundary from './components/AppErrorBoundary';
+import { NetworkProvider } from './context/NetworkContext';
+import {
+  NotificationPromptGate,
+  OfflineBanner,
+  SessionExpiredGate,
+  UpdateRequiredGate,
+} from './components/states/AppGates';
 import DismissKeyboard from './components/DismissKeyboard';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { FavoritesProvider } from './context/FavoritesContext';
@@ -68,6 +75,7 @@ function PushRegistration() {
 
 function AppProviders() {
   return (
+    <NetworkProvider>
     <ListingsProvider>
       <UserProfileProvider>
         <PaymentMethodsProvider>
@@ -77,12 +85,17 @@ function AppProviders() {
                 <CrispSession />
                 <PushRegistration />
                 <AppNavigator />
+                <OfflineBanner />
+                <NotificationPromptGate />
+                <SessionExpiredGate />
+                <UpdateRequiredGate />
               </MessagingProvider>
             </FavoritesProvider>
           </GuestBookingsProvider>
         </PaymentMethodsProvider>
       </UserProfileProvider>
     </ListingsProvider>
+    </NetworkProvider>
   );
 }
 
