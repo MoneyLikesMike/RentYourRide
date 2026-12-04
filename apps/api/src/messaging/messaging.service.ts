@@ -51,6 +51,10 @@ export interface ConversationDto {
     lastName: string;
     fullName: string;
     avatarUrl: string | null;
+    /** Host/guest average rating when known (★ line in chat header). */
+    rating: number | null;
+    /** Friendly host reply time, e.g. "10 min" / "an hour". */
+    replyTimeLabel: string | null;
   };
   bookingSnapshot: {
     id: string;
@@ -210,6 +214,23 @@ export class MessagingService {
           .join(' ')
           .trim() || counterpart.email || 'User',
         avatarUrl: counterpart.avatarUrl ?? null,
+        rating: (() => {
+          const raw =
+            snap.hostRating ??
+            snap.rating ??
+            snap.guestRating ??
+            null;
+          const n = typeof raw === 'number' ? raw : Number(raw);
+          return Number.isFinite(n) && n > 0 ? Math.round(n * 10) / 10 : null;
+        })(),
+        replyTimeLabel: (() => {
+          if (!isGuest) return null;
+          const label =
+            (typeof snap.hostReplyTime === 'string' && snap.hostReplyTime) ||
+            (typeof snap.replyTimeLabel === 'string' && snap.replyTimeLabel) ||
+            null;
+          return label || null;
+        })(),
       },
       bookingSnapshot: booking
         ? {
@@ -887,6 +908,8 @@ export class MessagingService {
           counterpart.email ||
           'User',
         avatarUrl: counterpart.avatarUrl ?? null,
+        rating: null as number | null,
+        replyTimeLabel: null as string | null,
       };
       results.push({
         conversationId: conv.id,

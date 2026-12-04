@@ -46,18 +46,18 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const scale = uiScale;
 
 const COUNTRIES = [
-  { code: 'US', label: 'United States' },
   { code: 'CA', label: 'Canada' },
+  { code: 'US', label: 'United States' },
 ];
 
 /** Stripe CardField on iOS only accepts hex colors (rgba parses as black). */
 const CARD_FIELD_STYLE = {
-  backgroundColor: '#FFFFFF',
+  backgroundColor: '#F9F9F9',
   textColor: '#000000',
   placeholderColor: '#545454',
   borderColor: '#A3A3A3',
   borderWidth: 1,
-  borderRadius: 12,
+  borderRadius: 5,
   fontSize: 13,
 };
 
@@ -99,7 +99,7 @@ function AddCardForm({ navigation, route, saveCard }) {
     setCardNumber('');
   }, [existing]);
 
-  const zipLabel = country === 'US' ? 'Zip code' : 'Postal code';
+  const zipLabel = 'Postal code';
   const zipPlaceholder = country === 'US' ? 'Zip code' : 'Postal code';
 
   const handleBillingAddressSelected = useCallback(({ selection }) => {
@@ -268,13 +268,18 @@ function AddCardForm({ navigation, route, saveCard }) {
         showsVerticalScrollIndicator={false}
       >
       <View style={styles.headerRow}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+        >
           <Svg width={23} height={23} viewBox="0 0 48 48" fill="none">
             <Path d="M31 8L17 24L31 40" stroke="#3AAFA9" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
           </Svg>
         </TouchableOpacity>
         <View style={styles.headerTextFlexWrapper}>
-          <Text style={styles.headerText}>{existing ? 'Edit card' : 'Add card'}</Text>
+          <Text style={styles.headerText}>{existing ? 'Edit card' : 'Add a card'}</Text>
         </View>
         <View style={styles.headerRightSpacer} />
       </View>
@@ -510,20 +515,17 @@ const styles = StyleSheet.create({
     color: 'rgb(100,100,100)',
     letterSpacing: 0.2,
     textAlign: 'center',
-    width: 83 * scale,
-    height: 20 * scale,
   },
   inputHeader: {
     fontFamily: 'Nunito_600SemiBold',
     fontSize: 11,
     color: '#000',
     letterSpacing: 0.2,
-    width: 114 * scale,
-    height: 15 * scale,
     textAlign: 'left',
     opacity: 0.7,
     marginBottom: 6 * scale,
     marginTop: 10 * scale,
+    textTransform: 'none',
   },
   inputHeaderSmall: {
     fontFamily: 'Nunito_600SemiBold',

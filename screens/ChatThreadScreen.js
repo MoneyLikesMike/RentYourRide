@@ -820,8 +820,19 @@ export default function ChatThreadScreen({ navigation, route }) {
             </Text>
           </TouchableOpacity>
           <Text style={styles.headerSubtitle} numberOfLines={1}>
-            {viewerRole === 'guest' ? 'Host' : 'Guest'}
-            {listing?.listingTitle ? ` · ${listing.listingTitle}` : ''}
+            {(() => {
+              const role = viewerRole === 'guest' ? 'Host' : 'Guest';
+              const parts = [role];
+              const rating = conversation?.counterpart?.rating;
+              if (rating != null && Number(rating) > 0) {
+                parts.push(`★ ${Number(rating).toFixed(1)}`);
+              }
+              const reply = conversation?.counterpart?.replyTimeLabel;
+              if (viewerRole === 'guest' && reply) {
+                parts.push(`replies in about ${reply}`);
+              }
+              return parts.join(' · ');
+            })()}
           </Text>
         </View>
         <TouchableOpacity
@@ -1011,7 +1022,7 @@ export default function ChatThreadScreen({ navigation, route }) {
           >
             <AttachIcon locked={!mediaUnlocked} open={attachMenuOpen} />
           </TouchableOpacity>
-          {viewerRole === 'host' ? (
+          {viewerRole === 'host' && quickReplies.length > 0 ? (
             <TouchableOpacity
               style={styles.savedReplyBtn}
               onPress={insertSavedReply}

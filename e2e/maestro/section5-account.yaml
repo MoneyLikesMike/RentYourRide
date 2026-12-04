@@ -1,0 +1,65 @@
+appId: com.rentyourride.ios
+---
+- tapOn: "Profile"
+- scrollUntilVisible:
+    element: "PAYMENT INFORMATION"
+    direction: DOWN
+    timeout: 10000
+- tapOn: "PAYMENT INFORMATION"
+- extendedWaitUntil:
+    visible: "PAYMENT INFORMATION"
+    timeout: 10000
+- takeScreenshot: 02-payments
+- runFlow:
+    when:
+      visible: "Add a card"
+    commands:
+      - tapOn: "Add a card"
+- runFlow:
+    when:
+      visible: "Add card"
+    commands:
+      - tapOn: "Add card"
+- runFlow:
+    when:
+      visible: "Add another card"
+    commands:
+      - tapOn: "Add another card"
+- takeScreenshot: 03-add-card
+- tapOn:
+    point: "8%,11%"
+- tapOn:
+    point: "8%,11%"
+- scrollUntilVisible:
+    element: "REFERRALS & CREDITS"
+    direction: DOWN
+    timeout: 10000
+- tapOn: "REFERRALS & CREDITS"
+- takeScreenshot: 05-invite
+- assertVisible: "Share invite"
+- runFlow:
+    when:
+      visible: "Travel credit"
+    commands:
+      - tapOn: "Travel credit"
+      - takeScreenshot: 04-travel-credit
+      - tapOn:
+          point: "8%,11%"
+- tapOn:
+    point: "8%,11%"
+- scrollUntilVisible:
+    element: "HELP"
+    direction: DOWN
+    timeout: 10000
+- tapOn: "HELP"
+- extendedWaitUntil:
+    visible: "How can we help?"
+    timeout: 10000
+- takeScreenshot: 06-help
+- assertVisible: "Message us"
+- tapOn:
+    point: "8%,11%"
+- tapOn: "Messages"
+- takeScreenshot: 07-messages
+- tapOn: "Walk Guest"
+- takeScreenshot: 08-chat
