@@ -12,6 +12,29 @@ export async function patchPassword(body) {
   return apiFetch(`/v1/users/me/password`, { method: 'PATCH', json: body });
 }
 
+/** First password for Apple/Google-only accounts (no existing hash). */
+export async function setPassword(body) {
+  return apiFetch(`/v1/users/me/password`, { method: 'POST', json: body });
+}
+
+export async function linkGoogle(idToken) {
+  return apiFetch(`/v1/users/me/link/google`, {
+    method: 'POST',
+    json: { idToken },
+  });
+}
+
+export async function linkApple(identityToken) {
+  return apiFetch(`/v1/users/me/link/apple`, {
+    method: 'POST',
+    json: { identityToken },
+  });
+}
+
+export async function clearAvatar() {
+  return apiFetch(`/v1/users/me/avatar`, { method: 'DELETE' });
+}
+
 export async function startEmailChange(email) {
   return apiFetch(`/v1/auth/change-email`, {
     method: 'POST',

@@ -110,6 +110,9 @@ type DiditIdVerification = {
   issuing_state_name?: string;
   date_of_birth?: string;
   birth_date?: string;
+  expiration_date?: string;
+  expiry_date?: string;
+  date_of_expiry?: string;
   gender?: string;
   extra_fields?: Record<string, unknown>;
   parsed_address?: DiditParsedAddress;
@@ -495,6 +498,7 @@ export class DiditService {
         const docNumber = this.extractLicenseNumber(decision);
         const address = this.extractLicenseAddress(decision);
         const legalName = this.extractLicenseName(decision);
+        const licenseExpiresAt = this.extractLicenseExpiry(decision);
         if (!address?.addressLine) {
           this.logger.warn(
             `Didit Approved for ${userId} but no address extracted (session=${opts.sessionId || 'none'})`,
@@ -505,6 +509,7 @@ export class DiditService {
           sessionId: opts.sessionId,
           ...address,
           ...legalName,
+          licenseExpiresAt,
         });
         // Every transition into approved (incl. re-verify after deny / in-review / expiry).
         if (opts.notify !== false && !alreadyApproved) {
@@ -561,6 +566,25 @@ export class DiditService {
   private licenseDetailsIncomplete(decision?: DiditDecision): boolean {
     const details = this.extractLicenseAddress(decision);
     return !details?.addressLine || !details.addressPostalCode || !details.dateOfBirth || !details.gender;
+  }
+
+  /** Only when Didit actually returns an expiry. Missing stays null so the app hides the line. */
+  private extractLicenseExpiry(decision?: DiditDecision): string | undefined {
+    const entries = decision?.id_verifications;
+    if (!Array.isArray(entries)) return undefined;
+    for (const entry of entries) {
+      const raw =
+        (typeof entry?.expiration_date === 'string' && entry.expiration_date.trim()) ||
+        (typeof entry?.expiry_date === 'string' && entry.expiry_date.trim()) ||
+        (typeof entry?.date_of_expiry === 'string' && entry.date_of_expiry.trim()) ||
+        extraFieldString(entry?.extra_fields, 'expiration_date') ||
+        extraFieldString(entry?.extra_fields, 'expiry_date') ||
+        extraFieldString(entry?.extra_fields, 'date_of_expiry') ||
+        '';
+      const normalized = normalizeLicenseExpiry(raw);
+      if (normalized) return normalized;
+    }
+    return undefined;
   }
 
   private extractLicenseNumber(decision?: DiditDecision): string | undefined {
@@ -752,6 +776,18 @@ function splitDocumentFullName(fullRaw: string): {
     licenseFirstName: tokens[0].slice(0, 120),
     licenseLastName: tokens[tokens.length - 1].slice(0, 120),
   };
+}
+
+function normalizeLicenseExpiry(raw: string): string | undefined {
+  const value = raw.trim();
+  if (!value) return undefined;
+  if (/^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10);
+  if (/^\d{4}-\d{2}$/.test(value)) return value;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return undefined;
+  const month = String(parsed.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(parsed.getUTCDate()).padStart(2, '0');
+  return `${parsed.getUTCFullYear()}-${month}-${day}`;
 }
 
 function extraFieldString(

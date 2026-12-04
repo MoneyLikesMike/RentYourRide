@@ -1,23 +1,24 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { uiScale } from '../utils/uiScale';
 import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
+  Pressable,
   KeyboardAvoidingView,
   Platform,
   TextInput,
-  ActivityIndicator,
   Alert,
   Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import CountryPicker, { getCallingCode } from 'react-native-country-picker-modal';
-import { OTP_ALLOWED_COUNTRY_CODES } from '../utils/otpAllowedCountries';
 import { TextInputMask } from 'react-native-masked-text';
-import { COLORS } from '../constants/colors';
-import { FONTS } from '../constants/fonts';
+import ScreenHeader from '../components/ui/ScreenHeader';
+import Button from '../components/ui/Button';
+import BottomActions from '../components/ui/BottomActions';
+import TitleBlock from '../components/ui/TitleBlock';
+import { fonts, radius, spacing, type, useThemeColors } from '../constants/theme';
+import { OTP_ALLOWED_COUNTRY_CODES } from '../utils/otpAllowedCountries';
 import {
   formatNationalPhone,
   isValidNationalPhone,
@@ -29,12 +30,11 @@ import {
 import { startPhoneVerification } from '../services/phoneVerificationApi';
 import { alertDevVerificationCode } from '../utils/phoneVerificationDev';
 
-const scale = uiScale;
-
 const DROPDOWN_ICON =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAi0lEQVRYR+3WuQ6AIBRE0eHL1T83FBqU5S1szdiY2NyTKcCAzU/Y3AcBXIALcIF0gRPAsehgugDEXnYQrUC88RIgfpuJ+MRrgFmILN4CjEYU4xJgFKIa1wB6Ec24FuBFiHELwIpQxa0ALUId9wAkhCnuBdQQ5ngP4I9wxXsBDyJ9m+8y/g9wAS7ABW4giBshQZji3AAAAABJRU5ErkJggg==';
 
 export default function ChangePhoneNumberScreen({ navigation, onSave }) {
+  const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const [countryCode, setCountryCode] = useState('CA');
   const [callingCode, setCallingCode] = useState('1');
@@ -77,7 +77,6 @@ export default function ChangePhoneNumberScreen({ navigation, onSave }) {
       if (onSave) {
         onSave(e164, display);
       } else {
-        // Stack flow from Verification Steps: replace so back/success returns to steps list.
         navigation.replace('PhoneVerificationScreen', {
           phoneE164: e164,
           phoneNumber: display,
@@ -93,48 +92,34 @@ export default function ChangePhoneNumberScreen({ navigation, onSave }) {
   const useNaPhoneMask = countryCode === 'CA' || countryCode === 'US';
 
   return (
-    <View style={styles.sheet}>
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScreenHeader onBack={() => navigation.goBack()} />
       <KeyboardAvoidingView
+        style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.bottom : 0}
       >
-        <View
-          style={[
-            styles.content,
-            { paddingBottom: Math.max(insets.bottom, 16) + 24 },
-          ]}
-        >
-          <TouchableOpacity style={styles.exitButton} onPress={() => navigation.goBack()}>
-            <View style={styles.exitXContainer}>
-              <View style={styles.exitXLine} />
-              <View style={[styles.exitXLine, styles.exitXLineReverse]} />
-            </View>
-          </TouchableOpacity>
-
-          <Text style={styles.header}>Change phone number</Text>
-          <Text style={styles.paragraph}>
-            We will send a code to your new phone number to verify it
+        <View style={styles.content}>
+          <TitleBlock
+            title="New phone number"
+            subtitle="We'll text a code to confirm it."
+          />
+          <Text style={[type.fieldLabel, { color: colors.textSecondary, marginBottom: 8 }]}>
+            Phone number
           </Text>
-
-          <Text style={styles.label}>Phone number</Text>
           <View style={styles.phoneRow}>
-            <TouchableOpacity
-              style={styles.countryBox}
+            <Pressable
+              style={[styles.countryBox, { backgroundColor: colors.fill, borderColor: colors.separator }]}
               onPress={() => setPickerVisible(true)}
-              activeOpacity={0.85}
               accessibilityRole="button"
               accessibilityLabel="Select country code"
             >
-              <View style={styles.flagWrap}>
-                <Text style={styles.flagEmoji} allowFontScaling={false}>
-                  {countryCodeToEmoji(countryCode)}
-                </Text>
-              </View>
-              <Text style={styles.countryCodeText}>+{callingCode}</Text>
+              <Text style={styles.flagEmoji} allowFontScaling={false}>
+                {countryCodeToEmoji(countryCode)}
+              </Text>
+              <Text style={[type.buttonSmall, { color: colors.text }]}>+{callingCode}</Text>
               <Image source={{ uri: DROPDOWN_ICON }} style={styles.dropdownIcon} resizeMode="contain" />
-            </TouchableOpacity>
-
-            <View style={styles.phoneInputBox}>
+            </Pressable>
+            <View style={[styles.phoneInputBox, { backgroundColor: colors.fill, borderColor: colors.separator }]}>
               {useNaPhoneMask ? (
                 <TextInputMask
                   type="cel-phone"
@@ -143,7 +128,7 @@ export default function ChangePhoneNumberScreen({ navigation, onSave }) {
                     withDDD: true,
                     dddMask: '(999) 999-9999',
                   }}
-                  style={styles.phoneInput}
+                  style={[styles.phoneInput, { color: colors.text }]}
                   value={phoneNumber}
                   onChangeText={(text) => {
                     setPhoneNumber(text);
@@ -153,42 +138,31 @@ export default function ChangePhoneNumberScreen({ navigation, onSave }) {
                   textContentType="telephoneNumber"
                   returnKeyType="done"
                   placeholder="(613) 555-0137"
-                  placeholderTextColor="rgb(191,191,191)"
+                  placeholderTextColor={colors.textTertiary}
                 />
               ) : (
                 <TextInput
-                  style={styles.phoneInput}
+                  style={[styles.phoneInput, { color: colors.text }]}
                   value={phoneNumber}
                   onChangeText={handlePhoneChange}
                   keyboardType="phone-pad"
                   textContentType="telephoneNumber"
                   returnKeyType="done"
                   placeholder={placeholderForCountry(countryCode)}
-                  placeholderTextColor="rgb(191,191,191)"
+                  placeholderTextColor={colors.textTertiary}
                   maxLength={20}
                 />
               )}
             </View>
           </View>
-
-          {!isValid && (
-            <Text style={styles.errorText}>Please enter a valid phone number</Text>
-          )}
-
-          <TouchableOpacity
-            style={[styles.doneButton, submitting && styles.doneButtonDisabled]}
-            onPress={handleSave}
-            disabled={submitting}
-          >
-            {submitting ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.doneButtonText}>Save</Text>
-            )}
-          </TouchableOpacity>
+          {!isValid ? (
+            <Text style={[type.helper, { color: colors.error }]}>Please enter a valid phone number</Text>
+          ) : null}
         </View>
       </KeyboardAvoidingView>
-
+      <BottomActions>
+        <Button label="Text me a code" loading={submitting} onPress={handleSave} />
+      </BottomActions>
       <CountryPicker
         countryCode={countryCode}
         visible={pickerVisible}
@@ -207,154 +181,32 @@ export default function ChangePhoneNumberScreen({ navigation, onSave }) {
 }
 
 const styles = StyleSheet.create({
-  sheet: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    width: '100%',
-    overflow: 'hidden',
-  },
-  content: {
-    paddingHorizontal: 24,
-    paddingTop: 24,
-  },
-  exitButton: {
-    width: 21,
-    height: 21,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
-  },
-  exitXContainer: {
-    width: 21,
-    height: 21,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  exitXLine: {
-    position: 'absolute',
-    width: 21,
-    height: 3,
-    backgroundColor: COLORS.MANGO_TWO,
-    borderRadius: 2,
-    transform: [{ rotate: '45deg' }],
-  },
-  exitXLineReverse: {
-    transform: [{ rotate: '-45deg' }],
-  },
-  header: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 22,
-    color: 'rgb(14,38,43)',
-    textAlign: 'left',
-    marginBottom: 8,
-  },
-  paragraph: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 15,
-    color: 'rgb(142,142,142)',
-    letterSpacing: 0.2,
-    marginBottom: 24,
-    textAlign: 'left',
-  },
-  label: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11,
-    color: COLORS.BLACK,
-    letterSpacing: 0.2,
-    opacity: 0.7,
-    marginBottom: 11,
-    textTransform: 'uppercase',
-  },
-  phoneRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
+  screen: { flex: 1 },
+  flex: { flex: 1 },
+  content: { paddingHorizontal: spacing.screen, paddingTop: 12 },
+  phoneRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
   countryBox: {
-    minWidth: 112 * scale,
-    height: 49 * scale,
-    backgroundColor: 'rgba(228,228,228,0.3441917782738095)',
-    borderRadius: 5 * scale,
-    borderWidth: 1,
-    borderColor: 'rgb(163,163,163)',
-    marginRight: 8 * scale,
-    paddingHorizontal: 8 * scale,
     flexDirection: 'row',
     alignItems: 'center',
-    opacity: 0.95,
-    overflow: 'hidden',
+    gap: 6,
+    paddingHorizontal: 10,
+    height: 54,
+    borderRadius: radius.field,
+    borderWidth: 1,
   },
-  flagWrap: {
-    width: 24 * scale,
-    height: 24 * scale,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 6 * scale,
-    overflow: 'hidden',
-  },
-  flagEmoji: {
-    fontSize: 18 * scale,
-    lineHeight: 20 * scale,
-    textAlign: 'center',
-    ...(Platform.OS === 'android' ? { includeFontPadding: false } : {}),
-  },
-  countryCodeText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 14 * scale,
-    color: COLORS.BLACK,
-    flexShrink: 0,
-  },
-  dropdownIcon: {
-    width: 10 * scale,
-    height: 10 * scale,
-    marginLeft: 6 * scale,
-  },
+  flagEmoji: { fontSize: 18 },
+  dropdownIcon: { width: 10, height: 10 },
   phoneInputBox: {
     flex: 1,
-    height: 49 * scale,
-    backgroundColor: 'rgba(249,249,249,0.3441917782738095)',
-    borderRadius: 5 * scale,
+    height: 54,
+    borderRadius: radius.field,
     borderWidth: 1,
-    borderColor: 'rgb(163,163,163)',
     justifyContent: 'center',
-    opacity: 0.95,
   },
   phoneInput: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 14 * scale,
-    color: COLORS.BLACK,
-    height: 49 * scale,
-    paddingHorizontal: 12 * scale,
-  },
-  doneButton: {
-    width: 250,
-    height: 50,
-    backgroundColor: COLORS.GREENY_BLUE_TWO,
-    borderRadius: 25,
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'center',
-    marginTop: 24,
-  },
-  doneButtonDisabled: {
-    opacity: 0.7,
-  },
-  doneButtonText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
+    fontFamily: fonts.semibold,
     fontSize: 16,
-    color: 'rgb(247,247,247)',
-    letterSpacing: 0.2,
-    textAlign: 'center',
-  },
-  errorText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 12,
-    color: 'rgb(233,128,128)',
-    letterSpacing: 0.2,
-    marginBottom: 4,
-    marginLeft: 2,
-    textAlign: 'left',
+    paddingHorizontal: 12,
+    height: 54,
   },
 });

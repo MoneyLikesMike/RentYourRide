@@ -1,22 +1,31 @@
 import React, { useCallback, useState } from 'react';
-import { uiScale } from '../utils/uiScale';
 import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
   ScrollView,
   ActivityIndicator,
   Alert,
-  Dimensions,
   TextInput,
+  Pressable,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { Svg, Path } from 'react-native-svg';
-import { COLORS } from '../constants/colors';
-import { FONTS } from '../constants/fonts';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import ScreenHeader from '../components/ui/ScreenHeader';
+import Button from '../components/ui/Button';
+import BottomActions from '../components/ui/BottomActions';
+import {
+  fonts,
+  palette,
+  radius,
+  shadow,
+  spacing,
+  type,
+  useThemeColors,
+} from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
-import { getDeletionEligibility, deleteMyAccount } from '../services/usersApi';
+import { getDeletionEligibility, deleteMyAccount, getMe } from '../services/usersApi';
 import {
   isAppleSignInAvailable,
   isSocialAuthCancellation,
@@ -24,10 +33,9 @@ import {
   signInWithGoogleNative,
 } from '../services/socialAuthNative';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const scale = uiScale;
-
 export default function DeleteAccountScreen({ navigation }) {
+  const colors = useThemeColors();
+  const insets = useSafeAreaInsets();
   const { signOut } = useAuth();
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
@@ -38,17 +46,22 @@ export default function DeleteAccountScreen({ navigation }) {
   const [appleConnected, setAppleConnected] = useState(false);
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [credits, setCredits] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const result = await getDeletionEligibility();
+      const [result, me] = await Promise.all([
+        getDeletionEligibility(),
+        getMe().catch(() => null),
+      ]);
       setCanDelete(!!result?.canDelete);
       setBlockers(Array.isArray(result?.blockers) ? result.blockers : []);
       setHasPassword(!!result?.hasPassword);
       setGoogleConnected(!!result?.googleConnected);
       setAppleConnected(!!result?.appleConnected);
+      if (me?.creditsBalance != null) setCredits(Number(me.creditsBalance));
     } catch (err) {
       setError(err?.message || 'Could not check whether this account can be deleted.');
       setCanDelete(false);
@@ -96,293 +109,229 @@ export default function DeleteAccountScreen({ navigation }) {
     );
   };
 
-  const onPasswordDelete = () => {
-    if (!password.trim()) {
-      setError('Enter your password to continue.');
-      return;
-    }
-    confirmThenDelete({ password: password.trim() });
-  };
-
-  const onGoogleDelete = async () => {
-    setError('');
-    try {
-      const native = await signInWithGoogleNative();
-      confirmThenDelete({ googleIdToken: native.idToken });
-    } catch (err) {
-      if (isSocialAuthCancellation(err)) return;
-      setError(err?.message || 'Google sign-in failed. Try again.');
-    }
-  };
-
-  const onAppleDelete = async () => {
-    setError('');
-    try {
-      const native = await signInWithAppleNative();
-      confirmThenDelete({ appleIdentityToken: native.identityToken });
-    } catch (err) {
-      if (isSocialAuthCancellation(err)) return;
-      setError(err?.message || 'Apple sign-in failed. Try again.');
-    }
-  };
-
   const goToTrips = () => {
     const tabNav = navigation.getParent();
-    if (tabNav?.navigate) {
-      tabNav.navigate('RentalManagerScreen');
-    } else {
-      navigation.navigate('RentalManagerScreen');
-    }
+    if (tabNav?.navigate) tabNav.navigate('RentalManagerScreen');
+    else navigation.navigate('RentalManagerScreen');
   };
 
-  return (
-    <View style={styles.container}>
-      <View style={styles.headerRow}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-          <Svg width={23} height={23} viewBox="0 0 48 48" fill="none">
-            <Path
-              d="M31 8L17 24L31 40"
-              stroke={COLORS.MANGO_TWO}
-              strokeWidth={4}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </Svg>
-        </TouchableOpacity>
-        <View style={styles.headerTextFlexWrapper}>
-          <Text style={styles.headerText}>DELETE ACCOUNT</Text>
+  const blocked = !loading && blockers.length > 0;
+  const tripBlocker = blockers.find((blocker) => blocker.code === 'ACTIVE_TRIPS');
+
+  if (!loading && tripBlocker) {
+    const other = blockers.filter((blocker) => blocker.code !== 'ACTIVE_TRIPS');
+    return (
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        <ScreenHeader onBack={() => navigation.goBack()} />
+        <View style={[styles.blockedBody, { paddingBottom: insets.bottom + 140 }]}>
+          <View style={[styles.art, { backgroundColor: colors.warningTint }]}>
+            <Ionicons name="calendar-outline" size={48} color={colors.primary} />
+            <View style={styles.artX}>
+              <Ionicons name="alert-circle" size={28} color={palette.yellow} />
+            </View>
+          </View>
+          <Text style={[type.screenTitleCompact, { color: colors.text, textAlign: 'center' }]}>
+            Finish your trips first
+          </Text>
+          <Text style={[type.subtitle, { color: colors.textSecondary, textAlign: 'center' }]}>
+            You have an upcoming trip. Complete or cancel it, then try again.
+          </Text>
+          {other.map((blocker) => (
+            <Text
+              key={blocker.code}
+              style={[type.helper, { color: colors.textSecondary, textAlign: 'center', marginTop: 12 }]}
+            >
+              {blocker.detail}
+            </Text>
+          ))}
         </View>
-        <View style={styles.headerRightSpacer} />
+        <BottomActions>
+          <Button label="Go to trips" onPress={goToTrips} />
+          <Button label="Back" variant="secondary" onPress={() => navigation.goBack()} />
+        </BottomActions>
       </View>
+    );
+  }
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Text style={styles.title}>Delete your account</Text>
-        <Text style={styles.body}>
-          For security, you must sign in again before we start deletion. Your account is
-          deactivated immediately, then permanently deleted after 30 days. Sign back in during
-          those 30 days to cancel.
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScreenHeader onBack={() => navigation.goBack()} />
+      <ScrollView
+        contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 140 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={[styles.art, { backgroundColor: colors.errorTint }]}>
+          <Ionicons name="person-circle-outline" size={48} color={palette.error} />
+          <View style={styles.artX}>
+            <Ionicons name="close-circle" size={28} color={palette.error} />
+          </View>
+        </View>
+        <Text style={[type.screenTitleCompact, { color: colors.text, textAlign: 'center' }]}>
+          Delete your account?
         </Text>
-        <Text style={styles.body}>
-          Your guest and host profiles are part of the same account and will both be removed.
-          You cannot delete your account while you have an active or upcoming trip, or an
-          outstanding balance.
+        <Text style={[type.subtitle, { color: colors.textSecondary, textAlign: 'center', marginBottom: 20 }]}>
+          This removes your profile, listings, messages and reviews for good.
         </Text>
 
-        {loading ? (
-          <ActivityIndicator color={COLORS.GREENY_BLUE_TWO} style={styles.spinner} />
+        <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
+          <Row label="Trips and receipts" value="Removed" colors={colors} showDivider />
+          <Row label="Listings" value="Removed" colors={colors} showDivider />
+          <Row
+            label="Credits"
+            value={
+              credits != null && credits > 0
+                ? `$${credits.toFixed(2)} will be lost`
+                : 'None on this account'
+            }
+            colors={colors}
+          />
+        </View>
+
+        {loading ? <ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} /> : null}
+        {error ? (
+          <Text style={[type.helper, { color: colors.error, marginTop: 12 }]}>{error}</Text>
         ) : null}
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-
-        {!loading && blockers.length > 0
+        {blocked
           ? blockers.map((blocker) => (
-              <View key={blocker.code} style={styles.blockerCard}>
-                <Text style={styles.blockerTitle}>{blocker.title}</Text>
-                <Text style={styles.blockerDetail}>{blocker.detail}</Text>
+              <View
+                key={blocker.code}
+                style={[styles.blocker, { backgroundColor: colors.errorTint, borderColor: colors.separator }]}
+              >
+                <Text style={[type.buttonSmall, { color: colors.text }]}>{blocker.title}</Text>
+                <Text style={[type.helper, { color: colors.textSecondary }]}>{blocker.detail}</Text>
                 {blocker.code === 'ACTIVE_TRIPS' ? (
-                  <TouchableOpacity onPress={goToTrips}>
-                    <Text style={styles.blockerLink}>Go to trips</Text>
-                  </TouchableOpacity>
+                  <Pressable onPress={goToTrips} style={{ marginTop: 8 }}>
+                    <Text style={[type.link, { color: colors.link }]}>Go to trips</Text>
+                  </Pressable>
                 ) : null}
               </View>
             ))
           : null}
 
         {!loading && canDelete && hasPassword ? (
-          <>
-            <Text style={styles.label}>Password</Text>
+          <View style={{ marginTop: 16 }}>
+            <Text style={[type.fieldLabel, { color: colors.textSecondary, marginBottom: 8 }]}>
+              Password
+            </Text>
             <TextInput
-              style={styles.passwordInput}
+              style={[
+                styles.passwordInput,
+                { backgroundColor: colors.fill, color: colors.text, borderColor: colors.separator },
+              ]}
               value={password}
               onChangeText={setPassword}
               placeholder="Enter your password"
-              placeholderTextColor={COLORS.GRAY_PLACEHOLDER}
+              placeholderTextColor={colors.textTertiary}
               secureTextEntry
               autoCapitalize="none"
-              autoCorrect={false}
             />
-            <TouchableOpacity
-              style={[styles.deleteButton, deleting && styles.deleteButtonDisabled]}
-              onPress={onPasswordDelete}
-              disabled={deleting}
-            >
-              {deleting ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={styles.deleteButtonText}>Delete account</Text>
-              )}
-            </TouchableOpacity>
-          </>
-        ) : null}
-
-        {!loading && canDelete && googleConnected ? (
-          <TouchableOpacity
-            style={[styles.socialButton, deleting && styles.deleteButtonDisabled]}
-            onPress={onGoogleDelete}
-            disabled={deleting}
-          >
-            <Text style={styles.socialButtonText}>Sign in with Google to delete</Text>
-          </TouchableOpacity>
-        ) : null}
-
-        {!loading && canDelete && appleConnected && isAppleSignInAvailable() ? (
-          <TouchableOpacity
-            style={[styles.socialButton, deleting && styles.deleteButtonDisabled]}
-            onPress={onAppleDelete}
-            disabled={deleting}
-          >
-            <Text style={styles.socialButtonText}>Sign in with Apple to delete</Text>
-          </TouchableOpacity>
-        ) : null}
-
-        {!loading &&
-        canDelete &&
-        !hasPassword &&
-        !googleConnected &&
-        !appleConnected ? (
-          <Text style={styles.error}>
-            This account has no password or linked sign-in method. Contact support to
-            delete it.
-          </Text>
+          </View>
         ) : null}
       </ScrollView>
+
+      {!loading && canDelete ? (
+        <BottomActions>
+          <Button
+            label="Delete account"
+            variant="danger"
+            loading={deleting}
+            onPress={() => {
+              if (hasPassword) {
+                if (!password.trim()) {
+                  setError('Enter your password to continue.');
+                  return;
+                }
+                confirmThenDelete({ password: password.trim() });
+                return;
+              }
+              if (googleConnected) {
+                signInWithGoogleNative()
+                  .then((native) => confirmThenDelete({ googleIdToken: native.idToken }))
+                  .catch((err) => {
+                    if (!isSocialAuthCancellation(err)) {
+                      setError(err?.message || 'Google sign-in failed.');
+                    }
+                  });
+                return;
+              }
+              if (appleConnected && isAppleSignInAvailable()) {
+                signInWithAppleNative()
+                  .then((native) => confirmThenDelete({ appleIdentityToken: native.identityToken }))
+                  .catch((err) => {
+                    if (!isSocialAuthCancellation(err)) {
+                      setError(err?.message || 'Apple sign-in failed.');
+                    }
+                  });
+              }
+            }}
+            style={{ borderColor: colors.separator }}
+          />
+          <Button label="Keep my account" variant="secondary" onPress={() => navigation.goBack()} />
+        </BottomActions>
+      ) : blocked ? (
+        <BottomActions>
+          <Button label="Keep my account" onPress={() => navigation.goBack()} />
+        </BottomActions>
+      ) : null}
     </View>
   );
 }
 
+function Row({ label, value, colors, showDivider }) {
+  return (
+    <>
+      <View style={styles.row}>
+        <Text style={[type.buttonSmall, { color: colors.text }]}>{label}</Text>
+        <Text style={[type.helper, { color: colors.textSecondary }]}>{value}</Text>
+      </View>
+      {showDivider ? <View style={[styles.divider, { backgroundColor: colors.separator }]} /> : null}
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    width: SCREEN_WIDTH,
-  },
-  headerRow: {
-    flexDirection: 'row',
+  screen: { flex: 1 },
+  scroll: { paddingHorizontal: spacing.screen, paddingTop: 8 },
+  art: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    alignSelf: 'center',
     alignItems: 'center',
-    paddingTop: 60,
-    paddingBottom: 20,
-    paddingHorizontal: 20,
-    backgroundColor: '#fff',
-  },
-  backButton: {
-    marginRight: 16,
-  },
-  headerTextFlexWrapper: {
-    flex: 1,
-    marginLeft: 39,
-    marginRight: 39,
     justifyContent: 'center',
+    marginBottom: 16,
+    position: 'relative',
+  },
+  artX: { position: 'absolute', right: 8, bottom: 8 },
+  card: { borderRadius: radius.card, paddingHorizontal: 16, paddingVertical: 4 },
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
+    paddingVertical: 14,
+    gap: 12,
   },
-  headerRightSpacer: {
-    width: 39,
-  },
-  headerText: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 15,
-    color: 'rgb(100,100,100)',
-    letterSpacing: 0.2,
-    textAlign: 'center',
-    fontWeight: 'bold',
-    textTransform: 'uppercase',
-  },
-  content: {
-    paddingHorizontal: 24 * scale,
-    paddingBottom: 48 * scale,
-  },
-  title: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 22 * scale,
-    color: '#17252A',
-    marginBottom: 12 * scale,
-  },
-  body: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 14 * scale,
-    lineHeight: 21 * scale,
-    color: '#646464',
-    marginBottom: 12 * scale,
-  },
-  spinner: {
-    marginTop: 24 * scale,
-  },
-  error: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 14 * scale,
-    color: '#F9493A',
-    marginTop: 8 * scale,
-    marginBottom: 12 * scale,
-  },
-  blockerCard: {
-    backgroundColor: '#FFF8F6',
-    borderRadius: 10 * scale,
-    padding: 16 * scale,
-    marginTop: 8 * scale,
+  divider: { height: StyleSheet.hairlineWidth },
+  blocker: {
+    borderRadius: radius.card,
     borderWidth: 1,
-    borderColor: '#F5D4CE',
+    padding: 16,
+    marginTop: 16,
   },
-  blockerTitle: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 14 * scale,
-    color: '#17252A',
-    marginBottom: 6 * scale,
-  },
-  blockerDetail: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13 * scale,
-    lineHeight: 19 * scale,
-    color: '#646464',
-  },
-  blockerLink: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 13 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-    marginTop: 10 * scale,
-  },
-  label: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 13 * scale,
-    color: '#17252A',
-    marginTop: 20 * scale,
-    marginBottom: 8 * scale,
+  blockedBody: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.screen,
+    gap: 12,
   },
   passwordInput: {
-    height: 50 * scale,
-    borderRadius: 10 * scale,
+    borderRadius: radius.field,
     borderWidth: 1,
-    borderColor: '#D8E6E5',
-    paddingHorizontal: 14 * scale,
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 15 * scale,
-    color: '#17252A',
-  },
-  deleteButton: {
-    marginTop: 16 * scale,
-    height: 50 * scale,
-    borderRadius: 10 * scale,
-    backgroundColor: '#F9493A',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  socialButton: {
-    marginTop: 12 * scale,
-    height: 50 * scale,
-    borderRadius: 10 * scale,
-    backgroundColor: '#17252A',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  socialButtonText: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 15 * scale,
-    color: '#fff',
-  },
-  deleteButtonDisabled: {
-    opacity: 0.7,
-  },
-  deleteButtonText: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 16 * scale,
-    color: '#fff',
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    fontFamily: fonts.semibold,
+    fontSize: 16,
   },
 });

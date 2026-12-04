@@ -37,6 +37,8 @@ import DeleteAccountScreen from '../screens/DeleteAccountScreen';
 import ContactInformationScreen from '../screens/ContactInformationScreen';
 import ChangeEmailScreen from '../screens/ChangeEmailScreen';
 import ChangeAddressScreen from '../screens/ChangeAddressScreen';
+import ChangePasswordScreen from '../screens/ChangePasswordScreen';
+import PasswordChangeSuccessScreen from '../screens/PasswordChangeSuccessScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
 import NotificationInboxScreen from '../screens/NotificationInboxScreen';
 import PaymentInformationScreen from '../screens/PaymentInformationScreen';
@@ -142,6 +144,8 @@ function ProfileStack() {
       <ProfileStackNav.Screen name="ContactInformationScreen" component={ContactInformationScreen} />
       <ProfileStackNav.Screen name="ChangeEmailScreen" component={ChangeEmailScreen} options={{ presentation: 'modal' }} />
       <ProfileStackNav.Screen name="ChangeAddressScreen" component={ChangeAddressScreen} />
+      <ProfileStackNav.Screen name="ChangePasswordScreen" component={ChangePasswordScreen} />
+      <ProfileStackNav.Screen name="PasswordChangeSuccessScreen" component={PasswordChangeSuccessScreen} />
       <ProfileStackNav.Screen name="NotificationsScreen" component={NotificationsScreen} />
       <ProfileStackNav.Screen name="NotificationInboxScreen" component={NotificationInboxScreen} />
       <ProfileStackNav.Screen name="PaymentInformationScreen" component={PaymentInformationScreen} />
@@ -308,6 +312,22 @@ export default function AppNavigator() {
           navigationRef.navigate('GetPaidStack', {
             screen: 'HostPayoutMoreScreen',
             params: { preview: '1' },
+          });
+          return;
+        }
+        if (typeof __DEV__ !== 'undefined' && __DEV__ && path.endsWith('/dev-profile')) {
+          const screen = parsed.searchParams.get('screen') || 'AccountManagementScreen';
+          navigationRef.navigate('MainTabs', {
+            screen: 'ProfileScreen',
+            params: {
+              screen,
+              params: {
+                currentEmail: parsed.searchParams.get('email') || undefined,
+                mode: parsed.searchParams.get('mode') || undefined,
+                phoneNumber: parsed.searchParams.get('phone') || undefined,
+                tick: String(Date.now()),
+              },
+            },
           });
           return;
         }

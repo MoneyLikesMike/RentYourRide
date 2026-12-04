@@ -442,6 +442,7 @@ export class AuthService implements OnModuleInit {
       throw new UnauthorizedException('Invalid or expired reset token');
     }
     row.user.passwordHash = await bcrypt.hash(newPassword, 10);
+    row.user.passwordChangedAt = new Date();
     await this.usersRepo.save(row.user);
     await this.resetRepo.delete(row.id);
     await this.refreshRepo.delete({ userId: row.user.id });
@@ -826,7 +827,8 @@ export class AuthService implements OnModuleInit {
     const user = row.user;
     if (!user) throw new UnauthorizedException('User not found');
 
-    if (user.email.trim().toLowerCase() !== pending) {
+    const previousEmail = user.email.trim().toLowerCase();
+    if (previousEmail !== pending) {
       const taken = await this.usersRepo.findOne({ where: { email: pending } });
       if (taken && taken.id !== user.id) {
         throw new ConflictException('That email is already in use');
@@ -836,6 +838,10 @@ export class AuthService implements OnModuleInit {
     user.emailVerified = true;
     await this.usersRepo.save(user);
     await this.emailVerifyRepo.delete({ userId: user.id });
+
+    if (previousEmail && previousEmail !== pending) {
+      this.notifications.emailChangedNotice(previousEmail, user.firstName);
+    }
 
     this.mailerlite.upsertSubscriberAsync({
       email: user.email,

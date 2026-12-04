@@ -24,6 +24,14 @@ export class UserEntity {
   @Column({ name: 'password_hash', type: 'varchar', length: 255, nullable: true })
   passwordHash: string | null;
 
+  /** Set when the user creates or changes their password. Null until then. */
+  @Column({ name: 'password_changed_at', type: 'timestamptz', nullable: true })
+  passwordChangedAt: Date | null;
+
+  /** Licence expiry from Didit when provided (YYYY-MM or full date). */
+  @Column({ name: 'license_expires_at', type: 'varchar', length: 32, nullable: true })
+  licenseExpiresAt: string | null;
+
   @Index({ unique: true })
   @Column({ name: 'google_sub', type: 'varchar', length: 128, nullable: true })
   googleSub: string | null;
@@ -207,9 +215,11 @@ export class UserEntity {
       addressProvince: this.addressProvince ?? '',
       addressPostalCode: this.addressPostalCode ?? '',
       addressCountry: this.addressCountry ?? '',
+      dateOfBirth: this.dateOfBirth ?? null,
       licenseNumber: this.licenseNumber ?? '',
       licenseVerified: !!this.licenseVerified,
       licenseVerificationStatus: this.licenseVerificationStatus ?? '',
+      licenseExpiresAt: this.licenseExpiresAt ?? null,
       aboutBio: this.aboutBio ?? '',
       avatarUrl: this.avatarUrl ?? '',
       referralCode: this.referralCode,
@@ -227,6 +237,9 @@ export class UserEntity {
       createdAt: this.createdAt?.toISOString?.() ?? this.createdAt,
       updatedAt: this.updatedAt?.toISOString?.() ?? this.updatedAt,
       hasPassword: !!this.passwordHash,
+      passwordChangedAt: this.passwordChangedAt
+        ? new Date(this.passwordChangedAt).toISOString()
+        : null,
       googleConnected: !!this.googleSub,
       appleConnected: !!this.appleSub,
     };

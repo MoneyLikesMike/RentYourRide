@@ -1,28 +1,21 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { uiScale } from '../utils/uiScale';
 import {
+  Alert,
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
-  Image,
-  Dimensions,
+  Pressable,
   KeyboardAvoidingView,
   Platform,
-  Alert,
-  ActivityIndicator,
+  TextInput,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {
-  CodeField,
-  Cursor,
-  useBlurOnFulfill,
-  useClearByFocusCell,
-} from 'react-native-confirmation-code-field';
-import { COLORS } from '../constants/colors';
-import { FONTS } from '../constants/fonts';
-import { Svg, Path } from 'react-native-svg';
-import { FontAwesome } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
+import ScreenHeader from '../components/ui/ScreenHeader';
+import Button from '../components/ui/Button';
+import BottomActions from '../components/ui/BottomActions';
+import TitleBlock from '../components/ui/TitleBlock';
+import { radius, type, useThemeColors } from '../constants/theme';
+import { useAuth } from '../context/AuthContext';
 import PhoneVerificationSuccessScreen from './PhoneVerificationSuccessScreen';
 import {
   finishPhoneVerification,
@@ -31,9 +24,13 @@ import {
 import { alertDevVerificationCode } from '../utils/phoneVerificationDev';
 
 const CELL_COUNT = 6;
-const BASE_WIDTH = 375;
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const scale = uiScale;
+const RESEND_SECONDS = 60;
+
+function clock(seconds) {
+  const m = Math.floor(seconds / 60);
+  const s = String(seconds % 60).padStart(2, '0');
+  return `${m}:${s}`;
+}
 
 export default function PhoneVerificationScreen({
   navigation,
@@ -42,332 +39,199 @@ export default function PhoneVerificationScreen({
   phoneE164 = '',
   onPhoneVerified,
 }) {
-  const insets = useSafeAreaInsets();
+  const colors = useThemeColors();
+  const { user } = useAuth();
   const [value, setValue] = useState('');
   const [showSuccess, setShowSuccess] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [resending, setResending] = useState(false);
-  const ref = useBlurOnFulfill({ value, cellCount: CELL_COUNT });
-  const [props, getCellOnLayoutHandler] = useClearByFocusCell({
-    value,
-    setValue,
-  });
-  // Tab bar is hidden on this screen (CustomTabBar); pad for home indicator only.
-  const callBottomPad = Math.max(insets.bottom, 16) + 24 * scale;
+  const [wrong, setWrong] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(RESEND_SECONDS);
+  const inputRef = React.useRef(null);
 
   const displayPhone = phoneNumber || route?.params?.phoneNumber || '';
   const verifyTarget = phoneE164 || route?.params?.phoneE164 || displayPhone;
+  const voiceAvailable = !!user?.voiceAvailable;
 
   useEffect(() => {
-    const timer = setTimeout(() => ref.current?.focus?.(), 250);
+    const timer = setTimeout(() => inputRef.current?.focus?.(), 250);
     return () => clearTimeout(timer);
-  }, [ref]);
+  }, []);
+
+  useEffect(() => {
+    if (secondsLeft <= 0) return undefined;
+    const timer = setInterval(() => setSecondsLeft((n) => Math.max(0, n - 1)), 1000);
+    return () => clearInterval(timer);
+  }, [secondsLeft]);
 
   const submitCode = useCallback(
     async (enteredCode) => {
       if (enteredCode.length !== CELL_COUNT || verifying) return;
       setVerifying(true);
+      setWrong(false);
       try {
         const result = await finishPhoneVerification(enteredCode);
         setShowSuccess(true);
         if (onPhoneVerified) onPhoneVerified(result?.user || result);
-      } catch (err) {
-        Alert.alert('Verification failed', err?.message || 'Incorrect or expired code.');
+      } catch {
+        setWrong(true);
         setValue('');
-        ref.current?.focus?.();
+        inputRef.current?.focus?.();
       } finally {
         setVerifying(false);
       }
     },
-    [onPhoneVerified, ref, verifying],
+    [onPhoneVerified, verifying],
   );
 
-  useEffect(() => {
-    if (value.length === CELL_COUNT) {
-      submitCode(value);
-    }
-  }, [submitCode, value]);
-
-  const handleResend = async () => {
-    if (!verifyTarget || resending) return;
+  const sendAgain = async (channel) => {
+    if (!verifyTarget || resending || secondsLeft > 0) return;
     setResending(true);
     try {
-      const result = await startPhoneVerification(verifyTarget);
-      if (result?.devCode) {
-        alertDevVerificationCode(result, displayPhone || verifyTarget);
-      } else {
-        Alert.alert(
-          'Code sent',
-          `A new verification code was sent to ${displayPhone || verifyTarget}.`,
-        );
-      }
+      const result = await startPhoneVerification(verifyTarget, channel);
+      alertDevVerificationCode(result, displayPhone || verifyTarget);
       setValue('');
-      ref.current?.focus?.();
+      setWrong(false);
+      setSecondsLeft(RESEND_SECONDS);
+      inputRef.current?.focus?.();
     } catch (err) {
-      Alert.alert('Could not resend', err?.message || 'Please try again.');
+      Alert.alert(
+        channel === 'call' ? 'Could not call' : 'Could not resend',
+        err?.message || 'Please try again.',
+      );
     } finally {
       setResending(false);
     }
   };
 
+  if (showSuccess) {
+    return (
+      <PhoneVerificationSuccessScreen
+        phone={displayPhone || verifyTarget}
+        onOk={() => {
+          setShowSuccess(false);
+          navigation.goBack();
+        }}
+      />
+    );
+  }
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScreenHeader onBack={() => navigation.goBack()} />
       <KeyboardAvoidingView
-        style={{ flex: 1 }}
+        style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <View style={styles.headerRow}>
-          <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-            <Svg width={23 * scale} height={23 * scale} viewBox="0 0 48 48" fill="none">
-              <Path
-                d="M31 8L17 24L31 40"
-                stroke={COLORS.MANGO_TWO}
-                strokeWidth={4}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </Svg>
-          </TouchableOpacity>
-          <Text style={styles.headerText}>PHONE VERIFICATION</Text>
-        </View>
-
-        <View style={styles.iconStack}>
-          <View style={styles.iconOuterCircle} />
-          <View style={styles.iconInnerCircle} />
-          <Image
-            source={require('../assets/icons/phone verification icon.png')}
-            style={styles.iconPhone}
-            resizeMode="contain"
+        <View style={styles.content}>
+          <TitleBlock
+            title="Enter the code"
+            subtitle={displayPhone ? `Sent to ${displayPhone}.` : 'Sent to your phone.'}
           />
-        </View>
-
-        <Text style={styles.codePrompt}>Enter 6-digit code</Text>
-        <Text style={styles.subtext}>
-          We sent a code to {displayPhone || verifyTarget}. Enter the code in that message
-        </Text>
-
-        <CodeField
-          {...props}
-          ref={ref}
-          value={value}
-          onChangeText={setValue}
-          cellCount={CELL_COUNT}
-          rootStyle={styles.codeFieldRoot}
-          keyboardType="number-pad"
-          textContentType="oneTimeCode"
-          autoComplete={Platform.OS === 'android' ? 'sms-otp' : 'one-time-code'}
-          editable={!verifying}
-          renderCell={({ index, symbol, isFocused }) => (
-            <View key={index} style={styles.underlineBox} onLayout={getCellOnLayoutHandler(index)}>
-              <Text style={styles.underlineInput}>
-                {symbol || (isFocused ? <Cursor /> : null)}
+          <Pressable style={styles.codeRow} onPress={() => inputRef.current?.focus()}>
+            {Array.from({ length: CELL_COUNT }).map((_, index) => {
+              const active = value.length === index;
+              return (
+                <View
+                  key={index}
+                  style={[
+                    styles.cell,
+                    {
+                      backgroundColor: colors.fill,
+                      borderColor: wrong ? colors.error : active ? colors.primary : colors.separator,
+                      borderWidth: active || wrong ? 2 : 1.5,
+                    },
+                  ]}
+                >
+                  <Text style={[type.codeDigit, { color: colors.text }]}>{value[index] || ''}</Text>
+                </View>
+              );
+            })}
+            <TextInput
+              ref={inputRef}
+              value={value}
+              onChangeText={(text) => {
+                const next = text.replace(/\D/g, '').slice(0, CELL_COUNT);
+                setValue(next);
+                if (wrong) setWrong(false);
+              }}
+              keyboardType="number-pad"
+              textContentType="oneTimeCode"
+              autoComplete={Platform.OS === 'android' ? 'sms-otp' : 'one-time-code'}
+              caretHidden
+              editable={!verifying}
+              style={styles.hiddenInput}
+            />
+          </Pressable>
+          {wrong ? (
+            <View style={styles.errorRow}>
+              <Ionicons name="alert-circle" size={16} color={colors.error} />
+              <Text style={[type.helper, { color: colors.error, flex: 1 }]}>
+                That code didn&apos;t match. Try again.
               </Text>
-              <View
-                style={[
-                  styles.underline,
-                  {
-                    backgroundColor:
-                      symbol || isFocused ? COLORS.GREENY_BLUE_TWO : 'rgb(220,220,220)',
-                  },
-                ]}
-              />
             </View>
-          )}
-        />
-
-        {verifying ? (
-          <ActivityIndicator color={COLORS.GREENY_BLUE_TWO} style={{ marginBottom: 16 }} />
-        ) : null}
-
-        <View style={styles.resendContainer}>
-          <Text style={styles.resendGray}>Didn’t get it?</Text>
-          <TouchableOpacity onPress={handleResend} disabled={resending}>
-            <Text style={styles.resendGreen}>
-              {resending ? 'Sending…' : 'Send code again'}
-            </Text>
-          </TouchableOpacity>
+          ) : null}
+          <View style={styles.resendRow}>
+            {secondsLeft > 0 ? (
+              <Text style={[type.helper, { color: colors.textSecondary }]}>
+                Resend in {clock(secondsLeft)}
+              </Text>
+            ) : (
+              <Pressable onPress={() => sendAgain('sms')} disabled={resending} accessibilityRole="button">
+                <Text style={[type.link, { color: colors.link }]}>
+                  {resending ? 'Sending…' : 'Resend code'}
+                </Text>
+              </Pressable>
+            )}
+            {voiceAvailable ? (
+              <Pressable
+                onPress={() => sendAgain('call')}
+                disabled={secondsLeft > 0 || resending}
+                accessibilityRole="button"
+              >
+                <Text
+                  style={[
+                    type.link,
+                    { color: secondsLeft > 0 ? colors.textTertiary : colors.link },
+                  ]}
+                >
+                  Call me instead
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
         </View>
-
-        <View style={styles.callMeSpacer} />
-        <TouchableOpacity
-          style={[styles.callContainer, { marginBottom: callBottomPad }]}
-          disabled
-        >
-          <FontAwesome name="phone" size={21 * scale} color={COLORS.GREENY_BLUE_TWO} style={styles.callIcon} />
-          <Text style={styles.callText}>Call me instead</Text>
-        </TouchableOpacity>
       </KeyboardAvoidingView>
-
-      {showSuccess && (
-        <View style={styles.successOverlay}>
-          <PhoneVerificationSuccessScreen
-            onOk={() => {
-              setShowSuccess(false);
-              navigation.goBack();
-            }}
-          />
-        </View>
-      )}
+      <BottomActions>
+        <Button
+          label="Verify"
+          loading={verifying}
+          disabled={value.length !== CELL_COUNT}
+          onPress={() => submitCode(value)}
+        />
+      </BottomActions>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  screen: { flex: 1 },
+  flex: { flex: 1 },
+  content: { paddingHorizontal: 20, paddingTop: 12, gap: 16 },
+  codeRow: { flexDirection: 'row', gap: 8 },
+  cell: {
     flex: 1,
-    backgroundColor: '#fff',
+    height: 58,
+    borderRadius: radius.codeBox,
     alignItems: 'center',
-    paddingTop: 60 * scale,
+    justifyContent: 'center',
   },
-  headerRow: {
-    position: 'relative',
-    height: 43,
+  hiddenInput: { position: 'absolute', opacity: 0, width: 1, height: 1 },
+  errorRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  resendRow: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 60,
-    marginBottom: 20,
-    backgroundColor: '#fff',
-  },
-  backButton: {
-    position: 'absolute',
-    left: -6,
-    top: 0,
-    height: 43,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  headerText: {
-    flex: 1,
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 15,
-    color: 'rgb(100,100,100)',
-    letterSpacing: 0.2,
-    textAlign: 'center',
-    fontWeight: 'bold',
-    textTransform: 'uppercase',
-  },
-  iconStack: {
-    width: 181,
-    height: 180,
-    alignSelf: 'center',
-    marginBottom: 32 * scale,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  iconOuterCircle: {
-    position: 'absolute',
-    width: 181,
-    height: 180,
-    borderRadius: 90.5,
-    backgroundColor: '#F8FBFB',
-    top: 0,
-    left: 0,
-  },
-  iconInnerCircle: {
-    position: 'absolute',
-    width: 135,
-    height: 134,
-    borderRadius: 67.5,
-    backgroundColor: '#DFF2F1',
-    top: 23,
-    left: 23,
-  },
-  iconPhone: {
-    width: 181,
-    height: 180,
-    position: 'absolute',
-    top: 0,
-    left: 0,
-  },
-  codePrompt: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 22 * scale,
-    color: 'rgb(14,38,43)',
-    textAlign: 'center',
-    marginBottom: 8 * scale,
-  },
-  subtext: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 15,
-    color: 'rgb(142,142,142)',
-    textAlign: 'center',
-    letterSpacing: 0.2,
-    width: 283,
-    minHeight: 40,
-    flexWrap: 'wrap',
-    alignSelf: 'center',
-    marginBottom: 32 * scale,
-  },
-  codeFieldRoot: {
-    marginBottom: 32 * scale,
-    justifyContent: 'center',
-  },
-  underlineBox: {
-    alignItems: 'center',
-    marginHorizontal: 5 * scale,
-  },
-  underlineInput: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 24 * scale,
-    color: COLORS.BLACK,
-    width: 28 * scale,
-    height: 40 * scale,
-    textAlign: 'center',
-    marginBottom: 2 * scale,
-  },
-  underline: {
-    width: 28 * scale,
-    height: 2 * scale,
-    backgroundColor: 'rgb(220,220,220)',
-    borderRadius: 1 * scale,
-  },
-  resendContainer: {
-    alignItems: 'center',
-    marginBottom: 0,
-  },
-  resendGray: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 15 * scale,
-    color: 'rgb(142,142,142)',
-    letterSpacing: 0.2,
-    textAlign: 'center',
-    marginBottom: 2 * scale,
-  },
-  resendGreen: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 15 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-    letterSpacing: 0.2,
-    textAlign: 'center',
-  },
-  callMeSpacer: {
-    flex: 1,
-  },
-  callContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'center',
-    opacity: 0.45,
-  },
-  callIcon: {
-    marginRight: 8 * scale,
-  },
-  callText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 15 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-    letterSpacing: 0.2,
-    textAlign: 'center',
-  },
-  successOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: 100,
-    backgroundColor: 'rgba(0,0,0,0.18)',
-    justifyContent: 'flex-end',
+    gap: 12,
   },
 });

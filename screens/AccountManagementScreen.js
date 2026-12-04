@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -7,15 +7,18 @@ import {
   Image,
   ScrollView,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { fonts, palette, radius, shadow, spacing, type, useThemeColors } from '../constants/theme';
 import { useUserProfile } from '../context/UserProfileContext';
 import { useAuth } from '../context/AuthContext';
 import { useListings } from '../context/ListingsContext';
-import { useAccountSetupSteps } from '../hooks/useAccountSetupSteps';
+import { getMe } from '../services/usersApi';
+import LogoutSheet from '../components/profile/LogoutSheet';
 import { ensureIdentityVerified, ensureHostProfilePhoto } from '../utils/verificationGates';
 import { resolveMediaUrl } from '../utils/mediaUrl';
+import { ridesListDetail } from '../utils/profileFormatters';
 
 function RowIcon({ name, colors }) {
   return (
@@ -63,8 +66,10 @@ export default function AccountManagementScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const { user, signOut } = useAuth();
   const { firstName, lastName, photoUri } = useUserProfile();
-  const { getMyListings } = useListings();
-  const { stepsLeft, progress, allDone } = useAccountSetupSteps();
+  const { getMyListings, refreshMyListingsFromApi } = useListings();
+  const [licenseVerified, setLicenseVerified] = useState(null);
+  const [logoutOpen, setLogoutOpen] = useState(false);
+  const [photoFailed, setPhotoFailed] = useState(false);
 
   const displayName =
     [firstName, lastName]
@@ -73,13 +78,53 @@ export default function AccountManagementScreen({ navigation }) {
       .join(' ') || 'Guest';
   const initial = (firstName || displayName || 'G').trim().charAt(0).toUpperCase();
   const avatarUri = resolveMediaUrl(photoUri);
-  const listedCount = useMemo(() => {
+  const showPhoto = Boolean(avatarUri) && !photoFailed;
+  useEffect(() => {
+    setPhotoFailed(false);
+  }, [avatarUri]);
+
+  const { listedCount, draftCount } = useMemo(() => {
     try {
-      return (getMyListings?.() || []).filter((l) => l.published === true || l.active !== false).length;
+      const rows = getMyListings?.() || [];
+      let listed = 0;
+      let drafts = 0;
+      rows.forEach((l) => {
+        if (l.active === false) return;
+        if (l.published !== true && l.draftStep != null) {
+          drafts += 1;
+          return;
+        }
+        const title = String(l.title || '').trim().toLowerCase();
+        const vd = l.vehicleData && typeof l.vehicleData === 'object' ? l.vehicleData : null;
+        const hasVehicle = Boolean(vd?.make || vd?.model || vd?.year || (l.vin && String(l.vin).trim()));
+        if (title === 'my vehicle' && !hasVehicle) return;
+        listed += 1;
+      });
+      return { listedCount: listed, draftCount: drafts };
     } catch {
-      return 0;
+      return { listedCount: 0, draftCount: 0 };
     }
   }, [getMyListings]);
+
+  const ridesDetail = ridesListDetail(listedCount, draftCount);
+
+  useFocusEffect(
+    useCallback(() => {
+      refreshMyListingsFromApi?.().catch(() => {});
+      let cancelled = false;
+      (async () => {
+        try {
+          const me = await getMe();
+          if (!cancelled) setLicenseVerified(!!me.licenseVerified);
+        } catch {
+          /* keep prior */
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }, [refreshMyListingsFromApi]),
+  );
 
   const openYourRides = async () => {
     if (!(await ensureIdentityVerified(navigation, { alertTitle: 'Verify your account to list' }))) {
@@ -89,6 +134,11 @@ export default function AccountManagementScreen({ navigation }) {
       return;
     }
     navigation.navigate('YourRidesScreen');
+  };
+
+  const confirmLogout = () => {
+    setLogoutOpen(false);
+    signOut();
   };
 
   return (
@@ -108,8 +158,12 @@ export default function AccountManagementScreen({ navigation }) {
           onPress={() => navigation.navigate('UserProfileScreen')}
           style={[styles.hero, shadow.card, { backgroundColor: colors.surface }]}
         >
-          {avatarUri ? (
-            <Image source={{ uri: avatarUri }} style={styles.avatar} />
+          {showPhoto ? (
+            <Image
+              source={{ uri: avatarUri }}
+              style={styles.avatar}
+              onError={() => setPhotoFailed(true)}
+            />
           ) : (
             <View style={[styles.avatar, styles.avatarFallback, { backgroundColor: palette.teal }]}>
               <Text style={styles.avatarLetter}>{initial}</Text>
@@ -119,12 +173,12 @@ export default function AccountManagementScreen({ navigation }) {
             <Text style={[type.buttonSmall, { color: colors.text }]} numberOfLines={1}>
               {displayName}
             </Text>
-            <Text style={[type.helper, { color: colors.textSecondary }]}>View profile</Text>
+            <Text style={[type.helper, { color: colors.textSecondary }]}>See your public profile</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
         </Pressable>
 
-        {user && !allDone ? (
+        {user && licenseVerified === false ? (
           <Pressable
             accessibilityRole="button"
             onPress={() => navigation.navigate('VerificationStepsScreen')}
@@ -134,10 +188,9 @@ export default function AccountManagementScreen({ navigation }) {
               <Ionicons name="card-outline" size={20} color={palette.teal} />
             </View>
             <View style={styles.heroText}>
-              <Text style={[type.buttonSmall, { color: colors.text }]}>Add your driver's licence</Text>
+              <Text style={[type.buttonSmall, { color: colors.text }]}>Add your driver&apos;s licence</Text>
               <Text style={[type.helper, { color: colors.textSecondary }]}>
-                Needed before your first trip · {Math.max(1, stepsLeft || 1)} min
-                {Number.isFinite(progress) ? ` · ${Math.round(progress * 100)}%` : ''}
+                Needed before your first trip · 1 min
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
@@ -178,7 +231,7 @@ export default function AccountManagementScreen({ navigation }) {
           <ProfileRow
             icon="car-sport-outline"
             title="Your rides"
-            detail={listedCount === 1 ? '1 listed' : listedCount > 1 ? `${listedCount} listed` : undefined}
+            detail={ridesDetail}
             onPress={openYourRides}
             colors={colors}
             showDivider
@@ -205,25 +258,24 @@ export default function AccountManagementScreen({ navigation }) {
             title="Help"
             onPress={() => navigation.navigate('HelpScreen')}
             colors={colors}
-            showDivider
-          />
-          <ProfileRow
-            icon="trash-outline"
-            title="Delete account"
-            onPress={() => navigation.navigate('DeleteAccountScreen')}
-            colors={colors}
           />
         </Group>
 
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Log out"
-          onPress={() => signOut()}
+          onPress={() => setLogoutOpen(true)}
           style={styles.logout}
         >
           <Text style={[type.buttonSmall, { color: palette.error }]}>Log out</Text>
         </Pressable>
       </ScrollView>
+
+      <LogoutSheet
+        visible={logoutOpen}
+        onClose={() => setLogoutOpen(false)}
+        onConfirm={confirmLogout}
+      />
     </View>
   );
 }

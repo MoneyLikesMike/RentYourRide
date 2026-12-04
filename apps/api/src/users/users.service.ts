@@ -102,9 +102,12 @@ export class UsersService {
     >,
   ) {
     const user = await this.requireById(userId);
-    if (patch.firstName != null) user.firstName = patch.firstName.trim();
-    if (patch.lastName != null) user.lastName = patch.lastName.trim();
-    if (patch.aboutBio != null) user.aboutBio = patch.aboutBio.trim();
+    // Once the licence is verified, legal name is locked — ignore PATCH name fields.
+    if (!user.licenseVerified) {
+      if (patch.firstName != null) user.firstName = patch.firstName.trim();
+      if (patch.lastName != null) user.lastName = patch.lastName.trim();
+    }
+    if (patch.aboutBio != null) user.aboutBio = String(patch.aboutBio).trim().slice(0, 500);
     if (patch.phone !== undefined) {
       const nextPhone = patch.phone?.trim() || null;
       const prevPhone = user.phone?.trim() || null;
@@ -194,10 +197,72 @@ export class UsersService {
     if (!ok) {
       throw new BadRequestException('Current password incorrect');
     }
-    user.passwordHash = await bcrypt.hash(newPassword, 10);
+    const next = String(newPassword || '');
+    if (next.length < 8) {
+      throw new BadRequestException('Password must be at least 8 characters');
+    }
+    if (await compareBcryptPassword(next, user.passwordHash)) {
+      throw new BadRequestException('New password must be different from your current password');
+    }
+    user.passwordHash = await bcrypt.hash(next, 10);
+    user.passwordChangedAt = new Date();
     await this.repo.save(user);
     this.notifications.passwordChanged(userId);
     return { ok: true };
+  }
+
+  /** First password for Apple/Google-only accounts (no existing hash). */
+  async setPassword(userId: string, newPassword: string) {
+    const user = await this.requireById(userId);
+    if (user.passwordHash) {
+      throw new BadRequestException('A password is already set. Use change password instead.');
+    }
+    const next = String(newPassword || '');
+    if (next.length < 8) {
+      throw new BadRequestException('Password must be at least 8 characters');
+    }
+    user.passwordHash = await bcrypt.hash(next, 10);
+    user.passwordChangedAt = new Date();
+    await this.repo.save(user);
+    this.notifications.passwordChanged(userId);
+    return user.toPublicDto();
+  }
+
+  async linkGoogle(userId: string, idToken: string) {
+    const profile = await this.googleAuth.verifyIdToken(idToken);
+    const user = await this.requireById(userId);
+    if (user.googleSub && user.googleSub !== profile.sub) {
+      throw new BadRequestException('This account already has a different Google sign-in connected.');
+    }
+    const taken = await this.repo.findOne({ where: { googleSub: profile.sub } });
+    if (taken && taken.id !== userId) {
+      throw new BadRequestException('That Google account is already used by someone else.');
+    }
+    user.googleSub = profile.sub;
+    await this.repo.save(user);
+    return user.toPublicDto();
+  }
+
+  async linkApple(userId: string, identityToken: string) {
+    const profile = await this.appleAuth.verifyIdentityToken(identityToken);
+    const user = await this.requireById(userId);
+    if (user.appleSub && user.appleSub !== profile.sub) {
+      throw new BadRequestException('This account already has a different Apple sign-in connected.');
+    }
+    const taken = await this.repo.findOne({ where: { appleSub: profile.sub } });
+    if (taken && taken.id !== userId) {
+      throw new BadRequestException('That Apple account is already used by someone else.');
+    }
+    user.appleSub = profile.sub;
+    await this.repo.save(user);
+    return user.toPublicDto();
+  }
+
+  async clearAvatar(userId: string) {
+    const user = await this.requireById(userId);
+    user.avatarUrl = null;
+    await this.repo.save(user);
+    return user.toPublicDto();
   }
 
   async setAvatarUrl(userId: string, url: string) {
@@ -517,6 +582,7 @@ export class UsersService {
       addressPostalCode?: string;
       dateOfBirth?: string;
       gender?: string;
+      licenseExpiresAt?: string;
     },
   ) {
     const user = await this.requireById(userId);
@@ -533,6 +599,7 @@ export class UsersService {
     if (opts.addressPostalCode) user.addressPostalCode = opts.addressPostalCode.slice(0, 32);
     if (opts.dateOfBirth) user.dateOfBirth = opts.dateOfBirth.slice(0, 10);
     if (opts.gender) user.gender = opts.gender.slice(0, 16);
+    if (opts.licenseExpiresAt) user.licenseExpiresAt = opts.licenseExpiresAt.slice(0, 32);
     await this.repo.save(user);
     return user.toPublicDto();
   }

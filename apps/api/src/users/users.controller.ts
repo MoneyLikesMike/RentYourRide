@@ -126,6 +126,22 @@ export class ChangePasswordDto {
   newPassword: string;
 }
 
+export class SetPasswordDto {
+  @IsString()
+  @MinLength(8)
+  newPassword: string;
+}
+
+export class LinkGoogleDto {
+  @IsString()
+  idToken: string;
+}
+
+export class LinkAppleDto {
+  @IsString()
+  identityToken: string;
+}
+
 @ApiTags('users')
 @ApiBearerAuth()
 @UseGuards(AuthGuard('jwt'))
@@ -176,6 +192,27 @@ export class UsersController {
   @Patch('me/password')
   async patchPassword(@ReqUser() user, @Body() body: ChangePasswordDto) {
     return this.users.changePassword(user.id, body.currentPassword, body.newPassword);
+  }
+
+  /** First password for Apple/Google-only accounts. */
+  @Post('me/password')
+  async setPassword(@ReqUser() user, @Body() body: SetPasswordDto) {
+    return this.users.setPassword(user.id, body.newPassword);
+  }
+
+  @Post('me/link/google')
+  async linkGoogle(@ReqUser() user, @Body() body: LinkGoogleDto) {
+    return this.users.linkGoogle(user.id, body.idToken);
+  }
+
+  @Post('me/link/apple')
+  async linkApple(@ReqUser() user, @Body() body: LinkAppleDto) {
+    return this.users.linkApple(user.id, body.identityToken);
+  }
+
+  @Delete('me/avatar')
+  async clearAvatar(@ReqUser() user) {
+    return this.users.clearAvatar(user.id);
   }
 
   @Get('me/in-app-notifications')

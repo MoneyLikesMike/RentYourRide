@@ -1,12 +1,10 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import { uiScale } from '../utils/uiScale';
 import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
+  Pressable,
   Image,
-  Dimensions,
   ScrollView,
   TextInput,
   Alert,
@@ -17,50 +15,75 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { Svg, Path } from 'react-native-svg';
-import { COLORS } from '../constants/colors';
-import { FONTS } from '../constants/fonts';
+import ScreenHeader from '../components/ui/ScreenHeader';
+import Button from '../components/ui/Button';
+import BottomActions from '../components/ui/BottomActions';
+import TextField from '../components/ui/TextField';
+import {
+  fonts,
+  palette,
+  radius,
+  shadow,
+  spacing,
+  type,
+  useThemeColors,
+} from '../constants/theme';
 import { useUserProfile } from '../context/UserProfileContext';
-import { patchMe, uploadAvatar } from '../services/usersApi';
+import { clearAvatar, getMe, patchMe, uploadAvatar } from '../services/usersApi';
 import { resolveMediaUrl } from '../utils/mediaUrl';
+import { formatAddressLine } from '../utils/formatAddress';
+import {
+  formatDateOfBirth,
+  formatLicenseExpiry,
+  formatLivesIn,
+} from '../utils/profileFormatters';
 
-const BASE_WIDTH = 375;
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const scale = uiScale;
-const TAB_BAR_HEIGHT = 78 * scale;
-const AVATAR_SIZE = 168 * scale;
-const CAMERA_BADGE = 40 * scale;
-
-function CloseIcon() {
-  return (
-    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M6 6L18 18M18 6L6 18"
-        stroke={COLORS.YELLOWISH_ORANGE}
-        strokeWidth={2.8}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
+const BIO_MAX = 500;
 
 export default function EditProfileScreen({ navigation }) {
+  const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const scrollRef = useRef(null);
   const aboutSectionY = useRef(0);
-  const { photoUri, aboutBio, saveProfileDetails, refreshProfileFromApi } = useUserProfile();
+  const {
+    firstName,
+    lastName,
+    photoUri,
+    aboutBio,
+    saveProfileDetails,
+    refreshProfileFromApi,
+  } = useUserProfile();
+
+  const [localFirst, setLocalFirst] = useState(firstName || '');
+  const [localLast, setLocalLast] = useState(lastName || '');
   const [localBio, setLocalBio] = useState(aboutBio || '');
   const [localPhoto, setLocalPhoto] = useState(photoUri);
+  const [removedPhoto, setRemovedPhoto] = useState(false);
+  const [photoFailed, setPhotoFailed] = useState(false);
+  const [licenseVerified, setLicenseVerified] = useState(false);
+  const [dateOfBirth, setDateOfBirth] = useState('');
+  const [licenseExpiresAt, setLicenseExpiresAt] = useState('');
+  const [addressLine, setAddressLine] = useState('');
+  const [addressCity, setAddressCity] = useState('');
+  const [addressProvince, setAddressProvince] = useState('');
+  const [busy, setBusy] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
-  const keyboardVisible = keyboardHeight > 0;
+  useEffect(() => {
+    setPhotoFailed(false);
+  }, [localPhoto]);
+
+  const namesLocked = licenseVerified;
+  const displayInitial = (localFirst || localLast || 'G').trim().charAt(0).toUpperCase();
+  const livesInPublic = formatLivesIn(addressCity, addressProvince);
+  const licenceExpiryLabel = formatLicenseExpiry(licenseExpiresAt);
 
   const scrollAboutIntoView = useCallback(() => {
     requestAnimationFrame(() => {
       scrollRef.current?.scrollTo({
-        y: Math.max(0, aboutSectionY.current - 8 * scale),
+        y: Math.max(0, aboutSectionY.current - 8),
         animated: true,
       });
     });
@@ -82,9 +105,37 @@ export default function EditProfileScreen({ navigation }) {
 
   useFocusEffect(
     useCallback(() => {
+      setLocalFirst(firstName || '');
+      setLocalLast(lastName || '');
       setLocalBio(aboutBio || '');
       setLocalPhoto(photoUri);
-    }, [aboutBio, photoUri])
+      setRemovedPhoto(false);
+      let cancelled = false;
+      (async () => {
+        try {
+          const me = await getMe();
+          if (cancelled) return;
+          setLicenseVerified(!!me.licenseVerified);
+          setDateOfBirth(me.dateOfBirth || '');
+          setLicenseExpiresAt(me.licenseExpiresAt || '');
+          const parts = [
+            me.addressLine,
+            me.addressCity,
+            me.addressProvince,
+            me.addressPostalCode,
+            me.addressCountry,
+          ].filter((p) => p && String(p).trim());
+          setAddressLine(formatAddressLine(parts) || '—');
+          setAddressCity(me.addressCity || '');
+          setAddressProvince(me.addressProvince || '');
+        } catch {
+          /* offline */
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }, [aboutBio, firstName, lastName, photoUri]),
   );
 
   const pickFromLibrary = async () => {
@@ -101,6 +152,7 @@ export default function EditProfileScreen({ navigation }) {
     });
     if (!result.canceled && result.assets?.[0]?.uri) {
       setLocalPhoto(result.assets[0].uri);
+      setRemovedPhoto(false);
     }
   };
 
@@ -118,13 +170,14 @@ export default function EditProfileScreen({ navigation }) {
     });
     if (!result.canceled && result.assets?.[0]?.uri) {
       setLocalPhoto(result.assets[0].uri);
+      setRemovedPhoto(false);
     }
   };
 
   const showPhotoOptions = () => {
     if (Platform.OS === 'ios') {
       ActionSheetIOS.showActionSheetWithOptions(
-        { options: ['Take Photo', 'Choose from Library', 'Cancel'], cancelButtonIndex: 2 },
+        { options: ['Take photo', 'Choose from library', 'Cancel'], cancelButtonIndex: 2 },
         (buttonIndex) => {
           if (buttonIndex === 0) takePhoto();
           if (buttonIndex === 1) pickFromLibrary();
@@ -133,279 +186,310 @@ export default function EditProfileScreen({ navigation }) {
       return;
     }
     Alert.alert('Profile photo', undefined, [
-      { text: 'Take Photo', onPress: takePhoto },
-      { text: 'Choose from Library', onPress: pickFromLibrary },
+      { text: 'Take photo', onPress: takePhoto },
+      { text: 'Choose from library', onPress: pickFromLibrary },
       { text: 'Cancel', style: 'cancel' },
     ]);
   };
 
+  const onRemovePhoto = () => {
+    Alert.alert('Remove photo?', 'Your initials will show until you add a new photo.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () => {
+          setLocalPhoto(null);
+          setRemovedPhoto(true);
+        },
+      },
+    ]);
+  };
+
   const handleSave = async () => {
+    if (busy) return;
+    setBusy(true);
     try {
-      await patchMe({ aboutBio: localBio });
-      let savedPhotoUri = localPhoto ?? null;
-      const isLocalAsset =
-        localPhoto &&
-        (localPhoto.startsWith('file') ||
-          localPhoto.startsWith('content') ||
-          localPhoto.startsWith('ph'));
-      if (isLocalAsset) {
-        const uploaded = await uploadAvatar({
-          uri: localPhoto,
-          name: 'avatar.jpg',
-          type: 'image/jpeg',
-        });
-        savedPhotoUri = uploaded?.avatarUrl
-          ? resolveMediaUrl(uploaded.avatarUrl) || localPhoto
-          : localPhoto;
-      } else if (localPhoto) {
-        savedPhotoUri = resolveMediaUrl(localPhoto) || localPhoto;
+      const body = { aboutBio: localBio.slice(0, BIO_MAX) };
+      if (!namesLocked) {
+        body.firstName = localFirst.trim();
+        body.lastName = localLast.trim();
       }
-      await saveProfileDetails(savedPhotoUri, localBio);
+      await patchMe(body);
+
+      if (removedPhoto) {
+        await clearAvatar();
+      } else {
+        const isLocalAsset =
+          localPhoto &&
+          (localPhoto.startsWith('file') ||
+            localPhoto.startsWith('content') ||
+            localPhoto.startsWith('ph'));
+        if (isLocalAsset) {
+          await uploadAvatar({
+            uri: localPhoto,
+            name: 'avatar.jpg',
+            type: 'image/jpeg',
+          });
+        }
+      }
+
+      let savedPhotoUri = removedPhoto ? null : localPhoto ?? null;
+      if (!removedPhoto && savedPhotoUri && !savedPhotoUri.startsWith('file')) {
+        savedPhotoUri = resolveMediaUrl(savedPhotoUri) || savedPhotoUri;
+      }
+      await saveProfileDetails(savedPhotoUri, localBio.slice(0, BIO_MAX));
       await refreshProfileFromApi?.();
       navigation.goBack();
     } catch (e) {
       Alert.alert('Save failed', e?.message || 'Could not update profile.');
+    } finally {
+      setBusy(false);
     }
   };
 
-  const headerHeight = insets.top + 10 + 12 * scale + 20 * scale;
-  const scrollBottomPad = keyboardVisible
-    ? keyboardHeight + 24
-    : TAB_BAR_HEIGHT + 24 + insets.bottom;
+  const scrollBottomPad =
+    keyboardHeight > 0 ? keyboardHeight + 24 : Math.max(insets.bottom, spacing.bottomInset) + 160;
 
   return (
-    <View style={styles.container}>
-      <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.closeBtn} hitSlop={14}>
-          <CloseIcon />
-        </TouchableOpacity>
-        <View style={styles.headerTitleFrame}>
-          <Text style={styles.headerTitle}>EDIT PROFILE</Text>
-        </View>
-        <View style={styles.headerSpacer} />
-      </View>
-
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScreenHeader title="Personal info" onBack={() => navigation.goBack()} />
       <KeyboardAvoidingView
-        style={styles.keyboardAvoid}
+        style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? headerHeight : 0}
       >
         <ScrollView
           ref={scrollRef}
-          style={styles.scroll}
-          contentContainerStyle={[
-            styles.scrollContent,
-            { paddingBottom: scrollBottomPad },
-          ]}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="interactive"
+          contentContainerStyle={[styles.scroll, { paddingBottom: scrollBottomPad }]}
           showsVerticalScrollIndicator={false}
         >
-          {!keyboardVisible && (
-            <View style={styles.photoBlock}>
-              <View style={styles.avatarOuter}>
-                {localPhoto ? (
-                  <Image source={{ uri: localPhoto }} style={styles.avatarImage} />
-                ) : (
-                  <View style={styles.avatarPlaceholder}>
-                    <Text style={styles.avatarPlaceholderHint}>Add photo</Text>
-                  </View>
-                )}
-                <TouchableOpacity
-                  style={styles.cameraBadge}
-                  onPress={showPhotoOptions}
-                  activeOpacity={0.85}
-                  accessibilityLabel="Change profile photo"
-                >
-                  <Image
-                    source={require('../assets/icons/camera2.png')}
-                    style={styles.cameraIcon}
-                    resizeMode="contain"
-                  />
-                </TouchableOpacity>
+          <View style={styles.photoBlock}>
+            <Pressable onPress={showPhotoOptions} accessibilityLabel="Profile photo">
+              {localPhoto && !removedPhoto && !photoFailed ? (
+                <Image
+                  source={{ uri: localPhoto }}
+                  style={styles.avatar}
+                  onError={() => setPhotoFailed(true)}
+                />
+              ) : (
+                <View style={[styles.avatar, styles.avatarFallback, { backgroundColor: colors.warningTint }]}>
+                  <Text style={[styles.avatarLetter, { color: colors.text }]}>{displayInitial}</Text>
+                </View>
+              )}
+              <View style={[styles.cameraBadge, { backgroundColor: colors.primary, borderColor: colors.surface }]}>
+                <Ionicons name="camera" size={16} color={colors.onPrimary} />
               </View>
+            </Pressable>
+            <View style={styles.photoActions}>
+              <Pressable onPress={showPhotoOptions} accessibilityRole="button">
+                <Text style={[type.link, { color: colors.link }]}>Change photo</Text>
+              </Pressable>
+              {localPhoto && !removedPhoto ? (
+                <Pressable onPress={onRemovePhoto} accessibilityRole="button">
+                  <Text style={[type.link, { color: colors.link }]}>Remove</Text>
+                </Pressable>
+              ) : null}
             </View>
-          )}
+            <Text style={[type.helper, styles.photoHint, { color: colors.textSecondary }]}>
+              A clear photo of your face helps hosts and guests feel good about the trip.
+            </Text>
+          </View>
+
+          <View style={styles.nameRow}>
+            <View style={styles.nameField}>
+              <TextField
+                label="First name"
+                value={localFirst}
+                onChangeText={setLocalFirst}
+                editable={!namesLocked}
+                trailing={
+                  namesLocked ? (
+                    <Ionicons name="lock-closed" size={18} color={colors.textTertiary} />
+                  ) : null
+                }
+              />
+            </View>
+            <View style={styles.nameField}>
+              <TextField
+                label="Last name"
+                value={localLast}
+                onChangeText={setLocalLast}
+                editable={!namesLocked}
+                trailing={
+                  namesLocked ? (
+                    <Ionicons name="lock-closed" size={18} color={colors.textTertiary} />
+                  ) : null
+                }
+              />
+            </View>
+          </View>
+          {namesLocked ? (
+            <Text style={[type.helper, { color: colors.textSecondary, marginBottom: 16 }]}>
+              Your name matches your driver&apos;s licence. To change it, message us from Help.
+            </Text>
+          ) : null}
 
           <View
-            style={[styles.aboutSection, keyboardVisible && styles.aboutSectionFocused]}
             onLayout={(e) => {
               aboutSectionY.current = e.nativeEvent.layout.y;
             }}
           >
-            <View style={styles.aboutTitleFrame}>
-              <Text style={styles.aboutLabel}>ABOUT</Text>
+            <Text style={[styles.sectionLabel, { color: colors.text }]}>About you</Text>
+            <View style={[styles.bioBox, { backgroundColor: colors.fill }]}>
+              <TextInput
+                style={[styles.bioInput, { color: colors.text }]}
+                multiline
+                placeholder="Tell hosts and guests a little about yourself"
+                placeholderTextColor={colors.textTertiary}
+                value={localBio}
+                onChangeText={(t) => setLocalBio(t.slice(0, BIO_MAX))}
+                onFocus={scrollAboutIntoView}
+                textAlignVertical="top"
+              />
+              <Text style={[type.helper, styles.counter, { color: colors.textTertiary }]}>
+                {localBio.length} / {BIO_MAX}
+              </Text>
             </View>
-            <TextInput
-              style={[styles.aboutInput, keyboardVisible && styles.aboutInputFocused]}
-              multiline
-              placeholder="About"
-              placeholderTextColor="rgb(171, 171, 171)"
-              value={localBio}
-              onChangeText={setLocalBio}
-              onFocus={scrollAboutIntoView}
-              textAlignVertical="top"
-            />
           </View>
 
-          <TouchableOpacity
-            style={styles.saveBtn}
-            onPress={handleSave}
-            activeOpacity={0.85}
+          <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
+            <View style={styles.cardHead}>
+              <Text style={[type.buttonSmall, { color: colors.text }]}>Home address</Text>
+              <Text style={[type.linkSmall, { color: colors.textTertiary }]}>Private</Text>
+            </View>
+            <View style={styles.addressRow}>
+              <View style={[styles.iconTile, { backgroundColor: colors.tinted }]}>
+                <Ionicons name="location-outline" size={20} color={colors.primary} />
+              </View>
+              <Text style={[type.body, styles.addressText, { color: colors.textMuted }]} numberOfLines={3}>
+                {addressLine}
+              </Text>
+              <Pressable
+                onPress={() => navigation.navigate('ChangeAddressScreen')}
+                accessibilityRole="button"
+              >
+                <Text style={[type.link, { color: colors.link }]}>Change</Text>
+              </Pressable>
+            </View>
+            {livesInPublic ? (
+              <Text style={[type.helper, { color: colors.textSecondary, marginTop: 8 }]}>
+                Only your city shows on your profile: &apos;{livesInPublic}&apos;.
+              </Text>
+            ) : null}
+          </View>
+
+          <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
+            <Text style={[type.buttonSmall, { color: colors.text, marginBottom: 12 }]}>
+              From your licence
+            </Text>
+            <View style={styles.licenceRow}>
+              <Text style={[type.helper, { color: colors.textSecondary }]}>Date of birth</Text>
+              <Text style={[type.buttonSmall, { color: colors.text }]}>
+                {formatDateOfBirth(dateOfBirth)}
+              </Text>
+            </View>
+            <View style={[styles.divider, { backgroundColor: colors.separator }]} />
+            <View style={styles.licenceRow}>
+              <Text style={[type.helper, { color: colors.textSecondary }]}>Licence</Text>
+              <View style={styles.licenceMeta}>
+                <Text style={[type.buttonSmall, { color: colors.text }]}>
+                  {licenseVerified ? 'Verified' : 'Not verified'}
+                </Text>
+                {licenseVerified && licenceExpiryLabel ? (
+                  <Text style={[type.helper, { color: colors.textSecondary }]}>
+                    {addressProvince ? `${addressProvince} · ` : ''}expires {licenceExpiryLabel}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+          </View>
+
+          <Pressable
+            style={[styles.publicRow, { backgroundColor: colors.tinted }]}
+            onPress={() => navigation.navigate('UserProfileScreen')}
+            accessibilityRole="button"
           >
-            <Text style={styles.saveBtnText}>SAVE</Text>
-          </TouchableOpacity>
+            <Ionicons name="person-circle-outline" size={22} color={colors.primary} />
+            <Text style={[type.buttonSmall, { color: colors.text, flex: 1 }]}>See what others see</Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
+          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
+      <BottomActions>
+        <Button label="Save" loading={busy} onPress={handleSave} />
+      </BottomActions>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 18 * scale,
-    paddingBottom: 12 * scale,
-  },
-  closeBtn: {
-    width: 44 * scale,
-    alignItems: 'flex-start',
-    justifyContent: 'center',
-  },
-  headerTitleFrame: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 20 * scale,
-    minWidth: 103 * scale,
-  },
-  headerTitle: {
-    width: 103 * scale,
-    height: 20 * scale,
-    textAlign: 'center',
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 15 * scale,
-    letterSpacing: 0.2,
-    color: 'rgb(100, 100, 100)',
-    lineHeight: 20 * scale,
-  },
-  headerSpacer: {
-    width: 44 * scale,
-  },
-  keyboardAvoid: {
-    flex: 1,
-  },
+  screen: { flex: 1 },
+  flex: { flex: 1 },
   scroll: {
-    flex: 1,
+    paddingHorizontal: spacing.screen,
+    paddingTop: 8,
+    gap: 18,
   },
-  scrollContent: {
-    paddingHorizontal: 22 * scale,
-    paddingBottom: 24 * scale,
-  },
-  photoBlock: {
-    alignItems: 'center',
-    marginTop: 12 * scale,
-    marginBottom: 36 * scale,
-  },
-  aboutSection: {
-    alignSelf: 'stretch',
-  },
-  aboutSectionFocused: {
-    marginTop: 12 * scale,
-  },
-  avatarOuter: {
-    width: AVATAR_SIZE,
-    height: AVATAR_SIZE,
-    position: 'relative',
-  },
-  avatarImage: {
-    width: AVATAR_SIZE,
-    height: AVATAR_SIZE,
-    borderRadius: AVATAR_SIZE / 2,
-  },
-  avatarPlaceholder: {
-    width: AVATAR_SIZE,
-    height: AVATAR_SIZE,
-    borderRadius: AVATAR_SIZE / 2,
-    backgroundColor: '#E8E8E8',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarPlaceholderHint: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13 * scale,
-    color: 'rgb(171, 171, 171)',
-  },
+  photoBlock: { alignItems: 'center', gap: 10, marginBottom: 4 },
+  avatar: { width: 120, height: 120, borderRadius: 60 },
+  avatarFallback: { alignItems: 'center', justifyContent: 'center' },
+  avatarLetter: { fontFamily: fonts.display, fontSize: 40 },
   cameraBadge: {
     position: 'absolute',
-    bottom: 2,
-    left: (AVATAR_SIZE - CAMERA_BADGE) / 2,
-    width: CAMERA_BADGE,
-    height: CAMERA_BADGE,
-    borderRadius: 25.5 * scale,
-    backgroundColor: COLORS.MANGO_TWO,
+    right: 4,
+    bottom: 4,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 3,
-    borderColor: '#fff',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 4,
-    elevation: 3,
   },
-  cameraIcon: {
-    width: 20 * scale,
-    height: 20 * scale,
-    tintColor: '#fff',
+  photoActions: { flexDirection: 'row', gap: 20 },
+  photoHint: { textAlign: 'center', maxWidth: 300 },
+  nameRow: { flexDirection: 'row', gap: 12 },
+  nameField: { flex: 1 },
+  sectionLabel: { fontFamily: fonts.bold, fontSize: 15, marginBottom: 8 },
+  bioBox: { borderRadius: radius.field, padding: 14, minHeight: 140 },
+  bioInput: {
+    fontFamily: fonts.semibold,
+    fontSize: 16,
+    lineHeight: 22,
+    minHeight: 96,
   },
-  aboutTitleFrame: {
-    alignSelf: 'stretch',
-    height: 15 * scale,
-    marginBottom: 10 * scale,
-    justifyContent: 'center',
-    alignItems: 'flex-start',
+  counter: { textAlign: 'right', marginTop: 8 },
+  card: { borderRadius: radius.card, padding: 16 },
+  cardHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
   },
-  aboutLabel: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11 * scale,
-    letterSpacing: 0.2,
-    color: '#000',
-    opacity: 0.6994977678571429,
-    textAlign: 'left',
-    lineHeight: 15 * scale,
-  },
-  aboutInput: {
-    minHeight: 160 * scale,
-    borderWidth: 1,
-    borderColor: 'rgb(210, 210, 210)',
-    borderRadius: 10 * scale,
-    paddingHorizontal: 14 * scale,
-    paddingVertical: 14 * scale,
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 15 * scale,
-    color: 'rgb(14, 38, 43)',
-  },
-  aboutInputFocused: {
-    minHeight: 140 * scale,
-  },
-  saveBtn: {
-    marginTop: 24 * scale,
-    height: 52 * scale,
-    borderRadius: 26 * scale,
-    backgroundColor: COLORS.GREENY_BLUE_TWO,
+  addressRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  iconTile: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  saveBtnText: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 16 * scale,
-    letterSpacing: 1,
-    color: '#fff',
+  addressText: { flex: 1, fontSize: 15, lineHeight: 21 },
+  licenceRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 12,
+    paddingVertical: 8,
+  },
+  licenceMeta: { alignItems: 'flex-end', gap: 2 },
+  divider: { height: StyleSheet.hairlineWidth },
+  publicRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: radius.card,
+    padding: 16,
+    marginTop: 4,
   },
 });

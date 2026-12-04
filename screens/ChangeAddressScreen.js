@@ -1,20 +1,21 @@
 import React, { useState, useCallback } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
-  TouchableOpacity,
   Alert,
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { Svg, Path } from 'react-native-svg';
-import { COLORS } from '../constants/colors';
-import { FONTS } from '../constants/fonts';
-import { getMe, patchMe } from '../services/usersApi';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import ScreenHeader from '../components/ui/ScreenHeader';
+import Button from '../components/ui/Button';
+import BottomActions from '../components/ui/BottomActions';
+import TitleBlock from '../components/ui/TitleBlock';
 import GooglePlacesAutocompleteField from '../components/GooglePlacesAutocompleteField';
+import { spacing, useThemeColors } from '../constants/theme';
+import { getMe, patchMe } from '../services/usersApi';
 
 function formatAddressLine(parts) {
   return [
@@ -30,6 +31,8 @@ function formatAddressLine(parts) {
 }
 
 export default function ChangeAddressScreen({ navigation }) {
+  const colors = useThemeColors();
+  const insets = useSafeAreaInsets();
   const [display, setDisplay] = useState('');
   const [addressLine, setAddressLine] = useState('');
   const [addressCity, setAddressCity] = useState('');
@@ -61,7 +64,7 @@ export default function ChangeAddressScreen({ navigation }) {
           setAddressCountry(next.addressCountry);
           setDisplay(formatAddressLine(next));
           setPlacesKey((k) => k + 1);
-        } catch (_) {
+        } catch {
           /* offline */
         } finally {
           if (!cancelled) setLoaded(true);
@@ -117,114 +120,42 @@ export default function ChangeAddressScreen({ navigation }) {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <View style={styles.headerRow}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-          <Svg width={23} height={23} viewBox="0 0 48 48" fill="none">
-            <Path
-              d="M31 8L17 24L31 40"
-              stroke={COLORS.MANGO_TWO}
-              strokeWidth={4}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </Svg>
-        </TouchableOpacity>
-        <Text style={styles.title}>CHANGE ADDRESS</Text>
-        <View style={styles.headerSpacer} />
-      </View>
-
-      <View style={styles.form}>
-        <Text style={styles.paragraph}>
-          Start typing and pick your address from the suggestions.
-        </Text>
-        <Text style={styles.label}>ADDRESS</Text>
-        {loaded ? (
-          <GooglePlacesAutocompleteField
-            key={`addr-${placesKey}`}
-            placeholder="Street address, city…"
-            types="address"
-            initialValue={display}
-            onChangeText={setDisplay}
-            onPlaceSelected={onPlaceSelected}
-            containerStyle={styles.placesField}
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScreenHeader onBack={() => navigation.goBack()} />
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <View style={styles.content}>
+          <TitleBlock
+            title="Your address"
+            subtitle="Used as your default pickup spot if you host."
           />
-        ) : (
-          <ActivityIndicator color={COLORS.GREENY_BLUE_TWO} style={styles.loader} />
-        )}
-      </View>
-
-      <View style={styles.bottomContainer}>
-        <TouchableOpacity
-          style={[styles.saveButton, busy && styles.saveDisabled]}
-          onPress={() => void handleSave()}
-          disabled={busy}
-        >
-          {busy ? (
-            <ActivityIndicator color="#fff" />
+          {loaded ? (
+            <GooglePlacesAutocompleteField
+              key={placesKey}
+              initialValue={display}
+              placeholder="Search your address"
+              onPlaceSelected={onPlaceSelected}
+            />
           ) : (
-            <Text style={styles.saveButtonText}>Save</Text>
+            <ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} />
           )}
-        </TouchableOpacity>
-      </View>
-    </KeyboardAvoidingView>
+        </View>
+      </KeyboardAvoidingView>
+      <BottomActions>
+        <Button label="Save address" loading={busy} onPress={handleSave} />
+      </BottomActions>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff', paddingTop: 56 },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    marginBottom: 8,
-  },
-  backButton: { width: 40, height: 40, alignItems: 'flex-start', justifyContent: 'center' },
-  headerSpacer: { width: 40 },
-  title: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 13,
-    color: 'rgb(14,38,43)',
-    letterSpacing: 0.6,
-  },
-  form: { paddingHorizontal: 20, flex: 1 },
-  paragraph: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 15,
-    color: 'rgb(142,142,142)',
-    marginBottom: 20,
-    lineHeight: 22,
-  },
-  label: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11,
-    color: '#666',
-    marginBottom: 8,
-    letterSpacing: 0.2,
-  },
-  placesField: { zIndex: 20 },
-  loader: { marginTop: 16 },
-  bottomContainer: {
-    paddingHorizontal: 20,
-    paddingBottom: 40,
-    alignItems: 'center',
-  },
-  saveButton: {
-    width: 250,
-    height: 50,
-    backgroundColor: COLORS.GREENY_BLUE_TWO,
-    borderRadius: 25,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  saveDisabled: { opacity: 0.7 },
-  saveButtonText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 16,
-    color: 'rgb(247,247,247)',
+  screen: { flex: 1 },
+  flex: { flex: 1 },
+  content: {
+    paddingHorizontal: spacing.screen,
+    paddingTop: 12,
+    gap: 18,
   },
 });

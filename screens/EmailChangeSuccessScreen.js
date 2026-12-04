@@ -1,186 +1,119 @@
-import React, { useCallback, useState } from 'react';
-import { uiScale } from '../utils/uiScale';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  Image,
-  Dimensions,
-  ActivityIndicator,
-  Alert,
-} from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { COLORS } from '../constants/colors';
-import { FONTS } from '../constants/fonts';
+import { useRoute, useNavigation } from '@react-navigation/native';
+import { Ionicons } from '@expo/vector-icons';
+import Button from '../components/ui/Button';
+import ResultScreen from '../components/ui/ResultScreen';
 import { STORAGE_AUTH_USER } from '../constants/storageKeys';
 import { useAuth } from '../context/AuthContext';
 import { confirmEmailChange } from '../services/authApi';
+import { useThemeColors } from '../constants/theme';
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
-const scale = uiScale;
-
-export default function EmailChangeSuccessScreen({ navigation, route }) {
-  const token = (route?.params?.token || '').trim();
+export default function EmailChangeSuccessScreen({ navigation: navProp, route: routeProp }) {
+  const navigation = useNavigation();
+  const route = useRoute();
+  const nav = navProp || navigation;
+  const rt = routeProp || route;
+  const colors = useThemeColors();
+  const token = (rt?.params?.token || '').trim();
   const { applyUser } = useAuth();
-  const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState('working');
+  const [email, setEmail] = useState('');
+  const [error, setError] = useState('');
+  const startedToken = useRef('');
 
-  const onOk = useCallback(async () => {
-    if (busy) return;
-    if (!token) {
-      Alert.alert(
-        'Missing link',
-        'Open the confirmation link from your email again.',
-      );
-      return;
-    }
-    setBusy(true);
-    try {
-      const result = await confirmEmailChange(token);
-      const next = result?.user;
-      if (next && applyUser) {
-        await applyUser(next);
-      } else if (next?.email) {
-        const raw = await AsyncStorage.getItem(STORAGE_AUTH_USER);
-        if (raw) {
-          try {
-            const prev = JSON.parse(raw);
-            const merged = { ...prev, email: next.email };
-            await AsyncStorage.setItem(STORAGE_AUTH_USER, JSON.stringify(merged));
-          } catch {
-            /* ignore */
+  useEffect(() => {
+    if (startedToken.current === token) return undefined;
+    startedToken.current = token;
+    let cancelled = false;
+    (async () => {
+      if (!token) {
+        if (!cancelled) {
+          setError('Open the confirmation link from your email again.');
+          setPhase('error');
+        }
+        return;
+      }
+      try {
+        const result = await confirmEmailChange(token);
+        const next = result?.user;
+        if (next && applyUser) {
+          await applyUser(next);
+        } else if (next?.email) {
+          const raw = await AsyncStorage.getItem(STORAGE_AUTH_USER);
+          if (raw) {
+            try {
+              const prev = JSON.parse(raw);
+              await AsyncStorage.setItem(
+                STORAGE_AUTH_USER,
+                JSON.stringify({ ...prev, email: next.email }),
+              );
+            } catch {
+              /* ignore */
+            }
           }
         }
+        if (cancelled) return;
+        setEmail(next?.email || '');
+        setPhase('done');
+      } catch (e) {
+        if (cancelled) return;
+        setError(
+          e?.message ||
+            'This link is invalid or has expired. Request a new one from Login and security.',
+        );
+        setPhase('error');
       }
-      if (navigation?.canGoBack?.()) {
-        navigation.goBack();
-      } else if (navigation?.navigate) {
-        navigation.navigate('MainTabs', {
-          screen: 'ProfileScreen',
-          params: { screen: 'ContactInformationScreen' },
-        });
-      }
-    } catch (e) {
-      Alert.alert(
-        'Could not update email',
-        e?.message || 'This link is invalid or has expired. Request a new one from Contact Information.',
-      );
-    } finally {
-      setBusy(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [applyUser, token]);
+
+  const leave = () => {
+    if (nav?.canGoBack?.()) nav.goBack();
+    else {
+      nav.navigate('MainTabs', {
+        screen: 'ProfileScreen',
+        params: { screen: 'ContactInformationScreen' },
+      });
     }
-  }, [applyUser, busy, navigation, token]);
+  };
+
+  if (phase === 'working') {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background }}>
+        <ActivityIndicator color={colors.primary} />
+      </View>
+    );
+  }
+
+  if (phase === 'error') {
+    return (
+      <ResultScreen
+        title="Could not update email"
+        subtitle={error}
+        illustration={<Ionicons name="mail-open-outline" size={120} color={colors.primary} />}
+        onBack={leave}
+      >
+        <Button label="Back" onPress={leave} />
+      </ResultScreen>
+    );
+  }
 
   return (
-    <View style={styles.container}>
-      <View style={styles.content}>
-        <Image
-          source={require('../assets/icons/email-change-success.png')}
-          style={styles.icon}
-          resizeMode="contain"
-        />
-        <View style={styles.successTextContainer}>
-          <View style={styles.emailHighlight} />
-          <Text style={styles.successText}>
-            <Text style={styles.emailText}>Email</Text> change successful
-          </Text>
-        </View>
-      </View>
-      <View style={styles.bottomContainer}>
-        <TouchableOpacity
-          style={[styles.okButton, busy && styles.okButtonDisabled]}
-          onPress={() => void onOk()}
-          disabled={busy}
-        >
-          {busy ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.okButtonText}>Ok</Text>
-          )}
-        </TouchableOpacity>
-      </View>
-    </View>
+    <ResultScreen
+      title="Email updated"
+      subtitle={
+        email
+          ? `We'll use ${email} from now on.`
+          : "We'll use your new email from now on."
+      }
+      illustration={<Ionicons name="mail-open-outline" size={120} color={colors.primary} />}
+      onBack={leave}
+    >
+      <Button label="Done" onPress={leave} />
+    </ResultScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: SCREEN_WIDTH,
-    height: SCREEN_HEIGHT,
-  },
-  content: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: '100%',
-  },
-  icon: {
-    width: 180 * scale,
-    height: 180 * scale,
-    marginBottom: 24 * scale,
-  },
-  successTextContainer: {
-    position: 'relative',
-    width: 253,
-    height: 73,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  successText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 22,
-    color: 'rgb(14,38,43)',
-    textAlign: 'center',
-    width: 253,
-    height: 73,
-    zIndex: 1,
-  },
-  emailHighlight: {
-    position: 'absolute',
-    left: 48,
-    top: 16,
-    width: 58,
-    height: 13,
-    backgroundColor: 'rgba(255, 177, 49, 0.3)',
-    borderRadius: 5,
-    zIndex: 0,
-  },
-  emailText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 22,
-    color: 'rgb(14,38,43)',
-    zIndex: 1,
-  },
-  bottomContainer: {
-    width: '100%',
-    alignItems: 'center',
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 56,
-  },
-  okButton: {
-    width: 250,
-    height: 50,
-    backgroundColor: COLORS.GREENY_BLUE_TWO,
-    borderRadius: 25,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  okButtonDisabled: {
-    opacity: 0.7,
-  },
-  okButtonText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 16,
-    color: 'rgb(247,247,247)',
-    letterSpacing: 0.2,
-    textAlign: 'center',
-    width: 170,
-    height: 22,
-  },
-});
