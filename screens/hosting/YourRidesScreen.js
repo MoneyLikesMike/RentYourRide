@@ -67,7 +67,10 @@ export default function YourRidesScreen({ navigation }) {
     const year = now.getFullYear();
     const month = now.getMonth() + 1;
     payoutsSummary().then((summary) => {
-      const current = (summary?.months || []).find((row) => row?.year === year && row?.month === month);
+      const months = summary?.months || [];
+      const current =
+        months.find((row) => row?.year === year && row?.month === month) ||
+        months.find((row) => row?.current);
       setTrips(Number(current?.trips) || 0);
       setEarned(Number(current?.amount) || 0);
     }).catch(() => {}).finally(() => setEarningsReady(true));

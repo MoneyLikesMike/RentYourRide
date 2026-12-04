@@ -505,6 +505,9 @@ export class PayoutsService {
     return earningsByMonth(rows, new Date(), 'America/Winnipeg').map((month) => ({
       key: month.key,
       label: month.label,
+      // Calendar month 1–12 so Your rides can match the chart’s current bucket.
+      year: month.year,
+      month: month.month + 1,
       amount: month.amountCents / 100,
       trips: month.trips,
       current: month.current,
