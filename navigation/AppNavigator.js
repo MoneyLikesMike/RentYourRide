@@ -407,6 +407,20 @@ export default function AppNavigator() {
           });
           return;
         }
+        if (typeof __DEV__ !== 'undefined' && __DEV__ && path.endsWith('/dev-chat')) {
+          const conversationId = parsed.searchParams.get('id');
+          if (conversationId) {
+            navigationRef.navigate('MainTabs', {
+              screen: 'ChatScreen',
+              params: {
+                screen: 'ChatThreadScreen',
+                initial: false,
+                params: { conversationId },
+              },
+            });
+          }
+          return;
+        }
         if (path === '/payouts' || path.endsWith('/payouts')) {
           // Payouts live on the Profile stack so Back returns to Your rides / Profile.
           const screen = parsed.searchParams.get('screen') || 'GetPaidLandingScreen';
@@ -417,6 +431,7 @@ export default function AppNavigator() {
               initial: false,
               params: {
                 tick: parsed.searchParams.get('tick') || String(Date.now()),
+                payoutId: parsed.searchParams.get('payoutId') || undefined,
               },
             },
           });
