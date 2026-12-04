@@ -1,19 +1,54 @@
-/** Map in-app / push `type` to an Ionicons name for inbox rows. */
+/** Map in-app / push `type` to an Ionicons name for inbox rows (01c categories). */
 export function notificationTypeIcon(type) {
   const t = String(type || '').toLowerCase();
+  // Message
   if (t.includes('message')) return 'chatbubble-outline';
-  if (t.includes('payout') || t.includes('paid')) return 'business-outline';
+  // Payout
+  if (t.includes('payout') || t.includes('paid')) return 'wallet-outline';
+  // Credit
   if (t.includes('credit')) return 'gift-outline';
+  // Review
   if (t.includes('review')) return 'star-outline';
-  if (t.includes('reply') || t.includes('request') || t.includes('hosting')) return 'key-outline';
-  if (t.includes('return') || t.includes('reminder') || t.includes('soon') || t.includes('overdue')) {
+  // Reminder
+  if (
+    t.includes('reminder') ||
+    t.includes('soon') ||
+    t.includes('overdue') ||
+    t.includes('return')
+  ) {
     return 'time-outline';
   }
-  if (t.includes('extension')) return 'calendar-outline';
-  if (t.includes('cancel') || t.includes('declin')) return 'close-circle-outline';
-  if (t.includes('confirm') || t.includes('approv') || t.includes('check')) return 'checkmark-circle-outline';
-  if (t.includes('listing')) return 'car-outline';
-  if (t.includes('payment') || t.includes('card')) return 'card-outline';
+  // Account
+  if (
+    t.includes('license') ||
+    t.includes('licence') ||
+    t.includes('password') ||
+    t.includes('email') ||
+    t.includes('phone') ||
+    t.includes('payment_method') ||
+    t.includes('card') ||
+    t.includes('account')
+  ) {
+    return 'person-outline';
+  }
+  // Booking / trip (default for cancel, approve, check-in, extension, listing)
+  if (
+    t.includes('booking') ||
+    t.includes('trip') ||
+    t.includes('cancel') ||
+    t.includes('declin') ||
+    t.includes('approv') ||
+    t.includes('confirm') ||
+    t.includes('check') ||
+    t.includes('extension') ||
+    t.includes('listing') ||
+    t.includes('request') ||
+    t.includes('hosting') ||
+    t.includes('no_show') ||
+    t.includes('inspection')
+  ) {
+    return 'car-outline';
+  }
   return 'notifications-outline';
 }
 
@@ -26,6 +61,8 @@ const HOST_TYPES = new Set([
   'listing_unsnoozed',
   'payout_sent',
   'payoutsent',
+  'payout_arrived',
+  'payoutarrived',
   'payout_failed',
   'payoutfailed',
   'payout_requirement',
@@ -67,7 +104,7 @@ export function notificationSectionKey(createdAtMs) {
   return startOfLocalDay(ts) >= startOfLocalDay(Date.now()) ? 'today' : 'earlier';
 }
 
-/** Time column for inbox rows. */
+/** Time column for inbox rows — "Dec 3" for older days. */
 export function formatNotificationTime(createdAtMs) {
   const ts = Number(createdAtMs);
   if (!Number.isFinite(ts)) return '';

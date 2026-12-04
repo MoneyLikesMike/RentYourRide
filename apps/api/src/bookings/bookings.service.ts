@@ -78,6 +78,7 @@ import {
   lateCancellationKeep,
   planExtensionHostPayout,
 } from './host-earnings';
+import { previewCancelRefund, type CancelRefundPreview } from './cancellation-policy';
 import { UsersService } from '../users/users.service';
 import { maxTravelCreditFromPlatformFee } from '../users/referral-credits';
 
@@ -715,6 +716,122 @@ export class BookingsService {
     };
   }
 
+  async cancelPreview(userId: string, id: string) {
+    const b = await this.bookingsRepo.findOne({ where: { id } });
+    if (!b) throw new NotFoundException('Booking not found');
+    if (b.guestUserId !== userId && b.hostUserId !== userId) {
+      throw new ForbiddenException();
+    }
+    if (['completed', 'cancelled', 'declined'].includes(b.status)) {
+      throw new BadRequestException('Cannot cancel');
+    }
+    const cancelledBy = b.guestUserId === userId ? 'guest' : 'host';
+    const preview = await this.buildCancelPreview(b, cancelledBy);
+    return {
+      ...preview,
+      refundDollars: preview.refundCents / 100,
+      keptGuestDollars: preview.keptGuestCents / 100,
+      hostDollars: preview.hostCents / 100,
+    };
+  }
+
+  private async buildCancelPreview(
+    b: BookingEntity,
+    cancelledBy: 'guest' | 'host',
+  ): Promise<CancelRefundPreview> {
+    let chargedCents = this.guestPayCents(b);
+    if (b.stripePaymentIntentId && this.payments.isConfigured()) {
+      try {
+        const pi = await this.payments.retrievePaymentIntent(b.stripePaymentIntentId);
+        const authorized = Number(pi.amount) || 0;
+        const received = Number(pi.amount_received) || 0;
+        chargedCents = Math.max(authorized, received, chargedCents);
+      } catch {
+        /* pricing fallback */
+      }
+    }
+    const dates = (b.bookingDates || {}) as { start?: number };
+    return previewCancelRefund({
+      status: b.status,
+      cancelledBy,
+      nowMs: Date.now(),
+      startMs: Number(dates.start) || 0,
+      createdAtMs: b.createdAt ? new Date(b.createdAt).getTime() : Date.now(),
+      pricing: (b.pricing || {}) as Record<string, unknown>,
+      daySpan: this.tripDaySpan(b),
+      chargedCents,
+    });
+  }
+
+  /**
+   * Apply free / late / during-trip / host-full money moves for a cancel.
+   * Late: partial refund or partial capture; host gets hostCents. Never keep more than charged.
+   */
+  private async settleCancelPayment(
+    b: BookingEntity,
+    preview: CancelRefundPreview,
+    cancelledBy: 'guest' | 'host',
+  ): Promise<{ stripeRefundId: string | null; chargeId: string | null }> {
+    const life = (b.lifecycle ?? {}) as TripPayoutLife;
+    if (!b.stripePaymentIntentId || !this.payments.isConfigured()) {
+      return { stripeRefundId: null, chargeId: life.stripeChargeId || null };
+    }
+    const description = formatTripOutcomeStripeDescription({
+      outcome: 'Cancelled',
+      by: cancelledBy,
+      booking: b,
+      host: b.host,
+    });
+
+    // Host already paid (check-in transfer) — don't claw the guest card here.
+    if (preview.kind === 'during_trip' || life.hostTransferId) {
+      return { stripeRefundId: null, chargeId: life.stripeChargeId || null };
+    }
+
+    if (preview.kind === 'free' || preview.kind === 'host_full') {
+      const refund = await this.payments.refundBookingPayment(
+        b.stripePaymentIntentId,
+        description,
+      );
+      return { stripeRefundId: refund.refundId, chargeId: life.stripeChargeId || null };
+    }
+
+    // Late guest cancel: keep guestCents, refund the rest (or partial-capture the keep).
+    const keepCents = preview.keptGuestCents;
+    const pi = await this.payments.retrievePaymentIntent(b.stripePaymentIntentId);
+    let chargeId = life.stripeChargeId || null;
+    let stripeRefundId: string | null = null;
+
+    if (pi.status === 'requires_capture') {
+      if (keepCents < 50) {
+        await this.payments.refundBookingPayment(b.stripePaymentIntentId, description);
+      } else {
+        const captured = await this.payments.capturePayment(
+          b.stripePaymentIntentId,
+          keepCents,
+          description,
+        );
+        chargeId = captured.chargeId || chargeId;
+      }
+    } else if (pi.status === 'succeeded') {
+      const received = pi.amount_received || 0;
+      const toRefund = Math.max(0, received - keepCents);
+      if (toRefund > 0) {
+        const refund = await this.payments.refundBookingPayment(
+          b.stripePaymentIntentId,
+          description,
+          toRefund,
+        );
+        stripeRefundId = refund.refundId;
+      }
+      chargeId =
+        (typeof pi.latest_charge === 'string' ? pi.latest_charge : pi.latest_charge?.id) ||
+        chargeId;
+    }
+
+    return { stripeRefundId, chargeId };
+  }
+
   async cancel(userId: string, id: string, cancelReason?: string) {
     const b = await this.bookingsRepo.findOne({
       where: { id },
@@ -729,49 +846,73 @@ export class BookingsService {
     }
     const previousStatus = b.status;
     const cancelledBy = b.guestUserId === userId ? 'guest' : 'host';
-    let stripeRefundId: string | null = null;
-    if (b.stripePaymentIntentId && !(b.lifecycle as { hostTransferId?: string })?.hostTransferId) {
-      const refund = await this.payments.refundBookingPayment(
-        b.stripePaymentIntentId,
-        formatTripOutcomeStripeDescription({
-          outcome: 'Cancelled',
-          by: cancelledBy,
-          booking: b,
-          host: b.host,
-        }),
-      );
-      stripeRefundId = refund.refundId;
+    const preview = await this.buildCancelPreview(b, cancelledBy);
+    const settled = await this.settleCancelPayment(b, preview, cancelledBy);
+    const now = Date.now();
+    const reason = typeof cancelReason === 'string' ? cancelReason.trim() : '';
+    const life: Record<string, unknown> = {
+      ...(b.lifecycle ?? {}),
+      cancelledBy,
+      cancelledAt: now,
+      ...(reason ? { cancelReason: reason } : {}),
+      ...(settled.stripeRefundId ? { stripeRefundId: settled.stripeRefundId } : {}),
+      ...(settled.chargeId ? { stripeChargeId: settled.chargeId } : {}),
+    };
+    if (preview.kind === 'late') {
+      life.lateCancel = {
+        guestCents: preview.keptGuestCents,
+        hostCents: preview.hostCents,
+        feeCents: preview.feeCents,
+        deliveryCents: preview.deliveryCents,
+        keptBaseCents: preview.keptBaseCents,
+        days: preview.days,
+        refundCents: preview.refundCents,
+        chargedAt: now,
+        stripeChargeId: settled.chargeId,
+        paymentIntentId: b.stripePaymentIntentId,
+      };
+      if (preview.refundCents > 0 || preview.keptGuestCents === 0) {
+        life.paymentRefundedAt = now;
+      }
+    } else if (preview.kind !== 'during_trip') {
+      life.paymentRefundedAt = now;
+    } else {
+      life.noRefundReason = 'during_trip';
     }
     b.status = 'cancelled';
-    const reason = typeof cancelReason === 'string' ? cancelReason.trim() : '';
-    b.lifecycle = {
-      ...(b.lifecycle ?? {}),
-      paymentRefundedAt: Date.now(),
-      cancelledBy,
-      ...(reason ? { cancelReason: reason } : {}),
-      ...(stripeRefundId ? { stripeRefundId } : {}),
-    };
+    b.lifecycle = life;
     await this.bookingsRepo.save(b);
     await this.usersService.refundTravelCreditForCancelledBooking(b);
+
+    if (preview.kind === 'late' && preview.hostCents > 0) {
+      try {
+        await this.transferHostPayoutIfNeeded(b);
+      } catch (err) {
+        this.log.warn(
+          `Late-cancel host transfer pending: ${err instanceof Error ? err.message : 'failed'}`,
+        );
+      }
+    }
+
     await this.messaging.postBookingSystemMessage(
       b.id,
       cancelledBy === 'guest'
         ? 'Trip was cancelled by the guest.'
         : 'Trip was cancelled by the host.',
-      { event: 'cancelled', by: cancelledBy },
+      { event: 'cancelled', by: cancelledBy, kind: preview.kind },
     );
-    // Confirmed-trip cancel must tell the host. Pending-request withdraw does not.
-    // `cancelled` is not a date-blocking status, so the listing calendar reopens on save.
     if (cancelledBy === 'host') this.notifications.bookingCancelledByHost(b.id);
+    if (cancelledBy === 'guest') {
+      this.notifications.guestTripCancelled(b.id, preview.refundCents);
+    }
     if (isConfirmedTripStatus(previousStatus)) {
       try {
         await this.notifications.notifyHostConfirmedTripCancelled(b.id, {
           previousStatus,
           cancelledBy,
-          stripeRefundId,
+          stripeRefundId: settled.stripeRefundId,
         });
       } catch (err) {
-        // Refund and calendar reopen already committed. Notify logs its own channel failures.
         this.log.error(
           'Host cancel notify failed',
           err instanceof Error ? err.message : err,
@@ -1193,11 +1334,20 @@ export class BookingsService {
   }
 
   private tripPayoutTarget(b: BookingEntity): { amountCents: number; chargeId: string | null } {
-    const life = (b.lifecycle ?? {}) as TripPayoutLife & { noShow?: { hostCents?: number; stripeChargeId?: string } };
+    const life = (b.lifecycle ?? {}) as TripPayoutLife & {
+      noShow?: { hostCents?: number; stripeChargeId?: string };
+      lateCancel?: { hostCents?: number; stripeChargeId?: string };
+    };
     if (b.status === 'no_show' && Number(life.noShow?.hostCents) > 0) {
       return {
         amountCents: Number(life.noShow?.hostCents),
         chargeId: life.noShow?.stripeChargeId || life.stripeChargeId || null,
+      };
+    }
+    if (b.status === 'cancelled' && Number(life.lateCancel?.hostCents) > 0) {
+      return {
+        amountCents: Number(life.lateCancel?.hostCents),
+        chargeId: life.lateCancel?.stripeChargeId || life.stripeChargeId || null,
       };
     }
     return { amountCents: this.hostReceiveCents(b), chargeId: life.stripeChargeId || null };
@@ -1217,7 +1367,15 @@ export class BookingsService {
     const rows = await this.bookingsRepo
       .createQueryBuilder('booking')
       .where(`booking.status IN (:...states)`, {
-        states: ['active', 'extended', 'extension_declined', 'checkout_pending', 'completed', 'no_show'],
+        states: [
+          'active',
+          'extended',
+          'extension_declined',
+          'checkout_pending',
+          'completed',
+          'no_show',
+          'cancelled',
+        ],
       })
       .andWhere(`coalesce(booking.lifecycle->>'hostTransferId', '') = ''`)
       .andWhere(`(
@@ -1227,6 +1385,7 @@ export class BookingsService {
       .andWhere(`(
         coalesce(booking.lifecycle->>'stripeChargeId', '') <> ''
         OR coalesce(booking.lifecycle->'noShow'->>'stripeChargeId', '') <> ''
+        OR coalesce(booking.lifecycle->'lateCancel'->>'stripeChargeId', '') <> ''
       )`)
       .getMany();
     let tried = 0;

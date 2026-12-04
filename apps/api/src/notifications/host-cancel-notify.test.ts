@@ -95,7 +95,8 @@ describe('RYRA-422 confirmed-trip cancel host notify', () => {
     assert.match(copy.emailBody, new RegExp(NJEB_EM.listingId));
     assert.match(copy.emailBody, new RegExp(NJEB_EM.stripeRefundId));
     assert.match(copy.sms, /Njeb/);
-    assert.match(copy.inAppBody, /open again/);
+    assert.match(copy.inAppBody, /Guest cancelled/);
+    assert.match(copy.inAppBody, /GLC-Class/);
     assert.equal(copy.pushTitle, 'Trip cancelled');
   });
 

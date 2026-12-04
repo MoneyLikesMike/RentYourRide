@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '../components/ui/Button';
@@ -6,6 +6,7 @@ import ScreenHeader from '../components/ui/ScreenHeader';
 import useTripBooking from '../components/trips/useTripBooking';
 import { fonts, palette, radius, useThemeColors } from '../constants/theme';
 import { useGuestBookings } from '../context/GuestBookingsContext';
+import { cancelBookingPreview } from '../services/bookingsApi';
 import { displayTitle, formatMoney } from '../utils/tripsList';
 import { formatTripRangeShort } from '../utils/tripLocalDate';
 
@@ -22,9 +23,46 @@ export default function CancelTripScreen({ navigation, route }) {
   const [reason, setReason] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [refundPreview, setRefundPreview] = useState(null);
+  const [previewLoading, setPreviewLoading] = useState(!preview);
   const paid = Number(booking?.pricing?.grandTotal);
   const card = booking?.selectedPaymentMethod || {};
   const last4 = card.last4 || card.card?.last4;
+
+  useEffect(() => {
+    if (preview || !bookingId) {
+      setPreviewLoading(false);
+      return undefined;
+    }
+    let cancelled = false;
+    setPreviewLoading(true);
+    cancelBookingPreview(bookingId)
+      .then((data) => {
+        if (!cancelled) setRefundPreview(data);
+      })
+      .catch(() => {
+        if (!cancelled) setRefundPreview(null);
+      })
+      .finally(() => {
+        if (!cancelled) setPreviewLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [bookingId, preview]);
+
+  const refundDollars =
+    refundPreview && Number.isFinite(Number(refundPreview.refundDollars))
+      ? Number(refundPreview.refundDollars)
+      : refundPreview && Number.isFinite(Number(refundPreview.refundCents))
+        ? Number(refundPreview.refundCents) / 100
+        : null;
+  const keptDollars =
+    refundPreview && Number.isFinite(Number(refundPreview.keptGuestDollars))
+      ? Number(refundPreview.keptGuestDollars)
+      : refundPreview && Number.isFinite(Number(refundPreview.keptGuestCents))
+        ? Number(refundPreview.keptGuestCents) / 100
+        : null;
 
   const confirm = async () => {
     if (preview) {
@@ -35,12 +73,25 @@ export default function CancelTripScreen({ navigation, route }) {
     setError('');
     try {
       await cancelGuestBooking(bookingId, reason);
-      navigation.replace('TripCancelledScreen', { bookingId, paid });
+      navigation.replace('TripCancelledScreen', {
+        bookingId,
+        paid,
+        refund: refundDollars,
+      });
     } catch (err) {
       setError(err?.message || 'Could not cancel this trip.');
       setBusy(false);
     }
   };
+
+  const refundLabel =
+    previewLoading
+      ? '…'
+      : refundDollars == null
+        ? 'per the cancellation policy'
+        : refundDollars > 0
+          ? `You'll get ${formatMoney(refundDollars)} back`
+          : 'No refund';
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -67,10 +118,21 @@ export default function CancelTripScreen({ navigation, route }) {
         </View>
         <View style={[styles.card, { backgroundColor: colors.fill }]}>
           <Row label="You paid" value={Number.isFinite(paid) ? formatMoney(paid) : '—'} />
-          <Row label="Refund" value="per the cancellation policy" />
+          <Row label="Refund" value={refundLabel} />
+          {keptDollars != null && keptDollars > 0 ? (
+            <Row label="Kept" value={formatMoney(keptDollars)} />
+          ) : null}
+          {refundPreview?.reason ? (
+            <Text style={[styles.hint, { color: colors.textSecondary }]}>{refundPreview.reason}</Text>
+          ) : null}
           <Text style={[styles.hint, { color: colors.textSecondary }]}>
             {last4 ? `Back to the card ending ${last4}.` : 'Back to the card you paid with.'}
           </Text>
+          {Number(refundPreview?.creditRefundDollars) > 0 ? (
+            <Text style={[styles.hint, { color: colors.textSecondary }]}>
+              {formatMoney(Number(refundPreview.creditRefundDollars))} travel credit returns to your account.
+            </Text>
+          ) : null}
           <Pressable onPress={() => Linking.openURL(POLICY).catch(() => {})}>
             <Text style={styles.link}>Cancellation policy</Text>
           </Pressable>

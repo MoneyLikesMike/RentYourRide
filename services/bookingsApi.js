@@ -24,6 +24,12 @@ export async function createBooking(body, idempotencyKey) {
   });
 }
 
+export async function cancelBookingPreview(id) {
+  return apiFetch(`/v1/bookings/${encodeURIComponent(id)}/cancel-preview`, {
+    method: 'GET',
+  });
+}
+
 export async function cancelBooking(id, cancelReason) {
   return apiFetch(`/v1/bookings/${encodeURIComponent(id)}/cancel`, {
     method: 'POST',

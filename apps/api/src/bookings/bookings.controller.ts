@@ -107,6 +107,13 @@ export class BookingsController {
     return this.bookings.getOne(user.id, id);
   }
 
+  @Get(':id/cancel-preview')
+  @UseGuards(AuthGuard('jwt'))
+  @ApiBearerAuth()
+  async cancelPreview(@ReqUser() user: UserEntity, @Param('id') id: string) {
+    return this.bookings.cancelPreview(user.id, id);
+  }
+
   @Post(':id/cancel')
   @UseGuards(AuthGuard('jwt'))
   @ApiBearerAuth()

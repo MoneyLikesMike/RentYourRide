@@ -67,8 +67,14 @@ export class StripeWebhookController {
               : undefined;
           if (event.type === 'payout.failed') {
             this.notifications.payoutFailed(host.id, amountLabel);
-          } else {
-            this.notifications.payoutSent(host.id, amountLabel);
+          } else if (event.type === 'payout.created') {
+            const arrivalSec = typeof payout.arrival_date === 'number' ? payout.arrival_date : null;
+            this.notifications.payoutSent(host.id, amountLabel, {
+              payoutId: payout.id,
+              arrivalDateMs: arrivalSec != null ? arrivalSec * 1000 : null,
+            });
+          } else if (event.type === 'payout.paid') {
+            this.notifications.payoutArrived(host.id, amountLabel, payout.id);
           }
         } else {
           this.log.warn(`No host for Connect account ${connectId} on ${event.type}`);

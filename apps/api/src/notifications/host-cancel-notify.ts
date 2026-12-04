@@ -217,12 +217,29 @@ export function buildHostCancelCopy(input: {
   emailLines.push('', `Listing ${input.listingId}`);
   const emailBody = emailLines.join('\n');
 
+  const shortVehicle = vehicle.replace(/^\d{4}\s+/, '').split(/\s+/).slice(-1)[0] || vehicle;
+  const startShort = input.startLabel.replace(/,.*/, '').replace(/\s+at\s+.*/i, '');
+  const endShort = input.endLabel.replace(/,.*/, '').replace(/\s+at\s+.*/i, '');
+  const range =
+    startShort && endShort
+      ? startShort === endShort
+        ? startShort
+        : `${startShort} – ${endShort}`
+      : startShort || endShort;
+  const inboxBody = [
+    input.cancelledBy === 'guest' ? 'Guest cancelled' : 'Walk cancelled',
+    shortVehicle,
+    range,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   return {
     emailSubject: `${guestFirst} cancelled a trip on your ${vehicle}`,
     emailBody,
     sms,
     inAppTitle: 'Trip cancelled',
-    inAppBody: sms,
+    inAppBody: inboxBody,
     pushTitle: 'Trip cancelled',
     pushBody: sms,
   };

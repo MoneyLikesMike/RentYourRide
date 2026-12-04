@@ -26,6 +26,7 @@ import {
   pushWhen,
   returnSoonBody,
 } from './trip-push-copy';
+import { inboxTripLine, shortInboxDate, shortInboxTripRange } from './inbox-copy';
 import { PinpointService } from './pinpoint.service';
 import { TemplateName } from './template-names';
 import { TemplateVariablesBuilder } from './template-variables.builder';
@@ -1112,11 +1113,70 @@ export class NotificationsService {
         const ctx = await this.loadBooking(bookingId);
         if (!ctx) return;
         const body = hostCancelledBody(ctx.host.firstName ?? 'Your host', ctx.vehicleLabel());
+        const range = shortInboxTripRange(
+          Number((ctx.booking.bookingDates as { start?: number })?.start) || 0,
+          Number((ctx.booking.bookingDates as { end?: number })?.end) || 0,
+        );
+        const inboxBody = inboxTripLine('Host cancelled', ctx.vehicleLabel(), range);
         await this.notifyUser(ctx.guest, {
-          transactional: true,
-          push: { body, data: { type: 'booking_cancelled_by_host', bookingId } },
+          topic: 'trips',
+          push: {
+            body,
+            data: { type: 'booking_cancelled_by_host', bookingId, title: 'Trip cancelled' },
+          },
+          inApp: {
+            type: 'booking_cancelled_by_host',
+            title: 'Trip cancelled',
+            body: inboxBody,
+            bookingId,
+            listingId: ctx.booking.listingId,
+            routeData: { type: 'booking_cancelled_by_host', bookingId },
+            dedupeKey: `booking_cancelled_by_host:${bookingId}`,
+          },
         });
         await this.pinpoint.sendSimpleEmail(ctx.guest.email, 'Trip cancelled', body);
+      })(),
+    );
+  }
+
+  /** Guest: trip cancelled (by guest) — refund amount, trips topic, email + push + in-app. */
+  guestTripCancelled(bookingId: string, refundCents: number): void {
+    this.run(
+      (async () => {
+        const ctx = await this.loadBooking(bookingId);
+        if (!ctx) return;
+        const refundLabel = moneyLabel(Math.max(0, refundCents));
+        const range = shortInboxTripRange(
+          Number((ctx.booking.bookingDates as { start?: number })?.start) || 0,
+          Number((ctx.booking.bookingDates as { end?: number })?.end) || 0,
+        );
+        const title = 'Trip cancelled';
+        const pushBody =
+          refundCents > 0
+            ? `Your trip was cancelled. You'll get ${refundLabel} back.`
+            : 'Your trip was cancelled. No refund applies for this cancellation.';
+        const inboxBody = inboxTripLine(
+          refundCents > 0 ? `Cancelled · ${refundLabel} back` : 'Cancelled',
+          ctx.vehicleLabel(),
+          range,
+        );
+        await this.notifyUser(ctx.guest, {
+          topic: 'trips',
+          push: {
+            body: pushBody,
+            data: { type: 'guest_trip_cancelled', bookingId, title },
+          },
+          inApp: {
+            type: 'guest_trip_cancelled',
+            title,
+            body: inboxBody,
+            bookingId,
+            listingId: ctx.booking.listingId,
+            routeData: { type: 'guest_trip_cancelled', bookingId },
+            dedupeKey: `guest_trip_cancelled:${bookingId}`,
+          },
+        });
+        await this.pinpoint.sendSimpleEmail(ctx.guest.email, title, pushBody);
       })(),
     );
   }
@@ -1905,27 +1965,61 @@ export class NotificationsService {
     );
   }
 
-  payoutSent(userId: string, amountLabel?: string): void {
+  /** Host: payout.created — push + in-app. Dedupe by Stripe payout id. */
+  payoutSent(
+    userId: string,
+    amountLabel?: string,
+    opts?: { payoutId?: string; arrivalDateMs?: number | null },
+  ): void {
     this.run(
       (async () => {
         const user = await this.users.findOne({ where: { id: userId } });
         if (!user) return;
-        const body = amountLabel
-          ? `A payout of ${amountLabel} is on the way to your bank.`
-          : 'A payout is on the way to your bank.';
+        const payoutId = opts?.payoutId?.trim() || '';
+        const arrival =
+          opts?.arrivalDateMs && Number.isFinite(opts.arrivalDateMs)
+            ? shortInboxDate(opts.arrivalDateMs)
+            : '';
+        const amount = amountLabel || 'Your payout';
+        const body = arrival
+          ? `${amount} is on the way · arrives ${arrival}`
+          : `${amount} is on the way to your bank.`;
+        const dedupeKey = payoutId
+          ? `payoutSent:${payoutId}`
+          : `payoutSent:${userId}:${amountLabel || 'na'}:${new Date().toISOString().slice(0, 10)}`;
         await this.notifyUser(user, {
           topic: 'hosting',
           push: {
             body,
-            data: { type: 'payoutSent', title: 'Payout on the way' },
+            data: { type: 'payoutSent', title: 'Payout on the way', payoutId },
           },
           inApp: {
             type: 'payoutSent',
             title: 'Payout on the way',
             body,
-            dedupeKey: `payoutSent:${userId}:${amountLabel || 'na'}:${new Date().toISOString().slice(0, 10)}`,
-            routeData: { type: 'payoutSent' },
+            dedupeKey,
+            routeData: { type: 'payoutSent', payoutId: payoutId || undefined },
           },
+        });
+      })(),
+    );
+  }
+
+  /** Host: payout.paid — in-app "arrived" only (no push). Dedupe by payout id. */
+  payoutArrived(userId: string, amountLabel?: string, payoutId?: string): void {
+    this.run(
+      (async () => {
+        const user = await this.users.findOne({ where: { id: userId } });
+        if (!user) return;
+        const id = payoutId?.trim() || '';
+        const amount = amountLabel || 'Your payout';
+        const body = `${amount} arrived in your bank.`;
+        await this.writeInApp(user.id, {
+          type: 'payoutArrived',
+          title: 'Payout arrived',
+          body,
+          dedupeKey: id ? `payoutArrived:${id}` : `payoutArrived:${userId}:${Date.now()}`,
+          routeData: { type: 'payoutArrived', payoutId: id || undefined },
         });
       })(),
     );

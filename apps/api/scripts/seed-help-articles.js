@@ -1,7 +1,7 @@
 /**
  * Seeds Help articles from design/redesign/05-account/HELP-ARTICLES.md into
  * the articles table with category `help` and summary prefix `help-topic:<tag>`.
- * Skips the cancellation article until Michael answers the ⚠︎ late-cancel line.
+ * Skips any article whose body still has a ⚠︎ marker.
  *
  * Safe to re-run: matched on slug and updated in place.
  *

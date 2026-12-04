@@ -1,4 +1,4 @@
-import { PhoneNumberUtil } from 'google-libphonenumber';
+import { PhoneNumberUtil, PhoneNumberFormat } from 'google-libphonenumber';
 
 const phoneUtil = PhoneNumberUtil.getInstance();
 
@@ -46,7 +46,7 @@ export function toE164(value, countryCode = 'CA', callingCode = '') {
   try {
     const parsed = phoneUtil.parse(digits, countryCode);
     if (phoneUtil.isValidNumber(parsed)) {
-      return phoneUtil.format(parsed, PhoneNumberUtil.PhoneNumberFormat.E164);
+      return phoneUtil.format(parsed, PhoneNumberFormat.E164);
     }
   } catch (_) {
     /* fall through */
@@ -55,12 +55,20 @@ export function toE164(value, countryCode = 'CA', callingCode = '') {
   return digits;
 }
 
+/** Display as (204) 555-1503 — never raw +12045551503. */
 export function formatPhoneForDisplay(e164, countryCode = 'CA') {
   if (!e164) return '';
   try {
-    const parsed = phoneUtil.parse(e164, countryCode);
-    return phoneUtil.format(parsed, PhoneNumberUtil.PhoneNumberFormat.NATIONAL);
+    const parsed = phoneUtil.parse(String(e164), countryCode);
+    return phoneUtil.format(parsed, PhoneNumberFormat.NATIONAL);
   } catch (_) {
-    return e164;
+    const digits = digitsOnly(e164);
+    if (digits.length === 11 && digits.startsWith('1')) {
+      return `(${digits.slice(1, 4)}) ${digits.slice(4, 7)}-${digits.slice(7)}`;
+    }
+    if (digits.length === 10) {
+      return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+    }
+    return String(e164);
   }
 }

@@ -2,7 +2,7 @@
 
 Seed these into the articles studio with `category: help` and the topic tag shown. Topic keys match `constants/helpTopics.js`: `booking`, `trips`, `hosting`, `payouts`, `account`, `damage`.
 
-Every number here comes from the code as of Dec 3, 2026. **One line needs Michael's answer before publishing:** the one marked ⚠︎.
+Every number here comes from the code and Michael's decisions as of Dec 3, 2026.
 
 ---
 
@@ -23,9 +23,12 @@ Credit comes off the trip price automatically at checkout. You can turn that off
 
 ## Cancelling a trip and refunds · `booking` · popular
 You can cancel from your trip screen.
-- If you cancel late, or don't show up, the host keeps one day on a trip of two days or more, or half the trip price on a shorter one, plus half of any delivery fee.
-- The rest is refunded to your card.
-- ⚠︎ *Michael: say when a cancellation counts as "late" (for example, within 24 hours of pickup) before publishing.*
+- **Free:** more than 24 hours before pickup. If you booked a trip that starts within 24 hours, cancelling within 1 hour of booking is also free.
+- **Late (less than 24 hours before pickup), or not showing up:** you pay one day on a trip of two days or more, or half the trip price on a shorter one, plus half of any delivery fee. Everything else, including the trip fee, is refunded to your card.
+- **During the trip:** no refund.
+- **A request the host hasn't answered yet:** cancelling is always free.
+- **If the host cancels:** you get a full refund.
+- Travel credit you used comes back to your account.
 
 ## How does check-in work? · `trips` · popular
 Check-in opens on the morning of your trip.

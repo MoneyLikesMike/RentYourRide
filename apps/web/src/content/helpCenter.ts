@@ -234,9 +234,9 @@ export const HELP_ARTICLES: HelpArticle[] = [
     question: 'Can I get a refund?',
     answer: ['Of course you can get a refund — here is how it works.'],
     steps: [
-      'Cancel more than 24 hours in advance, or within 1 hour of booking, and there are no penalties or fees.',
-      'Cancel less than 24 hours before the trip begins and you receive a 50% refund of the total trip cost, including the trip fee and delivery fee.',
-      'Cancel during the trip and no refund is issued. If the cancellation is due to a dispute between guest and host, Rent Your Ride investigates and acts on its findings.',
+      'Free: more than 24 hours before pickup, or within 1 hour of booking when the trip starts within 24 hours. Pending requests are always free. If the host cancels, you get a full refund.',
+      'Late (under 24 hours) or no-show: you pay one day on a trip of two days or more, or half the trip on a shorter one, plus half of any delivery fee. The trip fee and the rest are refunded to your card.',
+      'During the trip: no refund. Travel credit you used comes back to your account. If the cancellation is due to a dispute, Rent Your Ride investigates and acts on its findings.',
     ],
     link: {
       label: 'Cancellation policy',
