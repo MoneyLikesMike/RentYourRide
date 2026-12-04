@@ -51,11 +51,12 @@ export class AppleAuthService {
         typeof payload.email === 'string' && payload.email.trim()
           ? payload.email.trim().toLowerCase()
           : null;
-      const issuedAt = (payload as { iat?: number }).iat;
+      const rawIssued = (payload as unknown as { iat?: number | string }).iat;
+      const issuedAt = typeof rawIssued === 'number' ? rawIssued : Number(rawIssued);
       return {
         sub: payload.sub,
         email,
-        issuedAt: typeof issuedAt === 'number' ? issuedAt : undefined,
+        issuedAt: Number.isFinite(issuedAt) ? issuedAt : undefined,
       };
     } catch (err) {
       if (err instanceof UnauthorizedException) throw err;
