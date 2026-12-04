@@ -958,7 +958,7 @@ function Fold({ title, detail, amount, open, onPress, children }) {
 }
 
 function earnedTotal(trips) {
-  const total = (trips || []).reduce((sum, booking) => sum + (hostEarnedDollars(booking) || 0), 0);
+  const total = (trips || []).reduce((sum, booking) => sum + countedHostDollars(booking), 0);
   return formatMoney(total) || '$0';
 }
 
@@ -987,11 +987,13 @@ function guestMonthCount(trips) {
 
 function monthCountLabel(trips) {
   const rows = trips || [];
-  const done = rows.filter((booking) => booking.status === 'completed');
-  const noShows = rows.filter(isClosedNoShow);
-  if (!done.length && !noShows.length) return `${rows.length} cancelled`;
-  const earned = earnedTotal([...done, ...noShows]);
-  return `${earned} · ${earningsCount(done.length, noShows.length)}`;
+  const counted = rows.filter(countsTowardHostEarnings);
+  if (!counted.length) {
+    const closed = rows.filter((booking) => ['cancelled', 'declined'].includes(String(booking.status || '').toLowerCase())).length;
+    return closed ? `${closed} cancelled` : '0 trips';
+  }
+  const noShows = counted.filter(isClosedNoShow).length;
+  return `${earnedTotal(counted)} · ${earningsCount(counted.length - noShows, noShows)}`;
 }
 
 function RideChip({ label, selected, onPress }) {
