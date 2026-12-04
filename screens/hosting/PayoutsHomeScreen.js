@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { HostingScroll } from '../../components/ui/HostingScroll';
@@ -31,20 +31,43 @@ export default function PayoutsHomeScreen({ navigation }) {
   const colors = useThemeColors();
   const night = colors.background === palette.nightRoad;
   const [data, setData] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [selectedKey, setSelectedKey] = useState(null);
 
   useFocusEffect(useCallback(() => {
     let cancelled = false;
     payoutsSummary().then((body) => {
-      if (!cancelled && body) setData(body);
-    }).catch(() => {});
+      if (cancelled) return;
+      if (body) {
+        setData(body);
+        setLoadError('');
+      }
+    }).catch((err) => {
+      if (!cancelled) setLoadError(err?.message || 'Could not load payouts.');
+    });
     return () => {
       cancelled = true;
     };
   }, []));
 
-  const summary = data || {};
+  if (!data) {
+    return (
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        <ScreenHeader
+          title="Payouts"
+          onBack={() => navigation.goBack()}
+        />
+        <View style={styles.loading}>
+          {loadError
+            ? <Text style={[type.body, { color: colors.textSecondary, textAlign: 'center' }]}>{loadError}</Text>
+            : <ActivityIndicator color={palette.teal} />}
+        </View>
+      </View>
+    );
+  }
+
+  const summary = data;
   const months = Array.isArray(summary.months) ? summary.months : [];
-  const [selectedKey, setSelectedKey] = useState(null);
   const selected = months.find((month) => month.key === (selectedKey || months.find((m) => m.current)?.key)) || months[months.length - 1];
   const max = Math.max(1, ...months.map((month) => Number(month.amount) || 0));
   const payouts = Array.isArray(summary.payouts) ? summary.payouts : [];
@@ -237,6 +260,7 @@ export default function PayoutsHomeScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.screen },
   scroll: { paddingHorizontal: spacing.screen, paddingBottom: 40, gap: 16 },
   hero: { borderRadius: radius.card, padding: 18, gap: 6 },
   heroKicker: { color: palette.yellow, fontFamily: fonts.bold, fontSize: 13 },

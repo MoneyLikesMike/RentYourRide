@@ -81,6 +81,90 @@ export function bookingIdFromTransfer(
   return fallback || null;
 }
 
+const BOOKING_ID_IN_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+/** After-trip transfers name the booking in the description, not always in metadata. */
+export function bookingIdFromDescription(description: string | null | undefined): string | null {
+  const match = String(description || '').match(BOOKING_ID_IN_TEXT);
+  return match ? match[0] : null;
+}
+
+export function transferLooksLikeAfterTrip(description: string | null | undefined): boolean {
+  return /after-trip/i.test(description || '');
+}
+
+export type PayoutCredit = {
+  bookingId: string | null;
+  cents: number;
+  kind: 'trip' | 'after' | 'other';
+};
+
+/** Group the money in one payout. A second transfer for the same booking is added, not dropped. */
+export function allocatePayoutCredits(rows: PayoutCredit[]): {
+  trips: { bookingId: string; tripCents: number; afterCents: number }[];
+  otherCents: number;
+} {
+  const trips = new Map<string, { bookingId: string; tripCents: number; afterCents: number }>();
+  let otherCents = 0;
+  for (const row of rows) {
+    if (!row.bookingId || row.kind === 'other') {
+      otherCents += row.cents;
+      continue;
+    }
+    const bucket = trips.get(row.bookingId) ?? { bookingId: row.bookingId, tripCents: 0, afterCents: 0 };
+    if (row.kind === 'after') bucket.afterCents += row.cents;
+    else bucket.tripCents += row.cents;
+    trips.set(row.bookingId, bucket);
+  }
+  return { trips: [...trips.values()], otherCents };
+}
+
+const BANK_ACRONYMS = new Set(['TD', 'RBC', 'BMO', 'CIBC', 'HSBC', 'ATB', 'NBC']);
+
+/** Stripe sends bank names in capitals. "STRIPE TEST BANK" → "Stripe Test Bank". */
+export function titleCaseBankName(name: string | null | undefined): string {
+  const raw = (name || '').trim();
+  if (!raw) return 'Bank';
+  return raw.split(/\s+/).map((word) => {
+    const letters = word.replace(/[^A-Za-z]/g, '');
+    if (letters && letters.length <= 5 && BANK_ACRONYMS.has(letters.toUpperCase())) {
+      return letters.toUpperCase();
+    }
+    return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+  }).join(' ');
+}
+
+/** First name on the guest's account. Snapshot text is only a fallback. */
+export function guestFirstName(
+  guest: { firstName?: string | null } | null | undefined,
+  snapshot: { guestName?: unknown; guestFirstName?: unknown } | null | undefined,
+): string {
+  const fromAccount = guest?.firstName?.trim().split(/\s+/)[0];
+  if (fromAccount) return fromAccount;
+  const snap = String(snapshot?.guestFirstName || snapshot?.guestName || '').trim().split(/\s+/)[0];
+  return snap || 'Guest';
+}
+
+/** Run async work with a fixed number of workers so Stripe calls overlap. */
+export async function mapWithCap<T, R>(
+  items: T[],
+  cap: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  if (!items.length) return [];
+  const out = new Array<R>(items.length);
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(Math.max(1, cap), items.length) }, async () => {
+    while (cursor < items.length) {
+      const index = cursor;
+      cursor += 1;
+      out[index] = await fn(items[index]);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
 /** Stripe refuses payouts.create while the account is on an automatic schedule. */
 export function canCreateManualPayout(interval: string | null | undefined): boolean {
   return interval === 'manual';

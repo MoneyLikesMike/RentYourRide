@@ -2,18 +2,25 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import Stripe from 'stripe';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { emailTypoUserMessage } from '../common/email-domain-typos';
 import { BookingEntity } from '../entities/booking.entity';
 import { ListingEntity } from '../entities/listing.entity';
 import { hostEarningsForPricing } from '../bookings/host-earnings';
 import {
+  allocatePayoutCredits,
+  bookingIdFromDescription,
   bookingIdFromTransfer,
   canCreateManualPayout,
   earningsByMonth,
+  guestFirstName,
   hostEarningFromBooking,
+  mapWithCap,
   payoutScheduleUpdate,
+  titleCaseBankName,
   transferIdFromPayment,
+  transferLooksLikeAfterTrip,
+  type PayoutCredit,
   type PayoutInterval,
 } from './payout-dashboard';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -22,9 +29,12 @@ import { customAccountCreateParams, externalAccount, payoutBusinessUrl, represen
 import { PayoutSetupDto } from './payout-setup.dto';
 import { requirementRows } from './payout-requirements';
 
+const WAITING_TRIP_TTL_MS = 3 * 60 * 1000;
+
 @Injectable()
 export class PayoutsService {
   private stripe: Stripe | null;
+  private readonly waitingTripCache = new Map<string, { at: number; count: number }>();
 
   constructor(
     private readonly config: ConfigService,
@@ -361,7 +371,7 @@ export class PayoutsService {
       currency: 'cad',
       payoutsEnabled: account?.payouts_enabled === true,
       schedule,
-      bank: bank?.last4 ? { name: bank.bank_name || 'Bank', last4: bank.last4 } : null,
+      bank: bank?.last4 ? { name: titleCaseBankName(bank.bank_name), last4: bank.last4 } : null,
       failed: failed
         ? {
             id: failed.id,
@@ -377,7 +387,7 @@ export class PayoutsService {
       payouts,
       setupRows: [
         { key: 'details', label: 'Your details', detail: 'Name, birthday, address', done: detailsDone },
-        { key: 'bank', label: 'Bank account', detail: bank?.last4 ? `${bank.bank_name || 'Bank'} · ending ${bank.last4}` : 'Where earnings are sent', done: !!bank?.last4 },
+        { key: 'bank', label: 'Bank account', detail: bank?.last4 ? `${titleCaseBankName(bank.bank_name)} · ending ${bank.last4}` : 'Where earnings are sent', done: !!bank?.last4 },
         { key: 'id', label: 'Photo of your ID', detail: 'Stripe needs it before sending money · 2 min', done: !idNeeded && account?.payouts_enabled === true },
       ],
       deadline: account?.requirements?.current_deadline ?? null,
@@ -442,19 +452,24 @@ export class PayoutsService {
       .listExternalAccounts(accountId, { object: 'bank_account', limit: 1 })
       .catch(() => null);
     const bank = banks?.data?.[0] as Stripe.BankAccount | undefined;
-    const trips = await this.tripsInPayout(accountId, payoutId);
-    const total = trips.reduce((sum, trip) => sum + trip.earned, 0);
+    const built = await this.tripsInPayout(accountId, payoutId);
+    const amountCents = payout.amount || 0;
+    const tripCents = built.trips.reduce((sum, trip) => sum + Math.round(trip.earned * 100), 0);
+    let otherCents = built.otherCents;
+    const gap = amountCents - tripCents - otherCents;
+    if (gap !== 0) otherCents += gap;
     return {
       id: payout.id,
-      amount: (payout.amount || 0) / 100,
+      amount: amountCents / 100,
       status: payout.status,
       failureMessage: payout.failure_message || null,
       created: new Date(payout.created * 1000).toISOString(),
       arrivalDate: payout.arrival_date ? new Date(payout.arrival_date * 1000).toISOString() : null,
-      bankName: bank?.bank_name || 'Bank',
+      bankName: titleCaseBankName(bank?.bank_name),
       bankLast4: bank?.last4 || null,
-      trips,
-      total: total || (payout.amount || 0) / 100,
+      trips: built.trips,
+      otherAdjustments: otherCents / 100,
+      total: amountCents / 100,
     };
   }
 
@@ -478,50 +493,78 @@ export class PayoutsService {
   }
 
   private async tripsInPayout(accountId: string, payoutId: string) {
-    if (!this.stripe) return [];
+    if (!this.stripe) return { trips: [], otherCents: 0 };
     const txns = await this.stripe.balanceTransactions
       .list({ payout: payoutId, limit: 100 }, { stripeAccount: accountId })
       .catch(() => null);
-    const trips: ReturnType<PayoutsService['tripBreakdown']>[] = [];
-    const seen = new Set<string>();
-    for (const txn of txns?.data ?? []) {
+    const payments = (txns?.data ?? []).filter((txn) => txn.type !== 'payout');
+    const credits = await mapWithCap(payments, 5, async (txn) => {
       const source = typeof txn.source === 'string' ? txn.source : txn.source?.id;
-      if (!source) continue;
-      const booking = await this.bookingForBalanceSource(accountId, source);
-      if (!booking || seen.has(booking.id)) continue;
-      seen.add(booking.id);
-      trips.push(this.tripBreakdown(booking));
+      if (!source) return { bookingId: null, cents: txn.net, kind: 'other' as const };
+      return this.creditForBalanceSource(accountId, source, txn.net);
+    });
+    const allocated = allocatePayoutCredits(credits);
+    const ids = allocated.trips.map((trip) => trip.bookingId);
+    const rows = ids.length
+      ? await this.bookings.find({ where: { id: In(ids) }, relations: ['guest'] })
+      : [];
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const trips: ReturnType<PayoutsService['tripBreakdown']>[] = [];
+    let otherCents = allocated.otherCents;
+    for (const part of allocated.trips) {
+      const booking = byId.get(part.bookingId);
+      if (!booking) {
+        otherCents += part.tripCents + part.afterCents;
+        continue;
+      }
+      trips.push(this.tripBreakdown(booking, part));
     }
-    return trips;
+    return { trips, otherCents };
   }
 
-  /** Trips whose earnings are still pending in the balance. */
+  /** Trips whose earnings are still pending in the balance. Cached for a few minutes. */
   private async waitingTripCount(accountId: string): Promise<number> {
+    const cached = this.waitingTripCache.get(accountId);
+    if (cached && Date.now() - cached.at < WAITING_TRIP_TTL_MS) return cached.count;
+    const count = await this.countWaitingTrips(accountId);
+    this.waitingTripCache.set(accountId, { at: Date.now(), count });
+    return count;
+  }
+
+  private async countWaitingTrips(accountId: string): Promise<number> {
     if (!this.stripe) return 0;
     const txns = await this.stripe.balanceTransactions
       .list({ limit: 100 }, { stripeAccount: accountId })
       .catch(() => null);
-    const ids = new Set<string>();
-    for (const txn of txns?.data ?? []) {
-      if (txn.status !== 'pending' || txn.amount <= 0) continue;
+    const pending = (txns?.data ?? [])
+      .filter((txn) => txn.status === 'pending' && txn.amount > 0)
+      .slice(0, 40);
+    const credits = await mapWithCap(pending, 5, async (txn) => {
       const source = typeof txn.source === 'string' ? txn.source : txn.source?.id;
-      if (!source || ids.size >= 40) continue;
-      const booking = await this.bookingForBalanceSource(accountId, source);
-      if (booking) ids.add(booking.id);
-    }
-    return ids.size;
+      if (!source) return { bookingId: null, cents: txn.net, kind: 'other' as const };
+      return this.creditForBalanceSource(accountId, source, txn.net);
+    });
+    return new Set(credits.map((credit) => credit.bookingId).filter((id): id is string => !!id)).size;
   }
 
-  private async bookingForBalanceSource(accountId: string, sourceId: string) {
+  private async creditForBalanceSource(
+    accountId: string,
+    sourceId: string,
+    cents: number,
+  ): Promise<PayoutCredit> {
     const transferId = sourceId.startsWith('tr_')
       ? sourceId
       : sourceId.startsWith('py_')
         ? await this.transferIdForDestinationPayment(accountId, sourceId)
         : null;
-    if (!transferId) return null;
-    const bookingId = await this.bookingIdForTransfer(transferId);
-    if (!bookingId) return null;
-    return this.bookings.findOne({ where: { id: bookingId } });
+    if (!transferId || !this.stripe) return { bookingId: null, cents, kind: 'other' };
+    const transfer = await this.stripe.transfers.retrieve(transferId).catch(() => null);
+    const after = transferLooksLikeAfterTrip(transfer?.description);
+    const bookingId = bookingIdFromTransfer(transfer, null)
+      || bookingIdFromDescription(transfer?.description)
+      || await this.bookingIdForTransferRecord(transferId, after);
+    if (!bookingId) return { bookingId: null, cents, kind: 'other' };
+    return { bookingId, cents, kind: after ? 'after' : 'trip' };
   }
 
   private async transferIdForDestinationPayment(accountId: string, paymentId: string): Promise<string | null> {
@@ -532,29 +575,41 @@ export class PayoutsService {
     return transferIdFromPayment(charge?.source_transfer);
   }
 
-  private async bookingIdForTransfer(transferId: string): Promise<string | null> {
-    if (!this.stripe) return null;
-    const transfer = await this.stripe.transfers.retrieve(transferId).catch(() => null);
-    const fallback = await this.bookings
+  /** Host transfer, or the after-trip transfer when the description has no booking id. */
+  private async bookingIdForTransferRecord(transferId: string, preferAfter: boolean): Promise<string | null> {
+    const rows = await this.bookings
       .createQueryBuilder('booking')
       .where(`booking.lifecycle->>'hostTransferId' = :transferId`, { transferId })
-      .getOne();
-    return bookingIdFromTransfer(transfer, fallback?.id ?? null);
+      .orWhere(`booking.lifecycle->'afterTripCharges'->>'transferId' = :transferId`, { transferId })
+      .getMany();
+    const after = rows.find((row) => {
+      const charges = (row.lifecycle as { afterTripCharges?: { transferId?: string } } | null)?.afterTripCharges;
+      return charges?.transferId === transferId;
+    });
+    const host = rows.find((row) => {
+      const life = row.lifecycle as { hostTransferId?: string } | null;
+      return life?.hostTransferId === transferId;
+    });
+    if (preferAfter && after) return after.id;
+    return host?.id ?? after?.id ?? null;
   }
 
-  private tripBreakdown(booking: BookingEntity) {
+  private tripBreakdown(
+    booking: BookingEntity,
+    part: { tripCents: number; afterCents: number },
+  ) {
     const earnings = hostEarningsForPricing(booking.pricing);
     const snapshot = booking.listingSnapshot || {};
-    const guest = String(snapshot.guestName || snapshot.guestFirstName || 'Guest');
     const title = String(snapshot.title || snapshot.vehicleTitle || 'Ride');
     const start = Number(booking.bookingDates?.start);
     const end = Number(booking.bookingDates?.end);
     const days = Math.max(1, Number((booking.pricing as { tripDays?: number } | null)?.tripDays) || 1);
     const daily = earnings.dailyRateTotalCents / 100 / days;
+    const earnedCents = part.tripCents + part.afterCents;
     return {
       id: booking.id,
       title,
-      guest,
+      guest: guestFirstName(booking.guest, snapshot),
       start,
       end,
       days,
@@ -562,7 +617,9 @@ export class PayoutsService {
       fee: earnings.serviceFeeCents / 100,
       extras: earnings.extrasTotalCents / 100,
       delivery: earnings.deliveryFeeCents / 100,
-      earned: earnings.hostNetCents / 100,
+      afterTrip: part.afterCents / 100,
+      breakdown: part.tripCents > 0 && part.tripCents === earnings.hostNetCents,
+      earned: earnedCents / 100,
     };
   }
 

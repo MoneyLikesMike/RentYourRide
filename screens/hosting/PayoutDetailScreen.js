@@ -76,10 +76,15 @@ export default function PayoutDetailScreen({ navigation, route }) {
               <Text style={[type.helper, { color: colors.textSecondary }]}>
                 {`${trip.guest} · ${dayLabel(trip.start)} – ${dayLabel(trip.end)}`}
               </Text>
-              <Line label={`${money(trip.daily)} × ${trip.days} day${trip.days === 1 ? '' : 's'}`} value={money(trip.daily * trip.days)} colors={colors} />
-              <Line label="Rent Your Ride fee · 25% of the daily rate" value={money(-trip.fee)} colors={colors} />
-              {trip.delivery > 0 ? <Line label="Delivery" value={money(trip.delivery)} colors={colors} /> : null}
-              {trip.extras > 0 ? <Line label="Extras" value={money(trip.extras)} colors={colors} /> : null}
+              {trip.breakdown !== false ? (
+                <>
+                  <Line label={`${money(trip.daily)} × ${trip.days} day${trip.days === 1 ? '' : 's'}`} value={money(trip.daily * trip.days)} colors={colors} />
+                  <Line label="Rent Your Ride fee · 25% of the daily rate" value={money(-trip.fee)} colors={colors} />
+                  {trip.delivery > 0 ? <Line label="Delivery" value={money(trip.delivery)} colors={colors} /> : null}
+                  {trip.extras > 0 ? <Line label="Extras" value={money(trip.extras)} colors={colors} /> : null}
+                </>
+              ) : null}
+              {trip.afterTrip ? <Line label="After-trip charges" value={money(trip.afterTrip)} colors={colors} /> : null}
               <Line label="You earned" value={money(trip.earned)} colors={colors} strong />
             </View>
           ))}
@@ -88,9 +93,14 @@ export default function PayoutDetailScreen({ navigation, route }) {
               Trip details appear here once the payout's transfers include a booking.
             </Text>
           ) : null}
+          {detail.otherAdjustments ? (
+            <View style={[styles.card, { backgroundColor: colors.surface }, night ? null : shadow.card]}>
+              <Line label="Other adjustments" value={money(detail.otherAdjustments)} colors={colors} strong />
+            </View>
+          ) : null}
           <View style={[styles.total, { backgroundColor: colors.tinted }]}>
             <Text style={[type.buttonSmall, { color: colors.text }]}>Payout total</Text>
-            <Text style={[type.buttonSmall, { color: colors.text }]}>{money(detail.total)}</Text>
+            <Text style={[type.buttonSmall, { color: colors.text }]}>{money(detail.amount)}</Text>
           </View>
           <Pressable
             accessibilityRole="button"
