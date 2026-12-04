@@ -83,6 +83,13 @@ export class UsersService {
     return u;
   }
 
+  async setGstLast3(userId: string, last3: string) {
+    const user = await this.requireById(userId);
+    user.gstLast3 = last3;
+    await this.repo.save(user);
+    return { gstLast3: last3 };
+  }
+
   async updateProfile(
     userId: string,
     patch: Partial<

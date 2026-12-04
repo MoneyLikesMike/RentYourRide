@@ -11,6 +11,7 @@ export default function ScreenHeader({
   icon = 'back',
   accessibilityLabel,
   title,
+  right,
 }) {
   const insets = useSafeAreaInsets();
   const colors = useThemeColors();
@@ -29,6 +30,7 @@ export default function ScreenHeader({
             {title}
           </Text>
         ) : null}
+        {right ? <View style={styles.right}>{right}</View> : null}
       </View>
     </View>
   );
@@ -42,6 +44,13 @@ const styles = StyleSheet.create({
     height: 44,
     justifyContent: 'center',
     alignItems: 'flex-start',
+  },
+  right: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
   },
   title: {
     position: 'absolute',

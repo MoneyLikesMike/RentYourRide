@@ -80,7 +80,10 @@ import GuestAfterTripChargesScreen from '../screens/GuestAfterTripChargesScreen'
 import RentalAgreementsScreen from '../screens/RentalAgreementsScreen';
 import CompletedRentalAgreementScreen from '../screens/CompletedRentalAgreementScreen';
 import RentalHistoryScreen from '../screens/RentalHistoryScreen';
-import PayoutsDashboardScreen from '../screens/PayoutsDashboardScreen';
+import PayoutsHomeScreen from '../screens/hosting/PayoutsHomeScreen';
+import PayoutDetailScreen from '../screens/hosting/PayoutDetailScreen';
+import PayoutSettingsScreen from '../screens/hosting/PayoutSettingsScreen';
+import PayoutTaxScreen from '../screens/hosting/PayoutTaxScreen';
 import PayoutEmptyStateScreen from '../screens/PayoutEmptyStateScreen';
 import GetPaidStack from './GetPaidStack';
 import HostPayoutBankScreen from '../screens/hosting/HostPayoutBankScreen';
@@ -152,7 +155,10 @@ function ProfileStack() {
       <ProfileStackNav.Screen name="FavouritesScreen" component={FavouritesScreen} />
       <ProfileStackNav.Screen name="ListingsScreen" component={ListingsScreen} />
       <ProfileStackNav.Screen name="YourRidesScreen" component={YourRidesScreen} />
-      <ProfileStackNav.Screen name="PayoutsDashboardScreen" component={PayoutsDashboardScreen} />
+      <ProfileStackNav.Screen name="PayoutsDashboardScreen" component={PayoutsHomeScreen} />
+      <ProfileStackNav.Screen name="PayoutDetailScreen" component={PayoutDetailScreen} />
+      <ProfileStackNav.Screen name="PayoutSettingsScreen" component={PayoutSettingsScreen} />
+      <ProfileStackNav.Screen name="PayoutTaxScreen" component={PayoutTaxScreen} />
       <ProfileStackNav.Screen name="GetPaidLandingScreen" component={HostPayoutStartScreen} />
       <ProfileStackNav.Screen name="HostPayoutDetailsScreen" component={HostPayoutDetailsScreen} />
       <ProfileStackNav.Screen name="HostPayoutBankScreen" component={HostPayoutBankScreen} />
@@ -225,7 +231,12 @@ function RentalManagerStack() {
       <RentalManagerStackNav.Screen name="RentalAgreementsScreen" component={RentalAgreementsScreen} />
       <RentalManagerStackNav.Screen name="CompletedRentalAgreementScreen" component={CompletedRentalAgreementScreen} />
       <RentalManagerStackNav.Screen name="RentalHistoryScreen" component={RentalHistoryScreen} />
-      <RentalManagerStackNav.Screen name="PayoutsDashboardScreen" component={PayoutsDashboardScreen} />
+      <RentalManagerStackNav.Screen name="PayoutsDashboardScreen" component={PayoutsHomeScreen} />
+      <RentalManagerStackNav.Screen name="PayoutDetailScreen" component={PayoutDetailScreen} />
+      <RentalManagerStackNav.Screen name="PayoutSettingsScreen" component={PayoutSettingsScreen} />
+      <RentalManagerStackNav.Screen name="PayoutTaxScreen" component={PayoutTaxScreen} />
+      <RentalManagerStackNav.Screen name="HostPayoutBankScreen" component={HostPayoutBankScreen} />
+      <RentalManagerStackNav.Screen name="HostPayoutMoreScreen" component={HostPayoutMoreScreen} />
       {SharedBrowseScreens({ Stack: RentalManagerStackNav, includeChatThread: true })}
     </RentalManagerStackNav.Navigator>
   );

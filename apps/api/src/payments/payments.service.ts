@@ -741,6 +741,7 @@ export class PaymentsService {
     connectAccountId: string;
     sourceChargeId: string;
     description?: string;
+    bookingId?: string;
   }): Promise<Stripe.Transfer | null> {
     if (!this.stripe) return null;
     const amountCents = Math.round(Number(opts.amountCents));
@@ -756,6 +757,7 @@ export class PaymentsService {
       destination: opts.connectAccountId.trim(),
       source_transaction: opts.sourceChargeId.trim(),
       description: opts.description,
+      metadata: opts.bookingId ? { bookingId: opts.bookingId } : undefined,
     });
   }
 

@@ -28,6 +28,10 @@ export class UserEntity {
   @Column({ name: 'password_changed_at', type: 'timestamptz', nullable: true })
   passwordChangedAt: Date | null;
 
+  /** Last 3 digits of an optional GST/HST number. The full number is not stored. */
+  @Column({ name: 'gst_last3', type: 'varchar', length: 3, nullable: true })
+  gstLast3: string | null;
+
   /** Licence expiry from Didit when provided (YYYY-MM or full date). */
   @Column({ name: 'license_expires_at', type: 'varchar', length: 32, nullable: true })
   licenseExpiresAt: string | null;

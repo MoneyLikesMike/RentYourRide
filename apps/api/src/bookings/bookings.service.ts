@@ -1316,6 +1316,7 @@ export class BookingsService {
           connectAccountId: connectId,
           sourceChargeId: chargeId,
           description: `RentYourRide host payout · booking ${b.id}`,
+          bookingId: b.id,
         });
         transferId = transfer?.id ?? null;
       } catch (err) {
@@ -2132,6 +2133,7 @@ export class BookingsService {
           connectAccountId: host.stripeConnectAccountId,
           sourceChargeId: chargeId,
           description: `After-trip charges · booking ${booking.id}`,
+          bookingId: booking.id,
         });
         transferId = transfer?.id ?? null;
       } catch (err) {

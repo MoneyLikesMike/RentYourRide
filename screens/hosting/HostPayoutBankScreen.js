@@ -6,13 +6,14 @@ import { HostingScroll } from '../../components/ui/HostingScroll';
 import TermsCheckbox from '../../components/ui/TermsCheckbox';
 import TextField from '../../components/ui/TextField';
 import { fonts, palette, useThemeColors } from '../../constants/theme';
-import { submitPayoutDetails } from '../../services/payoutsApi';
+import { replacePayoutBank, submitPayoutDetails } from '../../services/payoutsApi';
 import { ChequeDiagram, LockIcon, PayoutHeader, SecuredByStripe } from './payoutFields';
 
 export default function HostPayoutBankScreen({ navigation, route }) {
   const colors = useThemeColors();
   const draft = route.params?.draft || {};
   const inListing = route.params?.inListing === true;
+  const changeBank = route.params?.changeBank === true;
   const [transitNumber, setTransit] = useState('');
   const [institutionNumber, setInstitution] = useState('');
   const [accountNumber, setAccount] = useState('');
@@ -21,12 +22,17 @@ export default function HostPayoutBankScreen({ navigation, route }) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const matches = accountNumber.length >= 7 && accountNumber === confirm;
-  const ready = /^\d{5}$/.test(transitNumber) && /^\d{3}$/.test(institutionNumber) && matches && agreed;
+  const ready = /^\d{5}$/.test(transitNumber) && /^\d{3}$/.test(institutionNumber) && matches && (changeBank || agreed);
 
   const save = async () => {
     setSaving(true);
     setError('');
     try {
+      if (changeBank) {
+        await replacePayoutBank({ transitNumber, institutionNumber, accountNumber });
+        navigation.navigate('PayoutsDashboardScreen');
+        return;
+      }
       const result = await submitPayoutDetails({
         ...draft,
         currency: 'CAD',

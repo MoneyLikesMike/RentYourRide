@@ -4,7 +4,10 @@ import { InjectRepository } from '@nestjs/typeorm';
 import Stripe from 'stripe';
 import { Repository } from 'typeorm';
 import { emailTypoUserMessage } from '../common/email-domain-typos';
+import { BookingEntity } from '../entities/booking.entity';
 import { ListingEntity } from '../entities/listing.entity';
+import { hostEarningsForPricing } from '../bookings/host-earnings';
+import { earningsByMonth, hostEarningFromBooking, payoutScheduleUpdate, type PayoutInterval } from './payout-dashboard';
 import { NotificationsService } from '../notifications/notifications.service';
 import { UsersService } from '../users/users.service';
 import { customAccountCreateParams, externalAccount, payoutBusinessUrl, representativeParams, PRODUCT_DESCRIPTION, RENTAL_MCC } from './custom-account';
@@ -20,6 +23,8 @@ export class PayoutsService {
     private readonly users: UsersService,
     @InjectRepository(ListingEntity)
     private readonly listings: Repository<ListingEntity>,
+    @InjectRepository(BookingEntity)
+    private readonly bookings: Repository<BookingEntity>,
     private readonly notifications: NotificationsService,
   ) {
     const key = this.config.get<string>('STRIPE_SECRET_KEY');
@@ -128,6 +133,7 @@ export class PayoutsService {
     }
 
     const acct = await this.stripe.accounts.retrieve(accountId);
+    await this.replayReturnedPayout(accountId);
     return {
       url: null,
       express: false,
@@ -285,41 +291,243 @@ export class PayoutsService {
   }
 
   async summary(userId: string) {
-    await this.users.requireById(userId);
-    if (!this.stripe) {
-      return { pendingAmount: 0, currency: 'cad', payouts: [] };
-    }
     const user = await this.users.requireById(userId);
-    if (!user.stripeConnectAccountId) {
-      return { pendingAmount: 0, currency: 'cad', payouts: [] };
-    }
+    const months = await this.earningsMonths(userId);
+    const empty = {
+      pendingAmount: 0,
+      availableAmount: 0,
+      currency: 'cad',
+      payoutsEnabled: false,
+      schedule: 'daily' as PayoutInterval,
+      bank: null as { name: string; last4: string } | null,
+      failed: null as { id: string; amount: number; message: string; last4: string | null } | null,
+      paidThisYear: 0,
+      paidTripsThisYear: 0,
+      months,
+      payouts: [] as Record<string, unknown>[],
+      setupRows: [] as { key: string; label: string; detail: string; done: boolean }[],
+      deadline: null as number | null,
+      gstLast3: user.gstLast3,
+    };
+    if (!this.stripe || !user.stripeConnectAccountId) return empty;
     const accountId = user.stripeConnectAccountId;
-    const [balance, payoutList, banks] = await Promise.all([
+    const [balance, payoutList, banks, account] = await Promise.all([
       this.stripe.balance.retrieve({ stripeAccount: accountId }),
       this.stripe.payouts.list({ limit: 20 }, { stripeAccount: accountId }).catch(() => null),
-      this.stripe.accounts
-        .listExternalAccounts(accountId, { object: 'bank_account', limit: 1 })
-        .catch(() => null),
+      this.stripe.accounts.listExternalAccounts(accountId, { object: 'bank_account', limit: 1 }).catch(() => null),
+      this.stripe.accounts.retrieve(accountId).catch(() => null),
     ]);
-    const pending =
-      balance.pending?.find((b) => b.currency === 'cad')?.amount
-      ?? balance.pending?.[0]?.amount
-      ?? 0;
-    const bankLast4 = (banks?.data?.[0] as Stripe.BankAccount | undefined)?.last4 ?? null;
+    const cad = (rows?: Stripe.Balance.Available[]) =>
+      rows?.find((b) => b.currency === 'cad')?.amount ?? rows?.[0]?.amount ?? 0;
+    const bank = banks?.data?.[0] as Stripe.BankAccount | undefined;
+    const schedule = account?.settings?.payouts?.schedule?.interval === 'weekly' ? 'weekly' : 'daily';
+    const year = new Date().getFullYear();
     const payouts = (payoutList?.data ?? []).map((payout) => ({
       id: payout.id,
       date: new Date(payout.created * 1000).toISOString(),
+      arrivalDate: payout.arrival_date ? new Date(payout.arrival_date * 1000).toISOString() : null,
       amount: (payout.amount || 0) / 100,
       currency: (payout.currency || 'cad').toLowerCase(),
-      bankLast4: bankLast4,
+      bankLast4: bank?.last4 ?? null,
       status: payout.status || 'pending',
+      failureMessage: payout.failure_message || null,
     }));
+    const failed = payouts.find((payout) => payout.status === 'failed') ?? null;
+    const paidThisYear = payouts
+      .filter((payout) => payout.status === 'paid' && new Date(payout.date).getFullYear() === year)
+      .reduce((sum, payout) => sum + payout.amount, 0);
+    const due = [
+      ...(account?.requirements?.currently_due ?? []),
+      ...(account?.requirements?.past_due ?? []),
+    ];
+    const idNeeded = due.some((field) => /verification\.document|proof_of_liveness/.test(field));
+    const detailsDone = account?.details_submitted === true || !!user.firstName;
     return {
-      pendingAmount: pending / 100,
-      currency: (balance.pending?.find((b) => b.currency === 'cad')?.currency
-        || balance.pending?.[0]?.currency
-        || 'cad').toLowerCase(),
+      ...empty,
+      pendingAmount: cad(balance.pending) / 100,
+      availableAmount: cad(balance.available) / 100,
+      currency: 'cad',
+      payoutsEnabled: account?.payouts_enabled === true,
+      schedule,
+      bank: bank?.last4 ? { name: bank.bank_name || 'Bank', last4: bank.last4 } : null,
+      failed: failed
+        ? {
+            id: failed.id,
+            amount: failed.amount,
+            message: failed.failureMessage || 'Your bank sent this payout back.',
+            last4: bank?.last4 ?? null,
+          }
+        : null,
+      paidThisYear,
+      paidTripsThisYear: months.reduce((sum, month) => sum + month.trips, 0),
       payouts,
+      setupRows: [
+        { key: 'details', label: 'Your details', detail: 'Name, birthday, address', done: detailsDone },
+        { key: 'bank', label: 'Bank account', detail: bank?.last4 ? `${bank.bank_name || 'Bank'} · ending ${bank.last4}` : 'Where earnings are sent', done: !!bank?.last4 },
+        { key: 'id', label: 'Photo of your ID', detail: 'Stripe needs it before sending money · 2 min', done: !idNeeded && account?.payouts_enabled === true },
+      ],
+      deadline: account?.requirements?.current_deadline ?? null,
     };
+  }
+
+  async setSchedule(userId: string, interval: PayoutInterval) {
+    const user = await this.users.requireById(userId);
+    if (!this.stripe || !user.stripeConnectAccountId) {
+      throw new BadRequestException('Set up payouts first.');
+    }
+    await this.stripe.accounts.update(user.stripeConnectAccountId, {
+      settings: { payouts: { schedule: payoutScheduleUpdate(interval) } },
+    });
+    return { schedule: interval };
+  }
+
+  async replaceBank(
+    userId: string,
+    body: { transitNumber?: string; institutionNumber?: string; accountNumber?: string },
+  ) {
+    const user = await this.users.requireById(userId);
+    if (!this.stripe || !user.stripeConnectAccountId) {
+      throw new BadRequestException('Set up payouts first.');
+    }
+    const transit = (body.transitNumber || '').replace(/\D/g, '');
+    const institution = (body.institutionNumber || '').replace(/\D/g, '');
+    const account = (body.accountNumber || '').replace(/\D/g, '');
+    if (transit.length !== 5 || institution.length !== 3 || account.length < 7) {
+      throw new BadRequestException('Check the transit, institution, and account numbers.');
+    }
+    await this.stripe.accounts.createExternalAccount(user.stripeConnectAccountId, {
+      external_account: {
+        object: 'bank_account',
+        country: 'CA',
+        currency: 'cad',
+        routing_number: `${transit}${institution}`,
+        account_number: account,
+        account_holder_name: `${user.firstName || ''} ${user.lastName || ''}`.trim() || undefined,
+        account_holder_type: 'individual',
+      },
+      default_for_currency: true,
+    });
+    const resent = await this.replayReturnedPayout(user.stripeConnectAccountId);
+    return { ok: true, last4: account.slice(-4), resent };
+  }
+
+  async saveGst(userId: string, gst: string) {
+    const digits = (gst || '').replace(/\D/g, '');
+    if (digits.length < 9) throw new BadRequestException('Enter the full GST/HST number.');
+    return this.users.setGstLast3(userId, digits.slice(-3));
+  }
+
+  async payoutDetail(userId: string, payoutId: string) {
+    const user = await this.users.requireById(userId);
+    if (!this.stripe || !user.stripeConnectAccountId) {
+      throw new BadRequestException('Set up payouts first.');
+    }
+    const accountId = user.stripeConnectAccountId;
+    const payout = await this.stripe.payouts.retrieve(payoutId, { stripeAccount: accountId });
+    const banks = await this.stripe.accounts
+      .listExternalAccounts(accountId, { object: 'bank_account', limit: 1 })
+      .catch(() => null);
+    const bank = banks?.data?.[0] as Stripe.BankAccount | undefined;
+    const trips = await this.tripsInPayout(accountId, payoutId);
+    const total = trips.reduce((sum, trip) => sum + trip.earned, 0);
+    return {
+      id: payout.id,
+      amount: (payout.amount || 0) / 100,
+      status: payout.status,
+      failureMessage: payout.failure_message || null,
+      created: new Date(payout.created * 1000).toISOString(),
+      arrivalDate: payout.arrival_date ? new Date(payout.arrival_date * 1000).toISOString() : null,
+      bankName: bank?.bank_name || 'Bank',
+      bankLast4: bank?.last4 || null,
+      trips,
+      total: total || (payout.amount || 0) / 100,
+    };
+  }
+
+  private async earningsMonths(userId: string) {
+    const rows = await this.bookings.find({
+      where: { hostUserId: userId, status: 'completed' },
+    });
+    const dated = rows
+      .map((row) => hostEarningFromBooking({
+        bookingDates: row.bookingDates as { end?: number },
+        pricing: row.pricing,
+      }))
+      .filter((row): row is NonNullable<typeof row> => !!row);
+    return earningsByMonth(dated).map((month) => ({
+      key: month.key,
+      label: month.label,
+      amount: month.amountCents / 100,
+      trips: month.trips,
+      current: month.current,
+    }));
+  }
+
+  private async tripsInPayout(accountId: string, payoutId: string) {
+    if (!this.stripe) return [];
+    const txns = await this.stripe.balanceTransactions
+      .list({ payout: payoutId, limit: 100 }, { stripeAccount: accountId })
+      .catch(() => null);
+    const transferIds = (txns?.data ?? [])
+      .map((txn) => (typeof txn.source === 'string' ? txn.source : txn.source?.id))
+      .filter((id): id is string => !!id && id.startsWith('tr_'));
+    const trips: ReturnType<PayoutsService['tripBreakdown']>[] = [];
+    for (const transferId of transferIds) {
+      const transfer = await this.stripe.transfers.retrieve(transferId).catch(() => null);
+      const bookingId = transfer?.metadata?.bookingId;
+      const booking = bookingId
+        ? await this.bookings.findOne({ where: { id: bookingId } })
+        : await this.bookings
+            .createQueryBuilder('booking')
+            .where(`booking.lifecycle->>'hostTransferId' = :transferId`, { transferId })
+            .getOne();
+      if (!booking) continue;
+      trips.push(this.tripBreakdown(booking));
+    }
+    return trips;
+  }
+
+  private tripBreakdown(booking: BookingEntity) {
+    const earnings = hostEarningsForPricing(booking.pricing);
+    const snapshot = booking.listingSnapshot || {};
+    const guest = String(snapshot.guestName || snapshot.guestFirstName || 'Guest');
+    const title = String(snapshot.title || snapshot.vehicleTitle || 'Ride');
+    const start = Number(booking.bookingDates?.start);
+    const end = Number(booking.bookingDates?.end);
+    const days = Math.max(1, Number((booking.pricing as { tripDays?: number } | null)?.tripDays) || 1);
+    const daily = earnings.dailyRateTotalCents / 100 / days;
+    return {
+      id: booking.id,
+      title,
+      guest,
+      start,
+      end,
+      days,
+      daily,
+      fee: earnings.serviceFeeCents / 100,
+      extras: earnings.extrasTotalCents / 100,
+      delivery: earnings.deliveryFeeCents / 100,
+      earned: earnings.hostNetCents / 100,
+    };
+  }
+
+  /** After a new bank account is saved, send the waiting balance again. */
+  private async replayReturnedPayout(accountId: string): Promise<boolean> {
+    if (!this.stripe) return false;
+    const failed = await this.stripe.payouts
+      .list({ limit: 5, status: 'failed' }, { stripeAccount: accountId })
+      .catch(() => null);
+    if (!failed?.data?.length) return false;
+    const balance = await this.stripe.balance.retrieve({ stripeAccount: accountId });
+    const available =
+      balance.available.find((row) => row.currency === 'cad')?.amount
+      ?? balance.available[0]?.amount
+      ?? 0;
+    if (available < 100) return false;
+    await this.stripe.payouts.create(
+      { amount: available, currency: 'cad' },
+      { stripeAccount: accountId },
+    );
+    return true;
   }
 }

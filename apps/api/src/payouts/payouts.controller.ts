@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Post, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, Post, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import type { Request } from 'express';
@@ -64,5 +64,29 @@ export class PayoutsController {
   @Get('summary')
   async summary(@ReqUser() user: UserEntity) {
     return this.payouts.summary(user.id);
+  }
+
+  @Get('item/:payoutId')
+  async detail(@ReqUser() user: UserEntity, @Param('payoutId') payoutId: string) {
+    return this.payouts.payoutDetail(user.id, payoutId);
+  }
+
+  @Post('schedule')
+  async schedule(@ReqUser() user: UserEntity, @Body() body: { interval?: 'daily' | 'weekly' }) {
+    const interval = body?.interval === 'weekly' ? 'weekly' : 'daily';
+    return this.payouts.setSchedule(user.id, interval);
+  }
+
+  @Post('bank')
+  async bank(
+    @ReqUser() user: UserEntity,
+    @Body() body: { transitNumber?: string; institutionNumber?: string; accountNumber?: string },
+  ) {
+    return this.payouts.replaceBank(user.id, body);
+  }
+
+  @Post('gst')
+  async gst(@ReqUser() user: UserEntity, @Body() body: { gst?: string }) {
+    return this.payouts.saveGst(user.id, body?.gst || '');
   }
 }
