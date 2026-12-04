@@ -11,7 +11,7 @@ const PENDING_STATUSES = new Set([
   'draft',
 ]);
 
-const DURING_TRIP_STATUSES = new Set([
+export const DURING_TRIP_STATUSES = new Set([
   'active',
   'checkout_pending',
   'extended',
@@ -20,6 +20,23 @@ const DURING_TRIP_STATUSES = new Set([
 ]);
 
 export type CancelOutcomeKind = 'free' | 'late' | 'during_trip' | 'host_full';
+
+/** Credit comes back for free / late / host / pending cancels — not during the trip or a no-show. */
+export function shouldRefundTravelCredit(
+  kind: CancelOutcomeKind | 'no_show' | null | undefined,
+): boolean {
+  if (!kind || kind === 'during_trip' || kind === 'no_show') return false;
+  return kind === 'free' || kind === 'late' || kind === 'host_full';
+}
+
+/** Host may not cancel after the trip is underway or after their payout transfer. */
+export function hostCannotCancelTrip(
+  status: string,
+  hostTransferId?: string | null,
+): boolean {
+  if (hostTransferId && String(hostTransferId).trim()) return true;
+  return DURING_TRIP_STATUSES.has(status);
+}
 
 export type CancelRefundPreview = {
   kind: CancelOutcomeKind;
@@ -116,7 +133,7 @@ export function previewCancelRefund(opts: {
       keptBaseCents: 0,
       feeCents: 0,
       deliveryCents: 0,
-      creditRefundDollars,
+      creditRefundDollars: 0,
       days: 0,
     };
   }

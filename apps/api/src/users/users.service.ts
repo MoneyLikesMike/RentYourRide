@@ -382,7 +382,16 @@ export class UsersService {
     });
   }
 
-  async refundTravelCreditForCancelledBooking(booking: BookingEntity): Promise<void> {
+  /**
+   * Return travel credit used on a cancelled booking.
+   * Skips during-trip cancels and no-shows (trip was used / kept).
+   */
+  async refundTravelCreditForCancelledBooking(
+    booking: BookingEntity,
+    opts?: { outcome?: 'free' | 'late' | 'host_full' | 'during_trip' | 'no_show' | string },
+  ): Promise<void> {
+    const outcome = opts?.outcome;
+    if (outcome === 'during_trip' || outcome === 'no_show') return;
     const pricing = (booking.pricing || {}) as Record<string, unknown>;
     const applied = Number(pricing.travelCreditApplied ?? 0);
     if (!Number.isFinite(applied) || applied <= 0) return;

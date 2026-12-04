@@ -329,11 +329,34 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
               }
             }} />
           ) : null}
-          {pending || tripStarted(booking.status) || overdue ? null : (
-            <Pressable onPress={() => navigation.navigate('CancelTripScreen', { bookingId: booking.id })}>
-              <Text style={[styles.cancel, { color: colors.error }]}>Cancel this booking</Text>
-            </Pressable>
-          )}
+          {(() => {
+            const hostBlocked =
+              tripStarted(booking.status) || Boolean(booking.hostTransferId);
+            if (pending || overdue) return null;
+            if (hostBlocked) {
+              return (
+                <Pressable
+                  onPress={() =>
+                    navigation.navigate('MessageUsScreen', {
+                      bookingId: booking.id,
+                      booking,
+                      prefilledTopic: 'A trip',
+                      prefilledMessage: `Need to end this trip early (${displayTitle(booking)}).`,
+                    })
+                  }
+                >
+                  <Text style={[styles.cancel, { color: colors.textSecondary }]}>
+                    Need to end this trip early? Message us
+                  </Text>
+                </Pressable>
+              );
+            }
+            return (
+              <Pressable onPress={() => navigation.navigate('CancelTripScreen', { bookingId: booking.id })}>
+                <Text style={[styles.cancel, { color: colors.error }]}>Cancel this booking</Text>
+              </Pressable>
+            );
+          })()}
         </View>
       </ScrollView>
     </View>

@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { previewCancelRefund } from './cancellation-policy';
+import {
+  hostCannotCancelTrip,
+  previewCancelRefund,
+  shouldRefundTravelCredit,
+} from './cancellation-policy';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -162,7 +166,7 @@ describe('previewCancelRefund', () => {
     assert.equal(p.refundCents, 11000);
   });
 
-  it('during the trip: no refund', () => {
+  it('during the trip: no refund and no credit return', () => {
     const start = Date.UTC(2026, 5, 10, 12);
     const p = previewCancelRefund({
       status: 'active',
@@ -170,12 +174,33 @@ describe('previewCancelRefund', () => {
       nowMs: start + DAY,
       startMs: start,
       createdAtMs: start - 7 * DAY,
-      pricing: pricing3day,
+      pricing: { ...pricing3day, travelCreditApplied: 20 },
       chargedCents: 33000,
     });
     assert.equal(p.kind, 'during_trip');
     assert.equal(p.refundCents, 0);
     assert.equal(p.keptGuestCents, 33000);
+    assert.equal(p.creditRefundDollars, 0);
+    assert.equal(shouldRefundTravelCredit(p.kind), false);
+  });
+
+  it('refunds travel credit for free / late / host, not no-show', () => {
+    assert.equal(shouldRefundTravelCredit('free'), true);
+    assert.equal(shouldRefundTravelCredit('late'), true);
+    assert.equal(shouldRefundTravelCredit('host_full'), true);
+    assert.equal(shouldRefundTravelCredit('during_trip'), false);
+    assert.equal(shouldRefundTravelCredit('no_show'), false);
+  });
+
+  it('blocks host cancel once the trip has started or transferred', () => {
+    assert.equal(hostCannotCancelTrip('confirmed'), false);
+    assert.equal(hostCannotCancelTrip('checkin_pending'), false);
+    assert.equal(hostCannotCancelTrip('active'), true);
+    assert.equal(hostCannotCancelTrip('checkout_pending'), true);
+    assert.equal(hostCannotCancelTrip('extended'), true);
+    assert.equal(hostCannotCancelTrip('extension_pending'), true);
+    assert.equal(hostCannotCancelTrip('extension_declined'), true);
+    assert.equal(hostCannotCancelTrip('confirmed', 'tr_123'), true);
   });
 
   it('never keeps more than was charged', () => {

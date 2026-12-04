@@ -78,7 +78,12 @@ import {
   lateCancellationKeep,
   planExtensionHostPayout,
 } from './host-earnings';
-import { previewCancelRefund, type CancelRefundPreview } from './cancellation-policy';
+import {
+  hostCannotCancelTrip,
+  previewCancelRefund,
+  shouldRefundTravelCredit,
+  type CancelRefundPreview,
+} from './cancellation-policy';
 import { UsersService } from '../users/users.service';
 import { maxTravelCreditFromPlatformFee } from '../users/referral-credits';
 
@@ -846,6 +851,15 @@ export class BookingsService {
     }
     const previousStatus = b.status;
     const cancelledBy = b.guestUserId === userId ? 'guest' : 'host';
+    const existingLife = (b.lifecycle ?? {}) as { hostTransferId?: string };
+    if (
+      cancelledBy === 'host' &&
+      hostCannotCancelTrip(b.status, existingLife.hostTransferId)
+    ) {
+      throw new BadRequestException(
+        'This trip has already started. Message us if you need to end it early.',
+      );
+    }
     const preview = await this.buildCancelPreview(b, cancelledBy);
     const settled = await this.settleCancelPayment(b, preview, cancelledBy);
     const now = Date.now();
@@ -882,7 +896,11 @@ export class BookingsService {
     b.status = 'cancelled';
     b.lifecycle = life;
     await this.bookingsRepo.save(b);
-    await this.usersService.refundTravelCreditForCancelledBooking(b);
+    if (shouldRefundTravelCredit(preview.kind)) {
+      await this.usersService.refundTravelCreditForCancelledBooking(b, {
+        outcome: preview.kind,
+      });
+    }
 
     if (preview.kind === 'late' && preview.hostCents > 0) {
       try {
