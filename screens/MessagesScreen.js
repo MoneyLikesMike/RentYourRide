@@ -23,7 +23,10 @@ import {
   useThemeColors,
 } from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
+import { useListings } from '../context/ListingsContext';
 import { useMessaging } from '../context/MessagingContext';
+import Button from '../components/ui/Button';
+import StateArt from '../components/states/StateArt';
 import * as messagingApi from '../services/messagingApi';
 import { resolveMediaUrl } from '../utils/mediaUrl';
 
@@ -207,10 +210,9 @@ export default function MessagesScreen({ navigation }) {
   const [archivedCount, setArchivedCount] = useState(0);
   const [filter, setFilter] = useState(inboxFilter || 'all');
 
-  const showHostTools = useMemo(
-    () => conversations.some((c) => c.role === 'host'),
-    [conversations],
-  );
+  const { getMyListings } = useListings();
+  const showHostTools = getMyListings().length > 0;
+  const filters = FILTERS.filter((item) => item.key !== 'hosting' || showHostTools);
 
   const unreadInList = useMemo(
     () => conversations.reduce((n, c) => n + (c.unreadCount || 0), 0),
@@ -304,7 +306,7 @@ export default function MessagesScreen({ navigation }) {
           </Text>
         </Pressable>
         <View style={styles.chipRow}>
-          {FILTERS.map((f) => {
+          {filters.map((f) => {
             const active = filter === f.key;
             const label =
               f.key === 'unread' && unreadInList > 0 ? `${f.label} · ${unreadInList}` : f.label;
@@ -333,11 +335,11 @@ export default function MessagesScreen({ navigation }) {
         </View>
       </View>
     ),
-    [colors, showHostTools, navigation, filter, unreadInList, onFilter],
+    [colors, showHostTools, navigation, filter, unreadInList, onFilter, filters],
   );
 
   const ListFooter = useMemo(
-    () => (
+    () => archivedCount > 0 ? (
       <TouchableOpacity
         style={[styles.archivedCard, { backgroundColor: colors.tinted }]}
         onPress={() => navigation.navigate('MessagesArchivedScreen')}
@@ -356,7 +358,7 @@ export default function MessagesScreen({ navigation }) {
         </View>
         <Ionicons name="chevron-forward" size={20} color={colors.textTertiary} />
       </TouchableOpacity>
-    ),
+    ) : null,
     [colors, archivedCount, navigation],
   );
 
@@ -389,10 +391,12 @@ export default function MessagesScreen({ navigation }) {
           contentContainerStyle={{ paddingBottom: 24 + insets.bottom }}
           ListEmptyComponent={
             <View style={styles.emptyWrap}>
+              <StateArt name="chatbubbles-outline" />
               <Text style={[styles.emptyHeader, { color: colors.text }]}>No messages yet</Text>
               <Text style={[styles.emptyParagraph, { color: colors.textSecondary }]}>
-                Book a trip or accept a request — messages will show up here.
+                When you book a ride, the conversation with your host lives here.
               </Text>
+              <Button label="Find a ride" onPress={() => navigation.getParent()?.navigate('HomeTab')} />
             </View>
           }
           refreshControl={

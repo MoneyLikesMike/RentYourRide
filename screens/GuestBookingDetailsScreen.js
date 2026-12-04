@@ -85,7 +85,7 @@ export default function GuestBookingDetailsScreen({ navigation, route }) {
     );
   }
 
-  if (booking.status === 'confirmed' || booking.status === 'checkin_pending') {
+  if (['pending_host', 'awaiting_verification', 'confirmed', 'checkin_pending'].includes(booking.status)) {
     return <UpcomingTrip booking={booking} navigation={navigation} />;
   }
 

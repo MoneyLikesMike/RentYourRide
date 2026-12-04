@@ -61,6 +61,18 @@ function range(booking) {
   return `${MONTHS[start.m - 1]} ${start.d} – ${MONTHS[end.m - 1]} ${end.d}`;
 }
 
+function mergedReading(guest, host) {
+  const primary = guest && typeof guest === 'object' ? guest : {};
+  const fallback = host && typeof host === 'object' ? host : {};
+  return {
+    ...fallback,
+    ...primary,
+    at: primary.at || fallback.at,
+    odometerKm: primary.odometerKm ?? fallback.odometerKm,
+    fuel: primary.fuel || fallback.fuel,
+  };
+}
+
 function lateLine(actual, due, chargedLate) {
   if (!actual || !due) return '';
   const late = actual - due;
@@ -92,8 +104,8 @@ export default function PastTrip({ booking, navigation, part }) {
   const zone = rideTimeZone(booking.bookingDates, booking.listingSnapshot);
   const host = personName(booking, 'host');
   const cover = tripPhoto(booking);
-  const startRead = booking.guestCheckInReadings || booking.hostCheckInReadings || {};
-  const endRead = booking.guestReturnReadings || booking.hostReturnReadings || {};
+  const startRead = mergedReading(booking.guestCheckInReadings, booking.hostCheckInReadings);
+  const endRead = mergedReading(booking.guestReturnReadings, booking.hostReturnReadings);
   const startKm = Number(startRead.odometerKm);
   const endKm = Number(endRead.odometerKm);
   const hasReadings = Number.isFinite(startKm) && Number.isFinite(endKm);

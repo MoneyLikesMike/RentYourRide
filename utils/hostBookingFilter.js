@@ -4,9 +4,15 @@ export function normalizeHostKey(name) {
   return (name || '').trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
+function visibleTrip(booking) {
+  const letter = String(booking?.qaLetter || '');
+  return letter.length <= 1;
+}
+
 /** Bookings where the signed-in user is the guest. */
 export function filterBookingsForGuest(bookings, authUserId) {
   return (bookings || []).filter((b) => {
+    if (!visibleTrip(b)) return false;
     if (!authUserId) return true;
     // Never show a trip you host on the GUEST tab.
     if (b.hostUserId && String(b.hostUserId) === String(authUserId)) {
@@ -29,6 +35,7 @@ export function filterBookingsForHost(bookings, listings, firstName, lastName, a
   );
 
   return (bookings || []).filter((b) => {
+    if (!visibleTrip(b)) return false;
     // A saved request is waiting on the guest's licence. The host is not told yet.
     if (b.status === 'awaiting_verification') return false;
     // Never show the current user's guest trip on the HOST tab.

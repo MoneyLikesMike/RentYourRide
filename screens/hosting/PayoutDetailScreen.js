@@ -22,10 +22,25 @@ function dayLabel(ms) {
 export default function PayoutDetailScreen({ navigation, route }) {
   const colors = useThemeColors();
   const night = colors.background === palette.nightRoad;
-  const [detail, setDetail] = useState(null);
+  const tripPayout = route.params?.tripPayout || null;
+  const [detail, setDetail] = useState(tripPayout ? {
+    amount: tripPayout.amount,
+    status: 'paid',
+    bankName: tripPayout.label,
+    bankLast4: '',
+    trips: [{
+      id: 'trip',
+      title: tripPayout.label,
+      guest: tripPayout.guest || 'Guest',
+      partLabel: tripPayout.next || tripPayout.label,
+      start: Date.now(),
+      end: Date.now(),
+    }],
+  } : null);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (tripPayout) return undefined;
     let cancelled = false;
     payoutDetail(route.params?.payoutId)
       .then((body) => {
@@ -37,7 +52,7 @@ export default function PayoutDetailScreen({ navigation, route }) {
     return () => {
       cancelled = true;
     };
-  }, [route.params?.payoutId]);
+  }, [route.params?.payoutId, tripPayout]);
 
   const status = detail?.status === 'paid'
     ? 'In your bank'

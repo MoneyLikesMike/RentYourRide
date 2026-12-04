@@ -135,7 +135,7 @@ export default function YourRidesScreen({ navigation }) {
         onBack={() => navigation.goBack()}
         title="No rides listed"
         subtitle="List yours in minutes and earn when you're not driving."
-        illustration={<StateArt name="key-outline" />}
+        illustration={<StateArt name="car-sport-outline" />}
       >
         <Button label="List your ride" onPress={() => startListRideFlow(navigation)} />
       </ResultScreen>

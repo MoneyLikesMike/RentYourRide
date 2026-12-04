@@ -109,7 +109,7 @@ const styles = StyleSheet.create({
   header: { paddingHorizontal: 20, paddingBottom: 8 },
   body: { flex: 1 },
   footer: { paddingHorizontal: 20, paddingTop: 8 },
-  titles: { gap: 6, marginBottom: 16, marginTop: 8 },
+  titles: { gap: 6, marginBottom: 16, marginTop: 16, paddingTop: 6 },
   chip: {
     borderRadius: 999,
     paddingHorizontal: 14,

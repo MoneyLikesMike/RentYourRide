@@ -366,7 +366,7 @@ function SunHighlight({ sun }) {
 function SunCloud({ sun, time }) {
   const path = useDerivedValue(() => {
     const { x, y, r } = sun.value;
-    return puffPath(x - r * 0.5 + Math.sin(time.value * 0.32) * r * 1.2, y + r * 0.62, r * 0.62);
+    return puffPath(x - r * 0.15 + Math.sin(time.value * 0.32) * r * 0.2, y + r * 0.62, r * 0.62);
   });
   const start = useDerivedValue(() => {
     const { y, r } = sun.value;

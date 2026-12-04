@@ -22,6 +22,7 @@ import {
   startPhoneVerification,
 } from '../services/phoneVerificationApi';
 import { alertDevVerificationCode } from '../utils/phoneVerificationDev';
+import { formatPhoneForDisplay } from '../utils/phoneFormat';
 
 const CELL_COUNT = 6;
 const RESEND_SECONDS = 60;
@@ -49,7 +50,8 @@ export default function PhoneVerificationScreen({
   const [secondsLeft, setSecondsLeft] = useState(RESEND_SECONDS);
   const inputRef = React.useRef(null);
 
-  const displayPhone = phoneNumber || route?.params?.phoneNumber || '';
+  const rawPhone = phoneE164 || route?.params?.phoneE164 || phoneNumber || route?.params?.phoneNumber || '';
+  const displayPhone = formatPhoneForDisplay(rawPhone) || rawPhone;
   const verifyTarget = phoneE164 || route?.params?.phoneE164 || displayPhone;
   const voiceAvailable = !!user?.voiceAvailable;
 

@@ -9,6 +9,8 @@ import { rideLabel } from '../../utils/rideLabel';
 import { backFromTrip } from '../../utils/tripNavigation';
 import { formatAddressLine } from '../../utils/formatAddress';
 import { tripWallDate } from '../../utils/tripLocalDate';
+import { formatZoneWhen } from '../../utils/guestPickupTimes';
+import { personName } from '../../utils/tripsList';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -24,11 +26,30 @@ export default function UpcomingTrip({ booking, navigation }) {
   const title = rideLabel(booking.listingSnapshot);
   const photo = tripPhoto(booking);
   const address = formatAddressLine(booking.deliveryEnabled && booking.dropoffAddress ? booking.dropoffAddress : booking.pickupAddress);
+  const host = personName(booking, 'host');
+  const startMs = Number(booking.bookingDates?.start);
+  const now = Date.now();
+  const waiting = booking.status === 'pending_host' || booking.status === 'awaiting_verification';
+  const pickupPassed = !waiting && Number.isFinite(startMs) && now > startMs;
+  const checkInOpen = Number.isFinite(startMs) && now >= startMs - 60 * 60 * 1000;
+  const pickupClock = booking.bookingDates?.startTime || (Number.isFinite(startMs) ? formatZoneWhen(startMs, booking.bookingDates?.timeZone).time : '');
+  const replyBy = Number(booking.replyDeadline);
+  const reply = Number.isFinite(replyBy) && replyBy > 0 ? formatZoneWhen(replyBy, booking.bookingDates?.timeZone) : null;
+  const freeUntil = Number.isFinite(startMs) ? formatZoneWhen(startMs - 24 * 60 * 60 * 1000, booking.bookingDates?.timeZone) : null;
 
   const directions = () => {
     if (!address) return;
     Linking.openURL(`http://maps.apple.com/?q=${encodeURIComponent(address)}`);
   };
+
+  const headline = waiting
+    ? `Waiting for ${host}`
+    : pickupPassed
+      ? `Pickup was ${pickupClock}`
+      : startHeadline(booking);
+  const subline = waiting
+    ? (reply ? `Reply by ${reply.time}` : 'Your host still has time to reply')
+    : `${pickupClock ? `${pickupClock} · ` : ''}${address || title}`;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -38,11 +59,16 @@ export default function UpcomingTrip({ booking, navigation }) {
           <Pressable onPress={() => backFromTrip(navigation)} style={[styles.back, { top: insets.top + 8 }]}>
             <Text style={{ color: colors.text, fontSize: 22 }}>‹</Text>
           </Pressable>
-          <View style={styles.confirmed}><View style={styles.dot} /><Text style={styles.confirmedLabel}>Confirmed</Text></View>
+          <View style={styles.confirmed}><View style={styles.dot} /><Text style={styles.confirmedLabel}>{waiting ? 'Request' : pickupPassed ? 'Pickup passed' : 'Confirmed'}</Text></View>
         </View>
         <View style={{ padding: spacing.screen, gap: 16 }}>
-          <Text style={[styles.headline, { color: colors.text }]}>{startHeadline(booking)}</Text>
-          <Text style={[styles.sub, { color: colors.textSecondary }]}>{title}</Text>
+          <Text style={[styles.headline, { color: colors.text }]}>{headline}</Text>
+          <Text style={[styles.sub, { color: colors.textSecondary }]}>{subline}</Text>
+          {waiting ? null : freeUntil ? (
+            <Text style={[styles.note, { color: colors.textSecondary }]}>
+              {`Free cancellation until ${freeUntil.weekday}, ${freeUntil.monthShort} ${freeUntil.day}, ${freeUntil.time}`}
+            </Text>
+          ) : null}
           <View style={styles.actions}>
             {[
               ['chatbubble-outline', 'Message', () => openBookingChat(navigation, booking.id)],
@@ -69,11 +95,23 @@ export default function UpcomingTrip({ booking, navigation }) {
               </View>
             ))}
           </View>
-          <Button label="Start check-in" onPress={() => navigation.navigate('PhotoShootScreen', { bookingId: booking.id, flow: 'guestCheckIn' })} />
-          <Text style={[styles.note, { color: colors.textSecondary }]}>Do it with your host at pickup.</Text>
-          <Pressable onPress={() => navigation.navigate('CancelTripScreen', { bookingId: booking.id })}>
-            <Text style={styles.cancel}>Cancel trip</Text>
-          </Pressable>
+          {waiting ? (
+            <Button label="Cancel request" variant="secondary" onPress={() => navigation.navigate('CancelTripScreen', { bookingId: booking.id })} />
+          ) : checkInOpen || pickupPassed ? (
+            <>
+              <Button label="Start check-in" onPress={() => navigation.navigate('PhotoShootScreen', { bookingId: booking.id, flow: 'guestCheckIn' })} />
+              <Text style={[styles.note, { color: colors.textSecondary }]}>
+                {pickupPassed ? 'You are past the pickup time. Check in with your host when you meet.' : 'Do it with your host at pickup.'}
+              </Text>
+            </>
+          ) : (
+            <Text style={[styles.note, { color: colors.textSecondary }]}>Check-in opens one hour before pickup.</Text>
+          )}
+          {waiting || pickupPassed ? null : (
+            <Pressable onPress={() => navigation.navigate('CancelTripScreen', { bookingId: booking.id })}>
+              <Text style={styles.cancel}>Cancel trip</Text>
+            </Pressable>
+          )}
         </View>
       </ScrollView>
     </View>

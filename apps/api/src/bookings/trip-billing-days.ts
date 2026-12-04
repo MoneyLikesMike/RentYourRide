@@ -1,3 +1,5 @@
+import { normalizeBookingDates } from './booking-time';
+
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const GRACE_MS = 60 * 60 * 1000;
 
@@ -81,9 +83,28 @@ export function alignPricingToSpan(
 export type BookedExtension = { status?: string; newEndMs?: number | string };
 
 /**
- * Booked pickup and return. An approved extension moves the return.
- * Actual check-out is ignored.
+ * The day count pricing would save for this booked pickup and return.
+ * Uses the same instants as quote() (wall times in the trip timezone), then
+ * getTripBillingDays. An approved extension's return replaces the old one.
+ * Check-out time is not an input.
  */
+export function pricingBillingDays(
+  dates: Record<string, unknown> | null | undefined,
+  extensions?: BookedExtension[] | null,
+  timeZone?: string,
+): { days: number; startMs: number; endMs: number } {
+  const tz = (typeof dates?.timeZone === 'string' && dates.timeZone.trim()) || timeZone || 'America/Winnipeg';
+  const normalized = normalizeBookingDates(dates ?? undefined, tz);
+  let startMs = normalized?.start ?? Number(dates?.start);
+  let endMs = normalized?.end ?? Number(dates?.end);
+  for (const ext of extensions || []) {
+    if (String(ext?.status || '') !== 'approved') continue;
+    const next = Number(ext.newEndMs);
+    if (Number.isFinite(next) && (!Number.isFinite(endMs) || next > endMs)) endMs = next;
+  }
+  return { days: getTripBillingDays(startMs, endMs), startMs, endMs };
+}
+
 export function bookedWindowMs(
   dates: { start?: number; end?: number } | null | undefined,
   extensions?: BookedExtension[] | null,

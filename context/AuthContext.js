@@ -171,6 +171,8 @@ export function AuthProvider({ children }) {
     await AsyncStorage.multiRemove(PROFILE_STORAGE_KEYS).catch(() => {});
     // Also drop legacy device-wide payment cache (pre user-scoped keys).
     await AsyncStorage.removeItem('@ryr_payment_methods_v1').catch(() => {});
+    await AsyncStorage.removeItem('@ryr/recent-searches').catch(() => {});
+    await AsyncStorage.removeItem('@ryr_trips_role_v1').catch(() => {});
     setUser(null);
     clearGuestIntent();
     resetToWelcome();

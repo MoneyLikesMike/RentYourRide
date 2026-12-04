@@ -56,7 +56,7 @@ export default function WelcomeScreen({ navigation }) {
         carSize={64}
         sunX={0.86}
         sunY={0.28}
-        clear={[0.1, 0.9]}
+        clear={[0, 1]}
         night={night}
       />
       <View pointerEvents="box-none" style={styles.copy}>

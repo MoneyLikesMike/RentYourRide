@@ -9,6 +9,7 @@ import IconButton from '../../components/ui/IconButton';
 import ScreenHeader from '../../components/ui/ScreenHeader';
 import { fonts, palette, radius, shadow, spacing, type, useThemeColors } from '../../constants/theme';
 import { payoutsSummary } from '../../services/payoutsApi';
+import PayoutEmptyStateScreen from '../PayoutEmptyStateScreen';
 
 function money(amount) {
   const value = Number(amount);
@@ -83,7 +84,11 @@ export default function PayoutsHomeScreen({ navigation }) {
     ? waitingTrips
     : months.reduce((n, month) => n + (Number(month.trips) || 0), 0);
   const needsSetup = summary.payoutsEnabled === false && !!summary.bank;
-  const waiting = !summary.payoutsEnabled;
+  const paidAlready = Number(summary.paidThisYear) > 0 || payouts.some((row) => row.status === 'paid');
+  const waiting = !summary.payoutsEnabled && !paidAlready;
+  if (summary.hasAccount === false) {
+    return <PayoutEmptyStateScreen navigation={navigation} />;
+  }
   const heroAmount = failed ? failed.amount : waiting ? summary.pendingAmount : (summary.availableAmount || summary.pendingAmount);
   const next = payouts.find((row) => row.status === 'pending' || row.status === 'in_transit');
   const setupRows = Array.isArray(summary.setupRows) ? summary.setupRows : [];
@@ -155,7 +160,7 @@ export default function PayoutsHomeScreen({ navigation }) {
           </View>
         </View>
 
-        {waiting && !failed ? (
+        {!summary.payoutsEnabled && !failed ? (
           <View style={[styles.card, { backgroundColor: colors.warningTint }]}>
             <View style={styles.cardHead}>
               <Text style={[type.buttonSmall, { color: colors.text }]}>Finish payout setup</Text>
@@ -228,7 +233,10 @@ export default function PayoutsHomeScreen({ navigation }) {
               <Pressable
                 key={payout.id}
                 accessibilityRole="button"
-                onPress={() => navigation.navigate('PayoutDetailScreen', { payoutId: payout.id })}
+                onPress={() => {
+                  if (String(payout.id).startsWith('week-')) return;
+                  navigation.navigate('PayoutDetailScreen', { payoutId: payout.id });
+                }}
                 style={styles.payoutRow}
               >
                 <View style={[styles.iconTile, { backgroundColor: colors.tinted }]}>
@@ -237,7 +245,7 @@ export default function PayoutsHomeScreen({ navigation }) {
                 <View style={styles.flex}>
                   <Text style={[type.buttonSmall, { color: colors.text }]}>{dayLabel(payout.date)}</Text>
                   <Text style={[type.helper, { color: colors.textSecondary }]}>
-                    {payout.bankLast4 ? `Ending ${payout.bankLast4}` : 'Payout'}
+                    {payout.label || (payout.bankLast4 ? `Ending ${payout.bankLast4}` : 'Payout')}
                   </Text>
                 </View>
                 <View style={styles.payoutEnd}>

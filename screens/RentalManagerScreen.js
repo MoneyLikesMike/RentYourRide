@@ -99,17 +99,25 @@ export default function RentalManagerScreen({ navigation }) {
   const [loadProblem, setLoadProblem] = useState(null);
   const { online, epoch, refresh } = useNetwork();
 
+  const [roleChosen, setRoleChosen] = useState(!!route.params?.role);
   useEffect(() => {
+    if (!user?.id) {
+      setRoleReady(true);
+      return undefined;
+    }
     let live = true;
-    AsyncStorage.getItem(ROLE_KEY).then((saved) => {
+    AsyncStorage.getItem(`${ROLE_KEY}:${user.id}`).then((saved) => {
       if (!live || route.params?.role) return;
-      if (saved === 'host' || saved === 'guest') setRole(saved);
+      if (saved === 'host' || saved === 'guest') {
+        setRole(saved);
+        setRoleChosen(true);
+      }
       setRoleReady(true);
     }).catch(() => setRoleReady(true));
     return () => {
       live = false;
     };
-  }, [route.params?.role]);
+  }, [route.params?.role, user?.id]);
 
   useEffect(() => {
     if (route.params?.role === 'guest' || route.params?.role === 'host') setRole(route.params.role);
@@ -117,8 +125,8 @@ export default function RentalManagerScreen({ navigation }) {
   }, [route.params?.role, route.params?.when]);
 
   useEffect(() => {
-    if (roleReady) AsyncStorage.setItem(ROLE_KEY, role).catch(() => {});
-  }, [role, roleReady]);
+    if (roleReady && user?.id) AsyncStorage.setItem(`${ROLE_KEY}:${user.id}`, role).catch(() => {});
+  }, [role, roleReady, user?.id]);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30000);
@@ -158,6 +166,11 @@ export default function RentalManagerScreen({ navigation }) {
   );
   // Same live rides as Your rides — soft-removed listings stay out of the count and chips.
   const ownedRides = useMemo(() => getMyListings(), [getMyListings]);
+  useEffect(() => {
+    if (!roleReady || roleChosen || loading || route.params?.role) return;
+    if (ownedRides.length > 0 && guestRows.length === 0) setRole('host');
+    setRoleChosen(true);
+  }, [roleReady, roleChosen, loading, ownedRides.length, guestRows.length, route.params?.role]);
   useEffect(() => {
     if (rideId === 'all') return;
     if (!ownedRides.some((listing) => String(listing.id) === String(rideId))) {
@@ -602,20 +615,33 @@ function HostUpcoming({ groups, now, onOpen }) {
           })}
         </Section>
       ) : null}
-      {block('On the road', groups.road, (booking) => (
-        <TripLine
-          key={booking.id}
-          leading="initial"
-          booking={booking}
-          title={`${personName(booking, 'guest')} has your ${modelName(booking)}`}
-          detail={returnLine(booking, now).text}
-          onPress={() => onOpen(booking)}
-        />
-      ))}
+      {block('On the road', groups.road, (booking) => {
+        const schedule = booking.hostPayoutSchedule;
+        const paidWeek = Array.isArray(booking.hostPayoutParts)
+          ? booking.hostPayoutParts.find((part) => part?.transferId && part.kind === 'week')
+          : null;
+        const extension = booking.status === 'extension_pending';
+        const note = extension
+          ? 'Extension requested'
+          : paidWeek
+            ? `Week ${paidWeek.week} paid${schedule?.nextDueAt ? ` · next part ${new Date(schedule.nextDueAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}`
+            : returnLine(booking, now).text;
+        return (
+          <TripLine
+            key={booking.id}
+            leading="initial"
+            booking={booking}
+            title={`${personName(booking, 'guest')} has your ${modelName(booking)}`}
+            detail={note}
+            chip={extension ? { label: 'Extension requested', tone: 'warn' } : paidWeek ? { label: `Week ${paidWeek.week} paid`, tone: 'mint' } : null}
+            onPress={() => onOpen(booking)}
+          />
+        );
+      })}
       {block('This week', groups.week, (booking) => (
         <DatedHostRow key={booking.id} booking={booking} earn={earn(booking)} onPress={() => onOpen(booking)} />
       ))}
-      {block('Still open', groups.open || [], (booking) => (
+      {block('Return overdue', groups.open || [], (booking) => (
         <TripLine
           key={booking.id}
           leading="initial"
@@ -871,6 +897,18 @@ function LineChip({ chip }) {
 
 function EmptyHostTrips({ listed, onAvailability, onList }) {
   const colors = useThemeColors();
+  if (!listed) {
+    return (
+      <View style={styles.empty}>
+        <StateArt name="car-sport-outline" />
+        <Text style={[styles.emptyTitle, { color: colors.text }]}>List your ride</Text>
+        <Text style={[styles.emptyBody, { color: colors.textSecondary }]}>
+          Trips you host show up here once a ride is listed.
+        </Text>
+        <Button label="List your ride" onPress={onList} />
+      </View>
+    );
+  }
   return (
     <View style={styles.empty}>
       <StateArt name="car-sport-outline" />

@@ -15,7 +15,7 @@ export default function TitleBlock({
   const textAlign = align === 'center' ? 'center' : 'left';
 
   return (
-    <View style={align === 'center' ? styles.center : null}>
+    <View style={[styles.block, align === 'center' ? styles.center : null]}>
       <Text style={[titleStyle, { color: colors.text, textAlign }]}>{title}</Text>
       {subtitle ? (
         <Text
@@ -33,6 +33,7 @@ export default function TitleBlock({
 }
 
 const styles = StyleSheet.create({
+  block: { paddingTop: 8 },
   center: {
     alignItems: 'center',
   },

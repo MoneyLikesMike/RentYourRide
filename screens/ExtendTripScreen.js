@@ -27,6 +27,7 @@ export default function ExtendTripScreen({ navigation, route }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
+  const pendingExtension = booking?.status === 'extension_pending';
   const currentEnd = Number(booking?.bookingDates?.end || 0);
   const newEnd = currentEnd + days * DAY;
   const previewDates = booking
@@ -34,7 +35,7 @@ export default function ExtendTripScreen({ navigation, route }) {
     : null;
 
   useEffect(() => {
-    if (!bookingId || !currentEnd || preview || days < 1) {
+    if (pendingExtension || !bookingId || !currentEnd || preview || days < 1) {
       if (preview) setQuote(exampleQuote(days));
       setLoading(false);
       return undefined;
@@ -53,7 +54,7 @@ export default function ExtendTripScreen({ navigation, route }) {
       .catch((err) => { if (live) setError(err?.message || 'Could not price this extension.'); })
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
-  }, [bookingId, currentEnd, days, preview]);
+  }, [bookingId, currentEnd, days, preview, pendingExtension]);
 
   const submit = async () => {
     if (noRoom || days < 1) return;
@@ -115,6 +116,15 @@ export default function ExtendTripScreen({ navigation, route }) {
             <Ionicons name="close" size={20} color={colors.text} />
           </Pressable>
         </View>
+        {pendingExtension ? (
+          <Text style={[styles.body, { color: colors.text }]}>
+            {`You already asked to extend this trip. Waiting for ${host}.`}
+          </Text>
+        ) : noRoom ? (
+          <Text style={[styles.body, { color: colors.text }]}>
+            You can't extend — the car is booked right after your trip.
+          </Text>
+        ) : (
         <View style={[styles.stepper, { backgroundColor: colors.fill }]}>
           <Pressable
             accessibilityLabel="One day less"
@@ -139,6 +149,7 @@ export default function ExtendTripScreen({ navigation, route }) {
             <Ionicons name="add" size={20} color={palette.white} />
           </Pressable>
         </View>
+        )}
         {quote?.limitLabel ? (
           <Text style={[styles.limit, { color: colors.textSecondary }]}>{quote.limitLabel}</Text>
         ) : null}
@@ -169,7 +180,7 @@ export default function ExtendTripScreen({ navigation, route }) {
           label="Request extension"
           onPress={submit}
           loading={submitting}
-          disabled={noRoom || (loading && !preview) || (Number.isFinite(maxDays) && days > maxDays)}
+          disabled={pendingExtension || noRoom || (loading && !preview) || (Number.isFinite(maxDays) && days > maxDays)}
         />
         {Number.isFinite(total) ? (
           <Text style={[styles.hold, { color: colors.textSecondary }]}>

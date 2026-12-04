@@ -49,6 +49,23 @@ import * as bookingsApi from '../services/bookingsApi';
 import { listingFromBookingSnapshot } from '../utils/bookingListing';
 import ChatOptionsSheet from '../components/messaging/ChatOptionsSheet';
 import { fonts, palette, radius, useThemeColors } from '../constants/theme';
+import useTripBooking from '../components/trips/useTripBooking';
+import { formatZoneWhen } from '../utils/guestPickupTimes';
+
+function systemLine(item, booking, conversation, userId) {
+  const text = String(item?.text || '');
+  const asked = item?.metadata?.event === 'extension_requested' || /Host approval is required/i.test(text);
+  if (!asked) return text;
+  const isGuest = conversation?.role === 'guest' || conversation?.guestUserId === userId;
+  const end = Number(item?.metadata?.newEndMs || booking?.extension?.newEndMs);
+  const when = Number.isFinite(end) && end > 0
+    ? formatZoneWhen(end, booking?.bookingDates?.timeZone)
+    : null;
+  const date = when ? `${when.monthShort} ${when.day}` : 'the new return';
+  const name = String(conversation?.counterpart?.fullName || '').trim().split(' ')[0];
+  if (isGuest) return `You asked to extend to ${date} · waiting for ${name || 'your host'}`;
+  return `${name || 'Your guest'} asked to extend to ${date}`;
+}
 
 const OFF_PLATFORM_RE =
   /\b(e[-\s]?transfer|interac|cash|paypal|venmo|wire(?:\s+transfer)?)\b/i;
@@ -211,6 +228,7 @@ export default function ChatThreadScreen({ navigation, route }) {
 
   const paramConversationId = route.params?.conversationId;
   const paramBookingId = route.params?.bookingId;
+  const tripForThread = useTripBooking(paramBookingId);
   const paramCounterpartName = route.params?.counterpartName || 'Message';
 
   const [conversationId, setConversationId] = useState(paramConversationId || null);
@@ -711,7 +729,7 @@ export default function ChatThreadScreen({ navigation, route }) {
       if (item.type === 'system') {
         return (
           <View style={styles.systemRow}>
-            <Text style={styles.systemText}>{item.text}</Text>
+            <Text style={styles.systemText}>{systemLine(item, tripForThread, conversation, user?.id)}</Text>
           </View>
         );
       }
@@ -775,7 +793,7 @@ export default function ChatThreadScreen({ navigation, route }) {
         </View>
       );
     },
-    [user?.id, lastMineMessageId, counterpartLastReadAt, scrollToLatest],
+    [user?.id, lastMineMessageId, counterpartLastReadAt, scrollToLatest, tripForThread, conversation],
   );
 
   const listing = conversation?.bookingSnapshot;

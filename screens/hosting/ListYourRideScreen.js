@@ -8,6 +8,7 @@ import IconButton from '../../components/ui/IconButton';
 import { fonts, palette, type, useThemeColors } from '../../constants/theme';
 import { navigateToListingsFromRoot } from '../../utils/navigateRootStack';
 import { monthlyEarn } from './hostingSteps';
+import { useListings } from '../../context/ListingsContext';
 
 const STEPS = [
   ['List it in about 15 minutes', 'Scan the VIN, take 6 photos, set your price and hours.'],
@@ -18,6 +19,11 @@ const STEPS = [
 export default function ListYourRideScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const colors = useThemeColors();
+  const { getMyListings } = useListings();
+  const knownRide = getMyListings()[0];
+  const rideName = knownRide
+    ? [knownRide.year, knownRide.make, knownRide.model].filter(Boolean).join(' ')
+    : '';
   const [days, setDays] = useState(Number(route.params?.days) || 12);
   useEffect(() => {
     const next = Number(route.params?.days);
@@ -32,7 +38,9 @@ export default function ListYourRideScreen({ navigation, route }) {
       <ScrollView style={styles.flex} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <Text style={[type.screenTitle, { color: colors.text }]}>Earn with your ride</Text>
         <Text style={[type.subtitle, { color: colors.textSecondary }]}>
-          Hosts in Winnipeg with an SUV like yours earn about this much:
+          {rideName
+            ? `Hosts in Winnipeg with a ride like your ${rideName} earn about this much:`
+            : 'Hosts in Winnipeg earn about this much:'}
         </Text>
         <View style={styles.art}>
           <EarnArt amount={monthlyEarn(days)} />
@@ -50,7 +58,9 @@ export default function ListYourRideScreen({ navigation, route }) {
           </View>
         </View>
         <Text style={[styles.fine, { color: colors.textSecondary }]}>
-          Based on smart pricing for a 2017 SUV in Winnipeg, after the 25% Rent Your Ride fee. Extras and delivery are paid to you in full on top.
+          {rideName
+            ? `Based on smart pricing for a ${rideName} in Winnipeg, after the 25% Rent Your Ride fee. Extras and delivery are paid to you in full on top.`
+            : 'Based on a typical ride in Winnipeg, after the 25% Rent Your Ride fee. Extras and delivery are paid to you in full on top.'}
         </Text>
         <Text style={[styles.section, { color: colors.text }]}>How it works</Text>
         {STEPS.map(([title, body], index) => (

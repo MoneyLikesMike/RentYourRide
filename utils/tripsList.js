@@ -178,6 +178,11 @@ export function pastReason(booking, viewer = 'guest') {
     if (who === 'host') return 'Cancelled by you';
     return `Cancelled by ${personName(booking, 'guest')} · refunded`;
   }
+  if (booking.lateCancel) {
+    const kept = Number(booking.lateCancel.guestCents) / 100;
+    const amount = Number.isFinite(kept) ? `$${kept.toFixed(2)} kept` : '1 day kept';
+    return `Late cancellation · ${amount}`;
+  }
   if (who === 'host') return 'Cancelled by the host';
   return 'Cancelled by you · Refunded';
 }
@@ -233,9 +238,11 @@ export function hostEarnedDollars(booking) {
   return trip + hostAfterTripDollars(booking);
 }
 
-/** Return day has passed and the host never closed the trip. */
+/** The return instant has passed and the host never closed the trip. */
 export function returnWasDue(booking, now = Date.now()) {
   if (isPastTrip(booking)) return false;
+  const endMs = tripEndMs(booking);
+  if (endMs > 0) return now > endMs;
   const end = tripWallDate(booking?.bookingDates, 'end', booking?.listingSnapshot);
   const today = todayWall(now, booking);
   return !!(end && dayNumber(end) < dayNumber(today));
@@ -281,9 +288,15 @@ export function splitHostUpcoming(bookings, now) {
     const start = tripWallDate(booking?.bookingDates, 'start', booking?.listingSnapshot);
     const end = tripWallDate(booking?.bookingDates, 'end', booking?.listingSnapshot);
     const todayWallDate = todayWall(now, booking);
+    const startMs = tripStartMs(booking);
+    const endMs = tripEndMs(booking);
     const waitingToStart = booking.status === 'confirmed' || booking.status === 'checkin_pending';
-    if (waitingToStart && start && dayNumber(start) < dayNumber(todayWallDate)) {
+    if (waitingToStart && ((startMs && startMs < now) || (start && dayNumber(start) < dayNumber(todayWallDate)))) {
       missed.push(booking);
+      continue;
+    }
+    if (HAPPENING.has(booking.status) && endMs && now > endMs) {
+      open.push(booking);
       continue;
     }
     const onToday = isSameWall(start, todayWallDate) || isSameWall(end, todayWallDate);

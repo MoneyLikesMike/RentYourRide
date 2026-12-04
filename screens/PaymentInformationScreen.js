@@ -17,6 +17,7 @@ import StateArt from '../components/states/StateArt';
 import CardBrandBadge from '../components/CardBrandBadge';
 import { fonts, palette, radius, shadow, spacing, useThemeColors } from '../constants/theme';
 import { usePaymentMethods } from '../context/PaymentMethodsContext';
+import { listBookings } from '../services/bookingsApi';
 import { useAuth } from '../context/AuthContext';
 import { getReferralsSummary } from '../services/referralsApi';
 import * as paymentsApi from '../services/paymentsApi';
@@ -64,6 +65,7 @@ export default function PaymentInformationScreen({ navigation }) {
     setDefaultPaymentMethod,
     refreshFromApi,
   } = usePaymentMethods();
+  const [declinedLast4, setDeclinedLast4] = useState(() => new Set());
 
   const [manageMethod, setManageMethod] = useState(null);
   const [confirmRemove, setConfirmRemove] = useState(null);
@@ -98,6 +100,19 @@ export default function PaymentInformationScreen({ navigation }) {
       Promise.resolve(refreshFromApi?.()).finally(() => setCardsReady(true));
       let cancelled = false;
       if (isAuthenticated && isReady) {
+        listBookings('guest')
+          .then((rows) => {
+            if (cancelled) return;
+            const found = new Set();
+            (Array.isArray(rows) ? rows : []).forEach((booking) => {
+              const charges = booking?.afterTripCharges;
+              if (String(charges?.status || '') !== 'declined') return;
+              const last4 = charges.last4 || charges.cardLast4 || booking?.selectedPaymentMethod?.last4;
+              if (last4) found.add(String(last4));
+            });
+            setDeclinedLast4(found);
+          })
+          .catch(() => {});
         getReferralsSummary()
           .then((row) => {
             if (!cancelled && row) setCreditBalance(Number(row.creditsBalance || 0));
@@ -273,6 +288,11 @@ export default function PaymentInformationScreen({ navigation }) {
                     {isDefault ? (
                       <View style={[styles.defaultPill, { backgroundColor: colors.tinted }]}>
                         <Text style={[styles.defaultPillText, { color: palette.deepTeal }]}>✓ Default</Text>
+                      </View>
+                    ) : null}
+                    {declinedLast4.has(String(method.last4 || '')) ? (
+                      <View style={[styles.defaultPill, { backgroundColor: colors.warningTint || palette.yellow }]}>
+                        <Text style={[styles.defaultPillText, { color: palette.nightRoad }]}>Last payment declined</Text>
                       </View>
                     ) : null}
                   </View>

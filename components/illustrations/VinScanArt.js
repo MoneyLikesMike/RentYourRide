@@ -60,15 +60,15 @@ export default function VinScanArt({
   return (
     <SceneFrame spin={stage.spin} tw={stage.tw} sparks={SPARKS}>
       <G>
-        <Rect x="40" y="56" width="200" height="44" rx="10" fill={INK} />
-        <SvgText x="52" y="69" fontFamily={fonts.heavy} fontSize="8" fill={TEAL}>VEHICLE IDENTIFICATION NUMBER</SvgText>
+        <Rect x="40" y="48" width="200" height="68" rx="10" fill={INK} />
+        <SvgText x="52" y="64" fontFamily={fonts.heavy} fontSize="8" fill={TEAL}>VEHICLE IDENTIFICATION NUMBER</SvgText>
         {vin.split('').map((char, index) => (
           <VinChar key={`${char}-${index}`} char={char} index={index} clock={clock} />
         ))}
         {reduce ? null : (
           <AnimatedG animatedProps={beamProps}>
-            <Rect x="40" y="70" width="200" height="16" fill={YELLOW} opacity={0.18} />
-            <Rect x="40" y="76" width="200" height="4" fill={YELLOW} opacity={0.9} />
+            <Rect x="40" y="88" width="200" height="10" fill={YELLOW} opacity={0.18} />
+            <Rect x="40" y="92" width="200" height="3" fill={YELLOW} opacity={0.9} />
           </AnimatedG>
         )}
         <Path d="M32 60v-10h10" fill="none" stroke={YELLOW} strokeWidth={3} strokeLinecap="round" />
@@ -111,7 +111,7 @@ function VinChar({ char, index, clock }) {
   return (
     <AnimatedText
       x={52 + index * 10.2}
-      y="83"
+      y="86"
       fontFamily={fonts.bold}
       fontSize="12"
       fill="#5E7175"

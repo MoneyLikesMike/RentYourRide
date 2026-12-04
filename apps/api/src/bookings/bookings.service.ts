@@ -67,7 +67,7 @@ import {
   redactTripAddressForGuest,
 } from './booking-snapshot-access';
 import { resolveCreateBooking } from './booking-create-mode';
-import { alignPricingToSpan, bookedWindowMs, getTripBillingDays, warnSavedTripDays } from './trip-billing-days';
+import { alignPricingToSpan, getTripBillingDays, pricingBillingDays, warnSavedTripDays } from './trip-billing-days';
 import { nextDates, stayBase } from '../listings/smart-price';
 import {
   blockedYmdsFromAvailability,
@@ -164,16 +164,17 @@ function presentBooking(booking: BookingEntity, viewerUserId: string) {
     status: booking.status,
     tripStartMs: Number.isFinite(startMs) ? startMs : null,
   });
-  const endMs = Number((booking.bookingDates as { end?: number } | null)?.end);
+  const pricedSpan = pricingBillingDays(booking.bookingDates as Record<string, unknown>);
+  const endMs = pricedSpan.endMs;
   const life = (booking.lifecycle ?? {}) as TripPayoutLife;
-  const figures = payoutFigures(booking.pricing as Record<string, unknown>);
-  const tripDays = bookedTripDays(
-    booking.pricing as { tripDays?: number },
-    Number.isFinite(startMs) ? startMs : 0,
-    Number.isFinite(endMs) ? endMs : 0,
-  );
   warnSavedTripDays(
     booking.id,
+    booking.pricing as { tripDays?: number },
+    pricedSpan.startMs,
+    pricedSpan.endMs,
+  );
+  const figures = payoutFigures(booking.pricing as Record<string, unknown>);
+  const tripDays = bookedTripDays(
     booking.pricing as { tripDays?: number },
     Number.isFinite(startMs) ? startMs : 0,
     Number.isFinite(endMs) ? endMs : 0,
@@ -3058,9 +3059,15 @@ export class BookingsService {
       createdAt: Date;
       savedDays: number;
       billedDays: number;
+      pickup: string;
+      returnAt: string;
+      datesChanged: string;
       endTime: string | null;
       compared: 'booked';
       checkoutAt: number | null;
+      extraHostQuoted: number | null;
+      extraHostPaid: number | null;
+      extraHostStatus: string | null;
       guestQa: boolean;
       hostQa: boolean;
       guest: string;
@@ -3074,10 +3081,12 @@ export class BookingsService {
       } | null;
     }> = [];
     for (const row of rows) {
-      const dates = (row.bookingDates ?? {}) as { start?: number; end?: number; endTime?: string };
-      const booked = bookedWindowMs(dates, byBooking.get(row.id) || []);
+      const dates = (row.bookingDates ?? {}) as Record<string, unknown>;
+      const snap = (row.listingSnapshot ?? {}) as { timeZone?: string; city?: string };
+      const rowExts = byBooking.get(row.id) || [];
+      const priced = pricingBillingDays(dates, rowExts, snap.timeZone);
       const saved = Math.round(Number((row.pricing as { tripDays?: number })?.tripDays) || 0);
-      const live = getTripBillingDays(booked.startMs, booked.endMs);
+      const live = priced.days;
       if (!saved || !live || saved === live) continue;
       const guestQa = qaAccountEmail(row.guest?.email || '') != null;
       const hostQa = qaAccountEmail(row.host?.email || '') != null;
@@ -3093,15 +3102,33 @@ export class BookingsService {
       const totalDays = Math.round(Number(extPricing.totalTripDays) || 0);
       const extraHost = Number(extPricing.hostReceiveTotal) || 0;
       const bookingHost = Number(pricing.hostReceiveTotal) || 0;
+      const clock = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Winnipeg',
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      });
+      const label = (ms: number) => (Number.isFinite(ms) ? clock.format(new Date(ms)) : '');
+      const reasons: string[] = [];
+      if ((life as { qaLetter?: string }).qaLetter) reasons.push('seed');
+      if (approved.length) reasons.push('extension');
+      const paidCents = ext?.hostTransferId ? Number(ext.hostPayoutCents) || 0 : 0;
       mismatches.push({
         id: row.id,
         status: row.status,
         createdAt: row.createdAt,
         savedDays: saved,
         billedDays: live,
-        endTime: dates.endTime || null,
+        pickup: label(priced.startMs),
+        returnAt: label(priced.endMs),
+        datesChanged: reasons.length ? reasons.join(', ') : 'no',
+        endTime: typeof dates.endTime === 'string' ? dates.endTime : null,
         compared: 'booked',
         checkoutAt,
+        extraHostQuoted: ext ? extraHost : null,
+        extraHostPaid: ext ? paidCents / 100 : null,
+        extraHostStatus: ext?.hostPayoutStatus || null,
         guestQa,
         hostQa,
         guest: guestQa ? 'qa' : (row.guest?.firstName || 'guest'),

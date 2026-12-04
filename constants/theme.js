@@ -93,8 +93,8 @@ export const fonts = {
 
 export const type = {
   heroTitle: { fontFamily: fonts.display, fontSize: 31, lineHeight: 34 }, // Welcome
-  screenTitle: { fontFamily: fonts.display, fontSize: 30, lineHeight: 33 }, // Log in ("Welcome back")
-  screenTitleCompact: { fontFamily: fonts.display, fontSize: 28, lineHeight: 31 }, // forms, results
+  screenTitle: { fontFamily: fonts.display, fontSize: 30, lineHeight: 40 }, // Log in ("Welcome back")
+  screenTitleCompact: { fontFamily: fonts.display, fontSize: 28, lineHeight: 38 }, // forms, results
   sheetTitle: { fontFamily: fonts.display, fontSize: 26, lineHeight: 29 }, // terms sheet ("One last thing")
   subtitle: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 23 },
   body: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 24 },

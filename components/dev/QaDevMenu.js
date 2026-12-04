@@ -113,17 +113,23 @@ export default function QaDevMenu() {
             >
               <Text style={[styles.label, { color: colors.text }]}>Sign out to Welcome</Text>
             </Pressable>
-            <View style={[styles.switchRow, { borderColor: colors.separator }]}>
+            <Pressable
+              accessibilityRole="switch"
+              accessibilityState={{ checked: offline }}
+              onPress={() => {
+                const next = !offline;
+                setOffline(next);
+                setQaForceOffline(next);
+              }}
+              style={[styles.switchRow, { borderColor: colors.separator }]}
+            >
               <Text style={[styles.label, { color: colors.text }]}>Simulate offline</Text>
               <Switch
+                pointerEvents="none"
                 value={offline}
-                onValueChange={(next) => {
-                  setOffline(next);
-                  setQaForceOffline(next);
-                }}
                 trackColor={{ true: palette.teal }}
               />
-            </View>
+            </Pressable>
             <Pressable
               accessibilityRole="button"
               onPress={() => {

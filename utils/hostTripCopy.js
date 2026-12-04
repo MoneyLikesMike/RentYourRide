@@ -63,7 +63,16 @@ export function calendarFit(booking, others) {
     const otherEnd = Number(row.bookingDates?.end);
     return otherStart && otherEnd && start < otherEnd && end > otherStart;
   });
-  if (conflict) return { kind: 'conflict', text: `Conflicts with ${firstName(conflict)}'s trip` };
+  if (conflict) {
+    const span = bookingSpan(conflict);
+    const when = span
+      ? `${span.start.monthShort} ${span.days[0]}–${span.days[span.days.length - 1]}`
+      : 'those dates';
+    return {
+      kind: 'conflict',
+      text: `You can't accept — it overlaps ${firstName(conflict)}'s ${when} trip. Decline or change the dates.`,
+    };
+  }
   const turnover = rows.find((row) => {
     const otherEnd = Number(row.bookingDates?.end);
     if (!otherEnd || otherEnd > start) return false;

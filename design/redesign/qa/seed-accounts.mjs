@@ -156,6 +156,9 @@ async function main() {
         endTime: times.endTime || '10:00 AM',
         letter,
         ...(times.createdAt ? { createdAt: times.createdAt } : {}),
+        ...(times.pickedUpAt ? { pickedUpAt: times.pickedUpAt } : {}),
+        ...(times.returnedAt ? { returnedAt: times.returnedAt } : {}),
+        ...(times.checkInDone ? { checkInDone: true } : {}),
       },
     }));
     return byLetter[letter];
@@ -237,7 +240,8 @@ async function main() {
     await accept('e');
     if (byLetter.e.status === 'confirmed') await go('e', 'checkin/start');
     if (byLetter.e.status === 'checkin_pending') await go('e', 'trip/start');
-    await shift('e', wall(-8, 10), wall(2, 10));
+    const eStart = wall(-8, 10);
+    await shift('e', eStart, wall(2, 10), { checkInDone: true, pickedUpAt: eStart });
     await api(`/v1/dev/qa/bookings/${byLetter.e.id}/settle`, { method: 'POST', token: host.token, body: {} });
     await refresh('e');
   }
@@ -256,7 +260,9 @@ async function main() {
     await accept('g');
     if (byLetter.g.status === 'confirmed') await go('g', 'checkin/start');
     if (byLetter.g.status === 'checkin_pending') await go('g', 'trip/start');
-    await shift('g', wall(-3, 10), Date.now() - 18 * 60 * 60 * 1000, { endTime: '7:00 PM' });
+    const gStart = wall(-3, 10);
+    const gEnd = Date.now() - 18 * 60 * 60 * 1000;
+    await shift('g', gStart, gEnd, { endTime: '7:00 PM', checkInDone: true, pickedUpAt: gStart, returnedAt: gEnd });
     if (byLetter.g.status === 'active') await go('g', 'checkout/start');
     if (byLetter.g.status === 'checkout_pending') {
       await readings(byLetter.g.id, 'check-in', 10000, 'F');
@@ -418,7 +424,9 @@ async function main() {
     await accept('p');
     if (byLetter.p.status === 'confirmed') await go('p', 'checkin/start');
     if (byLetter.p.status === 'checkin_pending') await go('p', 'trip/start');
-    await shift('p', wall(-3, 11), Date.now() - 12 * 60 * 60 * 1000, { startTime: '11:00 AM', endTime: '1:00 AM' });
+    const pStart = wall(-3, 11);
+    const pEnd = Date.now() - 12 * 60 * 60 * 1000;
+    await shift('p', pStart, pEnd, { startTime: '11:00 AM', endTime: '1:00 AM', checkInDone: true, pickedUpAt: pStart, returnedAt: pEnd });
     if (byLetter.p.status === 'active') await go('p', 'checkout/start');
     if (byLetter.p.status === 'checkout_pending' && byLetter.p.afterTripCharges?.status !== 'declined') {
       await readings(byLetter.p.id, 'check-in', 20000, 'F');

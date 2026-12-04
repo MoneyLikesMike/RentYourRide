@@ -337,6 +337,7 @@ export class PayoutsService {
       gstLast3: user.gstLast3,
       details,
       statements,
+      hasAccount: false,
     };
     if (!this.stripe || !user.stripeConnectAccountId) return empty;
     const accountId = user.stripeConnectAccountId;
@@ -366,9 +367,11 @@ export class PayoutsService {
     }));
     const latest = payouts[0] ?? null;
     const failed = latest?.status === 'failed' ? latest : null;
-    const paidThisYear = payouts
-      .filter((payout) => payout.status === 'paid' && new Date(payout.date).getFullYear() === year)
-      .reduce((sum, payout) => sum + payout.amount, 0);
+    const weekParts = await this.sentWeekParts(userId);
+    const listed = [...payouts, ...weekParts].sort((a, b) => Date.parse(String(b.date)) - Date.parse(String(a.date)));
+    const paidThisYear = listed
+      .filter((payout) => payout.status === 'paid' && new Date(String(payout.date)).getFullYear() === year)
+      .reduce((sum, payout) => sum + Number(payout.amount || 0), 0);
     const due = [
       ...(account?.requirements?.currently_due ?? []),
       ...(account?.requirements?.past_due ?? []),
@@ -386,6 +389,7 @@ export class PayoutsService {
       pendingAmount: cad(balance.pending) / 100,
       availableAmount: cad(balance.available) / 100,
       currency: 'cad',
+      hasAccount: true,
       payoutsEnabled: account?.payouts_enabled === true,
       schedule,
       bank: bank?.last4 ? { name: titleCaseBankName(bank.bank_name), last4: bank.last4 } : null,
@@ -401,7 +405,7 @@ export class PayoutsService {
       pendingTrips,
       paidThisYear,
       paidTripsThisYear: months.reduce((sum, month) => sum + month.trips, 0),
-      payouts,
+      payouts: listed,
       setupRows: [
         { key: 'details', label: 'Your details', detail: 'Name, birthday, address', done: detailsDone },
         { key: 'bank', label: 'Bank account', detail: bank?.last4 ? `${titleCaseBankName(bank.bank_name)} · ending ${bank.last4}` : 'Where earnings are sent', done: !!bank?.last4 },
@@ -514,6 +518,40 @@ export class PayoutsService {
         amount: month.amountCents / 100,
       })),
     };
+  }
+
+  private async sentWeekParts(userId: string) {
+    const rows = await this.bookings.find({ where: { hostUserId: userId } });
+    const out: {
+      id: string;
+      date: string;
+      arrivalDate: null;
+      amount: number;
+      currency: string;
+      bankLast4: null;
+      status: string;
+      failureMessage: null;
+      label: string;
+    }[] = [];
+    for (const row of rows) {
+      const parts = (row.lifecycle as { hostPayoutParts?: { transferId?: string | null; kind?: string; week?: number; weeks?: number; amountCents?: number; sentAt?: number | null }[] } | null)?.hostPayoutParts;
+      if (!Array.isArray(parts)) continue;
+      parts.forEach((part) => {
+        if (!part.transferId || part.kind !== 'week') return;
+        out.push({
+          id: `week-${row.id}-${part.week}`,
+          date: new Date(part.sentAt || Date.now()).toISOString(),
+          arrivalDate: null,
+          amount: (part.amountCents || 0) / 100,
+          currency: 'cad',
+          bankLast4: null,
+          status: 'paid',
+          failureMessage: null,
+          label: `Week ${part.week} of ${part.weeks}`,
+        });
+      });
+    }
+    return out;
   }
 
   private async hostEarningRows(userId: string) {
