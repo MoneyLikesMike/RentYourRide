@@ -1454,6 +1454,8 @@ export class BookingsService {
       if (!paymentMethodId) {
         throw new BadRequestException('Add a card to request an extension');
       }
+      const extHoldKey = (pmId: string) =>
+        `${booking.id}_ext_${newEndMs}_${pmId}`;
       try {
         const hold = await this.payments.createExtensionHold({
           guestUserId: guestId,
@@ -1461,6 +1463,7 @@ export class BookingsService {
           amountCents: Math.round(Number(quote.grandTotal) * 100),
           description: 'Trip extension',
           metadata: { bookingId: booking.id, purpose: 'extension_hold' },
+          idempotencyKey: extHoldKey(paymentMethodId),
         });
         stripePaymentIntentId = hold.paymentIntentId;
       } catch (err) {
@@ -1475,6 +1478,7 @@ export class BookingsService {
           amountCents: Math.round(Number(quote.grandTotal) * 100),
           description: 'Trip extension',
           metadata: { bookingId: booking.id, purpose: 'extension_hold' },
+          idempotencyKey: extHoldKey(fallback),
         });
         stripePaymentIntentId = hold.paymentIntentId;
         usedFallback = true;
@@ -2154,7 +2158,6 @@ export class BookingsService {
       throw new BadRequestException('A saved card is required to charge the guest');
     }
     const primary = this.paymentMethodIdFromBooking(opts.booking);
-    const idempotencyKey = `${opts.booking.id}_${opts.purpose}`;
     const tryCharge = (paymentMethodId: string) =>
       this.payments.chargeOffSession({
         guestUserId: opts.booking.guestUserId,
@@ -2162,7 +2165,9 @@ export class BookingsService {
         amountCents: opts.amountCents,
         description: opts.description,
         metadata: { bookingId: opts.booking.id, purpose: opts.purpose },
-        idempotencyKey,
+        // Include the payment method so a fallback card is not rejected for
+        // reusing the primary card's Stripe idempotency key.
+        idempotencyKey: `${opts.booking.id}_${opts.purpose}_${paymentMethodId}`,
       });
 
     let primaryError: unknown = null;

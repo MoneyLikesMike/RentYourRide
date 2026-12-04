@@ -486,7 +486,9 @@ export class PaymentsService {
     const bookingId = opts.metadata?.bookingId;
     const idempotencyKey =
       opts.idempotencyKey ||
-      (bookingId ? `${bookingId}_extension_hold` : undefined);
+      (bookingId
+        ? `${bookingId}_extension_hold_${opts.paymentMethodId}`
+        : undefined);
     const pi = await this.stripe.paymentIntents.create(
       {
         amount: amountCents,
@@ -776,7 +778,9 @@ export class PaymentsService {
     const purpose = opts.metadata?.purpose || 'off_session';
     const idempotencyKey =
       opts.idempotencyKey ||
-      (bookingId ? `${bookingId}_${purpose}` : undefined);
+      (bookingId
+        ? `${bookingId}_${purpose}_${opts.paymentMethodId}`
+        : undefined);
     try {
       const pi = await this.stripe.paymentIntents.create(
         {

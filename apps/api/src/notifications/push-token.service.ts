@@ -50,6 +50,12 @@ export class PushTokenService {
     await this.repo.delete({ userId });
   }
 
+  async unregisterToken(expoPushToken: string): Promise<void> {
+    const token = expoPushToken.trim();
+    if (!token) return;
+    await this.repo.delete({ expoPushToken: token });
+  }
+
   async tokensForUser(userId: string): Promise<string[]> {
     const rows = await this.repo.find({ where: { userId } });
     return rows.map((r) => r.expoPushToken);

@@ -156,6 +156,11 @@ export class UserEntity {
     textNotif?: boolean;
     emailNotif?: boolean;
     pushNotif?: boolean;
+    messages?: boolean;
+    hosting?: boolean;
+    reminders?: boolean;
+    news?: boolean;
+    newsConsentAt?: string | null;
   } | null;
 
   /** Host automatic messages + saved replies (05g). */
@@ -213,6 +218,11 @@ export class UserEntity {
         textNotif: this.notificationSettings?.textNotif !== false,
         emailNotif: this.notificationSettings?.emailNotif !== false,
         pushNotif: this.notificationSettings?.pushNotif !== false,
+        messages: this.notificationSettings?.messages !== false,
+        hosting: this.notificationSettings?.hosting !== false,
+        reminders: this.notificationSettings?.reminders !== false,
+        news: this.notificationSettings?.news === true,
+        newsConsentAt: this.notificationSettings?.newsConsentAt ?? null,
       },
       createdAt: this.createdAt?.toISOString?.() ?? this.createdAt,
       updatedAt: this.updatedAt?.toISOString?.() ?? this.updatedAt,

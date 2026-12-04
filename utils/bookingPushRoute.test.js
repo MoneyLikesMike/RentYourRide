@@ -28,4 +28,13 @@ describe('booking push routing', () => {
     assert.equal(bookingPushRoute({ type: 'request_expired', bookingId: id }).kind, 'tab');
     assert.equal(bookingPushRoute({ type: 'listing_unsnoozed', listingId: id }).name, 'ListRideStack');
   });
+
+  it('opens payouts, credit, overdue, and reply reminder targets', () => {
+    assert.equal(bookingPushRoute({ type: 'payoutSent' }).params.screen, 'PayoutsDashboardScreen');
+    assert.equal(bookingPushRoute({ type: 'payoutFailed' }).params.screen, 'PayoutsDashboardScreen');
+    assert.equal(bookingPushRoute({ type: 'creditEarned', amount: '25' }).params.screen, 'CreditEarnedScreen');
+    assert.equal(bookingPushRoute({ type: 'tripOverdue', bookingId: id, role: 'guest' }).name, 'GuestBookingDetailsScreen');
+    assert.equal(bookingPushRoute({ type: 'requestReplyReminder', bookingId: id, role: 'host' }).name, 'HostRequestScreen');
+    assert.equal(bookingPushRoute({ type: 'paymentFallbackUsed' }).params.screen, 'PaymentInformationScreen');
+  });
 });

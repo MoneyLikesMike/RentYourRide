@@ -52,9 +52,12 @@ function PushRegistration() {
       push.registerForPushNotificationsAsync().catch(() => {});
       sub = push.addNotificationResponseListener((response) => {
         const data = response?.notification?.request?.content?.data || {};
-        if (data.bookingId) {
-          import('./navigation/navigationRef').then(({ openBookingPush }) => openBookingPush(data));
-        }
+        Promise.all([
+          import('./utils/bookingPushRoute'),
+          import('./navigation/navigationRef'),
+        ]).then(([{ bookingPushRoute }, { openBookingPush }]) => {
+          if (bookingPushRoute(data)) openBookingPush(data);
+        });
       });
     })();
     return () => sub?.remove();

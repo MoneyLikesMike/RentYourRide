@@ -13,6 +13,7 @@ import {
   afterCheckoutSendMs,
   formatTripClockInZone,
   bookingInAutoMessageWindow,
+  autoMessageStillInWindow,
   dayBeforePickupSendMs,
 } from './messaging-rules';
 
@@ -133,6 +134,65 @@ describe('messaging-rules', () => {
         nowMs: now,
         startMs: now + 10 * 86400000,
         endMs: now + 12 * 86400000,
+      }),
+      false,
+    );
+  });
+
+  it('never sends auto messages after their moment has passed', () => {
+    const pickup = Date.UTC(2026, 11, 6, 18);
+    const dueDayBefore = pickup - 24 * 60 * 60 * 1000;
+    assert.equal(
+      autoMessageStillInWindow('day_before', {
+        nowMs: dueDayBefore + 60_000,
+        dueMs: dueDayBefore,
+        endMs: pickup,
+      }),
+      true,
+    );
+    assert.equal(
+      autoMessageStillInWindow('day_before', {
+        nowMs: pickup + 1,
+        dueMs: dueDayBefore,
+        endMs: pickup,
+      }),
+      false,
+    );
+
+    const ret = Date.UTC(2026, 11, 7, 18);
+    const dueReturn = beforeReturnSendMs(ret);
+    assert.equal(
+      autoMessageStillInWindow('before_return', {
+        nowMs: dueReturn + 60_000,
+        dueMs: dueReturn,
+        endMs: ret,
+      }),
+      true,
+    );
+    assert.equal(
+      autoMessageStillInWindow('before_return', {
+        nowMs: ret + 1,
+        dueMs: dueReturn,
+        endMs: ret,
+      }),
+      false,
+    );
+
+    const checkout = Date.UTC(2026, 11, 7, 20);
+    const dueAfter = afterCheckoutSendMs(checkout);
+    assert.equal(
+      autoMessageStillInWindow('after_checkout', {
+        nowMs: dueAfter + 60_000,
+        dueMs: dueAfter,
+        endMs: checkout,
+      }),
+      true,
+    );
+    assert.equal(
+      autoMessageStillInWindow('after_checkout', {
+        nowMs: checkout + 25 * 60 * 60 * 1000,
+        dueMs: dueAfter,
+        endMs: checkout,
       }),
       false,
     );

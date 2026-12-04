@@ -29,6 +29,7 @@ import {
   canBlockCounterpart,
   carLabel,
   dateRangeLabel,
+  autoMessageStillInWindow,
   dayBeforePickupSendMs,
   fillAutoPlaceholders,
   formatTripClockInZone,
@@ -1058,17 +1059,24 @@ export class MessagingService {
       const startMs = Number(dates?.start);
       const endMs = Number(dates?.end);
       const tz = listingTimeZone(booking.listing || (booking.listingSnapshot as any));
+      const life = (booking.lifecycle || {}) as Record<string, unknown>;
+      const checkoutMs = Number(life.guestCheckedOutAt) || endMs;
       if (kind !== 'booked') {
         let due = 0;
-        if (kind === 'day_before') due = dayBeforePickupSendMs(startMs, tz);
-        else if (kind === 'before_return') due = beforeReturnSendMs(endMs);
-        else if (kind === 'after_checkout') {
-          const life = (booking.lifecycle || {}) as Record<string, unknown>;
-          const checkout = Number(life.guestCheckedOutAt) || endMs;
-          due = afterCheckoutSendMs(checkout);
+        let windowEnd = 0;
+        if (kind === 'day_before') {
+          due = dayBeforePickupSendMs(startMs, tz);
+          windowEnd = startMs;
+        } else if (kind === 'before_return') {
+          due = beforeReturnSendMs(endMs);
+          windowEnd = endMs;
+        } else if (kind === 'after_checkout') {
+          due = afterCheckoutSendMs(checkoutMs);
+          windowEnd = checkoutMs;
         }
-        if (due && now < due) return;
-        if (due && now - due > 7 * 24 * 60 * 60 * 1000) return;
+        if (!autoMessageStillInWindow(kind, { nowMs: now, dueMs: due, endMs: windowEnd })) {
+          return;
+        }
       }
 
       let conv = await this.convRepo.findOne({ where: { bookingId } });
@@ -1101,6 +1109,13 @@ export class MessagingService {
       };
       const text = fillAutoPlaceholders(template.text, vars);
       if (!text.trim()) return;
+
+      // Re-check status right before posting — skip cancelled/declined.
+      const fresh = await this.bookingsRepo.findOne({
+        where: { id: bookingId },
+        select: ['id', 'status'],
+      });
+      if (!fresh || ['cancelled', 'declined'].includes(fresh.status)) return;
 
       await this.autoSendRepo.save(
         this.autoSendRepo.create({ bookingId, kind, conversationId: conv.id }),

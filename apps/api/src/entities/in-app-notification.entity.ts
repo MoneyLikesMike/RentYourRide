@@ -24,6 +24,10 @@ export class InAppNotificationEntity {
   @Column({ name: 'listing_id', type: 'uuid', nullable: true })
   listingId: string | null;
 
+  /** Mirrors push `data` so inbox taps open the same screen. */
+  @Column({ name: 'route_data', type: 'jsonb', nullable: true })
+  routeData: Record<string, unknown> | null;
+
   @Index({ unique: true })
   @Column({ name: 'dedupe_key', type: 'varchar', length: 192 })
   dedupeKey: string;

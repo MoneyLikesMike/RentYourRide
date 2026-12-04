@@ -23,7 +23,8 @@ import { fonts, palette, radius, useThemeColors } from '../constants/theme';
 import { searchListings } from '../services/listingsApi';
 import { getHomeDiscoverySnapshot, getHomeDiscoveryTimings, noteFirstRideDrawn, startHomeDiscovery, subscribeHomeDiscovery } from '../utils/homeDiscoveryLoad';
 import HomeLoadingStrips from '../components/home/HomeLoadingStrips';
-import { getMe } from '../services/usersApi';
+import { getInAppNotificationUnreadCount, getMe, listInAppNotifications } from '../services/usersApi';
+import { countUnreadNotifications } from '../utils/inAppNotifications';
 import { buildAccountSetupSteps } from '../utils/accountSetupSteps';
 import { getDevVerificationMode } from '../utils/devVerification';
 import { createDefaultBookingDates, formatSearchDateRangeShort } from '../utils/bookingDatesDefaults';
@@ -192,6 +193,7 @@ export default function HomeScreen({ navigation }) {
   const [recent, setRecent] = useState(null);
   const [opening, setOpening] = useState(false);
   const [progress, setProgress] = useState(null);
+  const [notificationUnread, setNotificationUnread] = useState(0);
   const dates = useMemo(() => createDefaultBookingDates(), []);
   const first = (user?.firstName || '').trim();
   const greeting = first ? `Hi ${first}` : 'Hi there';
@@ -218,6 +220,7 @@ export default function HomeScreen({ navigation }) {
       });
       if (!isAuthenticated || !isReady) {
         setProgress(null);
+        setNotificationUnread(0);
       } else {
         getMe()
           .then((me) => {
@@ -226,6 +229,26 @@ export default function HomeScreen({ navigation }) {
           .catch(() => {
             if (active) setProgress(null);
           });
+        (async () => {
+          try {
+            const countRes = await getInAppNotificationUnreadCount();
+            if (!active) return;
+            if (typeof countRes?.count === 'number') {
+              setNotificationUnread(countRes.count);
+              return;
+            }
+          } catch {
+            /* fall back to list */
+          }
+          try {
+            const list = await listInAppNotifications();
+            if (!active) return;
+            const items = Array.isArray(list) ? list : list?.items || [];
+            setNotificationUnread(countUnreadNotifications(items));
+          } catch {
+            if (active) setNotificationUnread(0);
+          }
+        })();
       }
       return () => {
         active = false;
@@ -263,7 +286,7 @@ export default function HomeScreen({ navigation }) {
       askForAccount('account');
       return;
     }
-    navigation.navigate('NotificationsScreen');
+    navigation.navigate('NotificationInboxScreen');
   }, [navigation, user]);
 
   const seeAll = useCallback(
@@ -369,11 +392,22 @@ export default function HomeScreen({ navigation }) {
             <Text style={styles.greeting} maxFontSizeMultiplier={1.4}>{greeting}</Text>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Notifications"
+              accessibilityLabel={
+                notificationUnread > 0
+                  ? `Notifications, ${notificationUnread} unread`
+                  : 'Notifications'
+              }
               onPress={onBell}
               style={styles.bell}
             >
               <BellIcon />
+              {notificationUnread > 0 ? (
+                <View style={styles.bellBadge}>
+                  <Text style={styles.bellBadgeText}>
+                    {notificationUnread > 9 ? '9+' : String(notificationUnread)}
+                  </Text>
+                </View>
+              ) : null}
             </Pressable>
           </View>
           <Text style={styles.heroTitle} maxFontSizeMultiplier={1.2}>
@@ -568,6 +602,25 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(23,37,42,0.45)',
     borderWidth: 1,
     borderColor: 'rgba(254,255,255,0.14)',
+  },
+  bellBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: palette.yellow,
+    borderWidth: 2,
+    borderColor: 'rgba(23,37,42,0.45)',
+  },
+  bellBadgeText: {
+    fontFamily: fonts.heavy,
+    fontSize: 10,
+    color: palette.nightRoad,
   },
   heroTitle: {
     marginTop: 12,

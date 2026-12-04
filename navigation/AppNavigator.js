@@ -38,6 +38,7 @@ import ContactInformationScreen from '../screens/ContactInformationScreen';
 import ChangeEmailScreen from '../screens/ChangeEmailScreen';
 import ChangeAddressScreen from '../screens/ChangeAddressScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
+import NotificationInboxScreen from '../screens/NotificationInboxScreen';
 import PaymentInformationScreen from '../screens/PaymentInformationScreen';
 import MessagesScreen, { MessagesArchivedScreen } from '../screens/MessagesScreen';
 import MessageSearchScreen from '../screens/MessageSearchScreen';
@@ -125,6 +126,7 @@ function HomeStack() {
         options={{ animation: 'slide_from_bottom' }}
       />
       <HomeStackNav.Screen name="NotificationsScreen" component={NotificationsScreen} />
+      <HomeStackNav.Screen name="NotificationInboxScreen" component={NotificationInboxScreen} />
       <HomeStackNav.Screen name="SearchResultsScreen" component={SearchResultsScreen} />
       <HomeStackNav.Screen name="EmptyVehicleSearchScreen" component={EmptyVehicleSearchScreen} />
       {SharedBrowseScreens({ Stack: HomeStackNav, includeChatThread: true })}
@@ -141,6 +143,7 @@ function ProfileStack() {
       <ProfileStackNav.Screen name="ChangeEmailScreen" component={ChangeEmailScreen} options={{ presentation: 'modal' }} />
       <ProfileStackNav.Screen name="ChangeAddressScreen" component={ChangeAddressScreen} />
       <ProfileStackNav.Screen name="NotificationsScreen" component={NotificationsScreen} />
+      <ProfileStackNav.Screen name="NotificationInboxScreen" component={NotificationInboxScreen} />
       <ProfileStackNav.Screen name="PaymentInformationScreen" component={PaymentInformationScreen} />
       <ProfileStackNav.Screen name="FavouritesScreen" component={FavouritesScreen} />
       <ProfileStackNav.Screen name="ListingsScreen" component={ListingsScreen} />

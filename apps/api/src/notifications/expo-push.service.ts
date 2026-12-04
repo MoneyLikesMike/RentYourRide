@@ -20,6 +20,8 @@ type ExpoTicket = {
 export type ExpoPushSendResult = {
   sent: boolean;
   reason?: string;
+  /** Tokens Expo reported as DeviceNotRegistered — caller should delete them. */
+  deadTokens?: string[];
 };
 
 @Injectable()
@@ -42,6 +44,7 @@ export class ExpoPushService {
 
     let delivered = 0;
     let lastError = '';
+    const deadTokens: string[] = [];
 
     for (const chunk of chunks) {
       try {
@@ -69,10 +72,16 @@ export class ExpoPushService {
           continue;
         }
         const payload = (await res.json()) as { data?: ExpoTicket[] };
-        for (const ticket of payload.data ?? []) {
+        const tickets = payload.data ?? [];
+        for (let i = 0; i < tickets.length; i++) {
+          const ticket = tickets[i];
+          const token = chunk[i]?.to;
           if (ticket.status === 'error') {
             lastError = ticket.message ?? ticket.details?.error ?? 'push_ticket_error';
             this.log.warn(`Expo push ticket error: ${lastError}`);
+            if (ticket.details?.error === 'DeviceNotRegistered' && token) {
+              deadTokens.push(token);
+            }
           } else {
             delivered += 1;
           }
@@ -83,7 +92,7 @@ export class ExpoPushService {
       }
     }
 
-    if (delivered > 0) return { sent: true };
-    return { sent: false, reason: lastError || 'push_provider_error' };
+    if (delivered > 0) return { sent: true, deadTokens };
+    return { sent: false, reason: lastError || 'push_provider_error', deadTokens };
   }
 }

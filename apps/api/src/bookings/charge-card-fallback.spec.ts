@@ -16,6 +16,23 @@ export function resolveChargeFallback(opts: {
   return { action: 'fail' };
 }
 
+/** Stripe idempotency must include the payment method so a fallback is a new attempt. */
+export function offSessionIdempotencyKey(
+  bookingId: string,
+  purpose: string,
+  paymentMethodId: string,
+): string {
+  return `${bookingId}_${purpose}_${paymentMethodId}`;
+}
+
+export function extensionHoldIdempotencyKey(
+  bookingId: string,
+  requestedEndMs: number,
+  paymentMethodId: string,
+): string {
+  return `${bookingId}_ext_${requestedEndMs}_${paymentMethodId}`;
+}
+
 describe('chargeWithBookingCardOrDefault fallback', () => {
   it('does not retry the same card when there is no different default', () => {
     assert.deepEqual(resolveChargeFallback({ primaryId: 'pm_1', defaultId: 'pm_1' }), {
@@ -31,5 +48,23 @@ describe('chargeWithBookingCardOrDefault fallback', () => {
       action: 'fallback',
       paymentMethodId: 'pm_2',
     });
+  });
+
+  it('uses a distinct idempotency key per payment method', () => {
+    const a = offSessionIdempotencyKey('b1', 'after_trip_charges', 'pm_1');
+    const b = offSessionIdempotencyKey('b1', 'after_trip_charges', 'pm_2');
+    assert.notEqual(a, b);
+    assert.equal(a, 'b1_after_trip_charges_pm_1');
+  });
+
+  it('keys extension holds per requested end and payment method', () => {
+    assert.equal(
+      extensionHoldIdempotencyKey('b1', 1700000000000, 'pm_1'),
+      'b1_ext_1700000000000_pm_1',
+    );
+    assert.notEqual(
+      extensionHoldIdempotencyKey('b1', 1700000000000, 'pm_1'),
+      extensionHoldIdempotencyKey('b1', 1700000000001, 'pm_1'),
+    );
   });
 });

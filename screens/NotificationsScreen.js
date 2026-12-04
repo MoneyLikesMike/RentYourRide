@@ -1,31 +1,119 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { uiScale } from '../utils/uiScale';
-import { View, Text, StyleSheet, TouchableOpacity, Switch, Dimensions } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  AppState,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from '@react-navigation/native';
-import { Svg, Path } from 'react-native-svg';
-import { COLORS } from '../constants/colors';
-import { FONTS } from '../constants/fonts';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import * as Notifications from 'expo-notifications';
+import Button from '../components/ui/Button';
+import IconButton from '../components/ui/IconButton';
+import {
+  fonts,
+  radius,
+  shadow,
+  spacing,
+  type,
+  useThemeColors,
+} from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
-import { getNotificationSettings, patchNotificationSettings } from '../services/usersApi';
+import { useListings } from '../context/ListingsContext';
+import { getMe, getNotificationSettings, patchNotificationSettings } from '../services/usersApi';
+import { formatPhoneForDisplay } from '../utils/phoneFormat';
 
-const BASE_WIDTH = 375;
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const scale = uiScale;
+const NOTIFICATION_PREFS_KEY = '@ryr_notification_prefs_v2';
 
-const NOTIFICATION_PREFS_KEY = '@ryr_notification_prefs';
+const DEFAULTS = {
+  textNotif: true,
+  emailNotif: true,
+  pushNotif: true,
+  messages: true,
+  hosting: true,
+  reminders: true,
+  news: false,
+};
 
 async function persistLocal(payload) {
   await AsyncStorage.setItem(NOTIFICATION_PREFS_KEY, JSON.stringify(payload));
 }
 
+function mergeSettings(raw) {
+  const s = raw && typeof raw === 'object' ? raw : {};
+  return {
+    textNotif: s.textNotif !== false,
+    emailNotif: s.emailNotif !== false,
+    pushNotif: s.pushNotif !== false,
+    messages: s.messages !== false,
+    hosting: s.hosting !== false,
+    reminders: s.reminders !== false,
+    news: s.news === true,
+  };
+}
+
+function SettingsIcon({ name }) {
+  const colors = useThemeColors();
+  return (
+    <View style={[styles.iconTile, { backgroundColor: colors.tinted }]}>
+      <Ionicons name={name} size={20} color={colors.primary} />
+    </View>
+  );
+}
+
+function PrefRow({
+  icon,
+  title,
+  subtitle,
+  trailing,
+  colors,
+  showDivider,
+}) {
+  return (
+    <>
+      <View style={styles.prefRow}>
+        <SettingsIcon name={icon} />
+        <View style={styles.prefText}>
+          <Text style={[styles.prefTitle, { color: colors.text }]}>{title}</Text>
+          {subtitle ? (
+            <Text style={[styles.prefSubtitle, { color: colors.textSecondary }]}>{subtitle}</Text>
+          ) : null}
+        </View>
+        <View style={styles.prefTrailing}>{trailing}</View>
+      </View>
+      {showDivider ? <View style={[styles.rowDivider, { backgroundColor: colors.separator }]} /> : null}
+    </>
+  );
+}
+
 export default function NotificationsScreen({ navigation }) {
-  const { isAuthenticated, isReady } = useAuth();
-  // Unset prefs default ON (matches API / legacy onboarding).
-  const [textNotif, setTextNotif] = useState(true);
-  const [emailNotif, setEmailNotif] = useState(true);
-  const [pushNotif, setPushNotif] = useState(true);
+  const colors = useThemeColors();
+  const insets = useSafeAreaInsets();
+  const { isAuthenticated, isReady, user: authUser } = useAuth();
+  const { getMyListings, refreshMyListingsFromApi } = useListings();
+
+  const [prefs, setPrefs] = useState(DEFAULTS);
   const [prefsLoaded, setPrefsLoaded] = useState(false);
+  const [pushOsGranted, setPushOsGranted] = useState(true);
+  const [contact, setContact] = useState({ phone: '', email: authUser?.email || '' });
+
+  const hasHosting = getMyListings().length >= 1;
+
+  const refreshPushPermission = useCallback(async () => {
+    try {
+      const { status, ios } = await Notifications.getPermissionsAsync();
+      const granted = status === 'granted' || ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
+      setPushOsGranted(!!granted);
+    } catch {
+      setPushOsGranted(true);
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -33,13 +121,8 @@ export default function NotificationsScreen({ navigation }) {
       try {
         const raw = await AsyncStorage.getItem(NOTIFICATION_PREFS_KEY);
         if (cancelled) return;
-        if (raw) {
-          const p = JSON.parse(raw);
-          if (typeof p.textNotif === 'boolean') setTextNotif(p.textNotif);
-          if (typeof p.emailNotif === 'boolean') setEmailNotif(p.emailNotif);
-          if (typeof p.pushNotif === 'boolean') setPushNotif(p.pushNotif);
-        }
-      } catch (_) {
+        if (raw) setPrefs(mergeSettings(JSON.parse(raw)));
+      } catch {
         /* keep defaults */
       } finally {
         if (!cancelled) setPrefsLoaded(true);
@@ -50,212 +133,345 @@ export default function NotificationsScreen({ navigation }) {
     };
   }, []);
 
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refreshPushPermission();
+    });
+    return () => sub.remove();
+  }, [refreshPushPermission]);
+
   useFocusEffect(
     useCallback(() => {
-      if (!prefsLoaded || !isAuthenticated || !isReady) return;
+      refreshPushPermission();
+      if (!prefsLoaded || !isAuthenticated || !isReady) return undefined;
       let cancelled = false;
       (async () => {
+        refreshMyListingsFromApi().catch(() => {});
         try {
-          const s = await getNotificationSettings();
-          if (cancelled || !s || typeof s !== 'object') return;
-          const t = !!s.textNotif;
-          const e = !!s.emailNotif;
-          const p = !!s.pushNotif;
-          setTextNotif(t);
-          setEmailNotif(e);
-          setPushNotif(p);
-          await persistLocal({ textNotif: t, emailNotif: e, pushNotif: p });
-        } catch (_) {
+          const [s, me] = await Promise.all([getNotificationSettings(), getMe().catch(() => null)]);
+          if (cancelled) return;
+          const merged = mergeSettings(s);
+          setPrefs(merged);
+          await persistLocal(merged);
+          if (me) {
+            const phone = (me.phone || '').trim();
+            setContact({
+              phone: phone ? formatPhoneForDisplay(phone) : '',
+              email: me.email || authUser?.email || '',
+            });
+          }
+        } catch {
           /* offline */
         }
       })();
       return () => {
         cancelled = true;
       };
-    }, [prefsLoaded, isAuthenticated, isReady]),
+    }, [prefsLoaded, isAuthenticated, isReady, authUser?.email, refreshPushPermission, refreshMyListingsFromApi]),
   );
 
-  useEffect(() => {
-    if (!prefsLoaded) return;
-    persistLocal({ textNotif, emailNotif, pushNotif }).catch(() => {});
-  }, [prefsLoaded, textNotif, emailNotif, pushNotif]);
+  const patchRemote = useCallback(
+    async (next) => {
+      setPrefs(next);
+      await persistLocal(next).catch(() => {});
+      if (!isAuthenticated || !isReady) return;
+      try {
+        await patchNotificationSettings(next);
+      } catch {
+        /* ignore */
+      }
+    },
+    [isAuthenticated, isReady],
+  );
 
-  const pushRemote = async (t, e, p) => {
-    if (!isAuthenticated || !isReady) return;
-    try {
-      await patchNotificationSettings({ textNotif: t, emailNotif: e, pushNotif: p });
-    } catch (_) {
-      /* ignore */
-    }
+  const updatePref = (key, value) => {
+    patchRemote({ ...prefs, [key]: value });
   };
 
+  const switchColors = {
+    trackColor: { false: colors.surface2, true: colors.primary },
+    thumbColor: colors.surface,
+  };
+
+  const phoneLine = contact.phone
+    ? `To ${contact.phone}, for things that can't wait.`
+    : "To your mobile number, for things that can't wait.";
+  const emailLine = contact.email
+    ? `To ${contact.email}. Receipts always come here.`
+    : 'Receipts always come here.';
+
   return (
-    <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.headerRow}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-          <Svg width={23} height={23} viewBox="0 0 48 48" fill="none">
-            <Path d="M31 8L17 24L31 40" stroke={COLORS.MANGO_TWO} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
-          </Svg>
-        </TouchableOpacity>
-        <View style={styles.headerTextFlexWrapper}>
-          <Text style={styles.headerText}>NOTIFICATIONS</Text>
-        </View>
-        <View style={styles.headerRightSpacer} />
-      </View>
-      {/* Toggles */}
-      <View style={styles.toggleContainer}>
-        {/* Text Notifications */}
-        <View style={styles.sectionWrapper}>
-          <View style={styles.headerRowWithToggle}>
-            <Text style={styles.sectionHeader}>TEXT NOTIFICATIONS</Text>
-            <Switch
-              value={textNotif}
-              onValueChange={(v) => {
-                setTextNotif(v);
-                pushRemote(v, emailNotif, pushNotif);
-              }}
-              trackColor={{ false: '#e0e0e0', true: COLORS.GREENY_BLUE_TWO }}
-              thumbColor="#fff"
-            />
-          </View>
-          <Text style={styles.sectionDescription}>
-            Receive important messages like booking requests, booking reminders, approvals, and messages from hosts or guests. These will be sent directly to your phone through text message.
+    <View style={[styles.screen, { backgroundColor: colors.surface2 }]}>
+      <View style={[styles.headerBar, { backgroundColor: colors.surface, paddingTop: insets.top }]}>
+        <View style={styles.headerRow}>
+          <IconButton onPress={() => navigation.goBack()} accessibilityLabel="Back" />
+          <Text style={[styles.headerTitle, { color: colors.text }]} accessibilityRole="header">
+            Notifications
           </Text>
-        </View>
-        <View style={styles.divider} />
-        {/* Email Notifications */}
-        <View style={styles.sectionWrapper}>
-          <View style={styles.headerRowWithToggle}>
-            <Text style={styles.sectionHeader}>EMAIL NOTIFICATIONS</Text>
-            <Switch
-              value={emailNotif}
-              onValueChange={(v) => {
-                setEmailNotif(v);
-                pushRemote(textNotif, v, pushNotif);
-              }}
-              trackColor={{ false: '#e0e0e0', true: COLORS.GREENY_BLUE_TWO }}
-              thumbColor="#fff"
-            />
-          </View>
-          <Text style={styles.sectionDescription}>
-            Receive important messages like booking requests, booking reminders, approvals, and messages from hosts or guests. These will be sent directly to you through email.
-          </Text>
-        </View>
-        <View style={styles.divider} />
-        {/* Push Notifications */}
-        <View style={styles.sectionWrapper}>
-          <View style={styles.headerRowWithToggle}>
-            <Text style={styles.sectionHeader}>PUSH NOTIFICATIONS</Text>
-            <Switch
-              value={pushNotif}
-              onValueChange={(v) => {
-                setPushNotif(v);
-                pushRemote(textNotif, emailNotif, v);
-              }}
-              trackColor={{ false: '#e0e0e0', true: COLORS.GREENY_BLUE_TWO }}
-              thumbColor="#fff"
-            />
-          </View>
-          <Text style={styles.sectionDescription}>
-            Receive important messages like booking requests, booking reminders, approvals, and messages from hosts or guests. These will be sent directly to your phone through our app.
-          </Text>
+          <IconButton
+            icon="notifications-outline"
+            accessibilityLabel="Notification inbox"
+            onPress={() => navigation.navigate('NotificationInboxScreen')}
+          />
         </View>
       </View>
+
+      <ScrollView
+        contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + spacing.bottomInset }]}
+        showsVerticalScrollIndicator={false}
+      >
+        {!pushOsGranted ? (
+          <View style={[styles.pushBanner, { backgroundColor: colors.warningTint }]}>
+            <Ionicons name="notifications-off-outline" size={22} color={colors.text} style={styles.bannerIcon} />
+            <Text style={[type.body, styles.bannerText, { color: colors.text }]}>
+              Push is off for Rent Your Ride. You have 8 hours to answer a booking request. Turn push on so you don't miss one.
+            </Text>
+            <Button
+              label="Open iPhone Settings"
+              variant="dark"
+              onPress={() => Linking.openSettings()}
+              style={styles.bannerButton}
+            />
+          </View>
+        ) : null}
+
+        <Text style={[styles.intro, { color: colors.textSecondary }]}>
+          Choose how we reach you and what you hear about.
+        </Text>
+
+        <Text style={[styles.sectionLabel, { color: colors.text }]}>How we reach you</Text>
+        <View style={[styles.card, { backgroundColor: colors.surface }, shadow.card]}>
+          <PrefRow
+            colors={colors}
+            icon="notifications-outline"
+            title="Push notifications"
+            subtitle={pushOsGranted ? 'On this phone. The fastest way to hear about a trip.' : 'Off in your iPhone settings'}
+            showDivider
+            trailing={
+              pushOsGranted ? (
+                <Switch
+                  value={prefs.pushNotif}
+                  onValueChange={(v) => updatePref('pushNotif', v)}
+                  {...switchColors}
+                />
+              ) : (
+                <Pressable accessibilityRole="button" onPress={() => Linking.openSettings()} hitSlop={8}>
+                  <Text style={[type.link, { color: colors.link }]}>Turn on</Text>
+                </Pressable>
+              )
+            }
+          />
+          <PrefRow
+            colors={colors}
+            icon="phone-portrait-outline"
+            title="Text messages"
+            subtitle={phoneLine}
+            showDivider
+            trailing={
+              <Switch
+                value={prefs.textNotif}
+                onValueChange={(v) => updatePref('textNotif', v)}
+                {...switchColors}
+              />
+            }
+          />
+          <PrefRow
+            colors={colors}
+            icon="mail-outline"
+            title="Email"
+            subtitle={emailLine}
+            trailing={
+              <Switch
+                value={prefs.emailNotif}
+                onValueChange={(v) => updatePref('emailNotif', v)}
+                {...switchColors}
+              />
+            }
+          />
+        </View>
+
+        <Text style={[styles.sectionLabel, { color: colors.text }]}>What you hear about</Text>
+        <View style={[styles.card, { backgroundColor: colors.surface }, shadow.card]}>
+          <PrefRow
+            colors={colors}
+            icon="calendar-outline"
+            title="Trips and bookings"
+            subtitle="Confirmations, changes, cancellations."
+            showDivider
+            trailing={(
+              <View style={[styles.alwaysOn, { backgroundColor: colors.surface2 }]}>
+                <Ionicons name="lock-closed" size={12} color={colors.textTertiary} />
+                <Text style={[styles.alwaysOnText, { color: colors.textTertiary }]}>Always on</Text>
+              </View>
+            )}
+          />
+          <PrefRow
+            colors={colors}
+            icon="chatbubble-outline"
+            title="Messages"
+            subtitle="When a host or guest writes to you."
+            showDivider
+            trailing={(
+              <Switch
+                value={prefs.messages}
+                onValueChange={(v) => updatePref('messages', v)}
+                {...switchColors}
+              />
+            )}
+          />
+          {hasHosting ? (
+            <PrefRow
+              colors={colors}
+              icon="key-outline"
+              title="Hosting"
+              subtitle="New requests, extensions and payouts."
+              showDivider
+              trailing={(
+                <Switch
+                  value={prefs.hosting}
+                  onValueChange={(v) => updatePref('hosting', v)}
+                  {...switchColors}
+                />
+              )}
+            />
+          ) : null}
+          <PrefRow
+            colors={colors}
+            icon="time-outline"
+            title="Reminders"
+            subtitle="Return time, check-in, reviews."
+            showDivider
+            trailing={(
+              <Switch
+                value={prefs.reminders}
+                onValueChange={(v) => updatePref('reminders', v)}
+                {...switchColors}
+              />
+            )}
+          />
+          <PrefRow
+            colors={colors}
+            icon="star-outline"
+            title="News and offers"
+            subtitle="Tips, deals and Rent Your Ride news. Email only."
+            trailing={(
+              <Switch
+                value={prefs.news}
+                onValueChange={(v) => updatePref('news', v)}
+                {...switchColors}
+              />
+            )}
+          />
+        </View>
+
+        <View style={[styles.footerCard, { backgroundColor: colors.tinted }]}>
+          <Ionicons name="shield-checkmark-outline" size={22} color={colors.primary} />
+          <Text style={[type.helper, styles.footerText, { color: colors.textMuted }]}>
+            Even with everything off, we still email receipts, cancellations and anything about your safety or your account.
+          </Text>
+        </View>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    width: SCREEN_WIDTH,
-    height: '100%',
+  screen: { flex: 1 },
+  headerBar: {
+    paddingHorizontal: spacing.screen,
   },
   headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingTop: 60,
-    paddingBottom: 20,
-    paddingHorizontal: 20,
-    backgroundColor: '#fff',
-  },
-  backButton: {
-    marginRight: 16,
-  },
-  headerTextFlexWrapper: {
-    flex: 1,
-    marginLeft: 39,
-    marginRight: 39,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  headerRightSpacer: {
-    width: 39,
-  },
-  headerText: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 15,
-    color: 'rgb(100,100,100)',
-    letterSpacing: 0.2,
-    textAlign: 'center',
-    fontWeight: 'bold',
-    textTransform: 'uppercase',
-  },
-  toggleContainer: {
-    marginTop: 32 * scale,
-    paddingHorizontal: 24,
-  },
-  toggleRow: {
+    height: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 18 * scale,
   },
-  toggleLabel: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
+  headerTitle: {
+    ...type.body,
+    fontFamily: fonts.heavy,
     fontSize: 16,
-    color: COLORS.BLACK,
-    letterSpacing: 0.2,
+    textAlign: 'center',
+    flex: 1,
   },
-  divider: {
-    height: 1,
-    backgroundColor: '#E0E0E0',
-    width: '100%',
+  scroll: {
+    paddingHorizontal: spacing.screen,
+    paddingTop: 8,
   },
-  sectionWrapper: {
-    marginTop: 18 * scale,
-    marginBottom: 2 * scale,
-    alignItems: 'flex-start',
-    width: 312 * scale,
+  intro: {
+    ...type.subtitle,
+    marginBottom: spacing.sectionGap,
   },
-  headerRowWithToggle: {
+  sectionLabel: {
+    fontFamily: fonts.bold,
+    fontSize: 15,
+    marginBottom: 10,
+  },
+  card: {
+    borderRadius: radius.card,
+    paddingHorizontal: 16,
+    paddingVertical: 4,
+    marginBottom: spacing.sectionGap,
+  },
+  prefRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    width: 312 * scale,
-    marginBottom: 2 * scale,
+    paddingVertical: 14,
+    gap: 12,
   },
-  sectionHeader: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11,
-    color: '#000',
-    letterSpacing: 0.2,
-    height: 15 * scale,
-    textAlign: 'left',
-    opacity: 0.7,
-    marginBottom: 0,
-    marginRight: 12 * scale,
+  iconTile: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  sectionDescription: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
+  prefText: { flex: 1, minWidth: 0 },
+  prefTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 16,
+    marginBottom: 4,
+  },
+  prefSubtitle: {
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  prefTrailing: {
+    marginLeft: 8,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+  },
+  rowDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 56,
+  },
+  alwaysOn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radius.button,
+  },
+  alwaysOnText: {
+    fontFamily: fonts.semibold,
     fontSize: 12,
-    color: 'rgb(142,142,142)',
-    letterSpacing: 0.2,
-    width: 312 * scale,
-    textAlign: 'left',
-    marginTop: 20 * scale,
-    marginBottom: 20 * scale,
   },
+  pushBanner: {
+    borderRadius: radius.card,
+    padding: 16,
+    marginBottom: spacing.sectionGap,
+  },
+  bannerIcon: { marginBottom: 8 },
+  bannerText: { marginBottom: 14 },
+  bannerButton: { alignSelf: 'stretch' },
+  footerCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    borderRadius: radius.card,
+    padding: 16,
+    marginTop: 4,
+  },
+  footerText: { flex: 1 },
 });

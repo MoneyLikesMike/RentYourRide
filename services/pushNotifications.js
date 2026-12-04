@@ -1,7 +1,12 @@
 import { NativeModules, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
-import { apiFetch } from './apiClient';
+import { registerPushToken as registerPushTokenApi, removePushToken as removePushTokenApi } from './usersApi';
+
+const PUSH_TOKEN_STORAGE_KEY = '@ryr_expo_push_token_v1';
+
+let lastRegisteredPushToken = null;
 
 /**
  * Prefer ExpoDevice when the native module is linked. Never `require('expo-device')`
@@ -69,14 +74,11 @@ export async function registerForPushNotificationsAsync() {
   const token = tokenResponse?.data;
   if (!token) return null;
 
+  lastRegisteredPushToken = token;
+  await AsyncStorage.setItem(PUSH_TOKEN_STORAGE_KEY, token).catch(() => {});
+
   try {
-    await apiFetch('/v1/users/me/push-token', {
-      method: 'POST',
-      json: {
-        token,
-        platform: Platform.OS,
-      },
-    });
+    await registerPushTokenApi(token, Platform.OS);
   } catch (e) {
     console.warn('[push] token registration failed', e?.message || e);
   }
@@ -84,16 +86,32 @@ export async function registerForPushNotificationsAsync() {
   return token;
 }
 
+export function getLastRegisteredPushToken() {
+  return lastRegisteredPushToken;
+}
+
+export async function readCachedPushToken() {
+  if (lastRegisteredPushToken) return lastRegisteredPushToken;
+  try {
+    const cached = await AsyncStorage.getItem(PUSH_TOKEN_STORAGE_KEY);
+    if (cached) lastRegisteredPushToken = cached;
+    return cached;
+  } catch {
+    return null;
+  }
+}
+
 export async function unregisterPushToken(token) {
   if (!token) return;
   try {
-    await apiFetch('/v1/users/me/push-token/remove', {
-      method: 'POST',
-      json: { token },
-    });
+    await removePushTokenApi(token);
   } catch (_) {
     /* ignore */
   }
+  if (lastRegisteredPushToken === token) {
+    lastRegisteredPushToken = null;
+  }
+  await AsyncStorage.removeItem(PUSH_TOKEN_STORAGE_KEY).catch(() => {});
 }
 
 export function addNotificationResponseListener(handler) {

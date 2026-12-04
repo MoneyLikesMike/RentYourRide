@@ -286,6 +286,29 @@ export function afterCheckoutSendMs(checkoutMs: number): number {
   return Number.isFinite(checkoutMs) && checkoutMs > 0 ? checkoutMs + 60 * 60 * 1000 : 0;
 }
 
+/**
+ * Auto messages must not fire after their moment has passed:
+ * - day_before: [send time, pickup)
+ * - before_return: [send time, return)
+ * - after_checkout: [send time, checkout + 24h]
+ */
+export function autoMessageStillInWindow(
+  kind: AutoMessageKind,
+  opts: { nowMs: number; dueMs: number; endMs: number },
+): boolean {
+  const { nowMs, dueMs, endMs } = opts;
+  if (!Number.isFinite(dueMs) || dueMs <= 0) return false;
+  if (nowMs < dueMs) return false;
+  if (kind === 'day_before' || kind === 'before_return') {
+    return Number.isFinite(endMs) && endMs > 0 && nowMs < endMs;
+  }
+  if (kind === 'after_checkout') {
+    // endMs here is the checkout instant; window is 24h after checkout.
+    return Number.isFinite(endMs) && endMs > 0 && nowMs <= endMs + 24 * 60 * 60 * 1000;
+  }
+  return true;
+}
+
 const TRIP_ENDED_FOR_BLOCK = new Set(['completed', 'cancelled', 'declined', 'no_show']);
 
 const QUICK_REPLY_STATUSES = new Set([

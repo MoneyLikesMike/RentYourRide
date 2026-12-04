@@ -14,6 +14,8 @@ import { AccountDeletionScheduler } from './account-deletion.scheduler';
 import { GoogleAuthService } from '../auth/google-auth.service';
 import { AppleAuthService } from '../auth/apple-auth.service';
 import { DiditModule } from '../didit/didit.module';
+import { MailerliteModule } from '../mailerlite/mailerlite.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
@@ -28,6 +30,8 @@ import { DiditModule } from '../didit/didit.module';
       CreditLedgerEntity,
     ]),
     forwardRef(() => DiditModule),
+    forwardRef(() => NotificationsModule),
+    MailerliteModule,
   ],
   controllers: [UsersController],
   providers: [

@@ -5,6 +5,7 @@ import {
   Delete,
   Get,
   Inject,
+  Param,
   Patch,
   Post,
   UploadedFile,
@@ -25,6 +26,7 @@ import { UsersService } from './users.service';
 import { ConfigService } from '@nestjs/config';
 import { PushTokenService } from '../notifications/push-token.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { normalizeNotificationSettings } from '../notifications/notification-prefs';
 import { DiditService } from '../didit/didit.service';
 
 export class PatchMeDto {
@@ -78,6 +80,18 @@ export class NotificationSettingsDto {
 
   @IsOptional()
   pushNotif?: boolean;
+
+  @IsOptional()
+  messages?: boolean;
+
+  @IsOptional()
+  hosting?: boolean;
+
+  @IsOptional()
+  reminders?: boolean;
+
+  @IsOptional()
+  news?: boolean;
 }
 
 export class PatchNotificationDto {
@@ -169,16 +183,25 @@ export class UsersController {
     return this.notifications.listInAppForUser(user.id);
   }
 
+  @Get('me/in-app-notifications/unread-count')
+  async inAppUnread(@ReqUser() user) {
+    return this.notifications.unreadInAppCount(user.id);
+  }
+
+  @Patch('me/in-app-notifications/:id/read')
+  async markInAppRead(@ReqUser() user, @Param('id') id: string) {
+    return this.notifications.markInAppRead(user.id, id);
+  }
+
+  @Post('me/in-app-notifications/read-all')
+  async markAllInAppRead(@ReqUser() user) {
+    return this.notifications.markAllInAppRead(user.id);
+  }
+
   @Get('me/notification-settings')
   async getNotif(@ReqUser() user) {
     const fresh = await this.users.requireById(user.id);
-    const s = fresh.notificationSettings ?? {};
-    // Unset defaults ON (legacy + onboarding). Explicit false opts out.
-    return {
-      textNotif: s.textNotif !== false,
-      emailNotif: s.emailNotif !== false,
-      pushNotif: s.pushNotif !== false,
-    };
+    return normalizeNotificationSettings(fresh.notificationSettings);
   }
 
   @Patch('me/notification-settings')

@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { LessThanOrEqual, Repository } from 'typeorm';
+import { IsNull, LessThanOrEqual, Repository } from 'typeorm';
 import { BookingEntity } from '../entities/booking.entity';
 import { ListingEntity } from '../entities/listing.entity';
 import { UserEntity } from '../entities/user.entity';
@@ -64,6 +64,19 @@ type Recipient = Pick<
   'id' | 'email' | 'phone' | 'firstName' | 'lastName' | 'notificationSettings'
 >;
 
+import {
+  alwaysEmailTopic,
+  resolveNotificationPrefs,
+  topicAllows,
+  type NotificationTopic,
+} from './notification-prefs';
+
+export {
+  resolveNotificationPrefs,
+  normalizeNotificationSettings,
+  type NotificationTopic,
+} from './notification-prefs';
+
 type NotifyOpts = {
   sms?: string;
   email?: { template: TemplateName; vars: Record<string, string[]> };
@@ -71,16 +84,19 @@ type NotifyOpts = {
   push?: { body?: string; data?: Record<string, unknown> };
   /** Auth / OTP — ignore user email/text/push toggles. */
   transactional?: boolean;
-};
-
-/** Unset settings default ON (legacy parity + onboarding). Explicit `false` opts out. */
-export function resolveNotificationPrefs(settings?: Recipient['notificationSettings'] | null) {
-  return {
-    textNotif: settings?.textNotif !== false,
-    emailNotif: settings?.emailNotif !== false,
-    pushNotif: settings?.pushNotif !== false,
+  /** Topic switch (messages/hosting/reminders). trips/account always allowed. */
+  topic?: NotificationTopic;
+  /** In-app inbox row (skipped for auth/OTP). */
+  inApp?: {
+    type: string;
+    title: string;
+    body: string;
+    bookingId?: string | null;
+    listingId?: string | null;
+    routeData?: Record<string, unknown> | null;
+    dedupeKey: string;
   };
-}
+};
 
 @Injectable()
 export class NotificationsService {
@@ -109,19 +125,33 @@ export class NotificationsService {
     private readonly smsOutbox: Repository<SmsOutboxEntity>,
   ) {}
 
-  private wantsEmail(user: Recipient, transactional?: boolean): boolean {
-    if (transactional) return true;
+  private wantsEmail(
+    user: Recipient,
+    opts: { transactional?: boolean; topic?: NotificationTopic },
+  ): boolean {
+    if (opts.transactional) return true;
+    if (alwaysEmailTopic(opts.topic)) return true;
     return resolveNotificationPrefs(user.notificationSettings).emailNotif;
   }
 
-  private wantsSms(user: Recipient, transactional?: boolean): boolean {
-    if (transactional) return true;
-    return resolveNotificationPrefs(user.notificationSettings).textNotif;
+  private wantsSms(
+    user: Recipient,
+    opts: { transactional?: boolean; topic?: NotificationTopic },
+  ): boolean {
+    if (opts.transactional) return true;
+    const prefs = resolveNotificationPrefs(user.notificationSettings);
+    if (!topicAllows(opts.topic, prefs)) return false;
+    return prefs.textNotif;
   }
 
-  private wantsPush(user: Recipient, transactional?: boolean): boolean {
-    if (transactional) return true;
-    return resolveNotificationPrefs(user.notificationSettings).pushNotif;
+  private wantsPush(
+    user: Recipient,
+    opts: { transactional?: boolean; topic?: NotificationTopic },
+  ): boolean {
+    if (opts.transactional) return true;
+    const prefs = resolveNotificationPrefs(user.notificationSettings);
+    if (!topicAllows(opts.topic, prefs)) return false;
+    return prefs.pushNotif;
   }
 
   private run(task: Promise<void>): void {
@@ -130,36 +160,96 @@ export class NotificationsService {
     );
   }
 
+  private async writeInApp(
+    userId: string,
+    row: NonNullable<NotifyOpts['inApp']>,
+  ): Promise<void> {
+    try {
+      await this.inApp.insert({
+        userId,
+        type: row.type,
+        title: row.title,
+        body: row.body,
+        bookingId: row.bookingId ?? null,
+        listingId: row.listingId ?? null,
+        routeData: (row.routeData ?? null) as any,
+        dedupeKey: row.dedupeKey,
+        readAt: null,
+      });
+    } catch (err) {
+      if (isUniqueViolation(err)) return;
+      this.log.warn(
+        `in-app insert failed key=${row.dedupeKey}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+  }
+
   private async notifyUser(user: Recipient, opts: NotifyOpts): Promise<void> {
     const jobs: Promise<unknown>[] = [];
     const transactional = !!opts.transactional;
+    const prefs = resolveNotificationPrefs(user.notificationSettings);
+    const gate = { transactional, topic: opts.topic };
 
-    if (opts.email && this.wantsEmail(user, transactional)) {
+    // Topic off blocks non-transactional notifications entirely (except trips/account).
+    if (!transactional && !topicAllows(opts.topic, prefs)) {
+      return;
+    }
+
+    if (opts.email && this.wantsEmail(user, gate)) {
       jobs.push(
         this.pinpoint.sendTemplateEmail(user.email, opts.email.template, opts.email.vars),
       );
     }
-    if (opts.sms && user.phone && this.wantsSms(user, transactional)) {
+    if (opts.sms && user.phone && this.wantsSms(user, gate)) {
       jobs.push(this.pinpoint.sendSms(user.phone, opts.sms));
     }
     // Push only when explicitly requested — do not auto-mirror SMS (legacy channel rules).
-    if (opts.push && this.wantsPush(user, transactional)) {
+    if (opts.push && this.wantsPush(user, gate)) {
       const pushBody = opts.push.body ?? opts.sms;
       if (pushBody) {
         jobs.push(
           (async () => {
             const tokens = await this.pushTokens.tokensForUser(user.id);
             if (!tokens.length) return;
-            await this.expoPush.send(
+            const result = await this.expoPush.send(
               tokens.map((to) => ({
                 to,
+                title: opts.inApp?.title,
                 body: pushBody,
                 data: opts.push?.data,
               })),
             );
+            for (const dead of result.deadTokens || []) {
+              await this.pushTokens.unregisterToken(dead);
+            }
           })(),
         );
       }
+    }
+    let inApp = opts.inApp;
+    if (!inApp && !transactional && opts.push?.data?.type) {
+      const type = String(opts.push.data.type);
+      const body = String(opts.push.body ?? opts.sms ?? '').trim();
+      if (body) {
+        const bookingId =
+          typeof opts.push.data.bookingId === 'string' ? opts.push.data.bookingId : null;
+        const listingId =
+          typeof opts.push.data.listingId === 'string' ? opts.push.data.listingId : null;
+        inApp = {
+          type,
+          title: typeof opts.push.data.title === 'string' ? opts.push.data.title : 'Rent Your Ride',
+          body: body.replace(/^Rent Your Ride:\s*/i, ''),
+          bookingId,
+          listingId,
+          routeData: opts.push.data,
+          dedupeKey: `${type}:${user.id}:${bookingId || listingId || 'na'}`,
+        };
+      }
+    }
+    if (inApp && !transactional) {
+      jobs.push(this.writeInApp(user.id, inApp));
     }
     await Promise.allSettled(jobs);
   }
@@ -1218,7 +1308,11 @@ export class NotificationsService {
 
   async markTripReminderSent(
     bookingId: string,
-    field: 'beginningSoonNotifiedAt' | 'endingSoonNotifiedAt',
+    field:
+      | 'beginningSoonNotifiedAt'
+      | 'endingSoonNotifiedAt'
+      | 'replyReminderNotifiedAt'
+      | 'tripOverdueNotifiedAt',
   ): Promise<void> {
     const booking = await this.bookings.findOne({ where: { id: bookingId } });
     if (!booking) return;
@@ -1318,9 +1412,38 @@ export class NotificationsService {
       body: row.body,
       bookingId: row.bookingId,
       listingId: row.listingId,
+      routeData: row.routeData ?? null,
       readAt: row.readAt ? row.readAt.getTime() : null,
       createdAt: row.createdAt.getTime(),
     }));
+  }
+
+  async unreadInAppCount(userId: string): Promise<{ count: number }> {
+    const count = await this.inApp.count({
+      where: { userId, readAt: IsNull() },
+    });
+    return { count };
+  }
+
+  async markInAppRead(userId: string, id: string): Promise<{ ok: boolean }> {
+    const row = await this.inApp.findOne({ where: { id, userId } });
+    if (!row) return { ok: false };
+    if (!row.readAt) {
+      row.readAt = new Date();
+      await this.inApp.save(row);
+    }
+    return { ok: true };
+  }
+
+  async markAllInAppRead(userId: string): Promise<{ ok: boolean; updated: number }> {
+    const result = await this.inApp
+      .createQueryBuilder()
+      .update(InAppNotificationEntity)
+      .set({ readAt: () => 'NOW()' })
+      .where('user_id = :userId', { userId })
+      .andWhere('read_at IS NULL')
+      .execute();
+    return { ok: true, updated: result.affected ?? 0 };
   }
 
   async listDispatchLogForBooking(bookingId: string) {
@@ -1701,6 +1824,187 @@ export class NotificationsService {
     await this.dispatchLogs.save(row);
     this.log.log(
       `notify attempt event=${HOST_CANCEL_NOTIFY_EVENT} channel=${input.channel} status=${input.status} reason=${input.reason ?? ''} bookingId=${input.bookingId} listingId=${input.listingId ?? ''} hostMemberId=${input.hostMemberId ?? ''} guestMemberId=${input.guestMemberId ?? ''} stripeRefundId=${input.stripeRefundId ?? ''}`,
+    );
+  }
+
+  /** Host: still pending_host, 2h before replyDeadline. */
+  requestReplyReminder(bookingId: string): void {
+    this.run(
+      (async () => {
+        const ctx = await this.loadBooking(bookingId);
+        if (!ctx || ctx.booking.status !== 'pending_host') return;
+        const sms = `Rent Your Ride: Reply to ${ctx.guest.firstName || 'your guest'}'s request soon — it expires in about 2 hours.`;
+        await this.notifyUser(ctx.host, {
+          topic: 'hosting',
+          sms,
+          push: {
+            body: sms,
+            data: { type: 'requestReplyReminder', bookingId, title: 'Reply soon' },
+          },
+          inApp: {
+            type: 'requestReplyReminder',
+            title: 'Reply soon',
+            body: sms.replace(/^Rent Your Ride:\s*/i, ''),
+            bookingId,
+            listingId: ctx.booking.listingId,
+            routeData: { type: 'requestReplyReminder', bookingId },
+            dedupeKey: `requestReplyReminder:${bookingId}`,
+          },
+        });
+      })(),
+    );
+  }
+
+  /** Guest (+ host): 15 min past return, not checked out. */
+  tripOverdue(bookingId: string): void {
+    this.run(
+      (async () => {
+        const ctx = await this.loadBooking(bookingId);
+        if (!ctx) return;
+        const status = ctx.booking.status;
+        if (!['active', 'checkout_pending', 'extended', 'extension_declined'].includes(status)) {
+          return;
+        }
+        const guestSms =
+          'Rent Your Ride: Your trip is past the return time. Check out in the app when you can.';
+        const hostSms = `Rent Your Ride: ${ctx.guest.firstName || 'Your guest'} hasn't checked out yet — the trip is past return.`;
+        await this.notifyUser(ctx.guest, {
+          topic: 'trips',
+          sms: guestSms,
+          push: {
+            body: guestSms,
+            data: { type: 'tripOverdue', bookingId, title: 'Return overdue' },
+          },
+          inApp: {
+            type: 'tripOverdue',
+            title: 'Return overdue',
+            body: guestSms.replace(/^Rent Your Ride:\s*/i, ''),
+            bookingId,
+            listingId: ctx.booking.listingId,
+            routeData: { type: 'tripOverdue', bookingId },
+            dedupeKey: `tripOverdue:guest:${bookingId}`,
+          },
+        });
+        await this.notifyUser(ctx.host, {
+          topic: 'trips',
+          push: {
+            body: hostSms,
+            data: { type: 'tripOverdue', bookingId, title: 'Guest running late' },
+          },
+          inApp: {
+            type: 'tripOverdue',
+            title: 'Guest running late',
+            body: hostSms.replace(/^Rent Your Ride:\s*/i, ''),
+            bookingId,
+            listingId: ctx.booking.listingId,
+            routeData: { type: 'tripOverdue', bookingId },
+            dedupeKey: `tripOverdue:host:${bookingId}`,
+          },
+        });
+      })(),
+    );
+  }
+
+  payoutSent(userId: string, amountLabel?: string): void {
+    this.run(
+      (async () => {
+        const user = await this.users.findOne({ where: { id: userId } });
+        if (!user) return;
+        const body = amountLabel
+          ? `A payout of ${amountLabel} is on the way to your bank.`
+          : 'A payout is on the way to your bank.';
+        await this.notifyUser(user, {
+          topic: 'hosting',
+          push: {
+            body,
+            data: { type: 'payoutSent', title: 'Payout on the way' },
+          },
+          inApp: {
+            type: 'payoutSent',
+            title: 'Payout on the way',
+            body,
+            dedupeKey: `payoutSent:${userId}:${amountLabel || 'na'}:${new Date().toISOString().slice(0, 10)}`,
+            routeData: { type: 'payoutSent' },
+          },
+        });
+      })(),
+    );
+  }
+
+  payoutFailed(userId: string, amountLabel?: string): void {
+    this.run(
+      (async () => {
+        const user = await this.users.findOne({ where: { id: userId } });
+        if (!user) return;
+        const body = amountLabel
+          ? `Your bank sent back a payout of ${amountLabel}. Update payout details in the app.`
+          : 'Your bank sent a payout back. Update payout details in the app.';
+        const sms = `Rent Your Ride: ${body}`;
+        const vars = new TemplateVariablesBuilder()
+          .init()
+          .setVariable('User.FirstName', user.firstName ?? '')
+          .setVariable('Card.Brand', 'Payout')
+          .setVariable('Card.CreatedAt', formatDateTime(Date.now()))
+          .build();
+        await this.notifyUser(user, {
+          topic: 'account',
+          sms,
+          email: { template: TemplateName.AccountActivityNewPaymentMethod, vars },
+          push: {
+            body: sms,
+            data: { type: 'payoutFailed', title: 'Payout sent back' },
+          },
+          inApp: {
+            type: 'payoutFailed',
+            title: 'Payout sent back',
+            body,
+            dedupeKey: `payoutFailed:${userId}:${amountLabel || 'na'}:${new Date().toISOString().slice(0, 10)}`,
+            routeData: { type: 'payoutFailed' },
+          },
+        });
+      })(),
+    );
+  }
+
+  passwordChanged(userId: string): void {
+    this.run(
+      (async () => {
+        const user = await this.users.findOne({ where: { id: userId } });
+        if (!user?.email) return;
+        await this.pinpoint.sendSimpleEmail(
+          user.email,
+          'Your password was changed',
+          `Hi ${user.firstName || 'there'},\n\nYour Rent Your Ride password was changed. If this wasn’t you, reset it from the log-in screen right away.\n`,
+        );
+      })(),
+    );
+  }
+
+  emailChangedNotice(oldEmail: string, firstName?: string): void {
+    this.run(
+      (async () => {
+        const email = oldEmail?.trim();
+        if (!email) return;
+        await this.pinpoint.sendSimpleEmail(
+          email,
+          'Your email was changed',
+          `Hi ${firstName || 'there'},\n\nThe email on your Rent Your Ride account was changed. If this wasn’t you, contact support@rentyourride.ca.\n`,
+        );
+      })(),
+    );
+  }
+
+  phoneChanged(userId: string): void {
+    this.run(
+      (async () => {
+        const user = await this.users.findOne({ where: { id: userId } });
+        if (!user?.email) return;
+        await this.pinpoint.sendSimpleEmail(
+          user.email,
+          'Your phone number was changed',
+          `Hi ${user.firstName || 'there'},\n\nThe phone number on your Rent Your Ride account was changed. If this wasn’t you, contact support@rentyourride.ca.\n`,
+        );
+      })(),
     );
   }
 }

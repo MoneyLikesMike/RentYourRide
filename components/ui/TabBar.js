@@ -44,6 +44,7 @@ const HIDDEN_ROUTES = new Set([
   ...SHARED_BROWSE_ROUTE_NAMES,
   'WhereToScreen',
   'NotificationsScreen',
+  'NotificationInboxScreen',
   'ChatThreadScreen',
   'InviteFriendScreen',
   'ReferHostScreen',

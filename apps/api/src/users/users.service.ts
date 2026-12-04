@@ -30,6 +30,11 @@ import {
   OPEN_BOOKING_STATUSES,
 } from './account-deletion';
 import { NotificationsService } from '../notifications/notifications.service';
+import { MailerliteService } from '../mailerlite/mailerlite.service';
+import {
+  normalizeNotificationSettings,
+  type NotificationSettingsShape,
+} from '../notifications/notification-prefs';
 import {
   CREDIT_REASON,
   REFERRAL_SIGNUP_BONUS_DOLLARS,
@@ -65,6 +70,7 @@ export class UsersService {
     private readonly googleAuth: GoogleAuthService,
     private readonly appleAuth: AppleAuthService,
     private readonly notifications: NotificationsService,
+    private readonly mailerlite: MailerliteService,
   ) {}
 
   async findById(id: string): Promise<UserEntity | null> {
@@ -109,6 +115,9 @@ export class UsersService {
         user.phoneVerified = false;
         user.phoneOtpHash = null;
         user.otpExpiresAt = null;
+        if (prevPhone || nextPhone) {
+          this.notifications.phoneChanged(userId);
+        }
       }
     }
     if (patch.addressLine !== undefined) user.addressLine = patch.addressLine?.trim() || null;
@@ -135,19 +144,44 @@ export class UsersService {
 
   async updateNotificationSettings(
     userId: string,
-    settings: { textNotif?: boolean; emailNotif?: boolean; pushNotif?: boolean },
+    settings: NotificationSettingsShape,
   ) {
     const user = await this.requireById(userId);
-    const merged = {
+    const prev = normalizeNotificationSettings(user.notificationSettings);
+    const merged: NotificationSettingsShape = {
       ...user.notificationSettings,
       ...settings,
     };
-    user.notificationSettings = {
-      textNotif: merged.textNotif !== false,
-      emailNotif: merged.emailNotif !== false,
-      pushNotif: merged.pushNotif !== false,
-    };
+    const newsOn = settings.news === true || (settings.news !== false && merged.news === true);
+    const newsExplicitOff = settings.news === false;
+    const newsExplicitOn = settings.news === true;
+    let newsConsentAt = prev.newsConsentAt;
+    if (newsExplicitOn) {
+      newsConsentAt = new Date().toISOString();
+      merged.newsConsentAt = newsConsentAt;
+      // Source stamped for CASL — stored alongside consent time in the JSON.
+      (merged as NotificationSettingsShape & { newsConsentSource?: string }).newsConsentSource =
+        'app_settings';
+    } else if (newsExplicitOff) {
+      newsConsentAt = null;
+      merged.newsConsentAt = null;
+    }
+    user.notificationSettings = normalizeNotificationSettings({
+      ...merged,
+      news: newsExplicitOn ? true : newsExplicitOff ? false : newsOn,
+      newsConsentAt,
+    });
     await this.repo.save(user);
+
+    if (newsExplicitOn && user.email) {
+      this.mailerlite.upsertSubscriberAsync({
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+      });
+    } else if (newsExplicitOff && user.email) {
+      this.mailerlite.unsubscribeAsync(user.email);
+    }
     return user.notificationSettings;
   }
 
@@ -162,6 +196,7 @@ export class UsersService {
     }
     user.passwordHash = await bcrypt.hash(newPassword, 10);
     await this.repo.save(user);
+    this.notifications.passwordChanged(userId);
     return { ok: true };
   }
 

@@ -30,6 +30,35 @@ export async function patchNotificationSettings(settings) {
   });
 }
 
+export async function listInAppNotifications() {
+  return apiFetch(`/v1/users/me/in-app-notifications`, { method: 'GET' });
+}
+
+export async function getInAppNotificationUnreadCount() {
+  return apiFetch(`/v1/users/me/in-app-notifications/unread-count`, { method: 'GET' });
+}
+
+export async function markInAppNotificationRead(id) {
+  return apiFetch(`/v1/users/me/in-app-notifications/${encodeURIComponent(id)}/read`, {
+    method: 'PATCH',
+    json: {},
+  });
+}
+
+export async function markAllInAppNotificationsRead() {
+  return apiFetch(`/v1/users/me/in-app-notifications/read-all`, {
+    method: 'POST',
+    json: {},
+  });
+}
+
+export async function removePushToken(token) {
+  return apiFetch(`/v1/users/me/push-token/remove`, {
+    method: 'POST',
+    json: { token },
+  });
+}
+
 export async function registerPushToken(token, platform) {
   return apiFetch(`/v1/users/me/push-token`, {
     method: 'POST',

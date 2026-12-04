@@ -84,4 +84,38 @@ export class MailerliteService {
       throw new Error(`HTTP ${res.status}: ${text.slice(0, 300)}`);
     }
   }
+
+  /** Mark subscriber unsubscribed (news off). Fire-and-forget friendly. */
+  unsubscribeAsync(email: string): void {
+    void this.unsubscribe(email).catch((err) => {
+      this.log.warn(
+        `MailerLite unsubscribe failed for ${email}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    });
+  }
+
+  async unsubscribe(emailRaw: string): Promise<void> {
+    const token = this.apiToken();
+    if (!token) return;
+    const email = emailRaw?.trim().toLowerCase();
+    if (!email || !email.includes('@')) return;
+    const res = await fetch(
+      `${this.baseUrl}/subscribers/${encodeURIComponent(email)}`,
+      {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ status: 'unsubscribed' }),
+      },
+    );
+    if (!res.ok && res.status !== 404) {
+      const text = await res.text().catch(() => '');
+      throw new Error(`HTTP ${res.status}: ${text.slice(0, 300)}`);
+    }
+  }
 }

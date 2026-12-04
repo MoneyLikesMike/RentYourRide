@@ -147,6 +147,13 @@ export function AuthProvider({ children }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    try {
+      const push = await import('../services/pushNotifications');
+      const token = push.getLastRegisteredPushToken() || (await push.readCachedPushToken());
+      if (token) await push.unregisterPushToken(token);
+    } catch (_) {
+      /* ignore */
+    }
     await tokens.clearTokens();
     await AsyncStorage.removeItem(STORAGE_AUTH_USER).catch(() => {});
     await AsyncStorage.multiRemove(PROFILE_STORAGE_KEYS).catch(() => {});

@@ -4,6 +4,8 @@ import { RawBodyRequest } from '@nestjs/common/interfaces';
 import { Request } from 'express';
 import Stripe from 'stripe';
 import { PayoutsService } from './payouts.service';
+import { UsersService } from '../users/users.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Controller()
 export class StripeWebhookController {
@@ -13,6 +15,8 @@ export class StripeWebhookController {
   constructor(
     private readonly config: ConfigService,
     private readonly payouts: PayoutsService,
+    private readonly users: UsersService,
+    private readonly notifications: NotificationsService,
   ) {
     const key = this.config.get<string>('STRIPE_SECRET_KEY');
     this.stripe = key ? new Stripe(key) : null;
@@ -39,6 +43,39 @@ export class StripeWebhookController {
         account.requirements?.currently_due ?? [],
         account.requirements?.past_due ?? [],
       );
+    }
+    if (
+      event.type === 'payout.created' ||
+      event.type === 'payout.paid' ||
+      event.type === 'payout.failed'
+    ) {
+      const payout = event.data.object as Stripe.Payout;
+      const accountId =
+        typeof event.account === 'string'
+          ? event.account
+          : (payout as Stripe.Payout & { destination?: string }).destination;
+      // Connected-account webhooks include `account` on the event.
+      const connectId = typeof (event as { account?: string }).account === 'string'
+        ? (event as { account: string }).account
+        : null;
+      if (connectId) {
+        const host = await this.users.findByStripeConnectAccountId(connectId);
+        if (host) {
+          const amountLabel =
+            typeof payout.amount === 'number'
+              ? `$${(payout.amount / 100).toFixed(2)}`
+              : undefined;
+          if (event.type === 'payout.failed') {
+            this.notifications.payoutFailed(host.id, amountLabel);
+          } else {
+            this.notifications.payoutSent(host.id, amountLabel);
+          }
+        } else {
+          this.log.warn(`No host for Connect account ${connectId} on ${event.type}`);
+        }
+      } else {
+        void accountId;
+      }
     }
     return { ok: true };
   }

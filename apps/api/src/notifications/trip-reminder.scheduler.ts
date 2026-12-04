@@ -23,6 +23,8 @@ export class TripReminderScheduler {
     try {
       await this.processBeginningSoon();
       await this.processEndingSoon();
+      await this.processReplyReminders();
+      await this.processTripOverdue();
     } catch (err) {
       this.log.warn('Trip reminder cron failed', err instanceof Error ? err.message : err);
     }
@@ -72,6 +74,50 @@ export class TripReminderScheduler {
       if (delta > 0 && delta <= REMINDER_WINDOW_MS) {
         this.notifications.tripEndingSoon(b.id);
         await this.notifications.markTripReminderSent(b.id, 'endingSoonNotifiedAt');
+      }
+    }
+  }
+
+  /** 2h before replyDeadline while still pending_host. */
+  private async processReplyReminders(): Promise<void> {
+    const now = Date.now();
+    const windowMs = 2 * MS_PER_HOUR;
+    const rows = await this.bookings.find({
+      where: { status: 'pending_host' },
+      select: ['id', 'replyDeadline', 'lifecycle', 'status'],
+    });
+    for (const b of rows) {
+      const lifecycle = (b.lifecycle ?? {}) as Record<string, unknown>;
+      if (lifecycle.replyReminderNotifiedAt) continue;
+      const deadline = b.replyDeadline ? b.replyDeadline.getTime() : 0;
+      if (!deadline) continue;
+      const delta = deadline - now;
+      if (delta > 0 && delta <= windowMs) {
+        this.notifications.requestReplyReminder(b.id);
+        await this.notifications.markTripReminderSent(b.id, 'replyReminderNotifiedAt');
+      }
+    }
+  }
+
+  /** 15 min past return, guest hasn't checked out. */
+  private async processTripOverdue(): Promise<void> {
+    const now = Date.now();
+    const overdueAfterMs = 15 * 60 * 1000;
+    const rows = await this.bookings.find({
+      where: {
+        status: In(['active', 'checkout_pending', 'extended', 'extension_declined']),
+      },
+      select: ['id', 'bookingDates', 'lifecycle', 'status'],
+    });
+    for (const b of rows) {
+      const lifecycle = (b.lifecycle ?? {}) as Record<string, unknown>;
+      if (lifecycle.tripOverdueNotifiedAt) continue;
+      if (lifecycle.guestCheckedOutAt) continue;
+      const end = this.bookingEndMs(b);
+      if (end == null) continue;
+      if (now >= end + overdueAfterMs) {
+        this.notifications.tripOverdue(b.id);
+        await this.notifications.markTripReminderSent(b.id, 'tripOverdueNotifiedAt');
       }
     }
   }
