@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Alert, Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import BottomActions from '../components/ui/BottomActions';
@@ -10,7 +10,12 @@ import TitleBlock from '../components/ui/TitleBlock';
 import PasswordRuleList from '../components/profile/PasswordRuleList';
 import { useRiseIn } from '../components/ui/useRiseIn';
 import { spacing, useThemeColors } from '../constants/theme';
-import { patchPassword, setPassword } from '../services/usersApi';
+import { getMe, patchPassword, setPassword } from '../services/usersApi';
+import {
+  isSocialAuthCancellation,
+  signInWithAppleNative,
+  signInWithGoogleNative,
+} from '../services/socialAuthNative';
 
 export default function ChangePasswordScreen({ navigation: navProp, route: routeProp, onSave }) {
   const navigation = useNavigation();
@@ -24,8 +29,34 @@ export default function ChangePasswordScreen({ navigation: navProp, route: route
   const [showCurrent, setShowCurrent] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [providers, setProviders] = useState({
+    apple: !!rt?.params?.appleConnected,
+    google: !!rt?.params?.googleConnected,
+  });
+  const [providersReady, setProvidersReady] = useState(!settingFirst);
+  const [reauth, setReauth] = useState(null);
   const titleStyle = useRiseIn(0);
   const fieldsStyle = useRiseIn(1);
+
+  useEffect(() => {
+    if (!settingFirst) return undefined;
+    let cancelled = false;
+    getMe()
+      .then((me) => {
+        if (cancelled || !me) return;
+        setProviders({
+          apple: !!me.appleConnected,
+          google: !!me.googleConnected,
+        });
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setProvidersReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [settingFirst]);
 
   const lenOk = newPassword.length >= 8;
   const diffOk = settingFirst || !currentPassword || newPassword !== currentPassword;
@@ -41,7 +72,7 @@ export default function ChangePasswordScreen({ navigation: navProp, route: route
     setBusy(true);
     try {
       if (settingFirst) {
-        await setPassword({ newPassword });
+        await setPassword({ newPassword, ...reauth });
       } else {
         await patchPassword({ currentPassword, newPassword });
       }
@@ -54,15 +85,92 @@ export default function ChangePasswordScreen({ navigation: navProp, route: route
         nav.navigate('PasswordChangeSuccessScreen');
       }
     } catch (e) {
-      Alert.alert('Could not update password', e?.message || 'Try again.');
+      const message = e?.message || 'Try again.';
+      if (settingFirst && /sign in again/i.test(message)) {
+        setReauth(null);
+      }
+      Alert.alert('Could not update password', message);
     } finally {
       setBusy(false);
     }
   };
 
+  const continueWith = async (provider) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (provider === 'apple') {
+        const native = await signInWithAppleNative();
+        setReauth({ appleIdentityToken: native.identityToken });
+      } else {
+        const native = await signInWithGoogleNative();
+        setReauth({ googleIdToken: native.idToken });
+      }
+    } catch (e) {
+      if (!isSocialAuthCancellation(e)) {
+        Alert.alert(
+          provider === 'apple' ? 'Could not continue with Apple' : 'Could not continue with Google',
+          e?.message || 'Try again.',
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onBack = () => {
+    if (settingFirst && reauth) {
+      setReauth(null);
+      return;
+    }
+    nav.goBack();
+  };
+
+  if (settingFirst && !reauth) {
+    const both = providers.apple && providers.google;
+    const subtitle = both
+      ? 'Continue with Apple or Google first, so we know it\'s you.'
+      : providers.apple
+        ? 'Continue with Apple first, so we know it\'s you.'
+        : providers.google
+          ? 'Continue with Google first, so we know it\'s you.'
+          : 'Connect Apple or Google from Login and security, then add a password.';
+    return (
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        <ScreenHeader onBack={onBack} />
+        <ScrollView contentContainerStyle={styles.content}>
+          <TitleBlock title="Add a password" subtitle={subtitle} />
+          {!providersReady ? <ActivityIndicator color={colors.primary} /> : null}
+        </ScrollView>
+        {providersReady ? (
+          <BottomActions>
+            {providers.apple ? (
+              <Button
+                label="Continue with Apple"
+                loading={busy}
+                onPress={() => continueWith('apple')}
+              />
+            ) : null}
+            {providers.google ? (
+              <Button
+                label="Continue with Google"
+                variant={providers.apple ? 'secondary' : 'primary'}
+                loading={busy}
+                onPress={() => continueWith('google')}
+              />
+            ) : null}
+            {!providers.apple && !providers.google ? (
+              <Button label="Back" variant="secondary" onPress={onBack} />
+            ) : null}
+          </BottomActions>
+        ) : null}
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <ScreenHeader onBack={() => nav.goBack()} />
+      <ScreenHeader onBack={onBack} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
         <Animated.View style={titleStyle}>
           <TitleBlock

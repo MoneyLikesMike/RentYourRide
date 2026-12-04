@@ -211,12 +211,24 @@ export class UsersService {
     return { ok: true };
   }
 
-  /** First password for Apple/Google-only accounts (no existing hash). */
-  async setPassword(userId: string, newPassword: string) {
+  /**
+   * First password for Apple/Google-only accounts.
+   * Requires a fresh Apple or Google sign-in for the account already on this user.
+   */
+  async setPassword(
+    userId: string,
+    newPassword: string,
+    reauth: { googleIdToken?: string; appleIdentityToken?: string },
+  ) {
     const user = await this.requireById(userId);
     if (user.passwordHash) {
       throw new BadRequestException('A password is already set. Use change password instead.');
     }
+    await this.requireFreshProviderToken(
+      user,
+      reauth,
+      'Sign in again to add a password.',
+    );
     const next = String(newPassword || '');
     if (next.length < 8) {
       throw new BadRequestException('Password must be at least 8 characters');
@@ -230,7 +242,11 @@ export class UsersService {
 
   async linkGoogle(userId: string, idToken: string) {
     const profile = await this.googleAuth.verifyIdToken(idToken);
+    this.assertRecentIssuedAt(profile.issuedAt, 'Sign in again to connect Google.');
     const user = await this.requireById(userId);
+    if (user.googleSub === profile.sub) {
+      return user.toPublicDto();
+    }
     if (user.googleSub && user.googleSub !== profile.sub) {
       throw new BadRequestException('This account already has a different Google sign-in connected.');
     }
@@ -240,12 +256,17 @@ export class UsersService {
     }
     user.googleSub = profile.sub;
     await this.repo.save(user);
+    this.notifications.signInConnected(userId, 'Google');
     return user.toPublicDto();
   }
 
   async linkApple(userId: string, identityToken: string) {
     const profile = await this.appleAuth.verifyIdentityToken(identityToken);
+    this.assertRecentIssuedAt(profile.issuedAt, 'Sign in again to connect Apple.');
     const user = await this.requireById(userId);
+    if (user.appleSub === profile.sub) {
+      return user.toPublicDto();
+    }
     if (user.appleSub && user.appleSub !== profile.sub) {
       throw new BadRequestException('This account already has a different Apple sign-in connected.');
     }
@@ -255,6 +276,7 @@ export class UsersService {
     }
     user.appleSub = profile.sub;
     await this.repo.save(user);
+    this.notifications.signInConnected(userId, 'Apple');
     return user.toPublicDto();
   }
 
@@ -769,23 +791,57 @@ export class UsersService {
       return;
     }
 
+    await this.requireFreshProviderToken(
+      user,
+      { googleIdToken, appleIdentityToken },
+      'Sign in again to delete your account.',
+    );
+  }
+
+  /** A sign-in counts as fresh for 10 minutes after the token was issued. */
+  private assertRecentIssuedAt(issuedAt: number | undefined, message: string): void {
+    const issued = Number(issuedAt);
+    if (!Number.isFinite(issued)) {
+      throw new UnauthorizedException(message);
+    }
+    const ageMs = Date.now() - issued * 1000;
+    const freshForMs = 10 * 60 * 1000;
+    if (ageMs > freshForMs || ageMs < -60_000) {
+      throw new UnauthorizedException(message);
+    }
+  }
+
+  /**
+   * Same check as account deletion: the token must verify, belong to this
+   * user's Apple or Google id, and have been issued recently.
+   */
+  private async requireFreshProviderToken(
+    user: UserEntity,
+    reauth: { googleIdToken?: string; appleIdentityToken?: string },
+    message: string,
+  ): Promise<void> {
+    const googleIdToken = reauth.googleIdToken?.trim();
+    const appleIdentityToken = reauth.appleIdentityToken?.trim();
+
     if (googleIdToken && user.googleSub) {
       const profile = await this.googleAuth.verifyIdToken(googleIdToken);
       if (profile.sub !== user.googleSub) {
-        throw new UnauthorizedException('Sign in again to delete your account.');
+        throw new UnauthorizedException(message);
       }
+      this.assertRecentIssuedAt(profile.issuedAt, message);
       return;
     }
 
     if (appleIdentityToken && user.appleSub) {
       const profile = await this.appleAuth.verifyIdentityToken(appleIdentityToken);
       if (profile.sub !== user.appleSub) {
-        throw new UnauthorizedException('Sign in again to delete your account.');
+        throw new UnauthorizedException(message);
       }
+      this.assertRecentIssuedAt(profile.issuedAt, message);
       return;
     }
 
-    throw new UnauthorizedException('Sign in again to delete your account.');
+    throw new UnauthorizedException(message);
   }
 
   private async anonymizeDeletedUser(user: UserEntity): Promise<void> {

@@ -81,6 +81,8 @@ export {
 type NotifyOpts = {
   sms?: string;
   email?: { template: TemplateName; vars: Record<string, string[]> };
+  /** Plain security mail. Account and trip topics always send. */
+  plainEmail?: { subject: string; text: string };
   /** Pass only when push should be sent. Body defaults to `sms` when omitted. */
   push?: { body?: string; data?: Record<string, unknown> };
   /** Auth / OTP — ignore user email/text/push toggles. */
@@ -201,6 +203,15 @@ export class NotificationsService {
     if (opts.email && this.wantsEmail(user, gate)) {
       jobs.push(
         this.pinpoint.sendTemplateEmail(user.email, opts.email.template, opts.email.vars),
+      );
+    }
+    if (opts.plainEmail && user.email && this.wantsEmail(user, gate)) {
+      jobs.push(
+        this.pinpoint.sendSimpleEmail(
+          user.email,
+          opts.plainEmail.subject,
+          opts.plainEmail.text,
+        ),
       );
     }
     if (opts.sms && user.phone && this.wantsSms(user, gate)) {
@@ -2054,6 +2065,33 @@ export class NotificationsService {
             body,
             dedupeKey: `payoutFailed:${userId}:${amountLabel || 'na'}:${new Date().toISOString().slice(0, 10)}`,
             routeData: { type: 'payoutFailed' },
+          },
+        });
+      })(),
+    );
+  }
+
+  /** Account topic: always email, plus the in-app inbox. One send per new link. */
+  signInConnected(userId: string, provider: 'Apple' | 'Google'): void {
+    this.run(
+      (async () => {
+        const user = await this.users.findOne({ where: { id: userId } });
+        if (!user) return;
+        const sentence =
+          provider === 'Apple'
+            ? "Apple sign-in connected to your Rent Your Ride account — if this wasn't you, message us"
+            : "Google sign-in connected to your Rent Your Ride account — if this wasn't you, message us";
+        await this.notifyUser(user, {
+          topic: 'account',
+          plainEmail: {
+            subject: `${provider} sign-in connected`,
+            text: `Hi ${user.firstName || 'there'},\n\n${sentence}.\n`,
+          },
+          inApp: {
+            type: 'signInConnected',
+            title: `${provider} sign-in connected`,
+            body: sentence,
+            dedupeKey: `signInConnected:${provider}:${userId}:${new Date().toISOString()}`,
           },
         });
       })(),

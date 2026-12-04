@@ -8,6 +8,8 @@ export type VerifiedGoogleProfile = {
   firstName: string;
   lastName: string;
   picture?: string;
+  /** JWT iat, seconds. Used to refuse a sign-in that is not fresh. */
+  issuedAt?: number;
 };
 
 @Injectable()
@@ -49,6 +51,7 @@ export class GoogleAuthService {
         firstName: (payload.given_name || '').trim(),
         lastName: (payload.family_name || '').trim(),
         picture: payload.picture || undefined,
+        issuedAt: typeof payload.iat === 'number' ? payload.iat : undefined,
       };
     } catch (err) {
       if (err instanceof UnauthorizedException) throw err;

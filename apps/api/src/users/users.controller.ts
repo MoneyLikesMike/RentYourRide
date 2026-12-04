@@ -130,6 +130,14 @@ export class SetPasswordDto {
   @IsString()
   @MinLength(8)
   newPassword: string;
+
+  @IsOptional()
+  @IsString()
+  googleIdToken?: string;
+
+  @IsOptional()
+  @IsString()
+  appleIdentityToken?: string;
 }
 
 export class LinkGoogleDto {
@@ -194,10 +202,13 @@ export class UsersController {
     return this.users.changePassword(user.id, body.currentPassword, body.newPassword);
   }
 
-  /** First password for Apple/Google-only accounts. */
+  /** First password for Apple/Google-only accounts. Requires a fresh sign-in. */
   @Post('me/password')
   async setPassword(@ReqUser() user, @Body() body: SetPasswordDto) {
-    return this.users.setPassword(user.id, body.newPassword);
+    return this.users.setPassword(user.id, body.newPassword, {
+      googleIdToken: body.googleIdToken,
+      appleIdentityToken: body.appleIdentityToken,
+    });
   }
 
   @Post('me/link/google')

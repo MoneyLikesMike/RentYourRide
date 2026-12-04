@@ -5,6 +5,8 @@ import appleSignin from 'apple-signin-auth';
 export type VerifiedAppleProfile = {
   sub: string;
   email: string | null;
+  /** JWT iat, seconds. Used to refuse a sign-in that is not fresh. */
+  issuedAt?: number;
 };
 
 @Injectable()
@@ -49,7 +51,12 @@ export class AppleAuthService {
         typeof payload.email === 'string' && payload.email.trim()
           ? payload.email.trim().toLowerCase()
           : null;
-      return { sub: payload.sub, email };
+      const issuedAt = (payload as { iat?: number }).iat;
+      return {
+        sub: payload.sub,
+        email,
+        issuedAt: typeof issuedAt === 'number' ? issuedAt : undefined,
+      };
     } catch (err) {
       if (err instanceof UnauthorizedException) throw err;
       throw new UnauthorizedException('Invalid Apple token');
