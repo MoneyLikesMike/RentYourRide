@@ -71,10 +71,6 @@
     <string>RentYourRide adds your trip to your calendar.</string>
     <key>NSCalendarsUsageDescription</key>
     <string>RentYourRide adds your trip to your calendar.</string>
-    <key>NSRemindersFullAccessUsageDescription</key>
-    <string>RentYourRide does not create reminders. This is required by the calendar module.</string>
-    <key>NSRemindersUsageDescription</key>
-    <string>RentYourRide does not create reminders. This is required by the calendar module.</string>
     <key>NSCameraUsageDescription</key>
     <string>Allow RentYourRide to use your camera to take profile and listing photos.</string>
     <key>NSFaceIDUsageDescription</key>
@@ -91,6 +87,19 @@
     <string>Allow RentYourRide to save photos when needed for your listings and trip records.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>Allow RentYourRide to access your photos so you can upload profile and listing images.</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>RentYourRide does not create reminders. This is required by the calendar module.</string>
+    <key>NSRemindersUsageDescription</key>
+    <string>RentYourRide does not create reminders. This is required by the calendar module.</string>
+    <key>UIAppFonts</key>
+    <array>
+      <string>Nunito_300Light.ttf</string>
+      <string>Nunito_400Regular.ttf</string>
+      <string>Nunito_600SemiBold.ttf</string>
+      <string>Nunito_700Bold.ttf</string>
+      <string>Nunito_800ExtraBold.ttf</string>
+      <string>CarterOne_400Regular.ttf</string>
+    </array>
     <key>UIApplicationSceneManifest</key>
     <dict>
       <key>UIApplicationSupportsMultipleScenes</key>
@@ -108,6 +117,10 @@
         </array>
       </dict>
     </dict>
+    <key>UIBackgroundModes</key>
+    <array>
+      <string>remote-notification</string>
+    </array>
     <key>UILaunchStoryboardName</key>
     <string>SplashScreen</string>
     <key>UIRequiredDeviceCapabilities</key>
