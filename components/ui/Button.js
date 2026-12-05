@@ -57,6 +57,8 @@ export default function Button({
           <Text
             style={[type.button, styles.label, lines > 1 && styles.wrappedLabel, { color: loading ? 'transparent' : palette.label }]}
             numberOfLines={lines}
+            allowFontScaling
+            maxFontSizeMultiplier={1.15}
           >
             {label}
           </Text>

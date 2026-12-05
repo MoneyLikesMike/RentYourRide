@@ -119,7 +119,7 @@ export const radius = {
 };
 
 export const size = {
-  buttonHeight: 54,
+  buttonHeight: 56,
   fieldMinHeight: 62, // label sits INSIDE the field, above the value
   phoneFieldHeight: 54,
   codeBoxHeight: 58,
