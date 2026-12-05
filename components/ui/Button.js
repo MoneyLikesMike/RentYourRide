@@ -111,6 +111,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 22,
+    overflow: 'visible',
   },
   wrapped: {
     height: undefined,

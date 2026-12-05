@@ -92,17 +92,17 @@ export const fonts = {
 };
 
 export const type = {
-  heroTitle: { fontFamily: fonts.display, fontSize: 31, lineHeight: 40 }, // Welcome — Carter One needs room
-  screenTitle: { fontFamily: fonts.display, fontSize: 30, lineHeight: 40 }, // Log in ("Welcome back")
-  screenTitleCompact: { fontFamily: fonts.display, fontSize: 28, lineHeight: 38 }, // forms, results
-  sheetTitle: { fontFamily: fonts.display, fontSize: 26, lineHeight: 32 }, // terms sheet ("One last thing")
+  heroTitle: { fontFamily: fonts.display, fontSize: 31, lineHeight: 44 }, // Welcome — Carter One needs room
+  screenTitle: { fontFamily: fonts.display, fontSize: 30, lineHeight: 42 }, // Log in ("Welcome back")
+  screenTitleCompact: { fontFamily: fonts.display, fontSize: 28, lineHeight: 40 }, // forms, results
+  sheetTitle: { fontFamily: fonts.display, fontSize: 26, lineHeight: 34 }, // terms sheet ("One last thing")
   subtitle: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 23 },
   body: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 24 },
   fieldLabel: { fontFamily: fonts.bold, fontSize: 12, lineHeight: 16 },
   fieldValue: { fontFamily: fonts.semibold, fontSize: 17, lineHeight: 22 },
   helper: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18 },
-  button: { fontFamily: fonts.heavy, fontSize: 17, lineHeight: 22 },
-  buttonSmall: { fontFamily: fonts.heavy, fontSize: 16, lineHeight: 20 },
+  button: { fontFamily: fonts.heavy, fontSize: 17, lineHeight: 24 },
+  buttonSmall: { fontFamily: fonts.heavy, fontSize: 16, lineHeight: 22 },
   link: { fontFamily: fonts.heavy, fontSize: 15, lineHeight: 20 },
   linkSmall: { fontFamily: fonts.heavy, fontSize: 13, lineHeight: 18 },
   codeDigit: { fontFamily: fonts.heavy, fontSize: 24, lineHeight: 30 },
