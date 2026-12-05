@@ -71,7 +71,7 @@ export function calendarFit(booking, others) {
       : 'those dates';
     return {
       kind: 'conflict',
-      text: `You can't accept — it overlaps ${firstName(conflict)}'s ${when} trip. Decline, or message ${firstName(conflict)} about other dates.`,
+      text: `You can't accept — it overlaps ${firstName(conflict)}'s ${when} trip. Decline, or message ${firstName(booking)} about other dates.`,
     };
   }
   const turnover = rows.find((row) => {
@@ -115,12 +115,25 @@ export function hostQuote(booking, others) {
 
 export function guestStats(booking, others) {
   const guestId = String(booking?.guestUserId || '');
-  const rows = (Array.isArray(others) ? others : []).filter((item) => (
-    item.guestUserId === guestId && Number(item.hostReview?.rating) > 0
+  if (!guestId) return { rating: null, trips: null };
+  const guestRows = (Array.isArray(others) ? others : []).filter((item) => (
+    String(item.guestUserId || '') === guestId && item.id !== booking?.id
   ));
-  if (!rows.length) return { rating: null, trips: null };
-  const average = rows.reduce((sum, item) => sum + Number(item.hostReview.rating), 0) / rows.length;
-  return { rating: average.toFixed(1), trips: rows.length };
+  const completed = guestRows.filter((item) => String(item.status || '') === 'completed');
+  const rated = guestRows.filter((item) => {
+    const score = Number(item.hostReview?.rating ?? item.hostReviewOfGuestRating);
+    return Number.isFinite(score) && score > 0;
+  });
+  const average = rated.length
+    ? rated.reduce(
+      (sum, item) => sum + Number(item.hostReview?.rating ?? item.hostReviewOfGuestRating),
+      0,
+    ) / rated.length
+    : null;
+  return {
+    rating: average != null ? average.toFixed(1) : null,
+    trips: completed.length > 0 ? completed.length : null,
+  };
 }
 
 export function verifiedChips(booking) {

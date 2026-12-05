@@ -151,6 +151,7 @@ export default function App() {
     CarterOne_400Regular,
   });
   const [fontsTimedOut, setFontsTimedOut] = useState(false);
+  // Prefer real fonts; only fall through after a long wait so UI never mounts on system fonts.
   const fontsReady = fontsLoaded || fontsTimedOut;
   const homeOpacity = useRef(new Animated.Value(coldStartSplashDone ? 1 : 0)).current;
   const homeShift = useRef(new Animated.Value(coldStartSplashDone ? 0 : HOME_RISE)).current;
@@ -161,7 +162,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const timer = setTimeout(() => setFontsTimedOut(true), 5000);
+    if (!fontsReady) return undefined;
+    SplashScreen.hideAsync().catch(() => {});
+    return undefined;
+  }, [fontsReady]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setFontsTimedOut(true), 12000);
     return () => clearTimeout(timer);
   }, []);
 
@@ -204,17 +211,20 @@ export default function App() {
 
   return (
     <View style={[styles.root, { backgroundColor: pageColor }]}>
-      <Animated.View
-        pointerEvents={splashPhase === 'done' ? 'auto' : 'none'}
-        style={[
-          styles.app,
-          { opacity: homeOpacity, transform: [{ translateY: homeShift }] },
-        ]}
-      >
-        <MainApp />
-      </Animated.View>
+      {fontsReady ? (
+        <Animated.View
+          pointerEvents={splashPhase === 'done' ? 'auto' : 'none'}
+          style={[
+            styles.app,
+            { opacity: homeOpacity, transform: [{ translateY: homeShift }] },
+          ]}
+        >
+          <MainApp />
+        </Animated.View>
+      ) : null}
       {splashPhase === 'done' ? null : (
         <LaunchSplashVideo
+          fontsReady={fontsReady}
           exiting={splashPhase === 'exiting'}
           reduceMotion={reduceMotion}
           onVideoEnded={() => setVideoEnded(true)}

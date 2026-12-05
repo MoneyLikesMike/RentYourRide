@@ -36,6 +36,7 @@ import { listingCoverUri } from '../utils/listingPhotos';
 import { formatTripRangeShort, tripWallDate } from '../utils/tripLocalDate';
 import { getHostNetEarnings } from '../utils/hostBookingEarnings';
 import {
+  checkInOpensAt,
   comingDetail,
   daysUntilLabel,
   displayTitle,
@@ -47,6 +48,7 @@ import {
   countedHostDollars,
   countsTowardHostEarnings,
   hostEarnedDollars,
+  isCheckInOpen,
   isClosedNoShow,
   isPickupToday,
   modelName,
@@ -436,8 +438,23 @@ function GuestUpcoming({ groups, now, onOpen, onCheckIn }) {
       ) : null}
       {groups.coming.length ? (
         <Section title="Coming up" count={groups.coming.length}>
-          {groups.coming.map((booking) => (
-            isPickupToday(booking, now) ? (
+          {groups.coming.map((booking) => {
+            if (!isPickupToday(booking, now)) {
+              return (
+                <TripLine
+                  key={booking.id}
+                  booking={booking}
+                  title={displayTitle(booking)}
+                  detail={comingDetail(booking, now)}
+                  chip={daysUntilLabel(booking, now) ? { label: daysUntilLabel(booking, now), tone: 'mint' } : null}
+                  onPress={() => onOpen(booking)}
+                />
+              );
+            }
+            const pickupPassed = Number(booking.bookingDates?.start) < now;
+            const open = isCheckInOpen(booking, now) || pickupPassed;
+            const opensAt = checkInOpensAt(booking);
+            return (
               <TripCard
                 key={booking.id}
                 size="big"
@@ -445,23 +462,15 @@ function GuestUpcoming({ groups, now, onOpen, onCheckIn }) {
                 title={displayTitle(booking)}
                 titleFont={fonts.heavy}
                 detail={comingDetail(booking, now)}
-                status={Number(booking.bookingDates?.start) < now ? 'Pickup passed' : 'Today'}
+                status={pickupPassed ? 'Pickup passed' : 'Today'}
                 statusTone="light"
                 progress={booking.status === 'checkin_pending' ? 1 : 0}
                 secondary={{ label: 'Trip details', variant: 'secondary', onPress: () => onOpen(booking) }}
-                primary={{ label: 'Start check-in', variant: 'primary', onPress: () => onCheckIn(booking) }}
+                primary={open ? { label: 'Start check-in', variant: 'primary', onPress: () => onCheckIn(booking) } : null}
+                note={!open && opensAt ? `Check-in opens ${opensAt}` : (!open ? 'Check-in opens one hour before pickup.' : null)}
               />
-            ) : (
-              <TripLine
-                key={booking.id}
-                booking={booking}
-                title={displayTitle(booking)}
-                detail={comingDetail(booking, now)}
-                chip={daysUntilLabel(booking, now) ? { label: daysUntilLabel(booking, now), tone: 'mint' } : null}
-                onPress={() => onOpen(booking)}
-              />
-            )
-          ))}
+            );
+          })}
         </Section>
       ) : null}
     </>

@@ -116,7 +116,7 @@ export default function HostRequestScreen({ navigation, route }) {
           message={booking.introMessage || ''}
           rating={stats.rating}
           trips={stats.trips}
-          metaLine={stats.rating == null ? 'New guest' : ''}
+          metaLine={stats.rating == null && !stats.trips ? 'New guest' : ''}
           verified={verifiedChips(booking)}
           quote={quote}
         />

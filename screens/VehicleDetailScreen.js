@@ -928,43 +928,45 @@ export default function VehicleDetailScreen({ navigation, route }) {
         {datesTaken ? (
           <DatesTakenNote onChangeDates={() => openBookingCalendar({ skipVerify: true })} />
         ) : null}
-        <View style={styles.priceBlock}>
-          <View style={styles.priceRow}>
-            <Text maxFontSizeMultiplier={1.3} style={[styles.dayPrice, { color: colors.text }]}>{`$${Math.round(pricePerDay)}`}</Text>
-            <Text maxFontSizeMultiplier={1.3} style={[styles.perDay, { color: colors.textSecondary }]}>/day</Text>
-            {appliedDiscount ? (
-              <View style={styles.offPill}>
-                <Text style={styles.offText}>{`${appliedDiscount}% off`}</Text>
-              </View>
-            ) : null}
+        <View style={styles.bottomRow}>
+          <View style={styles.priceBlock}>
+            <View style={styles.priceRow}>
+              <Text maxFontSizeMultiplier={1.3} style={[styles.dayPrice, { color: colors.text }]}>{`$${Math.round(pricePerDay)}`}</Text>
+              <Text maxFontSizeMultiplier={1.3} style={[styles.perDay, { color: colors.textSecondary }]}>/day</Text>
+              {appliedDiscount ? (
+                <View style={styles.offPill}>
+                  <Text style={styles.offText}>{`${appliedDiscount}% off`}</Text>
+                </View>
+              ) : null}
+            </View>
+            <Pressable onPress={openBookingCalendar} accessibilityRole="button">
+              {appliedDiscount && tripQuote ? (
+                <Text numberOfLines={2} maxFontSizeMultiplier={1.3} style={[styles.dateLink, { color: colors.text }]}>
+                  <Text style={styles.struck}>{formatCadDollars(tripQuote.originalTotal)}</Text>
+                  {` ${formatCadDollars(tripQuote.total)} for ${tripDays} day${tripDays === 1 ? '' : 's'}`}
+                </Text>
+              ) : (
+                <Text numberOfLines={2} maxFontSizeMultiplier={1.3} style={[styles.dateLink, { color: colors.text }]}>
+                  {`${sameMonthRange}${tripQuote ? ` · ${formatCadDollars(tripQuote.total)} total` : ''}`}
+                </Text>
+              )}
+            </Pressable>
           </View>
-          <Pressable onPress={openBookingCalendar} accessibilityRole="button">
-            {appliedDiscount && tripQuote ? (
-              <Text numberOfLines={2} maxFontSizeMultiplier={1.3} style={[styles.dateLink, { color: colors.text }]}>
-                <Text style={styles.struck}>{formatCadDollars(tripQuote.originalTotal)}</Text>
-                {` ${formatCadDollars(tripQuote.total)} for ${tripDays} day${tripDays === 1 ? '' : 's'}`}
-              </Text>
-            ) : (
-              <Text numberOfLines={2} maxFontSizeMultiplier={1.3} style={[styles.dateLink, { color: colors.text }]}>
-                {`${sameMonthRange}${tripQuote ? ` · ${formatCadDollars(tripQuote.total)} total` : ''}`}
-              </Text>
-            )}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={publishedPreview ? 'Done' : previewing ? 'Publish' : ownRide ? 'This is your ride' : 'Continue'}
+            disabled={ownRide}
+            onPress={ownRide ? undefined : publishedPreview ? () => navigation.goBack() : previewing ? async () => {
+              const ok = await ensureIdentityVerified(navigation, { alertTitle: 'Verify your account to list' });
+              if (!ok) return;
+              const published = await hostPublishListing(route.params?.listingId || listing.id);
+              navigation.navigate('ListingLiveScreen', { listing: published || listing });
+            } : proceedToCheckout}
+            style={[styles.continueBtn, ownRide && { opacity: 0.7 }]}
+          >
+            <Text maxFontSizeMultiplier={1.2} style={styles.continueLabel}>{publishedPreview ? 'Done' : previewing ? 'Publish' : ownRide ? 'This is your ride' : 'Continue'}</Text>
           </Pressable>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={publishedPreview ? 'Done' : previewing ? 'Publish' : ownRide ? 'This is your ride' : 'Continue'}
-          disabled={ownRide}
-          onPress={ownRide ? undefined : publishedPreview ? () => navigation.goBack() : previewing ? async () => {
-            const ok = await ensureIdentityVerified(navigation, { alertTitle: 'Verify your account to list' });
-            if (!ok) return;
-            const published = await hostPublishListing(route.params?.listingId || listing.id);
-            navigation.navigate('ListingLiveScreen', { listing: published || listing });
-          } : proceedToCheckout}
-          style={[styles.continueBtn, ownRide && { opacity: 0.7 }]}
-        >
-          <Text maxFontSizeMultiplier={1.2} style={styles.continueLabel}>{publishedPreview ? 'Done' : previewing ? 'Publish' : ownRide ? 'This is your ride' : 'Continue'}</Text>
-        </Pressable>
       </View>
     </View>
   );
@@ -1127,12 +1129,17 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'column',
+    alignItems: 'stretch',
     paddingHorizontal: 20,
     paddingTop: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
+    gap: 10,
+  },
+  bottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 12,
   },
   priceBlock: { flex: 1, minWidth: 0 },

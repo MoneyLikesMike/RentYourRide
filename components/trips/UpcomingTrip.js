@@ -10,13 +10,19 @@ import { backFromTrip } from '../../utils/tripNavigation';
 import { formatAddressLine } from '../../utils/formatAddress';
 import { tripWallDate, tripWallMoment } from '../../utils/tripLocalDate';
 import { formatZoneWhen } from '../../utils/guestPickupTimes';
-import { personName } from '../../utils/tripsList';
+import { checkInOpensAt, isCheckInOpen, isPickupToday, personName } from '../../utils/tripsList';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-function startHeadline(booking) {
+function startHeadline(booking, now = Date.now()) {
   const wall = tripWallDate(booking.bookingDates, 'start', booking.listingSnapshot);
   if (!wall) return 'Your trip is confirmed';
+  const clock = String(booking.bookingDates?.startTime || '').trim()
+    || tripWallMoment(booking.bookingDates, 'start', booking.listingSnapshot)?.time
+    || '';
+  if (isPickupToday(booking, now) && clock) {
+    return `Your trip starts today at ${clock}`;
+  }
   return `Your trip starts ${MONTHS[wall.m - 1]} ${wall.d}`;
 }
 
@@ -32,7 +38,8 @@ export default function UpcomingTrip({ booking, navigation }) {
   const now = Date.now();
   const waiting = booking.status === 'pending_host' || booking.status === 'awaiting_verification';
   const pickupPassed = !waiting && Number.isFinite(startMs) && now > startMs;
-  const checkInOpen = Number.isFinite(startMs) && now >= startMs - 60 * 60 * 1000;
+  const checkInOpen = isCheckInOpen(booking, now);
+  const opensAt = checkInOpensAt(booking);
   const pickupClock = booking.bookingDates?.startTime || (Number.isFinite(startMs) ? formatZoneWhen(startMs, booking.bookingDates?.timeZone).time : '');
   const replyBy = Number(booking.replyDeadline);
   const reply = Number.isFinite(replyBy) && replyBy > 0 ? formatZoneWhen(replyBy, booking.bookingDates?.timeZone) : null;
@@ -57,7 +64,7 @@ export default function UpcomingTrip({ booking, navigation }) {
     ? `Waiting for ${host}`
     : pickupPassed
       ? `Pickup was ${pickupClock}`
-      : startHeadline(booking);
+      : startHeadline(booking, now);
   const subline = waiting
     ? (reply ? `Reply by ${reply.time}` : 'Your host still has time to reply')
     : `${pickupClock ? `${pickupClock} · ` : ''}${address || title}`;
@@ -138,7 +145,9 @@ export default function UpcomingTrip({ booking, navigation }) {
               </Text>
             </>
           ) : (
-            <Text style={[styles.note, { color: colors.textSecondary }]}>Check-in opens one hour before pickup.</Text>
+            <Text style={[styles.note, { color: colors.textSecondary }]}>
+              {opensAt ? `Check-in opens ${opensAt}` : 'Check-in opens one hour before pickup.'}
+            </Text>
           )}
           {waiting || pickupPassed ? null : (
             <Pressable onPress={() => navigation.navigate('CancelTripScreen', { bookingId: booking.id })}>

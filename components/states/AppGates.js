@@ -104,9 +104,14 @@ export function NotificationPromptGate() {
         <Button
           label="Turn on notifications"
           onPress={async () => {
-            const result = await turnOnNotifications();
-            const next = result === 'granted' ? 'granted' : (reason === 'request' ? 'done' : 'later');
-            await close(next);
+            try {
+              const result = await turnOnNotifications();
+              // Dismiss as soon as iOS answers — never wait on push token registration.
+              if (result === 'granted') await close('granted');
+              else await close(reason === 'request' ? 'done' : 'later');
+            } catch {
+              await close(reason === 'request' ? 'done' : 'later');
+            }
           }}
         />
         <Button label="Not now" variant="secondary" onPress={() => close(reason === 'request' ? 'done' : 'later')} />

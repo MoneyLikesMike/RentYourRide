@@ -9,7 +9,7 @@ import IconButton from '../components/ui/IconButton';
 import { useListings } from '../context/ListingsContext';
 import { fonts, palette, radius, useThemeColors } from '../constants/theme';
 import { createDefaultBookingDates, formatSearchDateRangeShort } from '../utils/bookingDatesDefaults';
-import { resolveCurrentLocationQueryWithAlert } from '../utils/currentLocation';
+import { resolveCurrentLocationQuery } from '../utils/currentLocation';
 import { searchAndOpenResults } from '../utils/openRideSearch';
 import { loadRecentSearches } from '../utils/recentSearches';
 import { formatLocationLabel } from '../utils/searchLocation';
@@ -83,6 +83,7 @@ export default function WhereToScreen({ navigation }) {
   const [recents, setRecents] = useState([]);
   const [bias, setBias] = useState(null);
   const [explainLocation, setExplainLocation] = useState(false);
+  const [locationError, setLocationError] = useState('');
 
   const refreshRecents = useCallback(async () => {
     setRecents(await loadRecentSearches());
@@ -155,23 +156,31 @@ export default function WhereToScreen({ navigation }) {
       setExplainLocation(true);
       return;
     }
-    const loc = await resolveCurrentLocationQueryWithAlert();
-    if (!loc) return;
-    navigation.navigate('CalendarScreen', {
-      mode: 'booking',
-      purpose: 'search',
-      bookingDates: createDefaultBookingDates(),
-      bookingSessionKey: Date.now(),
-      searchContext: {
-        searchInput: loc.query,
-        explicitCity: loc.city,
-        latitude: loc.latitude,
-        longitude: loc.longitude,
-        country: loc.country,
-        region: loc.region,
-        label: formatLocationLabel(loc.city || loc.query),
-      },
-    });
+    setLocationError('');
+    try {
+      const loc = await resolveCurrentLocationQuery();
+      if (!loc) {
+        setLocationError("Couldn't find your location — type a city instead.");
+        return;
+      }
+      navigation.navigate('CalendarScreen', {
+        mode: 'booking',
+        purpose: 'search',
+        bookingDates: createDefaultBookingDates(),
+        bookingSessionKey: Date.now(),
+        searchContext: {
+          searchInput: loc.query,
+          explicitCity: loc.city,
+          latitude: loc.latitude,
+          longitude: loc.longitude,
+          country: loc.country,
+          region: loc.region,
+          label: formatLocationLabel(loc.city || loc.query),
+        },
+      });
+    } catch {
+      setLocationError("Couldn't find your location — type a city instead.");
+    }
   }, [navigation]);
 
   const openRecent = useCallback(
@@ -216,12 +225,17 @@ export default function WhereToScreen({ navigation }) {
   const typing = query.trim().length >= 2;
 
   const locationRow = (
-    <Pressable accessibilityRole="button" onPress={openCurrentLocation} style={styles.locationRow}>
-      <View style={[styles.tile, { backgroundColor: palette.mint }]}>
-        <LocateGlyph color={palette.teal} />
-      </View>
-      <Text style={[styles.locationLabel, { color: palette.teal }]}>Current location</Text>
-    </Pressable>
+    <View>
+      <Pressable accessibilityRole="button" onPress={openCurrentLocation} style={styles.locationRow}>
+        <View style={[styles.tile, { backgroundColor: palette.mint }]}>
+          <LocateGlyph color={palette.teal} />
+        </View>
+        <Text style={[styles.locationLabel, { color: palette.teal }]}>Current location</Text>
+      </Pressable>
+      {locationError ? (
+        <Text style={[styles.locationError, { color: colors.textSecondary }]}>{locationError}</Text>
+      ) : null}
+    </View>
   );
 
   return (
@@ -335,24 +349,32 @@ export default function WhereToScreen({ navigation }) {
                 onPress={async () => {
                   await AsyncStorage.setItem(LOCATION_EXPLAINED, '1').catch(() => {});
                   setExplainLocation(false);
-                  const loc = await resolveCurrentLocationQueryWithAlert();
-                  if (!loc) return;
-                  if (loc.latitude && loc.longitude) setBias({ latitude: loc.latitude, longitude: loc.longitude });
-                  navigation.navigate('CalendarScreen', {
-                    mode: 'booking',
-                    purpose: 'search',
-                    bookingDates: createDefaultBookingDates(),
-                    bookingSessionKey: Date.now(),
-                    searchContext: {
-                      searchInput: loc.query,
-                      explicitCity: loc.city,
-                      latitude: loc.latitude,
-                      longitude: loc.longitude,
-                      country: loc.country,
-                      region: loc.region,
-                      label: formatLocationLabel(loc.city || loc.query),
-                    },
-                  });
+                  setLocationError('');
+                  try {
+                    const loc = await resolveCurrentLocationQuery();
+                    if (!loc) {
+                      setLocationError("Couldn't find your location — type a city instead.");
+                      return;
+                    }
+                    if (loc.latitude && loc.longitude) setBias({ latitude: loc.latitude, longitude: loc.longitude });
+                    navigation.navigate('CalendarScreen', {
+                      mode: 'booking',
+                      purpose: 'search',
+                      bookingDates: createDefaultBookingDates(),
+                      bookingSessionKey: Date.now(),
+                      searchContext: {
+                        searchInput: loc.query,
+                        explicitCity: loc.city,
+                        latitude: loc.latitude,
+                        longitude: loc.longitude,
+                        country: loc.country,
+                        region: loc.region,
+                        label: formatLocationLabel(loc.city || loc.query),
+                      },
+                    });
+                  } catch {
+                    setLocationError("Couldn't find your location — type a city instead.");
+                  }
                 }}
                 style={[styles.explainButton, { backgroundColor: palette.teal }]}
               >
@@ -445,6 +467,7 @@ const styles = StyleSheet.create({
   listSeparator: { height: 0 },
   locationRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   locationLabel: { fontFamily: fonts.heavy, fontSize: 16 },
+  locationError: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18, marginTop: 8, marginLeft: 50 },
   tile: {
     width: 40,
     height: 40,

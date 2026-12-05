@@ -1,4 +1,5 @@
 import { getHostNetEarnings, hostAfterTripDollars, hostCancellationEarnings, hostNoShowEarnings } from './hostBookingEarnings';
+import { formatZoneWhen } from './guestPickupTimes';
 import { rideLabel } from './rideLabel';
 import { listingCoverUri } from './listingPhotos';
 import { formatTripRangeShort, rideTimeZone, tripWallDate } from './tripLocalDate';
@@ -163,6 +164,22 @@ export function openTripNote(booking) {
 
 export function isPickupToday(booking, now) {
   return isSameWall(tripWallDate(booking?.bookingDates, 'start', booking?.listingSnapshot), todayWall(now, booking));
+}
+
+/** Check-in CTA unlocks one hour before pickup. */
+export function isCheckInOpen(booking, now = Date.now()) {
+  const startMs = Number(booking?.bookingDates?.start);
+  return Number.isFinite(startMs) && now >= startMs - 60 * 60 * 1000;
+}
+
+/** Wall-clock label for when check-in unlocks, e.g. "9:00 AM". */
+export function checkInOpensAt(booking) {
+  const startMs = Number(booking?.bookingDates?.start);
+  if (!Number.isFinite(startMs)) return '';
+  const when = formatZoneWhen(startMs - 60 * 60 * 1000, booking?.bookingDates?.timeZone || rideTimeZone(booking?.bookingDates, booking?.listingSnapshot));
+  if (!when?.time) return '';
+  // Keep minutes so "9:00 AM" matches pickup clocks like "10:00 AM".
+  return /\d:\d{2}\s/.test(when.time) ? when.time : when.time.replace(/(\d+)\s/, '$1:00 ');
 }
 
 export function pastReason(booking, viewer = 'guest') {

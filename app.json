@@ -37,7 +37,19 @@
       "crispWebsiteId": "065277e6-bbc9-4e14-936d-66e377740234"
     },
     "plugins": [
-      "expo-font",
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./node_modules/@expo-google-fonts/nunito/300Light/Nunito_300Light.ttf",
+            "./node_modules/@expo-google-fonts/nunito/400Regular/Nunito_400Regular.ttf",
+            "./node_modules/@expo-google-fonts/nunito/600SemiBold/Nunito_600SemiBold.ttf",
+            "./node_modules/@expo-google-fonts/nunito/700Bold/Nunito_700Bold.ttf",
+            "./node_modules/@expo-google-fonts/nunito/800ExtraBold/Nunito_800ExtraBold.ttf",
+            "./node_modules/@expo-google-fonts/carter-one/400Regular/CarterOne_400Regular.ttf"
+          ]
+        }
+      ],
       "expo-asset",
       "expo-splash-screen",
       "expo-video",

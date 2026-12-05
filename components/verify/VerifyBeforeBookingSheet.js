@@ -13,6 +13,7 @@ import { getMe } from '../../services/usersApi';
 import { buildAccountSetupSteps } from '../../utils/accountSetupSteps';
 import { getDevVerificationMode } from '../../utils/devVerification';
 import { beginLicenceCheck } from '../../services/diditLicenseFlow';
+import { formatPhoneForDisplay } from '../../utils/phoneFormat';
 
 function guestSteps(me) {
   return buildAccountSetupSteps(me).steps.filter((step) => step.id !== 'signup');
@@ -90,7 +91,8 @@ export default function VerifyBeforeBookingSheet({ visible, navigation, onClose,
   const steps = devUnverified ? previewSteps() : guestSteps(me);
   const byId = Object.fromEntries(steps.map((step) => [step.id, step]));
   const email = user?.email || me?.email || 'your email';
-  const phone = me?.phone || me?.phoneNumber || '';
+  const phoneRaw = me?.phone || me?.phoneNumber || '';
+  const phone = phoneRaw ? (formatPhoneForDisplay(phoneRaw) || phoneRaw) : '';
 
   const rows = [];
   if (byId.license && byId.license.status !== 'verified') {

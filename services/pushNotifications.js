@@ -81,8 +81,32 @@ export async function registerForPushNotificationsAsync() {
   return storePushToken();
 }
 
+function withTimeout(promise, ms) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('push token timed out')), ms);
+    Promise.resolve(promise).then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
+/** Fire-and-forget token register. Simulator / network failures must never block UI. */
+export function registerPushTokenInBackground() {
+  withTimeout(storePushToken(), 8000).catch((e) => {
+    console.warn('[push] background token register failed', e?.message || e);
+  });
+}
+
 /**
  * Called only from the in-app pre-prompt. Asks iOS once, or opens Settings when already denied.
+ * Returns as soon as the permission result is known — token registration runs in the background.
  */
 export async function turnOnNotifications() {
   configurePushNotifications();
@@ -96,7 +120,7 @@ export async function turnOnNotifications() {
     status = (await Notifications.requestPermissionsAsync()).status;
   }
   if (status !== 'granted') return 'denied';
-  await storePushToken();
+  registerPushTokenInBackground();
   return 'granted';
 }
 

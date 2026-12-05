@@ -24,7 +24,7 @@ const LAUNCH_VIDEO = !videoModuleFailed
   ? require('../assets/splash/ryr_launch_animation.mp4')
   : null;
 
-export default function LaunchSplashVideo({ exiting, reduceMotion, onVideoEnded, onExitDone }) {
+export default function LaunchSplashVideo({ fontsReady = false, exiting, reduceMotion, onVideoEnded, onExitDone }) {
   const [videoEnded, setVideoEnded] = useState(videoModuleFailed || !Video);
   const [useFallback, setUseFallback] = useState(videoModuleFailed || !Video);
   const endedRef = useRef(videoModuleFailed || !Video);
@@ -32,6 +32,7 @@ export default function LaunchSplashVideo({ exiting, reduceMotion, onVideoEnded,
   const videoRef = useRef(null);
   const opacity = useRef(new Animated.Value(1)).current;
   const scale = useRef(new Animated.Value(1)).current;
+  const nativeHidden = useRef(false);
 
   useEffect(() => {
     RNStatusBar.setBarStyle('dark-content');
@@ -40,6 +41,16 @@ export default function LaunchSplashVideo({ exiting, reduceMotion, onVideoEnded,
       RNStatusBar.setBackgroundColor(SPLASH_BG);
     }
   }, []);
+
+  const hideNativeSplash = useCallback(() => {
+    if (nativeHidden.current || !fontsReady) return;
+    nativeHidden.current = true;
+    SplashScreen.hideAsync().catch(() => {});
+  }, [fontsReady]);
+
+  useEffect(() => {
+    hideNativeSplash();
+  }, [hideNativeSplash]);
 
   const markEnded = useCallback(() => {
     if (endedRef.current) return;
@@ -93,12 +104,12 @@ export default function LaunchSplashVideo({ exiting, reduceMotion, onVideoEnded,
   }, [markEnded]);
 
   const handleReadyForDisplay = useCallback(() => {
-    SplashScreen.hideAsync().catch(() => {});
+    hideNativeSplash();
     videoRef.current?.playAsync?.().catch(() => {
       setUseFallback(true);
       markEnded();
     });
-  }, [markEnded]);
+  }, [hideNativeSplash, markEnded]);
 
   const handleVideoError = useCallback(() => {
     setUseFallback(true);

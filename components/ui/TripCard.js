@@ -74,6 +74,7 @@ export default function TripCard({
               />
             ) : null}
           </View>
+          {note ? <NotePill label={note} tone={noteTone} /> : null}
           {faded && fadedReason ? (
             <Text style={[styles.reason, { color: colors.textSecondary }]}>{fadedReason}</Text>
           ) : null}
