@@ -107,7 +107,15 @@ async function main() {
   }
 
   async function ensure(letter, slot) {
-    if (byLetter[letter]) return byLetter[letter];
+    const existing = byLetter[letter];
+    // Recreate the waiting request when the previous one timed out — do not
+    // delete paid / transferred bookings for other letters.
+    const needsFreshWaiting =
+      letter === 'a' &&
+      existing &&
+      existing.status === 'cancelled' &&
+      String(existing.cancelReason || existing.lifecycle?.cancelReason || '') === 'reply_timeout';
+    if (existing && !needsFreshWaiting) return existing;
     const threeDay = new Set(['d', 'g', 'h', 'n', 'o', 'p']);
     const length = letter === 'e' ? 10 : threeDay.has(letter) ? 3 : 2;
     const start = wall(400 + slot * 14, 10);
@@ -115,7 +123,7 @@ async function main() {
     const created = unwrap(await api('/v1/bookings', {
       method: 'POST',
       token: guest.token,
-      idem: `qa-scenario-${letter}`,
+      idem: needsFreshWaiting ? `qa-scenario-${letter}-${Date.now()}` : `qa-scenario-${letter}`,
       body: {
         listingId,
         bookingDates: {

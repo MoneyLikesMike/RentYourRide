@@ -19,26 +19,28 @@ Card `4000 0000 0000 0002` cannot be saved: Stripe declines it as soon as it is 
 
 ## Trips
 
+Seeded for **today = Dec 5, 2026**.
+
 | | State | Pickup | Return | Booking |
 | --- | --- | --- | --- | --- |
-| a | Request waiting for the host. Reply by Dec 4, 8:31 p.m. Accept and Decline are both still available. | Dec 7, 10:00 a.m. | Dec 9, 10:00 a.m. | `98be84b1-5ace-4f6d-8150-4f6c4b36bc69` |
-| b | Confirmed | Dec 5, 10:00 a.m. | Dec 7, 10:00 a.m. | `606adf2f-8f7d-4dc8-9b3f-2dfd468a8e09` |
-| c | Pickup today. Check-in has not started, for the guest and the host. | Dec 4, 10:00 a.m. | Dec 6, 10:00 a.m. | `825e3233-1199-4343-b98f-98ba83d63895` |
-| d | On the trip, with an extension request waiting for the host. Current return is Dec 6; the request asks for Dec 8. | Dec 3, 10:00 a.m. | Dec 6, 10:00 a.m. | `614d43f7-56d1-4ec4-88cb-d848b429deaf` |
-| e | Active 10-day trip, started 8 days ago. Week 1 of the host payout has been sent. | Nov 26, 10:00 a.m. | Dec 6, 10:00 a.m. | `0e2d2339-2897-4bfd-a445-948d93e1ec22` |
-| f | Checkout started, not finished | Dec 2, 10:00 a.m. | Dec 4, 10:00 a.m. | `aad2788c-9b89-4438-80b0-f281e2970d82` |
-| g | Completed. Fuel and extra kilometres were charged. Reviews have not been left. | Dec 1, 10:00 a.m. | Dec 3, 7:00 p.m. | `70794b0a-f563-4306-b1a3-19904593b386` |
-| h | Completed. The guest and the host have both left reviews. | Nov 28, 10:00 a.m. | Dec 1, 10:00 a.m. | `8cbdd713-b780-4f13-8f4f-de9dbab72b0e` |
-| i | Cancelled by the guest more than 24 hours before pickup. Refunded. | Dec 10, 10:00 a.m. | Dec 12, 10:00 a.m. | `e999bbaa-f886-484d-b4bf-81ae9faeeeea` |
-| j | Late cancel by the guest. One day ($58) was kept and the rest was refunded. | Dec 4, 6:00 p.m. | Dec 6, 6:00 p.m. | `f8de6430-9651-47ab-8131-64064d45723c` |
-| k | Cancelled by the host. Refunded. | Dec 8, 10:00 a.m. | Dec 10, 10:00 a.m. | `1a9b4397-78d8-493b-8b0d-812bcd61f9b7` |
-| l | Request expired (`reply_timeout`). The card authorisation was released. | Dec 13, 10:00 a.m. | Dec 15, 10:00 a.m. | `396f1967-c56a-4262-a166-9c02c5f4f562` |
-| m | Declined by the host. | Dec 16, 10:00 a.m. | Dec 18, 10:00 a.m. | `98c01564-45b8-418e-a722-c2026b9b50fb` |
-| n | No-show, marked by the host. The guest sees "Were you there?" | Dec 4, 10:00 a.m. | Dec 6, 3:00 p.m. | `0a7a26a5-1cb7-41bc-b75a-2cfc00cbf6f0` |
-| o | Ended trip with a breakdown hold still open. | Nov 30, 10:00 a.m. | Dec 3, 10:00 a.m. | `3ec0907a-5e0e-4a4c-a266-586f32f818bc` |
-| p | Completed. The after-trip fuel charge was declined on the card ending 0341. | Dec 1, 11:00 a.m. | Dec 4, 1:00 a.m. | `fa62cb6a-8830-4455-84af-d01f95a19b6c` |
+| a | Request waiting for the host. Reply by Dec 5, 4:09 p.m. Accept and Decline are both still available. | Dec 8, 10:00 a.m. | Dec 10, 10:00 a.m. | `0c32ca64-89e5-4e96-b059-d99f4dfa0dbd` |
+| b | Confirmed | Dec 6, 10:00 a.m. | Dec 8, 10:00 a.m. | `f889359d-167b-4705-aa24-dc3ee1971a38` |
+| c | Pickup today. Check-in has not started, for the guest and the host. | Dec 5, 10:00 a.m. | Dec 7, 10:00 a.m. | `b6a73f00-ec5b-4a00-ad80-72934211367c` |
+| d | On the trip, with an extension request waiting for the host. Current return is Dec 7; the request asks for Dec 9. | Dec 4, 10:00 a.m. | Dec 7, 10:00 a.m. | `680f7342-e53d-4fc7-9b1a-54f9270d8913` |
+| e | Active 10-day trip, started 8 days ago. Week 1 of the host payout has been sent. | Nov 27, 10:00 a.m. | Dec 7, 10:00 a.m. | `47f20964-04f4-4204-9a58-d62a1d692bdf` |
+| f | Checkout started, not finished | Dec 3, 10:00 a.m. | Dec 5, 10:00 a.m. | `b1e98784-83ba-4610-b810-ac7ab433935a` |
+| g | Completed. Fuel and extra kilometres were charged. Reviews have not been left. | Dec 1, 10:00 a.m. | Dec 3, 7:00 p.m. | `2f50950c-4c3c-4302-b630-3dd0980d8cbc` |
+| h | Completed. The guest and the host have both left reviews. | Nov 28, 10:00 a.m. | Dec 1, 10:00 a.m. | `f20817ba-ad9d-48dc-bda5-6ce4194ab83b` |
+| i | Cancelled by the guest more than 24 hours before pickup. Refunded. | Dec 11, 10:00 a.m. | Dec 13, 10:00 a.m. | `aedc2fc4-a1da-4492-82b1-8a6a5bed5d59` |
+| j | Late cancel by the guest. One day ($58) was kept and the rest was refunded. | Dec 4, 6:00 p.m. | Dec 6, 6:00 p.m. | `d96bc9ee-058b-42ee-a389-b46103381757` |
+| k | Cancelled by the host. Refunded. | Dec 9, 10:00 a.m. | Dec 11, 10:00 a.m. | `dde6411a-1e4a-45bd-963c-0b23b14e57b8` |
+| l | Request expired (`reply_timeout`). The card authorisation was released. | Dec 14, 10:00 a.m. | Dec 16, 10:00 a.m. | `41fa25a8-6068-4299-bb3e-8d69cfe84e39` |
+| m | Declined by the host. | Dec 17, 10:00 a.m. | Dec 19, 10:00 a.m. | `23a9d9da-75ab-4c61-b133-09c5fe4d64b0` |
+| n | No-show, marked by the host. The guest sees "Were you there?" | Dec 4, 10:00 a.m. | Dec 6, 3:00 p.m. | `9b21eb4a-72bd-47df-b66e-4e471040fda9` |
+| o | Ended trip with a breakdown hold still open. | Nov 30, 10:00 a.m. | Dec 3, 10:00 a.m. | `7e87c236-f835-4f10-8c73-3172d2ef3bf5` |
+| p | Completed. The after-trip fuel charge was declined on the card ending 0341. | Dec 1, 11:00 a.m. | Dec 4, 1:00 a.m. | `635ea96d-9b98-4577-a1f0-2f1d4a5bbd50` |
 
-Two earlier attempts are still on the account and are not part of the list above. `2d5bcf1d-ae9c-4979-88ee-74d8521982c4` was cancelled so the 10-day trip could be booked for real. `0b749653-de9a-4dce-b958-b1988eb52531` is an extra free cancellation. Ignore both.
+Two earlier attempts are still on the account and are not part of the list above. Ignore cancelled `reply_timeout` rows that were replaced when the waiting request was reseeded.
 
 ## Simulator
 
