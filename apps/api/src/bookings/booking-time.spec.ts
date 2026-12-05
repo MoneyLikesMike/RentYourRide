@@ -47,8 +47,12 @@ describe('listingTimeZone', () => {
 describe('zonedWallTimeToUtc', () => {
   it('converts car-local wall time, including across DST', () => {
     assert.equal(iso(zonedWallTimeToUtc('2026-10-12', 12 * 60, WPG)), '2026-10-12T17:00:00.000Z');
-    assert.equal(iso(zonedWallTimeToUtc('2026-12-12', 12 * 60, WPG)), '2026-12-12T18:00:00.000Z');
+    assert.equal(iso(zonedWallTimeToUtc('2026-12-12', 12 * 60, WPG)), '2026-12-12T17:00:00.000Z');
     assert.equal(iso(zonedWallTimeToUtc('2026-10-12', 12 * 60, 'America/Toronto')), '2026-10-12T16:00:00.000Z');
+  });
+
+  it('uses the 2026 Winnipeg winter offset from current tz data', () => {
+    assert.equal(iso(zonedWallTimeToUtc('2026-12-04', 10 * 60, WPG)), '2026-12-04T15:00:00.000Z');
   });
 });
 
