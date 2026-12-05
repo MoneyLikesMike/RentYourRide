@@ -18,12 +18,6 @@
 		E1EC8389D67D4678854EA4BA /* noop-file.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9937E194C9A74685ADDFAF28 /* noop-file.swift */; };
 		F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11748412D0307B40044C1D9 /* AppDelegate.swift */; };
 		F1A2B3C42D9A00010044C1D9 /* RYRSafeFirebase.m in Sources */ = {isa = PBXBuildFile; fileRef = F1A2B3C42D9A00000044C1D9 /* RYRSafeFirebase.m */; };
-		D7CC2CB68DB1404991B54878 /* Nunito_300Light.ttf in Resources */ = {isa = PBXBuildFile; fileRef = CE415A25111C408EB1624E2A /* Nunito_300Light.ttf */; };
-		D01E05D08FE24979B9EFC34F /* Nunito_400Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D4ABD795A34F4C3D8AFB3D94 /* Nunito_400Regular.ttf */; };
-		A363FD5B68C746D3ADB897D7 /* Nunito_600SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F0BA09FE61BB4FE2BB3F2CD5 /* Nunito_600SemiBold.ttf */; };
-		7D4F59B9FC4B4B13AAC141CE /* Nunito_700Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 177B0B974FDE4CF0908DC834 /* Nunito_700Bold.ttf */; };
-		F36B759FE2CF41C8ABD8087A /* Nunito_800ExtraBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F96CA66EDF80425F82D8ACD0 /* Nunito_800ExtraBold.ttf */; };
-		36EDDFA50E3E45AEB0DAC7A1 /* CarterOne_400Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C95E0B856D0741CF89E29E0A /* CarterOne_400Regular.ttf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -45,12 +39,6 @@
 		F11748442D0722820044C1D9 /* RentYourRide-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "RentYourRide-Bridging-Header.h"; path = "RentYourRide/RentYourRide-Bridging-Header.h"; sourceTree = "<group>"; };
 		F1A2B3C42D9A00000044C1D9 /* RYRSafeFirebase.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = RYRSafeFirebase.m; path = RentYourRide/RYRSafeFirebase.m; sourceTree = "<group>"; };
 		F1A2B3C52D9A00020044C1D9 /* RYRSafeFirebase.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = RYRSafeFirebase.h; path = RentYourRide/RYRSafeFirebase.h; sourceTree = "<group>"; };
-		CE415A25111C408EB1624E2A /* Nunito_300Light.ttf */ = {isa = PBXFileReference; name = "Nunito_300Light.ttf"; path = "../node_modules/@expo-google-fonts/nunito/300Light/Nunito_300Light.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
-		D4ABD795A34F4C3D8AFB3D94 /* Nunito_400Regular.ttf */ = {isa = PBXFileReference; name = "Nunito_400Regular.ttf"; path = "../node_modules/@expo-google-fonts/nunito/400Regular/Nunito_400Regular.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
-		F0BA09FE61BB4FE2BB3F2CD5 /* Nunito_600SemiBold.ttf */ = {isa = PBXFileReference; name = "Nunito_600SemiBold.ttf"; path = "../node_modules/@expo-google-fonts/nunito/600SemiBold/Nunito_600SemiBold.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
-		177B0B974FDE4CF0908DC834 /* Nunito_700Bold.ttf */ = {isa = PBXFileReference; name = "Nunito_700Bold.ttf"; path = "../node_modules/@expo-google-fonts/nunito/700Bold/Nunito_700Bold.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
-		F96CA66EDF80425F82D8ACD0 /* Nunito_800ExtraBold.ttf */ = {isa = PBXFileReference; name = "Nunito_800ExtraBold.ttf"; path = "../node_modules/@expo-google-fonts/nunito/800ExtraBold/Nunito_800ExtraBold.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
-		C95E0B856D0741CF89E29E0A /* CarterOne_400Regular.ttf */ = {isa = PBXFileReference; name = "CarterOne_400Regular.ttf"; path = "../node_modules/@expo-google-fonts/carter-one/400Regular/CarterOne_400Regular.ttf"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -117,7 +105,6 @@
 				2D16E6871FA4F8E400B85C8A /* Frameworks */,
 				F7B2CFDBF5940C4E353F43CE /* Pods */,
 				FBE9E313F1CBC676C8A3D869 /* ExpoModulesProviders */,
-				0C3978649EFC48EDA69257CD /* Resources */,
 			);
 			indentWidth = 2;
 			sourceTree = "<group>";
@@ -158,20 +145,6 @@
 			);
 			name = ExpoModulesProviders;
 			sourceTree = "<group>";
-		};
-		0C3978649EFC48EDA69257CD /* Resources */ = {
-			isa = "PBXGroup";
-			children = (
-				CE415A25111C408EB1624E2A /* Nunito_300Light.ttf */,
-				D4ABD795A34F4C3D8AFB3D94 /* Nunito_400Regular.ttf */,
-				F0BA09FE61BB4FE2BB3F2CD5 /* Nunito_600SemiBold.ttf */,
-				177B0B974FDE4CF0908DC834 /* Nunito_700Bold.ttf */,
-				F96CA66EDF80425F82D8ACD0 /* Nunito_800ExtraBold.ttf */,
-				C95E0B856D0741CF89E29E0A /* CarterOne_400Regular.ttf */,
-			);
-			name = Resources;
-			sourceTree = "<group>";
-			path = "";
 		};
 /* End PBXGroup section */
 
@@ -240,12 +213,6 @@
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
 				3E461D99554A48A4959DE609 /* SplashScreen.storyboard in Resources */,
 				5C2139AD62987F00F025FC7E /* PrivacyInfo.xcprivacy in Resources */,
-				D7CC2CB68DB1404991B54878 /* Nunito_300Light.ttf in Resources */,
-				D01E05D08FE24979B9EFC34F /* Nunito_400Regular.ttf in Resources */,
-				A363FD5B68C746D3ADB897D7 /* Nunito_600SemiBold.ttf in Resources */,
-				7D4F59B9FC4B4B13AAC141CE /* Nunito_700Bold.ttf in Resources */,
-				F36B759FE2CF41C8ABD8087A /* Nunito_800ExtraBold.ttf in Resources */,
-				36EDDFA50E3E45AEB0DAC7A1 /* CarterOne_400Regular.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -456,7 +423,7 @@
 				);
 				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_DEBUG";
 				PRODUCT_BUNDLE_IDENTIFIER = com.rentyourride.ios;
-				PRODUCT_NAME = "RentYourRide";
+				PRODUCT_NAME = RentYourRide;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_OBJC_BRIDGING_HEADER = "RentYourRide/RentYourRide-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -490,7 +457,7 @@
 				);
 				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_RELEASE";
 				PRODUCT_BUNDLE_IDENTIFIER = com.rentyourride.ios;
-				PRODUCT_NAME = "RentYourRide";
+				PRODUCT_NAME = RentYourRide;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_OBJC_BRIDGING_HEADER = "RentYourRide/RentYourRide-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
