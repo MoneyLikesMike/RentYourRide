@@ -11,7 +11,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.rentyourride.ios",
-      "buildNumber": "50",
+      "buildNumber": "51",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "RentYourRide uses your location to search nearby vehicles and set pickup addresses.",
         "UIBackgroundModes": [
@@ -30,7 +30,7 @@
     },
     "extra": {
       "apiUrl": "https://backend.rentyourride.ca",
-      "useDevApi": true,
+      "useDevApi": false,
       "devApiUrl": "https://bedev.rentyourride.ca",
       "stripePublishableKey": "",
       "stripeMerchantIdentifier": "merchant.com.rentyourride.ios",
