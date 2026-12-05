@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { uiScale } from '../utils/uiScale';
 import {
   View,
@@ -14,11 +14,11 @@ import {
   KeyboardAvoidingView,
   Switch,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CardField } from '@stripe/stripe-react-native';
-import { Svg, Path } from 'react-native-svg';
-import { COLORS } from '../constants/colors';
-import { FONTS } from '../constants/fonts';
-import GooglePlacesAutocompleteField from '../components/GooglePlacesAutocompleteField';
+import { Ionicons } from '@expo/vector-icons';
+import { fonts, palette, radius, type, useThemeColors } from '../constants/theme';
+import IconButton from '../components/ui/IconButton';
 import { usePaymentMethods } from '../context/PaymentMethodsContext';
 import { useAuth } from '../context/AuthContext';
 import { detectCardBrand } from '../utils/paymentMethodUtils';
@@ -52,16 +52,18 @@ const COUNTRIES = [
 
 /** Stripe CardField on iOS only accepts hex colors (rgba parses as black). */
 const CARD_FIELD_STYLE = {
-  backgroundColor: '#F9F9F9',
-  textColor: '#000000',
-  placeholderColor: '#545454',
-  borderColor: '#A3A3A3',
+  backgroundColor: '#F4F6F6',
+  textColor: '#17252A',
+  placeholderColor: '#8A9396',
+  borderColor: '#D5DBDD',
   borderWidth: 1,
-  borderRadius: 5,
-  fontSize: 13,
+  borderRadius: 12,
+  fontSize: 16,
 };
 
 function AddCardForm({ navigation, route, saveCard }) {
+  const colors = useThemeColors();
+  const insets = useSafeAreaInsets();
   const { addPaymentMethod, updatePaymentMethod, methods, refreshFromApi } =
     usePaymentMethods();
   const { isAuthenticated, isReady } = useAuth();
@@ -83,7 +85,6 @@ function AddCardForm({ navigation, route, saveCard }) {
   const [cardNumber, setCardNumber] = useState('');
   const [expDate, setExpDate] = useState('');
   const [cvc, setCvc] = useState('');
-  const [address, setAddress] = useState('');
   const [zip, setZip] = useState('');
   const [cardComplete, setCardComplete] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -94,29 +95,11 @@ function AddCardForm({ navigation, route, saveCard }) {
     setCardholder(existing.cardholderName || '');
     setExpDate(existing.expDate || '');
     setCountry(existing.country || 'CA');
-    setAddress(existing.address || '');
     setZip(existing.zip || '');
     setCardNumber('');
   }, [existing]);
 
-  const zipLabel = 'Postal code';
   const zipPlaceholder = country === 'US' ? 'Zip code' : 'Postal code';
-
-  const handleBillingAddressSelected = useCallback(({ selection }) => {
-    const street =
-      selection.street ||
-      selection.query.split(',')[0]?.trim() ||
-      selection.query;
-    setAddress(street);
-    if (selection.postalCode) {
-      setZip(selection.postalCode.replace(/\s+/g, ' ').trim());
-    }
-    const code = (selection.countryCode || '').toUpperCase();
-    if (code === 'US' || code === 'CA') {
-      setCountry(code);
-    }
-    setShowDropdown(false);
-  }, []);
 
   const finishSave = (isEdit) => {
     navigateAfterPaymentMethodSaved(navigation, {
@@ -128,15 +111,10 @@ function AddCardForm({ navigation, route, saveCard }) {
   const handleAddCard = async () => {
     const name = cardholder.trim();
     const exp = expDate.trim();
-    const street = address.trim();
     const z = zip.trim();
 
     if (!name) {
-      Alert.alert('Missing name', 'Please enter the cardholder name.');
-      return;
-    }
-    if (!street) {
-      Alert.alert('Missing address', 'Please enter your billing address.');
+      Alert.alert('Missing name', 'Please enter the name on the card.');
       return;
     }
     if (!useStripeCard && (!exp || exp.length < 4)) {
@@ -153,7 +131,6 @@ function AddCardForm({ navigation, route, saveCard }) {
       const partial = {
         cardholderName: name,
         expDate: exp,
-        address: street,
         country,
         zip: z,
       };
@@ -179,7 +156,7 @@ function AddCardForm({ navigation, route, saveCard }) {
         const paymentMethodId = await saveCard({
           billingDetails: {
             name,
-            address: { line1: street, postalCode: z, country },
+            address: { postalCode: z, country },
           },
           makeDefault,
         });
@@ -213,7 +190,6 @@ function AddCardForm({ navigation, route, saveCard }) {
         });
         updatePaymentMethod(existing.id, {
           cardholderName: name,
-          address: street,
           country,
           zip: z,
         });
@@ -245,7 +221,6 @@ function AddCardForm({ navigation, route, saveCard }) {
         last4: digits.slice(-4),
         cardholderName: name,
         expDate: exp,
-        address: street,
         country,
         zip: z,
       });
@@ -257,226 +232,206 @@ function AddCardForm({ navigation, route, saveCard }) {
     }
   };
 
+  const title = existing ? 'Edit card' : 'Add a card';
+
   return (
     <KeyboardAvoidingView
-      style={styles.container}
+      style={[styles.container, { backgroundColor: colors.background }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
+      <View style={[styles.topBar, { paddingTop: insets.top }]}>
+        <IconButton icon="close" onPress={() => navigation.goBack()} accessibilityLabel="Close" />
+        <Text style={[styles.navTitle, { color: colors.text }]}>{title}</Text>
+        <View style={styles.navSpacer} />
+      </View>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 40 }]}
         keyboardShouldPersistTaps="always"
         showsVerticalScrollIndicator={false}
       >
-      <View style={styles.headerRow}>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-        >
-          <Svg width={23} height={23} viewBox="0 0 48 48" fill="none">
-            <Path d="M31 8L17 24L31 40" stroke="#3AAFA9" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
-          </Svg>
-        </TouchableOpacity>
-        <View style={styles.headerTextFlexWrapper}>
-          <Text style={styles.headerText}>{existing ? 'Edit card' : 'Add a card'}</Text>
+        <Text style={[type.screenTitleCompact, { color: colors.text }]}>{title}</Text>
+        {!existing ? (
+          <Text style={[styles.lead, { color: colors.textSecondary }]}>
+            Debit or credit. It&apos;s checked with a small temporary hold that disappears right away.
+          </Text>
+        ) : null}
+        <View style={styles.securedRow}>
+          <Ionicons name="lock-closed" size={14} color="#635BFF" />
+          <Text style={styles.securedText}>Secured by Stripe</Text>
         </View>
-        <View style={styles.headerRightSpacer} />
-      </View>
 
-      <Text style={styles.inputHeader}>CARDHOLDER NAME</Text>
-      <View style={styles.inputBox}>
-        <TextInput
-          style={styles.input}
-          placeholder="Name"
-          placeholderTextColor="rgba(0,0,0,0.33)"
-          value={cardholder}
-          onChangeText={setCardholder}
-          editable={!saving}
-        />
-      </View>
-      <Text style={styles.replaceHint}>
-        Use the same name as on your verified driver&apos;s license.
-      </Text>
-
-      <Text style={styles.inputHeader}>Card number</Text>
-      {existing && !useStripeCard ? (
-        <View style={[styles.inputBox, styles.maskedCardBox]}>
-          <Text style={styles.maskedCardText}>XXXX - {existing.last4}</Text>
-        </View>
-      ) : null}
-      {existing && !useStripeCard ? (
-        <>
-          <Text style={styles.replaceHint}>Enter a new card number below only if you want to replace this card.</Text>
-          <View style={styles.inputBox}>
-            <TextInput
-              style={styles.input}
-              placeholder="New card number (optional)"
-              placeholderTextColor="rgba(0,0,0,0.33)"
-              keyboardType="number-pad"
-              value={cardNumber}
-              onChangeText={setCardNumber}
-              editable={!saving}
-            />
-          </View>
-        </>
-      ) : null}
-
-      {useStripeCard ? (
-        <>
-          {existing ? (
-            <View style={[styles.inputBox, styles.maskedCardBox, { marginBottom: 8 * scale }]}>
-              <Text style={styles.maskedCardText}>XXXX - {existing.last4}</Text>
+        {existing && !useStripeCard ? (
+          <>
+            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Card on file</Text>
+            <View style={[styles.inputBox, { backgroundColor: colors.fill, borderColor: colors.separator }]}>
+              <Text style={[styles.input, { color: colors.text }]}>XXXX - {existing.last4}</Text>
             </View>
-          ) : null}
-          {existing ? (
-            <Text style={styles.replaceHint}>Enter new card details below to replace this card on file.</Text>
-          ) : null}
-          <View style={styles.cardFieldBox}>
-            <CardField
-              postalCodeEnabled={false}
-              placeholders={{ number: '4242 4242 4242 4242' }}
-              cardStyle={CARD_FIELD_STYLE}
-              style={styles.cardField}
-              onCardChange={(details) => setCardComplete(Boolean(details.complete))}
-            />
-          </View>
-        </>
-      ) : !existing ? (
-        <View style={styles.inputBox}>
-          <TextInput
-            style={styles.input}
-            placeholder="Card Number"
-            placeholderTextColor="rgba(0,0,0,0.33)"
-            keyboardType="number-pad"
-            value={cardNumber}
-            onChangeText={setCardNumber}
-            editable={!saving}
-          />
-        </View>
-      ) : null}
+            <Text style={[styles.replaceHint, { color: colors.textSecondary }]}>
+              Enter a new card number below only if you want to replace this card.
+            </Text>
+          </>
+        ) : null}
 
-      {!useStripeCard ? (
-        <View style={styles.rowInputs}>
-          <View style={{ width: 180 * scale, marginRight: 8 * scale }}>
-            <Text style={styles.inputHeaderSmall}>Exp. date</Text>
-            <View style={styles.inputBoxExpDate}>
+        {useStripeCard ? (
+          <>
+            {existing ? (
+              <Text style={[styles.replaceHint, { color: colors.textSecondary }]}>
+                Enter new card details below to replace this card on file.
+              </Text>
+            ) : null}
+            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Card number</Text>
+            <View style={styles.cardFieldBox}>
+              <CardField
+                postalCodeEnabled={false}
+                placeholders={{ number: '4242 4242 4242 4242' }}
+                cardStyle={CARD_FIELD_STYLE}
+                style={styles.cardField}
+                onCardChange={(details) => setCardComplete(Boolean(details.complete))}
+              />
+            </View>
+            <Text style={[styles.cardFieldHint, { color: colors.textTertiary }]}>
+              Expiry and CVC are entered in the same secure field.
+            </Text>
+          </>
+        ) : (
+          <>
+            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Card number</Text>
+            <View style={[styles.inputBox, { backgroundColor: colors.fill, borderColor: colors.separator }]}>
               <TextInput
-                style={styles.input}
-                placeholder="XX / XX"
-                placeholderTextColor="rgba(0,0,0,0.33)"
-                value={expDate}
-                onChangeText={setExpDate}
+                style={[styles.input, { color: colors.text }]}
+                placeholder="Card number"
+                placeholderTextColor={colors.textTertiary}
                 keyboardType="number-pad"
-                maxLength={5}
+                value={cardNumber}
+                onChangeText={setCardNumber}
                 editable={!saving}
               />
             </View>
+            <View style={styles.rowInputs}>
+              <View style={styles.halfField}>
+                <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Expiry</Text>
+                <View style={[styles.inputBox, { backgroundColor: colors.fill, borderColor: colors.separator }]}>
+                  <TextInput
+                    style={[styles.input, { color: colors.text }]}
+                    placeholder="MM / YY"
+                    placeholderTextColor={colors.textTertiary}
+                    value={expDate}
+                    onChangeText={setExpDate}
+                    keyboardType="number-pad"
+                    maxLength={5}
+                    editable={!saving}
+                  />
+                </View>
+              </View>
+              <View style={styles.halfField}>
+                <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>CVC</Text>
+                <View style={[styles.inputBox, { backgroundColor: colors.fill, borderColor: colors.separator }]}>
+                  <TextInput
+                    style={[styles.input, { color: colors.text }]}
+                    placeholder="3 digits"
+                    placeholderTextColor={colors.textTertiary}
+                    value={cvc}
+                    onChangeText={setCvc}
+                    keyboardType="number-pad"
+                    maxLength={4}
+                    editable={!existing && !saving}
+                  />
+                </View>
+              </View>
+            </View>
+          </>
+        )}
+
+        <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Name on card</Text>
+        <View style={[styles.inputBox, { backgroundColor: colors.fill, borderColor: colors.separator }]}>
+          <TextInput
+            style={[styles.input, { color: colors.text }]}
+            placeholder="Name on card"
+            placeholderTextColor={colors.textTertiary}
+            value={cardholder}
+            onChangeText={setCardholder}
+            editable={!saving}
+            autoCapitalize="words"
+          />
+        </View>
+
+        <View style={styles.rowInputs}>
+          <View style={[styles.halfField, styles.countrySection]}>
+            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Country</Text>
+            <TouchableOpacity
+              style={[styles.inputBox, styles.countryTouch, { backgroundColor: colors.fill, borderColor: colors.separator }]}
+              onPress={() => setShowDropdown(!showDropdown)}
+              disabled={saving}
+            >
+              <Text style={[styles.input, { color: colors.text, flex: 1 }]}>
+                {COUNTRIES.find((c) => c.code === country)?.label}
+              </Text>
+              <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
+            </TouchableOpacity>
+            {showDropdown ? (
+              <View style={[styles.dropdownMenu, { backgroundColor: colors.surface, borderColor: colors.separator }]}>
+                {COUNTRIES.map((c) => (
+                  <TouchableOpacity
+                    key={c.code}
+                    style={styles.dropdownItem}
+                    onPress={() => {
+                      setCountry(c.code);
+                      setShowDropdown(false);
+                    }}
+                  >
+                    <Text style={[styles.input, { color: colors.text }]}>{c.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ) : null}
           </View>
-          <View style={{ width: 143 * scale, marginLeft: 8 * scale }}>
-            <Text style={styles.inputHeaderSmall}>CVC</Text>
-            <View style={styles.inputBoxCvc}>
+          <View style={styles.halfField}>
+            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Postal code</Text>
+            <View style={[styles.inputBox, { backgroundColor: colors.fill, borderColor: colors.separator }]}>
               <TextInput
-                style={styles.input}
-                placeholder={existing ? '—' : 'XXX'}
-                placeholderTextColor="rgba(0,0,0,0.33)"
-                value={cvc}
-                onChangeText={setCvc}
-                keyboardType="number-pad"
-                maxLength={4}
-                editable={!existing && !saving}
+                style={[styles.input, { color: colors.text }]}
+                placeholder={zipPlaceholder}
+                placeholderTextColor={colors.textTertiary}
+                value={zip}
+                onChangeText={setZip}
+                editable={!saving}
+                autoCapitalize="characters"
               />
             </View>
           </View>
         </View>
-      ) : null}
 
-      <Text style={styles.inputHeader}>Address</Text>
-      <View style={styles.addressSection}>
-        <GooglePlacesAutocompleteField
-          key={existing?.id || 'new-card-address'}
-          placeholder="Street address"
-          types="address"
-          initialValue={address}
-          onChangeText={setAddress}
-          onPlaceSelected={handleBillingAddressSelected}
-          containerStyle={styles.addressPlacesField}
-          inputStyle={styles.placesInput}
-        />
-      </View>
+        {!existing ? (
+          <View style={[styles.defaultRow, { backgroundColor: colors.surface }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.defaultTitle, { color: colors.text }]}>Make this my default</Text>
+              <Text style={[styles.defaultSub, { color: colors.textSecondary }]}>Use it for new trips</Text>
+            </View>
+            <Switch
+              value={makeDefault}
+              onValueChange={setMakeDefault}
+              trackColor={{ false: '#C4C8CA', true: palette.teal }}
+              thumbColor="#FEFFFF"
+              disabled={saving}
+            />
+          </View>
+        ) : null}
 
-      <View style={styles.countrySection}>
-        <Text style={styles.inputHeader}>Country</Text>
         <TouchableOpacity
-          style={styles.inputBox}
-          onPress={() => setShowDropdown(!showDropdown)}
+          style={[styles.addButton, saving && styles.addButtonDisabled]}
+          onPress={handleAddCard}
           disabled={saving}
+          accessibilityRole="button"
         >
-          <View style={styles.countryRow}>
-            <Text style={styles.countryText}>{COUNTRIES.find((c) => c.code === country).label}</Text>
-          </View>
+          {saving ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <View style={styles.saveRow}>
+              <Ionicons name="lock-closed" size={18} color="#fff" />
+              <Text style={styles.addButtonText}>{existing ? 'Save' : 'Save card'}</Text>
+            </View>
+          )}
         </TouchableOpacity>
-        {showDropdown && (
-          <View style={styles.dropdownMenu}>
-            {COUNTRIES.map((c) => (
-              <TouchableOpacity
-                key={c.code}
-                style={styles.dropdownItem}
-                onPress={() => {
-                  setCountry(c.code);
-                  setShowDropdown(false);
-                }}
-              >
-                <Text style={styles.countryText}>{c.label}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
-      </View>
-
-      <Text style={styles.inputHeader}>{zipLabel}</Text>
-      <View style={styles.inputBox}>
-        <TextInput
-          style={styles.input}
-          placeholder={zipPlaceholder}
-          placeholderTextColor="rgba(0,0,0,0.33)"
-          value={zip}
-          onChangeText={setZip}
-          editable={!saving}
-        />
-      </View>
-
-      {useStripeCard ? (
-        <Text style={styles.secureNote}>Card details are encrypted by Stripe and never stored on our servers.</Text>
-      ) : null}
-
-      {!existing ? (
-        <View style={styles.defaultRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.defaultTitle}>Make this my default</Text>
-            <Text style={styles.defaultSub}>Use it for new trips</Text>
-          </View>
-          <Switch
-            value={makeDefault}
-            onValueChange={setMakeDefault}
-            trackColor={{ false: '#C4C8CA', true: '#3AAFA9' }}
-            thumbColor="#FEFFFF"
-            disabled={saving}
-          />
-        </View>
-      ) : null}
-
-      <TouchableOpacity
-        style={[styles.addButton, saving && styles.addButtonDisabled]}
-        onPress={handleAddCard}
-        disabled={saving}
-      >
-        {saving ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.addButtonText}>{existing ? 'Save' : 'Save card'}</Text>
-        )}
-      </TouchableOpacity>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -485,227 +440,150 @@ function AddCardForm({ navigation, route, saveCard }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
     width: SCREEN_WIDTH,
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    minHeight: 44,
+  },
+  navTitle: {
+    flex: 1,
+    textAlign: 'center',
+    fontFamily: fonts.bold,
+    fontSize: 16,
+  },
+  navSpacer: {
+    width: 40,
   },
   scrollContent: {
     paddingHorizontal: 22 * scale,
-    paddingTop: Platform.OS === 'ios' ? 60 : 40,
-    paddingBottom: 40 * scale,
+    paddingTop: 8,
   },
-  headerRow: {
+  lead: {
+    fontFamily: fonts.regular,
+    fontSize: 15,
+    lineHeight: 22,
+    marginTop: 8,
+  },
+  securedRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 32 * scale,
+    gap: 6,
+    marginTop: 12,
+    marginBottom: 20,
   },
-  backButton: {
-    marginRight: 16,
+  securedText: {
+    fontFamily: fonts.semibold,
+    fontSize: 13,
+    color: '#635BFF',
   },
-  headerTextFlexWrapper: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerRightSpacer: {
-    width: 39,
-  },
-  headerText: {
-    fontFamily: 'Nunito_700Bold',
-    fontSize: 15,
-    color: 'rgb(100,100,100)',
-    letterSpacing: 0.2,
-    textAlign: 'center',
-  },
-  inputHeader: {
-    fontFamily: 'Nunito_600SemiBold',
-    fontSize: 11,
-    color: '#000',
-    letterSpacing: 0.2,
-    textAlign: 'left',
-    opacity: 0.7,
-    marginBottom: 6 * scale,
-    marginTop: 10 * scale,
-    textTransform: 'none',
-  },
-  inputHeaderSmall: {
-    fontFamily: 'Nunito_600SemiBold',
-    fontSize: 11,
-    color: '#000',
-    letterSpacing: 0.2,
-    width: 56 * scale,
-    height: 15 * scale,
-    textAlign: 'center',
-    opacity: 0.7,
-    marginBottom: 6 * scale,
-    marginTop: 10 * scale,
+  fieldLabel: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    marginBottom: 6,
+    marginTop: 4,
   },
   inputBox: {
-    width: 331 * scale,
-    height: 49 * scale,
-    backgroundColor: 'rgba(249,249,249,0.34)',
-    borderRadius: 5 * scale,
+    minHeight: 52,
+    borderRadius: radius.field || 12,
     borderWidth: 1,
-    borderColor: 'rgb(163,163,163)',
     justifyContent: 'center',
-    marginBottom: 12 * scale,
-    opacity: 1,
+    marginBottom: 12,
+    paddingHorizontal: 14,
   },
   cardFieldBox: {
-    width: 331 * scale,
-    marginBottom: 12 * scale,
+    marginBottom: 4,
   },
   cardField: {
-    width: 331 * scale,
-    height: 49 * scale,
+    width: '100%',
+    height: 52,
   },
-  inputBoxExpDate: {
-    width: 180 * scale,
-    height: 49 * scale,
-    backgroundColor: 'rgba(249,249,249,0.34)',
-    borderRadius: 5 * scale,
-    borderWidth: 1,
-    borderColor: 'rgb(163,163,163)',
-    justifyContent: 'center',
-    marginBottom: 12 * scale,
-    opacity: 1,
-  },
-  inputBoxCvc: {
-    width: 143 * scale,
-    height: 49 * scale,
-    backgroundColor: 'rgba(249,249,249,0.34)',
-    borderRadius: 5 * scale,
-    borderWidth: 1,
-    borderColor: 'rgb(163,163,163)',
-    justifyContent: 'center',
-    marginBottom: 12 * scale,
-    opacity: 1,
+  cardFieldHint: {
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    marginBottom: 12,
   },
   input: {
-    fontFamily: 'Nunito_600SemiBold',
-    fontSize: 13,
-    color: '#000',
-    letterSpacing: 0.2,
-    paddingHorizontal: 16 * scale,
-    opacity: 1,
-    height: 18 * scale,
+    fontFamily: fonts.semibold,
+    fontSize: 16,
+    paddingVertical: 12,
   },
   rowInputs: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 0,
+    gap: 12,
   },
-  countryRow: {
+  halfField: {
+    flex: 1,
+  },
+  countryTouch: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12 * scale,
-  },
-  countryText: {
-    fontFamily: 'Nunito_600SemiBold',
-    fontSize: 13,
-    color: '#000',
-    letterSpacing: 0.2,
-    opacity: 0.7,
   },
   countrySection: {
-    zIndex: 1,
-  },
-  addressSection: {
-    zIndex: 20,
-    marginBottom: 12 * scale,
-  },
-  addressPlacesField: {
-    width: 331 * scale,
-  },
-  placesInput: {
-    fontFamily: 'Nunito_600SemiBold',
-    fontSize: 13,
-    color: '#000',
-    backgroundColor: 'rgba(249,249,249,0.34)',
-    borderColor: 'rgb(163,163,163)',
-    borderWidth: 1,
-    borderRadius: 5 * scale,
-    height: 49 * scale,
-    paddingHorizontal: 16 * scale,
+    zIndex: 2,
   },
   dropdownMenu: {
-    width: 331 * scale,
-    backgroundColor: '#fff',
-    borderRadius: 5 * scale,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgb(163,163,163)',
-    marginTop: -8 * scale,
-    marginBottom: 12 * scale,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
+    marginTop: -8,
+    marginBottom: 12,
+    overflow: 'hidden',
   },
   dropdownItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12 * scale,
-    paddingHorizontal: 16 * scale,
-  },
-  maskedCardBox: {
-    justifyContent: 'center',
-  },
-  maskedCardText: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 13,
-    color: '#000',
-    letterSpacing: 0.2,
-    paddingHorizontal: 16 * scale,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
   },
   replaceHint: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11,
-    color: '#8E8E8E',
-    marginBottom: 8 * scale,
-    marginTop: -4 * scale,
-  },
-  secureNote: {
-    fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 11,
-    color: '#8E8E8E',
-    marginBottom: 8 * scale,
-    lineHeight: 16,
+    fontFamily: fonts.semibold,
+    fontSize: 12,
+    marginBottom: 10,
   },
   defaultRow: {
-    marginTop: 20 * scale,
-    paddingVertical: 14 * scale,
-    paddingHorizontal: 16 * scale,
+    marginTop: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
     borderRadius: 18,
-    backgroundColor: '#F4F6F6',
     flexDirection: 'row',
     alignItems: 'center',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.06,
+        shadowRadius: 4,
+      },
+      android: { elevation: 1 },
+    }),
   },
   defaultTitle: {
-    fontFamily: FONTS.NUNITO_BOLD,
+    fontFamily: fonts.bold,
     fontSize: 16,
-    color: '#17252A',
   },
   defaultSub: {
-    fontFamily: FONTS.NUNITO_REGULAR,
+    fontFamily: fonts.regular,
     fontSize: 13,
-    color: '#687175',
     marginTop: 2,
   },
   addButton: {
-    backgroundColor: COLORS.GREENY_BLUE_TWO,
-    borderRadius: 8 * scale,
-    paddingVertical: 12 * scale,
-    paddingHorizontal: 32 * scale,
+    backgroundColor: palette.teal,
+    borderRadius: 999,
+    paddingVertical: 16,
     alignItems: 'center',
-    marginTop: 12 * scale,
+    marginTop: 20,
   },
   addButtonDisabled: {
     opacity: 0.7,
   },
+  saveRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   addButtonText: {
     color: '#fff',
-    fontFamily: 'Nunito_700Bold',
-    fontSize: 15,
-    letterSpacing: 0.2,
+    fontFamily: fonts.heavy,
+    fontSize: 17,
   },
 });

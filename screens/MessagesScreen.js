@@ -276,6 +276,10 @@ export default function MessagesScreen({ navigation }) {
     [user?.id, colors, openConversation],
   );
 
+  // Hide search/chips only when the inbox has nothing at all (not a filtered empty).
+  const showInboxChrome =
+    conversations.length > 0 || archivedCount > 0 || filter !== 'all';
+
   const ListHeader = useMemo(
     () => (
       <View style={styles.headerBlock}>
@@ -295,48 +299,52 @@ export default function MessagesScreen({ navigation }) {
             <View style={styles.iconBtnSpacer} />
           )}
         </View>
-        <Pressable
-          onPress={() => navigation.navigate('MessageSearchScreen')}
-          style={[styles.searchBar, { backgroundColor: colors.fill }]}
-          accessibilityRole="search"
-          accessibilityLabel="Search people, cars or words"
-        >
-          <Ionicons name="search" size={20} color={colors.textTertiary} />
-          <Text style={[styles.searchPlaceholder, { color: colors.textTertiary }]}>
-            Search people, cars or words
-          </Text>
-        </Pressable>
-        <View style={styles.chipRow}>
-          {filters.map((f) => {
-            const active = filter === f.key;
-            const label =
-              f.key === 'unread' && unreadInList > 0 ? `${f.label} · ${unreadInList}` : f.label;
-            return (
-              <TouchableOpacity
-                key={f.key}
-                onPress={() => onFilter(f.key)}
-                style={[
-                  styles.chip,
-                  active
-                    ? { backgroundColor: colors.text }
-                    : { backgroundColor: colors.surface, borderColor: colors.separator, borderWidth: 1 },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.chipText,
-                    { color: active ? colors.onPrimary : colors.text },
-                  ]}
-                >
-                  {label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+        {showInboxChrome ? (
+          <>
+            <Pressable
+              onPress={() => navigation.navigate('MessageSearchScreen')}
+              style={[styles.searchBar, { backgroundColor: colors.fill }]}
+              accessibilityRole="search"
+              accessibilityLabel="Search people, cars or words"
+            >
+              <Ionicons name="search" size={20} color={colors.textTertiary} />
+              <Text style={[styles.searchPlaceholder, { color: colors.textTertiary }]}>
+                Search people, cars or words
+              </Text>
+            </Pressable>
+            <View style={styles.chipRow}>
+              {filters.map((f) => {
+                const active = filter === f.key;
+                const label =
+                  f.key === 'unread' && unreadInList > 0 ? `${f.label} · ${unreadInList}` : f.label;
+                return (
+                  <TouchableOpacity
+                    key={f.key}
+                    onPress={() => onFilter(f.key)}
+                    style={[
+                      styles.chip,
+                      active
+                        ? { backgroundColor: colors.text }
+                        : { backgroundColor: colors.surface, borderColor: colors.separator, borderWidth: 1 },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: active ? colors.onPrimary : colors.text },
+                      ]}
+                    >
+                      {label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </>
+        ) : null}
       </View>
     ),
-    [colors, showHostTools, navigation, filter, unreadInList, onFilter, filters],
+    [colors, showHostTools, navigation, filter, unreadInList, onFilter, filters, showInboxChrome],
   );
 
   const ListFooter = useMemo(
@@ -395,7 +403,7 @@ export default function MessagesScreen({ navigation }) {
               <StateArt name="chatbubbles-outline" />
               <Text style={[styles.emptyHeader, { color: colors.text }]}>No messages yet</Text>
               <Text style={[styles.emptyParagraph, { color: colors.textSecondary }]}>
-                When you book a ride, the conversation with your host lives here.
+                Chats with hosts and guests show up here.
               </Text>
               <Button label="Find a ride" onPress={() => navigation.getParent()?.navigate('HomeTab')} />
             </View>

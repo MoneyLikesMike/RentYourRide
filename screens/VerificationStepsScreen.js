@@ -63,13 +63,16 @@ function StepRow({ icon, title, subtitle, trailing, onPress, colors, showDivider
   );
 }
 
-export default function VerificationStepsScreen({ navigation }) {
+export default function VerificationStepsScreen({ navigation, route }) {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const { pending, verified } = useAccountSetupSteps();
   const { user } = useAuth();
   const [emailBusy, setEmailBusy] = useState(false);
+  const [licenceBusy, setLicenceBusy] = useState(false);
+  const [licenceError, setLicenceError] = useState('');
   const [phoneDisplay, setPhoneDisplay] = useState('');
+  const forceLicenceUpdate = route?.params?.forceLicenceUpdate === true;
 
   React.useEffect(() => {
     getMe()
@@ -80,7 +83,7 @@ export default function VerificationStepsScreen({ navigation }) {
   }, []);
 
   const licencePending = pending.some((s) => s.id === 'license');
-  const licenceDone = verified.some((s) => s.id === 'license');
+  const licenceDone = verified.some((s) => s.id === 'license') && !forceLicenceUpdate;
   const emailDone = verified.some((s) => s.id === 'email');
   const phoneDone = verified.some((s) => s.id === 'phone');
 
@@ -106,10 +109,17 @@ export default function VerificationStepsScreen({ navigation }) {
     }
   };
 
-  const startLicence = () => {
-    beginLicenceCheck(navigation).catch((e) => {
-      Alert.alert('Could not start verification', e?.message || 'Please try again later.');
-    });
+  const startLicence = async () => {
+    if (licenceBusy) return;
+    setLicenceError('');
+    setLicenceBusy(true);
+    try {
+      await beginLicenceCheck(navigation, { force: forceLicenceUpdate || undefined });
+    } catch (e) {
+      setLicenceError(e?.message || 'Could not start verification. Please try again.');
+    } finally {
+      setLicenceBusy(false);
+    }
   };
 
   return (
@@ -198,13 +208,19 @@ export default function VerificationStepsScreen({ navigation }) {
             Secure ID check by Didit, our verification partner.
           </Text>
         </View>
+        {licenceError ? (
+          <Text style={[type.helper, styles.licenceError, { color: palette.error }]}>
+            {licenceError}
+          </Text>
+        ) : null}
       </ScrollView>
       <BottomActions>
         <Button
-          label="Verify my licence"
+          label={forceLicenceUpdate ? 'Update my licence' : 'Verify my licence'}
           icon={<Ionicons name="shield-outline" size={20} color={colors.onPrimary} />}
           onPress={startLicence}
-          disabled={licenceDone && emailDone && phoneDone}
+          loading={licenceBusy}
+          disabled={!forceLicenceUpdate && licenceDone && emailDone && phoneDone}
         />
       </BottomActions>
     </View>
@@ -298,5 +314,9 @@ const styles = StyleSheet.create({
     gap: 10,
     padding: 14,
     borderRadius: radius.card,
+  },
+  licenceError: {
+    marginTop: 12,
+    textAlign: 'center',
   },
 });

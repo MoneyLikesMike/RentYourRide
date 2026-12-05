@@ -27,8 +27,10 @@ import { isSessionExpiredError } from '../services/sessionGate';
 import Button from '../components/ui/Button';
 import BottomActions from '../components/ui/BottomActions';
 import IconButton from '../components/ui/IconButton';
+import Sheet from '../components/ui/Sheet';
 import TermsCheckbox from '../components/ui/TermsCheckbox';
 import { useReduceMotion } from '../components/ui/useRiseIn';
+import { Ionicons } from '@expo/vector-icons';
 import { getListingDisplayRating } from '../utils/listingRating';
 import MapView, { Marker } from 'react-native-maps';
 import { COLORS } from '../constants/colors';
@@ -306,7 +308,9 @@ function isCardPaymentMethod(m) {
 function checkoutMethodSubtitle(m) {
   if (!m) return '';
   if (m.type === 'apple_pay' || m.brand === 'apple_pay') return 'Apple Pay';
-  return `XXXX - ${m.last4 || '????'}`;
+  const brand = String(m.brand || 'Card');
+  const titled = brand.charAt(0).toUpperCase() + brand.slice(1);
+  return m.last4 ? `${titled} •••• ${m.last4}` : titled;
 }
 
 function normalizeCheckoutPaymentMethod(method) {
@@ -1464,88 +1468,79 @@ export default function BookingCheckoutScreen({ navigation, route }) {
         />
       </BottomActions>
 
-      <Modal
+      <Sheet
         visible={paymentPickerVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setPaymentPickerVisible(false)}
+        onClose={() => setPaymentPickerVisible(false)}
+        title="Pay with"
       >
-        <View style={styles.paymentPickerBackdrop}>
-          <TouchableOpacity
-            style={styles.paymentPickerDismiss}
-            activeOpacity={1}
-            onPress={() => setPaymentPickerVisible(false)}
-          />
-          <View style={styles.paymentPickerSheet}>
-            <Text style={styles.paymentPickerTitle}>Payment method</Text>
-            {showApplePayButton ? (
+        <View style={styles.paymentPickerBody}>
+          {showApplePayButton ? (
+            <TouchableOpacity
+              style={[
+                styles.paymentPickerRow,
+                paymentMode === 'apple_pay' && styles.paymentPickerRowActive,
+              ]}
+              onPress={() => {
+                setPaymentMode('apple_pay');
+                setApplePayMethod(null);
+                setConfirmedPaymentIntentId(null);
+                setPaymentPickerVisible(false);
+              }}
+              activeOpacity={0.85}
+            >
+              <View style={[checkoutChipStyles.chip, { backgroundColor: '#000000' }]}>
+                <Text style={checkoutChipStyles.chipText}>APPLE PAY</Text>
+              </View>
+              <View style={styles.savedMethodTextCol}>
+                <Text style={[styles.paymentPickerLine, { color: colors.text }]}>Apple Pay</Text>
+              </View>
+              {paymentMode === 'apple_pay' ? (
+                <Ionicons name="checkmark-circle" size={22} color={palette.teal} />
+              ) : null}
+            </TouchableOpacity>
+          ) : null}
+          {sortedPaymentMethods.map((m) => {
+            const active = m.id === selectedPaymentMethod?.id && paymentMode === 'card';
+            return (
               <TouchableOpacity
-                style={[
-                  styles.paymentPickerRow,
-                  paymentMode === 'apple_pay' && styles.paymentPickerRowActive,
-                ]}
+                key={m.id}
+                style={[styles.paymentPickerRow, active && styles.paymentPickerRowActive]}
                 onPress={() => {
-                  setPaymentMode('apple_pay');
                   setApplePayMethod(null);
                   setConfirmedPaymentIntentId(null);
+                  setSelectedMethodId(m.id);
+                  setPaymentMode('card');
                   setPaymentPickerVisible(false);
                 }}
                 activeOpacity={0.85}
               >
-                <View style={[checkoutChipStyles.chip, { backgroundColor: '#000000' }]}>
-                  <Text style={checkoutChipStyles.chipText}>APPLE PAY</Text>
-                </View>
+                <CheckoutBrandChip method={m} />
                 <View style={styles.savedMethodTextCol}>
-                  <Text style={styles.paymentPickerLine}>Apple Pay</Text>
+                  <Text style={[styles.paymentPickerLine, { color: colors.text }]} numberOfLines={1}>
+                    {checkoutMethodSubtitle(m)}
+                  </Text>
                 </View>
-                {paymentMode === 'apple_pay' ? <Text style={styles.paymentPickerCheck}>✓</Text> : null}
+                {active ? (
+                  <Ionicons name="checkmark-circle" size={22} color={palette.teal} />
+                ) : null}
               </TouchableOpacity>
-            ) : null}
-            {sortedPaymentMethods.map((m) => {
-              const active = m.id === selectedPaymentMethod?.id && paymentMode === 'card';
-              return (
-                <TouchableOpacity
-                  key={m.id}
-                  style={[styles.paymentPickerRow, active && styles.paymentPickerRowActive]}
-                  onPress={() => {
-                    setApplePayMethod(null);
-                    setConfirmedPaymentIntentId(null);
-                    setSelectedMethodId(m.id);
-                    setPaymentMode('card');
-                    setPaymentPickerVisible(false);
-                  }}
-                  activeOpacity={0.85}
-                >
-                  <CheckoutBrandChip method={m} />
-                  <View style={styles.savedMethodTextCol}>
-                    <Text style={styles.paymentPickerLine} numberOfLines={1}>
-                      {checkoutMethodSubtitle(m)}
-                    </Text>
-                  </View>
-                  {active ? <Text style={styles.paymentPickerCheck}>✓</Text> : null}
-                </TouchableOpacity>
-              );
-            })}
-            <TouchableOpacity
-              style={styles.paymentPickerRow}
-              onPress={() => {
-                setPaymentPickerVisible(false);
-                navigateToAddCard(navigation, { returnAfterPayment: true });
-              }}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.addPaymentText}>Add card</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.paymentPickerCancel}
-              onPress={() => setPaymentPickerVisible(false)}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.paymentPickerCancelText}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
+            );
+          })}
+          <TouchableOpacity
+            style={styles.paymentPickerAddRow}
+            onPress={() => {
+              setPaymentPickerVisible(false);
+              navigateToAddCard(navigation, { returnAfterPayment: true });
+            }}
+            activeOpacity={0.85}
+          >
+            <View style={[styles.paymentPickerAddBox, { borderColor: palette.teal }]}>
+              <Ionicons name="add" size={18} color={palette.teal} />
+            </View>
+            <Text style={[styles.addPaymentText, { color: palette.teal }]}>Add a card</Text>
+          </TouchableOpacity>
         </View>
-      </Modal>
+      </Sheet>
 
       <Modal visible={mapModalVisible} transparent animationType="slide">
         <View style={styles.mapModalBackdrop}>
@@ -1647,35 +1642,14 @@ const styles = StyleSheet.create({
   kmValue: { fontFamily: fonts.heavy, fontSize: 15 },
   replyNote: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 19, paddingHorizontal: 4, marginTop: -10 },
   legalLink: { fontFamily: fonts.heavy, fontSize: 14 },
-  paymentPickerBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
-  },
-  paymentPickerDismiss: {
-    flex: 1,
-  },
-  paymentPickerSheet: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 14 * scale,
-    borderTopRightRadius: 14 * scale,
-    paddingBottom: 24 * scale + 8,
-    paddingTop: 12 * scale,
-  },
-  paymentPickerTitle: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 13 * scale,
-    color: '#8E8E8E',
-    textAlign: 'center',
-    marginBottom: 12 * scale,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+  paymentPickerBody: {
+    paddingBottom: 8 * scale,
   },
   paymentPickerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 14 * scale,
-    paddingHorizontal: 20 * scale,
+    gap: 12 * scale,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: '#E8E8E8',
   },
@@ -1685,24 +1659,30 @@ const styles = StyleSheet.create({
   paymentPickerLine: {
     fontFamily: FONTS.NUNITO_SEMIBOLD,
     fontSize: 15 * scale,
-    color: '#000',
     letterSpacing: 0.2,
   },
-  paymentPickerCheck: {
-    fontFamily: FONTS.NUNITO_BOLD,
-    fontSize: 18 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-    marginLeft: 8 * scale,
+  savedMethodTextCol: {
+    flex: 1,
+    minWidth: 0,
   },
-  paymentPickerCancel: {
-    marginTop: 12 * scale,
-    paddingVertical: 14 * scale,
-  },
-  paymentPickerCancelText: {
+  addPaymentText: {
     fontFamily: FONTS.NUNITO_SEMIBOLD,
-    fontSize: 17 * scale,
-    color: COLORS.GREENY_BLUE_TWO,
-    textAlign: 'center',
+    fontSize: 15 * scale,
+  },
+  paymentPickerAddRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12 * scale,
+    paddingVertical: 16 * scale,
+  },
+  paymentPickerAddBox: {
+    width: 36 * scale,
+    height: 28 * scale,
+    borderRadius: 6 * scale,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   mapModalBackdrop: {
     flex: 1,

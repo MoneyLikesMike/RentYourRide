@@ -13,7 +13,6 @@ import { Ionicons } from '@expo/vector-icons';
 import ScreenHeader from '../components/ui/ScreenHeader';
 import LogoutSheet from '../components/profile/LogoutSheet';
 import { AppleMark, GoogleMark } from '../components/ui/BrandMarks';
-import LicenseAlreadyApprovedModal from '../components/LicenseAlreadyApprovedModal';
 import {
   fonts,
   palette,
@@ -28,7 +27,6 @@ import { startEmailVerification } from '../services/authApi';
 import * as tokens from '../services/authTokens';
 import { getMe, linkApple, linkGoogle } from '../services/usersApi';
 import { formatPhoneForDisplay } from '../utils/phoneFormat';
-import { beginLicenceCheck } from '../services/diditLicenseFlow';
 import {
   formatLicenseExpiry,
   formatPasswordChangedAt,
@@ -127,7 +125,6 @@ export default function ContactInformationScreen({ navigation }) {
   const [emailVerifyBusy, setEmailVerifyBusy] = useState(false);
   const [linkBusy, setLinkBusy] = useState(null);
   const [logoutOpen, setLogoutOpen] = useState(false);
-  const [showLicenseUpdateConfirm, setShowLicenseUpdateConfirm] = useState(false);
 
   const load = useCallback(async () => {
     if (!isAuthenticated || !isReady) return;
@@ -201,9 +198,9 @@ export default function ContactInformationScreen({ navigation }) {
     }
   };
 
-  const startLicence = () => {
-    beginLicenceCheck(navigation).catch((e) => {
-      Alert.alert('Could not start verification', e?.message || 'Please try again later.');
+  const openLicenceFlow = (forceUpdate = false) => {
+    navigation.navigate('VerificationStepsScreen', {
+      forceLicenceUpdate: forceUpdate,
     });
   };
 
@@ -329,10 +326,7 @@ export default function ContactInformationScreen({ navigation }) {
             title="Driver's licence"
             colors={colors}
             actionLabel={me?.licenseVerified ? 'Update' : 'Verify'}
-            onAction={() => {
-              if (me?.licenseVerified) setShowLicenseUpdateConfirm(true);
-              else startLicence();
-            }}
+            onAction={() => openLicenceFlow(!!me?.licenseVerified)}
             detail={(
               <VerifiedLine
                 verified={!!me?.licenseVerified}
@@ -394,14 +388,6 @@ export default function ContactInformationScreen({ navigation }) {
         }}
       />
 
-      <LicenseAlreadyApprovedModal
-        visible={showLicenseUpdateConfirm}
-        onCancel={() => setShowLicenseUpdateConfirm(false)}
-        onUpdate={() => {
-          setShowLicenseUpdateConfirm(false);
-          startLicence();
-        }}
-      />
     </View>
   );
 }

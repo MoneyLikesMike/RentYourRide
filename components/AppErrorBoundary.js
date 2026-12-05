@@ -22,7 +22,14 @@ export default class AppErrorBoundary extends React.Component {
 
   render() {
     if (this.state.error) {
-      return <WentWrongScreen onRetry={this.handleRetry} />;
+      // Outside the navigator — close dismisses the boundary so the user is never trapped.
+      return (
+        <WentWrongScreen
+          onRetry={this.handleRetry}
+          onBack={this.handleRetry}
+          backIcon="close"
+        />
+      );
     }
     return this.props.children;
   }

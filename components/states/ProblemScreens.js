@@ -1,32 +1,91 @@
+import { useCallback, useState } from 'react';
 import { Linking } from 'react-native';
 import Button from '../ui/Button';
 import ResultScreen from '../ui/ResultScreen';
 import StateArt from './StateArt';
 import { openCrispChat } from '../../services/crispChat';
 import { QaWelcomeEntry } from '../dev/QaDevMenu';
+import { navigationRef } from '../../navigation/navigationRef';
 
-export function OfflineScreen({ onRetry }) {
+function resolveBackAction(onBack) {
+  if (typeof onBack === 'function') return onBack;
+  return () => {
+    if (navigationRef.isReady() && navigationRef.canGoBack()) {
+      navigationRef.goBack();
+      return;
+    }
+    if (navigationRef.isReady()) {
+      try {
+        navigationRef.navigate('MainTabs', { screen: 'HomeTab' });
+      } catch (_) {
+        try {
+          navigationRef.navigate('HomeTab');
+        } catch (__) {
+          /* nowhere safe to go */
+        }
+      }
+    }
+  };
+}
+
+function resolveBackIcon(backIcon, onBack) {
+  if (backIcon) return backIcon;
+  // Root / no history → close; otherwise back.
+  if (navigationRef.isReady() && navigationRef.canGoBack()) return 'back';
+  if (typeof onBack === 'function') return 'close';
+  return 'close';
+}
+
+async function runRetry(onRetry, setRetrying, retrying) {
+  if (!onRetry || retrying) return;
+  setRetrying(true);
+  try {
+    await Promise.resolve(onRetry());
+  } finally {
+    // If the request fails again the parent keeps rendering this screen.
+    setRetrying(false);
+  }
+}
+
+export function OfflineScreen({ onRetry, onBack }) {
+  const [retrying, setRetrying] = useState(false);
+  const handleBack = useCallback(() => resolveBackAction(onBack)(), [onBack]);
+  const handleRetry = useCallback(
+    () => runRetry(onRetry, setRetrying, retrying),
+    [onRetry, retrying],
+  );
+
   return (
     <ResultScreen
-      hideBack
+      onBack={handleBack}
+      backIcon={resolveBackIcon(undefined, onBack)}
       title="You're offline"
       subtitle="We'll reconnect automatically and pick up where you left off."
       illustration={<StateArt name="cloud-offline-outline" />}
     >
-      <Button label="Try again" onPress={onRetry} />
+      <Button label="Try again" loading={retrying} onPress={handleRetry} />
     </ResultScreen>
   );
 }
 
-export function WentWrongScreen({ onRetry }) {
+export function WentWrongScreen({ onRetry, onBack, backIcon }) {
+  const [retrying, setRetrying] = useState(false);
+  const icon = resolveBackIcon(backIcon, onBack);
+  const handleBack = useCallback(() => resolveBackAction(onBack)(), [onBack]);
+  const handleRetry = useCallback(
+    () => runRetry(onRetry, setRetrying, retrying),
+    [onRetry, retrying],
+  );
+
   return (
     <ResultScreen
-      hideBack
+      onBack={handleBack}
+      backIcon={icon}
       title="Something went wrong"
       subtitle="Please try again. If it keeps happening, we're here to help."
       illustration={<StateArt name="warning-outline" />}
     >
-      <Button label="Try again" onPress={onRetry} />
+      <Button label="Try again" loading={retrying} onPress={handleRetry} />
       <Button label="Contact support" variant="secondary" onPress={() => openCrispChat()} />
     </ResultScreen>
   );

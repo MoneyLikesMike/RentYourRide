@@ -57,6 +57,7 @@ async function licenceLooksPending() {
  */
 export async function beginLicenceCheck(navigation, options = {}) {
   const stay = options.stay === true;
+  const force = options.force === true;
   let me = null;
   try {
     me = await getMe();
@@ -64,12 +65,13 @@ export async function beginLicenceCheck(navigation, options = {}) {
     me = null;
   }
   const status = (me?.licenseVerificationStatus || '').trim();
-  if (me?.licenseVerified) return { type: 'already', approved: true };
-  if (status === 'pending_review') {
+  // Profile "Update licence" forces a new Didit session even when already approved.
+  if (me?.licenseVerified && !force) return { type: 'already', approved: true };
+  if (status === 'pending_review' && !force) {
     if (!stay) navigation?.navigate?.('LicenseVerificationPendingScreen');
     return { type: 'pending' };
   }
-  if (status === 'in_progress' || status === 'awaiting_user') {
+  if (force || status === 'in_progress' || status === 'awaiting_user') {
     try {
       await abandonDiditLicenseSession();
     } catch (_) {
