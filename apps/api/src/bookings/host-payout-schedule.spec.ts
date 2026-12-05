@@ -263,6 +263,7 @@ describe('settleHostTripPayout', () => {
       { findOne: async () => booking, save: async (row: BookingEntity) => row } as never,
       {} as never,
       {} as never,
+      {} as never,
       { findOne: async () => ({ stripeConnectAccountId: 'acct_host' }) } as never,
       {} as never,
       { postBookingSystemMessage: async () => undefined } as never,
@@ -328,6 +329,7 @@ describe('settleHostTripPayout', () => {
     const refunds: number[] = [];
     const service = new BookingsService(
       { findOne: async () => booking, save: async (row: BookingEntity) => row } as never,
+      {} as never,
       {} as never,
       {} as never,
       { findOne: async () => ({ stripeConnectAccountId: 'acct_host' }) } as never,
@@ -397,6 +399,7 @@ describe('settleHostTripPayout', () => {
       { findOne: async () => booking, save: async (row: BookingEntity) => row } as never,
       {} as never,
       {} as never,
+      {} as never,
       { findOne: async () => ({ stripeConnectAccountId: 'acct_host' }) } as never,
       {} as never,
       { postBookingSystemMessage: async () => undefined } as never,
@@ -445,6 +448,7 @@ describe('settleHostTripPayout', () => {
     const calls: { amountCents: number }[] = [];
     const service = new BookingsService(
       { findOne: async () => booking, save: async (row: BookingEntity) => row } as never,
+      {} as never,
       {} as never,
       {} as never,
       { findOne: async () => ({ stripeConnectAccountId: 'acct_host' }) } as never,

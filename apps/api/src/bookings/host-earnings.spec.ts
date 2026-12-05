@@ -271,6 +271,7 @@ describe('respondExtension', () => {
     const calls = { transfers: 0, refunds: 0 };
     const service = new BookingsService(
       { findOne: async () => booking, find: async () => [], save: async (b: unknown) => b } as never,
+      {} as never,
       {
         findOne: async () => (ext.status === 'pending' ? ext : null),
         save: async (e: Record<string, unknown>) => {
@@ -349,6 +350,7 @@ describe('respondExtension', () => {
     const savedExtensions: Record<string, unknown>[] = [];
     const service = new BookingsService(
       { findOne: async () => booking, find: async () => [], save: async (b: unknown) => b } as never,
+      {} as never,
       {
         findOne: async () => (ext.status === 'pending' ? ext : null),
         save: async (e: Record<string, unknown>) => {

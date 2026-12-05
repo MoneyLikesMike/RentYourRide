@@ -12,7 +12,7 @@ import {
   returnSoonBody,
 } from './trip-push-copy';
 
-const END = Date.parse('2026-12-06T04:30:00.000Z');
+const END = Date.parse('2026-12-06T03:30:00.000Z');
 
 describe('trip push copy', () => {
   it('names the host, guest, ride, and amount', () => {

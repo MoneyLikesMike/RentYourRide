@@ -71,7 +71,8 @@ describe('checkout day count', () => {
     };
 
     const service = new BookingsService(
-      { findOne: async () => guest } as never,
+      {} as never,
+      {} as never,
       {} as never,
       { findOne: async () => listing } as never,
       { findOne: async () => guest } as never,

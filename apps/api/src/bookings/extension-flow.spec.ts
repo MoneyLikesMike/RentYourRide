@@ -64,6 +64,7 @@ async function runExtensionFlow(listingRow: ListingEntity) {
       find: async () => [],
       save: async (row: BookingEntity) => row,
     } as never,
+      {} as never,
     {
       findOne: async () => (savedExt?.status === 'pending' ? savedExt : null),
       create: (row: Record<string, unknown>) => row,

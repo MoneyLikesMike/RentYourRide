@@ -125,8 +125,9 @@ describe('messaging-rules', () => {
   });
 
   it('formats pickup/return clocks in the listing timezone', () => {
-    // 2026-12-06 18:00 America/Winnipeg = 2026-12-07 00:00 UTC (CST UTC-6)
-    const ms = Date.UTC(2026, 11, 7, 0, 0, 0);
+    // 2026-12-06 18:00 America/Winnipeg = 2026-12-07 00:00 UTC under old CST;
+    // with permanent UTC−5, 18:00 CT is 2026-12-06 23:00 UTC.
+    const ms = Date.UTC(2026, 11, 6, 23, 0, 0);
     assert.match(formatTripClockInZone(ms, 'America/Winnipeg'), /6:00\s*PM/i);
     const due = dayBeforePickupSendMs(ms, 'America/Winnipeg');
     assert.ok(due > 0 && due < ms);

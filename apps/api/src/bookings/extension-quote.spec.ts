@@ -120,6 +120,7 @@ describe('decline releases the extension hold', () => {
     const released: string[] = [];
     const service = new BookingsService(
       { findOne: async () => booking, save: async (row: unknown) => row } as never,
+      {} as never,
       { findOne: async () => ext, save: async (row: unknown) => row } as never,
       {} as never,
       {} as never,
