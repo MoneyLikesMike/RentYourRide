@@ -54,6 +54,25 @@ describe('zonedWallTimeToUtc', () => {
   it('uses the 2026 Winnipeg winter offset from current tz data', () => {
     assert.equal(iso(zonedWallTimeToUtc('2026-12-04', 10 * 60, WPG)), '2026-12-04T15:00:00.000Z');
   });
+
+  it('uses the offset on the target date, not “today” (a5500c4d-style Oct 31 6:30 PM)', () => {
+    // Oct 31 2026 is still CDT (UTC−5) under both pre- and post-2026e Winnipeg data.
+    // Saving with a December CST (UTC−6) offset wrongly yields 00:30Z; target-date offset is 23:30Z.
+    assert.equal(iso(zonedWallTimeToUtc('2026-10-31', 18 * 60 + 30, WPG)), '2026-10-31T23:30:00.000Z');
+  });
+
+  it('handles the America/Toronto spring-forward gap and post-gap wall times', () => {
+    const tor = 'America/Toronto';
+    // 2027-03-14: clocks jump 02:00 → 03:00. 01:30 is still EST (UTC−5); 03:30 is EDT (UTC−4).
+    assert.equal(iso(zonedWallTimeToUtc('2027-03-14', 1 * 60 + 30, tor)), '2027-03-14T06:30:00.000Z');
+    assert.equal(iso(zonedWallTimeToUtc('2027-03-14', 3 * 60 + 30, tor)), '2027-03-14T07:30:00.000Z');
+  });
+
+  it('converts a July Toronto booking using July’s offset even when “today” is December', () => {
+    const tor = 'America/Toronto';
+    // July is EDT (UTC−4). A December CST-style UTC−5 conversion would wrongly yield 23:30Z.
+    assert.equal(iso(zonedWallTimeToUtc('2027-07-15', 18 * 60 + 30, tor)), '2027-07-15T22:30:00.000Z');
+  });
 });
 
 describe('parseTimeLabel', () => {

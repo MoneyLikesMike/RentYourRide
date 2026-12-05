@@ -22,6 +22,7 @@ echo "Fetching ${SECRET_ID} (profile ${AWS_PROFILE})..."
 SECRET=$(aws secretsmanager get-secret-value --secret-id "$SECRET_ID" --region "$AWS_REGION" --query SecretString --output text)
 JWT=$(echo "$SECRET" | jq -r '.jwtSecret // .JWT_SECRET // empty')
 STRIPE=$(echo "$SECRET" | jq -r '.stripeSecretKey // .STRIPE_SECRET_KEY // empty')
+STRIPE_WEBHOOK=$(echo "$SECRET" | jq -r '.STRIPE_WEBHOOK_SECRET // .stripeWebhookSecret // empty')
 DIDIT_API_KEY=$(echo "$SECRET" | jq -r '.DIDIT_API_KEY // empty')
 DIDIT_WEBHOOK_SECRET=$(echo "$SECRET" | jq -r '.DIDIT_WEBHOOK_SECRET // empty')
 DIDIT_CONSOLE_TEAM=$(echo "$SECRET" | jq -r '.DIDIT_CONSOLE_TEAM // empty')
@@ -93,6 +94,7 @@ append_env() {
 }
 
 append_env STRIPE_SECRET_KEY "$STRIPE"
+append_env STRIPE_WEBHOOK_SECRET "$STRIPE_WEBHOOK"
 append_env GOOGLE_GEOCODING_API_KEY "$GEOCODE_KEY"
 append_env GOOGLE_PLACES_API_KEY "$PLACES_KEY"
 # Live (…toiv…) + testing/fedev (…sito…) + legacy mobile web (7201…)

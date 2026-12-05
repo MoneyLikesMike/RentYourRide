@@ -4,7 +4,7 @@
  *
  * Recomputes:
  *   - booking_dates.start / booking_dates.end
- *   - reply_deadline + lifecycle.hostReplyDeadline (pending_host)
+ *   - lifecycle.hostReplyDeadline (pending_host)
  *   - lifecycle.hostPayoutParts[].blockStart / blockEnd (weekly due windows)
  *
  * Not stored as columns (live from start/end after this backfill):
@@ -102,10 +102,6 @@ function recomputeBooking(row) {
   const replyDeadlineMs = Number.isFinite(sentToHostAt)
     ? Math.min(sentToHostAt + 8 * 60 * 60 * 1000, nextStart)
     : null;
-  const nextReplyDeadline = row.status === 'pending_host' && Number.isFinite(replyDeadlineMs)
-    ? new Date(replyDeadlineMs).toISOString()
-    : row.reply_deadline ? new Date(row.reply_deadline).toISOString() : null;
-
   let nextLifecycle = lifecycle;
   const parts = Array.isArray(lifecycle.hostPayoutParts) ? lifecycle.hostPayoutParts : [];
   if (parts.length) {
@@ -140,8 +136,6 @@ function recomputeBooking(row) {
   const changes = {};
   if (Number(bookingDates.start) !== nextStart) changes.start = { from: iso(Number(bookingDates.start)), to: iso(nextStart) };
   if (Number(bookingDates.end) !== nextEnd) changes.end = { from: iso(Number(bookingDates.end)), to: iso(nextEnd) };
-  const oldReply = row.reply_deadline ? new Date(row.reply_deadline).toISOString() : null;
-  if (oldReply !== nextReplyDeadline) changes.replyDeadline = { from: oldReply, to: nextReplyDeadline };
   if (!sameJson(lifecycle.hostPayoutParts || [], nextLifecycle.hostPayoutParts || [])) {
     changes.hostPayoutParts = {
       from: (lifecycle.hostPayoutParts || []).map((part) => ({ n: part.n, kind: part.kind, blockStart: iso(Number(part.blockStart)), blockEnd: iso(Number(part.blockEnd)) })),
@@ -160,7 +154,6 @@ function recomputeBooking(row) {
     status: row.status,
     bookingDates: nextBookingDates,
     lifecycle: nextLifecycle,
-    replyDeadline: nextReplyDeadline,
     changes,
   };
 }
@@ -172,14 +165,14 @@ const client = new Client({ connectionString: process.env.DATABASE_URL.replace('
 await client.connect();
 const where = args.ids.length ? 'where id = any($1)' : '';
 const params = args.ids.length ? [args.ids] : [];
-const res = await client.query(`select id, status, booking_dates, lifecycle, pricing, reply_deadline, created_at from bookings ${where} order by created_at asc`, params);
+const res = await client.query(`select id, status, booking_dates, lifecycle, pricing, created_at from bookings ${where} order by created_at asc`, params);
 const updates = res.rows.map(recomputeBooking).filter(Boolean);
 console.log(JSON.stringify({ mode: args.apply ? 'apply' : 'dry-run', count: updates.length, bookings: updates.map((row) => ({ id: row.id, status: row.status, changes: row.changes })) }, null, 2));
 if (args.apply) {
   for (const row of updates) {
     await client.query(
-      'update bookings set booking_dates = $1::jsonb, lifecycle = $2::jsonb, reply_deadline = $3 where id = $4',
-      [JSON.stringify(row.bookingDates), JSON.stringify(row.lifecycle), row.replyDeadline, row.id],
+      'update bookings set booking_dates = $1::jsonb, lifecycle = $2::jsonb where id = $3',
+      [JSON.stringify(row.bookingDates), JSON.stringify(row.lifecycle), row.id],
     );
   }
 }
