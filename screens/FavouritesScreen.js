@@ -4,17 +4,31 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '../components/ui/Button';
 import ResultScreen from '../components/ui/ResultScreen';
 import StateArt from '../components/states/StateArt';
+import {
+  OfflineScreen,
+  WentWrongScreen,
+  loadFailureKind,
+} from '../components/states/ProblemScreens';
 import RideCard from '../components/ui/RideCard';
 import ScreenHeader from '../components/ui/ScreenHeader';
 import { HostingScroll } from '../components/ui/HostingScroll';
 import { palette, spacing, useThemeColors } from '../constants/theme';
 import { useFavorites } from '../context/FavoritesContext';
+import { useNetwork } from '../context/NetworkContext';
 import { navigateToVehicleDetail } from '../utils/navigateRootStack';
 
 export default function FavouritesScreen({ navigation }) {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
-  const { favorites, favoritesReady, isFavorited, toggleFavorite } = useFavorites();
+  const { online } = useNetwork();
+  const {
+    favorites,
+    favoritesReady,
+    favoritesError,
+    isFavorited,
+    toggleFavorite,
+    refreshFavoritesFromApi,
+  } = useFavorites();
 
   const openListing = useCallback(
     (listing) => {
@@ -29,6 +43,26 @@ export default function FavouritesScreen({ navigation }) {
         <ScreenHeader title="" onBack={() => navigation.goBack()} />
         <ActivityIndicator color={palette.teal} style={styles.spinner} />
       </View>
+    );
+  }
+
+  const failureKind = favorites.length === 0
+    ? loadFailureKind(favoritesError, online)
+    : null;
+  if (failureKind === 'offline') {
+    return (
+      <OfflineScreen
+        onBack={() => navigation.goBack()}
+        onRetry={() => refreshFavoritesFromApi?.()}
+      />
+    );
+  }
+  if (failureKind === 'wrong') {
+    return (
+      <WentWrongScreen
+        onBack={() => navigation.goBack()}
+        onRetry={() => refreshFavoritesFromApi?.()}
+      />
     );
   }
 

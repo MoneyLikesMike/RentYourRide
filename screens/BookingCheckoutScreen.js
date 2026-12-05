@@ -392,6 +392,7 @@ export default function BookingCheckoutScreen({ navigation, route }) {
   const [quotePricing, setQuotePricing] = useState(null);
   const [useTravelCredit, setUseTravelCredit] = useState(true);
   const [creditBalance, setCreditBalance] = useState(0);
+  const [declinedLast4, setDeclinedLast4] = useState(() => new Set());
   const [selectedMethodId, setSelectedMethodId] = useState(null);
   const [paymentPickerVisible, setPaymentPickerVisible] = useState(false);
   const [verifyVisible, setVerifyVisible] = useState(false);
@@ -489,7 +490,27 @@ export default function BookingCheckoutScreen({ navigation, route }) {
         if (!prev) return prev;
         return cardMethods.some((m) => m.id === prev) ? prev : null;
       });
-    }, [cardMethods])
+      let cancelled = false;
+      if (isAuthenticated && isReady) {
+        bookingsApi
+          .listBookings('guest')
+          .then((rows) => {
+            if (cancelled) return;
+            const found = new Set();
+            (Array.isArray(rows) ? rows : []).forEach((booking) => {
+              const charges = booking?.afterTripCharges;
+              if (String(charges?.status || '') !== 'declined') return;
+              const last4 = charges.last4 || charges.cardLast4 || booking?.selectedPaymentMethod?.last4;
+              if (last4) found.add(String(last4));
+            });
+            setDeclinedLast4(found);
+          })
+          .catch(() => {});
+      }
+      return () => {
+        cancelled = true;
+      };
+    }, [cardMethods, isAuthenticated, isReady])
   );
 
   useEffect(() => {
@@ -1513,6 +1534,7 @@ export default function BookingCheckoutScreen({ navigation, route }) {
           ) : null}
           {sortedPaymentMethods.map((m) => {
             const active = m.id === selectedPaymentMethod?.id && paymentMode === 'card';
+            const showDeclined = declinedLast4.has(String(m.last4 || ''));
             return (
               <TouchableOpacity
                 key={m.id}
@@ -1531,6 +1553,11 @@ export default function BookingCheckoutScreen({ navigation, route }) {
                   <Text style={[styles.paymentPickerLine, { color: colors.text }]} numberOfLines={1}>
                     {checkoutMethodSubtitle(m)}
                   </Text>
+                  {showDeclined ? (
+                    <View style={[styles.declinedPill, { backgroundColor: colors.warningTint || palette.yellow }]}>
+                      <Text style={styles.declinedPillText}>Last payment declined</Text>
+                    </View>
+                  ) : null}
                 </View>
                 {active ? (
                   <Ionicons name="checkmark-circle" size={22} color={palette.teal} />
@@ -1676,6 +1703,18 @@ const styles = StyleSheet.create({
   savedMethodTextCol: {
     flex: 1,
     minWidth: 0,
+    gap: 4 * scale,
+  },
+  declinedPill: {
+    alignSelf: 'flex-start',
+    borderRadius: 999,
+    paddingHorizontal: 8 * scale,
+    paddingVertical: 2 * scale,
+  },
+  declinedPillText: {
+    fontFamily: FONTS.NUNITO_SEMIBOLD,
+    fontSize: 11 * scale,
+    color: palette.nightRoad,
   },
   addPaymentText: {
     fontFamily: FONTS.NUNITO_SEMIBOLD,

@@ -19,6 +19,11 @@ describe('parseTripConstraintDays', () => {
     assert.equal(parseTripConstraintDays(3), 3);
     assert.equal(parseTripConstraintDays(''), null);
   });
+
+  it('parses year labels', () => {
+    assert.equal(parseTripConstraintDays('1 year'), 365);
+    assert.equal(parseTripConstraintDays('2 years'), 730);
+  });
 });
 
 describe('clampBookingDatesToTripLimits', () => {

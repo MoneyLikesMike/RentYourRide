@@ -13,6 +13,7 @@ import {
   assertNoForbiddenPublicListingKeys,
   publicHostDisplayName,
   toPublicListingDto,
+  tripLengthLabelForOldClients,
 } from './public-listing.dto';
 
 function fakeListing(overrides: Partial<ListingEntity> = {}): ListingEntity {
@@ -97,6 +98,46 @@ describe('toPublicListingDto', () => {
     const dto = withApproximateLocation(toPublicListingDto(fakeListing()));
     assert.ok(!String(dto.pickupAddress).includes('Secret St'));
     assert.ok(String(dto.pickupAddress).includes('Winnipeg'));
+  });
+
+  it('rewrites year trip labels to months for old guest clients', () => {
+    const dto = toPublicListingDto(
+      fakeListing({
+        extras: {
+          shortestTrip: '1 day',
+          longestTrip: '1 year',
+          kmOverageFee: '$0.45',
+        },
+      }),
+    );
+    assert.equal(dto.extras.longestTrip, '12 months');
+    assert.equal(dto.extras.shortestTrip, '1 day');
+  });
+});
+
+describe('tripLengthLabelForOldClients', () => {
+  it('maps N year(s) to N*12 months', () => {
+    assert.equal(tripLengthLabelForOldClients('1 year'), '12 months');
+    assert.equal(tripLengthLabelForOldClients('2 years'), '24 months');
+    assert.equal(tripLengthLabelForOldClients('1 month'), '1 month');
+    assert.equal(tripLengthLabelForOldClients('3 days'), '3 days');
+  });
+});
+
+describe('host toDetailDto trip labels', () => {
+  it('keeps stored year labels for host edit', () => {
+    const listing = fakeListing({
+      extras: {
+        shortestTrip: '1 day',
+        longestTrip: '1 year',
+      },
+    });
+    const detail = listing.toDetailDto();
+    assert.equal(detail.extras.longestTrip, '1 year');
+    assert.notEqual(
+      toPublicListingDto(listing).extras.longestTrip,
+      detail.extras.longestTrip,
+    );
   });
 });
 

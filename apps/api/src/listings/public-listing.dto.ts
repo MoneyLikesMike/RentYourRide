@@ -65,6 +65,34 @@ function pickAllowlisted(
   return Object.keys(out).length ? out : undefined;
 }
 
+/**
+ * Old App Store clients (3.0.7 / TF 51) parse trip labels as day/week/month only,
+ * so "1 year" becomes 1 day. Guest responses rewrite years as months; stored
+ * extras and host edit payloads stay unchanged.
+ */
+export function tripLengthLabelForOldClients(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  const match = value.trim().toLowerCase().match(/^(\d+)\s*years?$/);
+  if (!match) return value;
+  const years = Number(match[1]);
+  if (!Number.isFinite(years) || years < 1) return value;
+  const months = Math.round(years * 12);
+  return months === 1 ? '1 month' : `${months} months`;
+}
+
+function publicExtrasForGuests(
+  source: Record<string, unknown> | null | undefined,
+): Record<string, unknown> {
+  const extras = pickAllowlisted(source, PUBLIC_EXTRAS_KEYS) ?? {};
+  if (Object.prototype.hasOwnProperty.call(extras, 'shortestTrip')) {
+    extras.shortestTrip = tripLengthLabelForOldClients(extras.shortestTrip);
+  }
+  if (Object.prototype.hasOwnProperty.call(extras, 'longestTrip')) {
+    extras.longestTrip = tripLengthLabelForOldClients(extras.longestTrip);
+  }
+  return extras;
+}
+
 /** "Alex M." — enough for trust, not enough for outbound spam lists. */
 export function publicHostDisplayName(host?: UserEntity | null): string {
   if (!host) return 'Host';
@@ -125,11 +153,9 @@ export function toPublicListingDto(listing: ListingEntity): PublicListingDto {
     listing.vehicleData as Record<string, unknown> | null,
     PUBLIC_VEHICLE_DATA_KEYS,
   );
-  const extras =
-    pickAllowlisted(
-      listing.extras as Record<string, unknown> | null,
-      PUBLIC_EXTRAS_KEYS,
-    ) ?? {};
+  const extras = publicExtrasForGuests(
+    listing.extras as Record<string, unknown> | null,
+  );
 
   return {
     id: listing.id,
