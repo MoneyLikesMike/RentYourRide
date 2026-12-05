@@ -35,6 +35,7 @@ import {
 } from '../utils/bookingDatesDefaults';
 import { pickedDate } from '../utils/carTime';
 import { coversWholeDay, dayClosed, listingTimeNote, nearestAllowedTime, offeredTimes, usesNewAvailability } from '../utils/guestPickupTimes';
+import { parseTripConstraintDays } from '../utils/tripConstraints';
 
 const { width: screenWidth } = Dimensions.get('window');
 const scale = uiScale;
@@ -124,18 +125,6 @@ const hasBlockedOverlap = (blockedRanges, start, end) => {
 };
 
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-
-const parseTripConstraintDays = (value) => {
-  if (typeof value === 'number' && Number.isFinite(value)) return Math.max(1, Math.floor(value));
-  if (typeof value !== 'string') return null;
-  const normalized = value.toLowerCase().trim();
-  const numberMatch = normalized.match(/(\d+(\.\d+)?)/);
-  const amount = numberMatch ? Number(numberMatch[1]) : null;
-  if (!amount || !Number.isFinite(amount)) return null;
-  if (normalized.includes('month')) return Math.max(1, Math.round(amount * 30));
-  if (normalized.includes('week')) return Math.max(1, Math.round(amount * 7));
-  return Math.max(1, Math.round(amount));
-};
 
 const getTripLengthDays = (start, end, startTime, endTime) =>
   selectionBillingDays(start, end, startTime, endTime);
@@ -392,9 +381,13 @@ const CalendarScreen = ({ navigation, route }) => {
           newRules
             ? blockedRanges.filter((r) => {
               const cursor = new Date(s);
-              while (cursor <= e) {
+              let guard = 0;
+              while (cursor <= e && guard < 4000) {
                 if (coversWholeDay(cursor, r, listingForRules?.timeZone)) return true;
+                const before = cursor.getTime();
                 cursor.setDate(cursor.getDate() + 1);
+                if (cursor.getTime() === before) break;
+                guard += 1;
               }
               return false;
             })

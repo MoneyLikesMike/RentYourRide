@@ -75,6 +75,10 @@ import { formatApproximatePickup } from '../utils/approximateLocation';
 import { resolveMediaUrl } from '../utils/mediaUrl';
 import { navigateToUserProfile, navigateToAddCard } from '../utils/navigateRootStack';
 import { carTimeNote } from '../utils/carTime';
+import {
+  listingTripConstraints,
+  tripLengthRejectionMessage,
+} from '../utils/tripConstraints';
 
 const scale = uiScale;
 // Match listing detail CTA: content band + flush yellow/teal into the home-indicator.
@@ -683,6 +687,7 @@ export default function BookingCheckoutScreen({ navigation, route }) {
   ].filter(Boolean);
 
   const openCheckoutCalendar = useCallback(() => {
+    const tripConstraints = listingTripConstraints(listing);
     navigation.navigate('CalendarScreen', {
       mode: 'booking',
       returnTo: 'BookingCheckoutScreen',
@@ -690,6 +695,8 @@ export default function BookingCheckoutScreen({ navigation, route }) {
       bookingDates,
       bookingSessionKey: Date.now(),
       savedCalendarData: resolveListingCalendarData(listing) || undefined,
+      minTripConstraint: tripConstraints.min,
+      maxTripConstraint: tripConstraints.max,
     });
   }, [bookingDates, listing, navigation]);
 
@@ -735,6 +742,11 @@ export default function BookingCheckoutScreen({ navigation, route }) {
               listing,
               bookingDates,
             });
+            return null;
+          }
+          const lengthError = tripLengthRejectionMessage(bookingDates, blockSource);
+          if (lengthError) {
+            Alert.alert('Trip length not allowed', lengthError);
             return null;
           }
           setDatesTaken(false);

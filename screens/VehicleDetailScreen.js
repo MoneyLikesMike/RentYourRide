@@ -52,6 +52,11 @@ import {
   resolveBookingDates,
 } from '../utils/bookingDatesDefaults';
 import {
+  clampBookingDatesToTripLimits,
+  listingTripConstraints,
+  tripLengthRejectionMessage,
+} from '../utils/tripConstraints';
+import {
   formatListingTripLabel,
   getListingDisplayRating,
   getListingTripCount,
@@ -214,6 +219,7 @@ export default function VehicleDetailScreen({ navigation, route }) {
   const [hostPhotoFailed, setHostPhotoFailed] = useState(false);
   const [datesTaken, setDatesTaken] = useState(false);
   const [videoProgress, setVideoProgress] = useState(0);
+  const videoProgressRef = useRef(0);
   const flatListRef = useRef(null);
 
   useEffect(() => {
@@ -298,23 +304,25 @@ export default function VehicleDetailScreen({ navigation, route }) {
     longitudeDelta: 0.04,
   };
 
-  const bookingDates = useMemo(
-    () => resolveBookingDates(route.params?.bookingDates),
-    [route.params?.bookingDates],
-  );
+  const tripConstraints = useMemo(() => listingTripConstraints(listing), [
+    listing?.minTripDays,
+    listing?.maxTripDays,
+    listing?.shortestTrip,
+    listing?.longestTrip,
+    listing?.extras,
+  ]);
+
+  // Clamp search/default ranges to this ride's min/max without writing route params
+  // (setParams here would fight the saved search dates and can freeze the screen).
+  const bookingDates = useMemo(() => {
+    const resolved = resolveBookingDates(route.params?.bookingDates);
+    return clampBookingDatesToTripLimits(resolved, tripConstraints);
+  }, [route.params?.bookingDates, tripConstraints]);
 
   const bookingCalendarData = useMemo(
     () => resolveListingCalendarData(listing),
     [listing?.calendarData, listing?.blockedRanges, listing?.availability],
   );
-
-  const tripConstraints = useMemo(() => {
-    const extras = listing?.extras && typeof listing.extras === 'object' ? listing.extras : {};
-    return {
-      min: listing?.shortestTrip || extras.shortestTrip || '',
-      max: listing?.longestTrip || extras.longestTrip || '',
-    };
-  }, [listing?.shortestTrip, listing?.longestTrip, listing?.extras]);
 
   const refreshListingCalendarData = async (fallback = bookingCalendarData) => {
     if (!isRemoteListingId(listing?.id)) return fallback;
@@ -381,6 +389,11 @@ export default function VehicleDetailScreen({ navigation, route }) {
     const calendarData = await refreshListingCalendarData(bookingCalendarData);
     if (bookingOverlapsListingBlocks(bookingDates, calendarData || listing)) {
       setDatesTaken(true);
+      return;
+    }
+    const lengthError = tripLengthRejectionMessage(bookingDates, listing);
+    if (lengthError) {
+      Alert.alert('Trip length not allowed', lengthError);
       return;
     }
     setDatesTaken(false);
@@ -586,7 +599,7 @@ export default function VehicleDetailScreen({ navigation, route }) {
               showsHorizontalScrollIndicator={false}
               onViewableItemsChanged={onViewableItemsChanged}
               viewabilityConfig={viewabilityConfig}
-              extraData={`${activeImageIndex}:${heroInView && isFocused ? 1 : 0}:${videoProgress}`}
+              extraData={`${activeImageIndex}:${heroInView && isFocused ? 1 : 0}`}
               keyExtractor={(item, i) => (item.uri || item.url || i).toString()}
               renderItem={({ item, index }) => {
                 const uri = photoUrls[index] || item.uri || item.url;
@@ -610,7 +623,11 @@ export default function VehicleDetailScreen({ navigation, route }) {
                         useNativeControls={false}
                         onPlaybackStatusUpdate={(status) => {
                           if (index !== activeImageIndex || !status?.isLoaded || !status.durationMillis) return;
-                          setVideoProgress(status.positionMillis / status.durationMillis);
+                          const next = status.positionMillis / status.durationMillis;
+                          // Throttle React state: progress ticks must not re-render the hero list.
+                          if (Math.abs(next - videoProgressRef.current) < 0.04) return;
+                          videoProgressRef.current = next;
+                          setVideoProgress(next);
                         }}
                       />
                     ) : (

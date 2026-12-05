@@ -74,6 +74,7 @@ import {
   blockedYmdsFromAvailability,
   extensionCap,
   listingZone,
+  tripLengthRejection,
   tripRejection,
   usesNewAvailability,
 } from './listing-availability';
@@ -515,6 +516,8 @@ export class BookingsService {
             'Those dates are blocked by the host for this vehicle',
           );
         }
+        const lengthError = tripLengthRejection(listing, getTripBillingDays(startMs, endMs));
+        if (lengthError) throw new ConflictException(lengthError);
       }
 
       const { instantBooking, status } = resolveCreateBooking({

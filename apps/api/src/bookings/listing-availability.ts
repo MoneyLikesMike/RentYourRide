@@ -6,7 +6,7 @@ import {
   toDayRangeMs,
   type DateRangeMs,
 } from './booking-date-ranges';
-import { extensionLimit, type ExtensionObstacle } from './extension-quote';
+import { extensionLimit, longestTripDays, type ExtensionObstacle } from './extension-quote';
 import { getTripBillingDays } from './trip-billing-days';
 
 const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
@@ -258,7 +258,7 @@ export function tripRejection(
     if (blocks.some((block) => dayRangesOverlap(block, requested))) {
       return 'Those dates are blocked by the host for this vehicle';
     }
-    return null;
+    return tripLengthRejection(listing, getTripBillingDays(startMs, endMs));
   }
 
   const notice = earliestPickupMs(nowMs, listing.noticeMinutes, tz);
@@ -268,16 +268,43 @@ export function tripRejection(
   if (hours) return hours;
 
   const length = getTripBillingDays(startMs, endMs);
-  if (listing.minTripDays != null && length < listing.minTripDays) {
-    return `Trips must be at least ${listing.minTripDays} day${listing.minTripDays === 1 ? '' : 's'}`;
-  }
-  const cap = listing.maxTripDays ?? null;
-  if (cap != null && length > cap) return `Trips can't be longer than ${cap} days`;
+  const lengthError = tripLengthRejection(listing, length);
+  if (lengthError) return lengthError;
 
   const blocked = blockedDayHit(startMs, endMs, blockedYmds, tz);
   if (blocked) return blocked;
 
   return tripsConflict(startMs, endMs, trips, listing.turnoverMinutes, tz);
+}
+
+/** Min/max from new columns, or legacy extras.shortestTrip / longestTrip labels. */
+export function listingTripDayBounds(listing: AvailabilityListing): {
+  min: number | null;
+  max: number | null;
+} {
+  const min =
+    listing.minTripDays != null && Number.isFinite(Number(listing.minTripDays))
+      ? Math.max(1, Math.floor(Number(listing.minTripDays)))
+      : longestTripDays(listing.extras?.shortestTrip);
+  const max =
+    listing.maxTripDays != null && Number.isFinite(Number(listing.maxTripDays))
+      ? Math.max(1, Math.floor(Number(listing.maxTripDays)))
+      : longestTripDays(listing.extras?.longestTrip);
+  return { min, max };
+}
+
+export function tripLengthRejection(
+  listing: AvailabilityListing,
+  length: number,
+): string | null {
+  const { min, max } = listingTripDayBounds(listing);
+  if (min != null && length < min) {
+    return `Trips must be at least ${min} day${min === 1 ? '' : 's'}`;
+  }
+  if (max != null && length > max) {
+    return `Trips can't be longer than ${max} day${max === 1 ? '' : 's'}`;
+  }
+  return null;
 }
 
 function ymdsToDayRanges(ymds: string[]): DateRangeMs[] {

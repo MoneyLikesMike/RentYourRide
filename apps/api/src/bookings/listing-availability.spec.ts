@@ -107,6 +107,17 @@ describe('listing availability', () => {
     const start = at('2026-06-14', '10:00');
     assert.match(tripRejection({ ...base, minTripDays: 3 }, start, at('2026-06-15', '10:00'), now, [], []) || '', /at least 3/);
     assert.match(tripRejection({ ...base, maxTripDays: 2 }, start, at('2026-06-17', '10:00'), now, [], []) || '', /longer than 2/);
+    assert.match(
+      tripRejection(
+        { ...legacyListing, extras: { longestTrip: '1 day' } },
+        start,
+        at('2026-06-16', '10:00'),
+        now,
+        [],
+        [],
+      ) || '',
+      /longer than 1/,
+    );
     assert.match(tripRejection(base, start, at('2026-06-16', '10:00'), now, [], ['2026-06-15']) || '', /blocked day/);
     assert.equal(tripRejection(base, start, at('2026-06-16', '10:00'), now, [], ['2026-06-17']), null);
   });
