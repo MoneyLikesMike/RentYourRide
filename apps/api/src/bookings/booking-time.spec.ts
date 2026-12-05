@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  formatZonedClock,
   isTripEndOnOrBeforeStart,
   isTripStartInPast,
   listingTimeZone,
@@ -145,6 +146,12 @@ describe('timeZoneShortName', () => {
   it('uses generic names', () => {
     assert.equal(timeZoneShortName(WPG), 'CT');
     assert.equal(timeZoneShortName('America/Toronto'), 'ET');
+  });
+});
+
+describe('formatZonedClock', () => {
+  it('formats Dec 5 2026 15:00Z in America/Winnipeg as 10:00 AM', () => {
+    assert.equal(formatZonedClock(Date.parse('2026-12-05T15:00:00.000Z'), WPG), '10:00 AM');
   });
 });
 

@@ -1,19 +1,12 @@
+import { formatZonedClock, formatZonedWeekdayDate } from '../bookings/booking-time';
+
 const DEFAULT_TZ = 'America/Winnipeg';
 
 function parts(ms: number, tz: string) {
-  const date = new Intl.DateTimeFormat('en-US', {
-    timeZone: tz,
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  }).format(new Date(ms));
-  const time = new Intl.DateTimeFormat('en-US', {
-    timeZone: tz,
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  }).format(new Date(ms));
-  return { date, time };
+  return {
+    date: formatZonedWeekdayDate(ms, tz),
+    time: formatZonedClock(ms, tz),
+  };
 }
 
 /** "Sat, Dec 5, 10:30 PM" */

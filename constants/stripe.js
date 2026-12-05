@@ -27,13 +27,18 @@ export function isStripeClientSecret(clientSecret) {
 }
 
 /**
- * Apple Pay when Stripe publishable key + merchant ID are configured (iOS).
- * Set EXPO_PUBLIC_APPLE_PAY_ENABLED=false to disable for a build.
+ * Apple Pay is off unless EXPO_PUBLIC_APPLE_PAY_ENABLED=true.
+ * Keep the merchant entitlement / Stripe plugin merchantIdentifier off while this is false
+ * (Guideline 2.1 PassKit rejection on 3.0.x).
  */
 export function isApplePayConfigured() {
-  // Hard-off: PassKit / merchant ID at boot has contributed to TF instability.
-  // Re-enable only after Apple Pay is fully wired end-to-end.
-  return false;
+  try {
+    const flag = process.env.EXPO_PUBLIC_APPLE_PAY_ENABLED;
+    if (flag == null || String(flag).trim() === '') return false;
+    return /^(1|true|yes)$/i.test(String(flag).trim());
+  } catch (_) {
+    return false;
+  }
 }
 
 const DEFAULT_APPLE_PAY_MERCHANT_ID = 'merchant.com.rentyourride.ios';

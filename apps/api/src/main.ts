@@ -38,8 +38,13 @@ async function bootstrap() {
 
   const tzHealth = bundledTimeZoneHealth();
   if (!tzHealth.ok) {
-    logger.error(`Intl timezone data mismatch for ${tzHealth.zone}: Intl formats ${tzHealth.bundledUtcIso} as ${tzHealth.intlClock}, bundled tz data expects ${tzHealth.bundledClock}`);
+    const detail = `Intl timezone data mismatch for ${tzHealth.zone}: Intl formats ${tzHealth.bundledUtcIso} as ${tzHealth.intlClock}, bundled tz data expects ${tzHealth.bundledClock} (runtime tz ${tzHealth.runtimeTz || 'unknown'})`;
+    logger.error(detail);
+    throw new Error(detail);
   }
+  logger.log(
+    `Timezone health ok (${tzHealth.zone}): Intl ${tzHealth.intlClock}, bundled ${tzHealth.bundledClock}, runtime tz ${tzHealth.runtimeTz}`,
+  );
 
   const port = Number(process.env.PORT) || 8080;
   await app.listen(port);

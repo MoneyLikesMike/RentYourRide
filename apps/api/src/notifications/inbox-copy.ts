@@ -1,11 +1,13 @@
+import {
+  formatZonedDateShort,
+  formatZonedDay,
+  formatZonedMonthShort,
+} from '../bookings/booking-time';
+
 /** Short inbox date: "Dec 3". */
 export function shortInboxDate(ms: number, tz = 'America/Winnipeg'): string {
   if (!Number.isFinite(ms) || ms <= 0) return '';
-  return new Intl.DateTimeFormat('en-US', {
-    timeZone: tz,
-    month: 'short',
-    day: 'numeric',
-  }).format(new Date(ms));
+  return formatZonedDateShort(ms, tz);
 }
 
 /** Trip range for inbox one-liners: "Dec 3 – 5" or "Dec 3 – Jan 2". */
@@ -18,15 +20,9 @@ export function shortInboxTripRange(
   const end = shortInboxDate(endMs, tz);
   if (!start) return end;
   if (!end || start === end) return start;
-  const startMonth = new Intl.DateTimeFormat('en-US', { timeZone: tz, month: 'short' }).format(
-    new Date(startMs),
-  );
-  const endDay = new Intl.DateTimeFormat('en-US', { timeZone: tz, day: 'numeric' }).format(
-    new Date(endMs),
-  );
-  const endMonth = new Intl.DateTimeFormat('en-US', { timeZone: tz, month: 'short' }).format(
-    new Date(endMs),
-  );
+  const startMonth = formatZonedMonthShort(startMs, tz);
+  const endDay = formatZonedDay(endMs, tz);
+  const endMonth = formatZonedMonthShort(endMs, tz);
   if (startMonth === endMonth) return `${start} – ${endDay}`;
   return `${start} – ${end}`;
 }

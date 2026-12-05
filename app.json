@@ -33,7 +33,7 @@
       "useDevApi": false,
       "devApiUrl": "https://bedev.rentyourride.ca",
       "stripePublishableKey": "",
-      "stripeMerchantIdentifier": "merchant.com.rentyourride.ios",
+      "stripeMerchantIdentifier": "",
       "crispWebsiteId": "065277e6-bbc9-4e14-936d-66e377740234"
     },
     "plugins": [
@@ -65,8 +65,6 @@
       [
         "@stripe/stripe-react-native",
         {
-          "merchantIdentifier": "merchant.com.rentyourride.ios",
-          "enableApplePay": true,
           "enableGooglePay": false
         }
       ],

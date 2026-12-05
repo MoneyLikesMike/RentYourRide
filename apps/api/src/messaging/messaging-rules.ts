@@ -1,4 +1,5 @@
 /** Pure helpers for inbox sections, archive, off-platform tips, and auto-message timing. */
+import { formatZonedClock, ymdInZone, zonedWallTimeToUtc } from '../bookings/booking-time';
 
 export const ARCHIVE_AFTER_MS = 90 * 24 * 60 * 60 * 1000;
 
@@ -200,13 +201,9 @@ export function formatTripClockInZone(ms: number, timeZone?: string): string {
   if (!Number.isFinite(ms) || ms <= 0) return '';
   const tz = timeZone || 'America/Winnipeg';
   try {
-    return new Date(ms).toLocaleTimeString('en-US', {
-      timeZone: tz,
-      hour: 'numeric',
-      minute: '2-digit',
-    });
+    return formatZonedClock(ms, tz);
   } catch {
-    return new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    return formatZonedClock(ms, 'America/Winnipeg');
   }
 }
 
@@ -232,61 +229,12 @@ export function dayBeforePickupSendMs(pickupMs: number, timeZone?: string): numb
   if (!Number.isFinite(pickupMs) || pickupMs <= 0) return 0;
   try {
     const tz = timeZone || 'America/Winnipeg';
-    const d = new Date(pickupMs);
-    // Previous calendar day at 18:00 in tz
-    const fmt = new Intl.DateTimeFormat('en-CA', {
-      timeZone: tz,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    });
-    const parts = Object.fromEntries(fmt.formatToParts(d).map((p) => [p.type, p.value]));
-    const y = Number(parts.year);
-    const m = Number(parts.month);
-    const day = Number(parts.day);
-    // Build a date one day earlier at 18:00 local by iterating
-    const probe = new Date(Date.UTC(y, m - 1, day - 1, 18, 0, 0));
-    // Adjust with timezone offset approximation via formatter
-    const localAsUtc = new Date(
-      new Date(probe.toLocaleString('en-US', { timeZone: tz })).getTime(),
-    );
-    // Simpler: use pickup minus 1 day, set hours via UTC of formatted date
-    const dayBefore = pickupMs - 24 * 60 * 60 * 1000;
-    const asLocal = new Date(dayBefore);
-    // Set to 18:00 in that timezone by constructing ISO with offset unknown — use noon UTC then shift
-    const ymd = new Intl.DateTimeFormat('en-CA', {
-      timeZone: tz,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(asLocal);
-    // Parse YMD and find UTC instant for 18:00 in tz via binary search
-    const [yy, mm, dd] = ymd.split('-').map(Number);
-    let lo = Date.UTC(yy, mm - 1, dd - 1, 0, 0, 0);
-    let hi = Date.UTC(yy, mm - 1, dd + 1, 0, 0, 0);
-    for (let i = 0; i < 40; i++) {
-      const mid = Math.floor((lo + hi) / 2);
-      const h = Number(
-        new Intl.DateTimeFormat('en-US', {
-          timeZone: tz,
-          hour: 'numeric',
-          hour12: false,
-          day: 'numeric',
-        })
-          .formatToParts(new Date(mid))
-          .find((p) => p.type === 'hour')?.value || 0,
-      );
-      const dayNum = Number(
-        new Intl.DateTimeFormat('en-US', { timeZone: tz, day: 'numeric' }).format(new Date(mid)),
-      );
-      if (dayNum < dd - 0 && false) {
-        /* keep loop simple */
-      }
-      if (h < 18) lo = mid;
-      else hi = mid;
-    }
-    void localAsUtc;
-    return hi;
+    const pickupYmd = ymdInZone(pickupMs, tz);
+    const [yy, mm, dd] = pickupYmd.split('-').map(Number);
+    const dayBefore = new Date(Date.UTC(yy, mm - 1, dd));
+    dayBefore.setUTCDate(dayBefore.getUTCDate() - 1);
+    const beforeYmd = `${dayBefore.getUTCFullYear()}-${String(dayBefore.getUTCMonth() + 1).padStart(2, '0')}-${String(dayBefore.getUTCDate()).padStart(2, '0')}`;
+    return zonedWallTimeToUtc(beforeYmd, 18 * 60, tz);
   } catch {
     return pickupMs - 24 * 60 * 60 * 1000;
   }

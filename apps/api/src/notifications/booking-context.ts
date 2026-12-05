@@ -1,7 +1,12 @@
 import { BookingEntity } from '../entities/booking.entity';
 import { UserEntity } from '../entities/user.entity';
 import { getTripBillingDays } from '../bookings/trip-billing-days';
-import { timeZoneShortName } from '../bookings/booking-time';
+import {
+  formatZonedClock,
+  formatZonedDateLong,
+  formatZonedDateTime,
+  timeZoneShortName,
+} from '../bookings/booking-time';
 import { hostEarningsForPricing, hostNetDollarsForPricing } from '../bookings/host-earnings';
 import { TemplateVariablesBuilder, PinpointSubstitutions } from './template-variables.builder';
 
@@ -20,26 +25,16 @@ function bookingDatesOf(booking: BookingEntity): BookingDatesShape {
 }
 
 function formatDatePart(ms: number, tz = DEFAULT_TZ): string {
-  return new Intl.DateTimeFormat('en-US', {
-    timeZone: tz,
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-  }).format(new Date(ms));
+  return formatZonedDateLong(ms, tz);
 }
 
 function formatTimePart(ms: number, tz = DEFAULT_TZ): string {
-  return new Intl.DateTimeFormat('en-US', {
-    timeZone: tz,
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  }).format(new Date(ms));
+  return formatZonedClock(ms, tz);
 }
 
 /** e.g. "October 11, 2026 at 1:08 PM" in the booking timezone. */
 export function formatDateTime(ms: number, tz = DEFAULT_TZ): string {
-  return `${formatDatePart(ms, tz)} at ${formatTimePart(ms, tz)}`;
+  return formatZonedDateTime(ms, tz);
 }
 
 /** Prefer calendar startTime/endTime strings (mobile stores clock there; start/end are often midnight). */

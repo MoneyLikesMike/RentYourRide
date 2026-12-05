@@ -2,8 +2,15 @@
 require('dotenv').config();
 const appJson = require('./app.json');
 
+function applePayEnabled() {
+  const flag = process.env.EXPO_PUBLIC_APPLE_PAY_ENABLED;
+  if (flag == null || String(flag).trim() === '') return false;
+  return /^(1|true|yes)$/i.test(String(flag).trim());
+}
+
 module.exports = () => {
   const extra = { ...(appJson.expo.extra || {}) };
+  const enableApplePay = applePayEnabled();
 
   if (process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim()) {
     extra.stripePublishableKey = process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY.trim();
@@ -24,15 +31,37 @@ module.exports = () => {
   if (process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID?.trim()) {
     extra.googleIosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID.trim();
   }
-  if (process.env.EXPO_PUBLIC_STRIPE_MERCHANT_IDENTIFIER?.trim()) {
-    extra.stripeMerchantIdentifier = process.env.EXPO_PUBLIC_STRIPE_MERCHANT_IDENTIFIER.trim();
+
+  // Only expose a merchant ID when Apple Pay is explicitly enabled for this build.
+  if (enableApplePay) {
+    const merchant =
+      process.env.EXPO_PUBLIC_STRIPE_MERCHANT_IDENTIFIER?.trim() ||
+      'merchant.com.rentyourride.ios';
+    extra.stripeMerchantIdentifier = merchant;
+  } else {
+    extra.stripeMerchantIdentifier = '';
   }
+
+  const plugins = (appJson.expo.plugins || []).map((plugin) => {
+    if (!Array.isArray(plugin) || plugin[0] !== '@stripe/stripe-react-native') return plugin;
+    const opts = { ...(plugin[1] || {}), enableGooglePay: false };
+    if (enableApplePay) {
+      opts.enableApplePay = true;
+      opts.merchantIdentifier =
+        extra.stripeMerchantIdentifier || 'merchant.com.rentyourride.ios';
+    } else {
+      delete opts.enableApplePay;
+      delete opts.merchantIdentifier;
+    }
+    return [plugin[0], opts];
+  });
 
   return {
     ...appJson,
     expo: {
       ...appJson.expo,
       extra,
+      plugins,
     },
   };
 };

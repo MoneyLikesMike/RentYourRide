@@ -167,6 +167,63 @@ export function timeZoneShortName(tz: string, _ms = Date.now()): string {
   return ZONE_ABBR[tz] || '';
 }
 
+/** "10:00 AM" in `tz` from a UTC instant (bundled tz data, not Intl). */
+export function formatZonedClock(ms: number, tz: string): string {
+  return moment.tz(ms, tz).format('h:mm A');
+}
+
+/** "December 5, 2026" */
+export function formatZonedDateLong(ms: number, tz: string): string {
+  return moment.tz(ms, tz).format('MMMM D, YYYY');
+}
+
+/** "Dec 5" */
+export function formatZonedDateShort(ms: number, tz: string): string {
+  return moment.tz(ms, tz).format('MMM D');
+}
+
+/** "Dec" */
+export function formatZonedMonthShort(ms: number, tz: string): string {
+  return moment.tz(ms, tz).format('MMM');
+}
+
+/** "5" */
+export function formatZonedDay(ms: number, tz: string): string {
+  return moment.tz(ms, tz).format('D');
+}
+
+/** "2026" */
+export function formatZonedYear(ms: number, tz: string): string {
+  return moment.tz(ms, tz).format('YYYY');
+}
+
+/** "Sat" */
+export function formatZonedWeekdayShort(ms: number, tz: string): string {
+  return moment.tz(ms, tz).format('ddd');
+}
+
+/** "Sat, Dec 5" */
+export function formatZonedWeekdayDate(ms: number, tz: string): string {
+  return moment.tz(ms, tz).format('ddd, MMM D');
+}
+
+/** "December 5, 2026 at 10:00 AM" */
+export function formatZonedDateTime(ms: number, tz: string): string {
+  return `${formatZonedDateLong(ms, tz)} at ${formatZonedClock(ms, tz)}`;
+}
+
+/** "JUN 10, 2020 - 12:00 AM" (Stripe charge description style). */
+export function formatZonedStripeDateTime(
+  ms: number,
+  tz: string,
+  timeOverride?: string | null,
+): string {
+  const m = moment.tz(ms, tz);
+  const booked = typeof timeOverride === 'string' ? timeOverride.trim() : '';
+  const time = booked || m.format('h:mm A');
+  return `${m.format('MMM').toUpperCase()} ${m.format('D')}, ${m.format('YYYY')} - ${time}`;
+}
+
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 const HALF_HOUR = 30 * 60 * 1000;
 
@@ -227,6 +284,21 @@ export function isTripEndOnOrBeforeStart(endMs: number, startMs: number): boolea
 }
 
 
+/** Compare IANA tzdata labels like "2026e" / "2025a". */
+export function tzDataAtLeast(actual: string | undefined, minimum: string): boolean {
+  const parse = (value: string) => {
+    const match = String(value || '')
+      .trim()
+      .toLowerCase()
+      .match(/^(\d{4})([a-z])$/);
+    return match ? { year: Number(match[1]), letter: match[2] } : null;
+  };
+  const have = parse(actual || '');
+  const need = parse(minimum);
+  if (!have || !need) return false;
+  return have.year > need.year || (have.year === need.year && have.letter >= need.letter);
+}
+
 export function bundledTimeZoneHealth() {
   const zone = 'America/Winnipeg';
   const expectedUtc = zonedWallTimeToUtc('2026-12-04', 10 * 60, zone);
@@ -236,11 +308,19 @@ export function bundledTimeZoneHealth() {
     minute: '2-digit',
     hourCycle: 'h23',
   }).format(new Date(expectedUtc));
+  const bundledClock = formatZonedClock(expectedUtc, zone);
+  const bundledH23 = moment.tz(expectedUtc, zone).format('HH:mm');
+  const runtimeTz = process.versions?.tz;
   return {
     zone,
     bundledUtcIso: new Date(expectedUtc).toISOString(),
     intlClock,
-    bundledClock: '10:00',
-    ok: intlClock === '10:00',
+    bundledClock: bundledH23,
+    runtimeTz,
+    ok:
+      intlClock === '10:00' &&
+      bundledH23 === '10:00' &&
+      bundledClock === '10:00 AM' &&
+      tzDataAtLeast(runtimeTz, '2026e'),
   };
 }

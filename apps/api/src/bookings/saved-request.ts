@@ -1,5 +1,10 @@
 import { UserEntity } from '../entities/user.entity';
 import { identityVerificationMissing } from '../common/user-verification';
+import {
+  formatZonedClock,
+  formatZonedWeekdayShort,
+  ymdInZone,
+} from './booking-time';
 
 /** Didit has the licence and has not approved or declined it yet. */
 const PENDING_LICENCE_STATUSES = new Set([
@@ -45,14 +50,7 @@ export function replyDeadlineMs(
 }
 
 function zonedDay(ms: number, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date(ms));
-  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
-  return `${get('year')}-${get('month')}-${get('day')}`;
+  return ymdInZone(ms, timeZone);
 }
 
 /**
@@ -65,15 +63,10 @@ export function replyByLabel(
   nowMs = Date.now(),
 ): string {
   if (!Number.isFinite(deadlineMs)) return 'Reply soon';
-  const when = new Date(deadlineMs);
-  const clock = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(when).replace(/\u202f/g, ' ');
+  const clock = formatZonedClock(deadlineMs, timeZone);
   const sameDay = Number.isFinite(nowMs) && zonedDay(deadlineMs, timeZone) === zonedDay(nowMs, timeZone);
   if (sameDay) return `Reply by ${clock}`;
-  const weekday = new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short' }).format(when);
+  const weekday = formatZonedWeekdayShort(deadlineMs, timeZone);
   return `Reply by ${weekday} ${clock}`;
 }
 
