@@ -135,6 +135,7 @@ const styles = StyleSheet.create({
   },
   label: {
     textAlign: 'center',
+    overflow: 'visible',
   },
   spinner: {
     position: 'absolute',
