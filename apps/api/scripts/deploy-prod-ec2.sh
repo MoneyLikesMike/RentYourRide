@@ -121,7 +121,8 @@ aws s3 cp /tmp/nest-api-deploy.tgz "s3://${BUCKET}/${KEY}"
 aws s3 cp /tmp/nest-api.env "s3://${BUCKET}/deploy/nest-api.env"
 
 PARAMS=$(mktemp)
-cat > "$PARAMS" <<REMOTE
+# Quoted heredoc so \" stays valid JSON. Bucket/region are fixed for prod.
+cat > "$PARAMS" <<'REMOTE'
 {
   "commands": [
     "set -e",
@@ -129,26 +130,26 @@ cat > "$PARAMS" <<REMOTE
     "export NODE_RUNTIME_VERSION=24",
     "APP_DIR=/home/ec2-user/rentyourride-nest-api",
     "UPLOADS_DIR=/home/ec2-user/rentyourride-uploads",
-    "mkdir -p \$UPLOADS_DIR/listings \$UPLOADS_DIR/avatars \$UPLOADS_DIR/articles \$UPLOADS_DIR/team /home/ec2-user/tmp",
-    "chown -R ec2-user:ec2-user \$UPLOADS_DIR /home/ec2-user/tmp",
-    "rm -rf \$APP_DIR && mkdir -p \$APP_DIR /tmp/nest-extract",
-    "aws s3 cp s3://${BUCKET}/deploy/nest-api-deploy.tgz /tmp/nest-api-deploy.tgz --region ${AWS_REGION}",
-    "aws s3 cp s3://${BUCKET}/deploy/nest-api.env \$APP_DIR/.env --region ${AWS_REGION}",
-    "chmod 600 \$APP_DIR/.env",
+    "mkdir -p $UPLOADS_DIR/listings $UPLOADS_DIR/avatars $UPLOADS_DIR/articles $UPLOADS_DIR/team /home/ec2-user/tmp",
+    "chown -R ec2-user:ec2-user $UPLOADS_DIR /home/ec2-user/tmp",
+    "rm -rf $APP_DIR && mkdir -p $APP_DIR /tmp/nest-extract",
+    "aws s3 cp s3://prod-ryrbs/deploy/nest-api-deploy.tgz /tmp/nest-api-deploy.tgz --region us-east-2",
+    "aws s3 cp s3://prod-ryrbs/deploy/nest-api.env $APP_DIR/.env --region us-east-2",
+    "chmod 600 $APP_DIR/.env",
     "tar -xzf /tmp/nest-api-deploy.tgz -C /tmp/nest-extract",
-    "cp -a /tmp/nest-extract/. \$APP_DIR/",
-    "chown -R ec2-user:ec2-user \$APP_DIR",
+    "cp -a /tmp/nest-extract/. $APP_DIR/",
+    "chown -R ec2-user:ec2-user $APP_DIR",
     "chown -R ec2-user:ec2-user /home/ec2-user/.nvm /home/ec2-user/.npm 2>/dev/null || true",
-    "cd \$APP_DIR && sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm install \"\$NODE_RUNTIME_VERSION\" >/home/ec2-user/tmp/nvm-install.log 2>&1 && nvm alias default \"\$NODE_RUNTIME_VERSION\" >/home/ec2-user/tmp/nvm-alias.log 2>&1 && nvm use \"\$NODE_RUNTIME_VERSION\" >/home/ec2-user/tmp/nvm-use.log 2>&1 && (command -v pm2 >/dev/null || npm install -g pm2 >/home/ec2-user/tmp/pm2-install.log 2>&1) && npm ci --omit=dev --ignore-scripts && npm rebuild bcrypt && test -d node_modules/@nestjs/core'",
-    "sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm use \"\$NODE_RUNTIME_VERSION\" >/dev/null && node -e \"const tz=String(process.versions.tz||\\\"\\\"); const ok=/^2026[e-z]$|^202[7-9][a-z]$|^20[3-9][0-9][a-z]$/.test(tz); if(!ok){console.error(\\\"ERROR: need Node tzdata >= 2026e, got\\\", tz||\\\"missing\\\"); process.exit(1);} console.log(JSON.stringify({version:process.version,icu:process.versions.icu,tz}));\"'",
-    "sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm use \"\$NODE_RUNTIME_VERSION\" >/dev/null && pm2 kill' 2>/dev/null || true",
+    "cd $APP_DIR && sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm install \"$NODE_RUNTIME_VERSION\" >/home/ec2-user/tmp/nvm-install.log 2>&1 && nvm alias default \"$NODE_RUNTIME_VERSION\" >/home/ec2-user/tmp/nvm-alias.log 2>&1 && nvm use \"$NODE_RUNTIME_VERSION\" >/home/ec2-user/tmp/nvm-use.log 2>&1 && (command -v pm2 >/dev/null || npm install -g pm2 >/home/ec2-user/tmp/pm2-install.log 2>&1) && npm ci --omit=dev --ignore-scripts && npm rebuild bcrypt && test -d node_modules/@nestjs/core'",
+    "sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm use \"$NODE_RUNTIME_VERSION\" >/dev/null && node /home/ec2-user/rentyourride-nest-api/scripts/assert-node-tz.mjs'",
+    "sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm use \"$NODE_RUNTIME_VERSION\" >/dev/null && pm2 kill' 2>/dev/null || true",
     "chown -R ec2-user:ec2-user /home/ec2-user/.pm2 2>/dev/null || true",
-    "sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm use default >/dev/null && nvm use \"\$NODE_RUNTIME_VERSION\" >/dev/null && cd /home/ec2-user/rentyourride-nest-api && (pm2 delete ryr-nest-api 2>/dev/null || true) && pm2 start dist/main.js --name ryr-nest-api --interpreter \"\$(command -v node)\" && pm2 save'",
+    "sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm use \"$NODE_RUNTIME_VERSION\" >/dev/null && cd /home/ec2-user/rentyourride-nest-api && (pm2 delete ryr-nest-api 2>/dev/null || true) && pm2 start dist/main.js --name ryr-nest-api --interpreter node && pm2 save'",
     "sleep 12",
     "curl -sf http://127.0.0.1:8081/v1/health; echo",
-    "sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm use \"\$NODE_RUNTIME_VERSION\" >/dev/null && node -p \"JSON.stringify({version:process.version,icu:process.versions.icu,tz:process.versions.tz})\"'",
-    "sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm use \"\$NODE_RUNTIME_VERSION\" >/dev/null && node -e \"const {bundledTimeZoneHealth}=require(\\\"/home/ec2-user/rentyourride-nest-api/dist/bookings/booking-time.js\\\"); const h=bundledTimeZoneHealth(); console.log(\\\"TZ_HEALTH\\\", JSON.stringify(h)); if(!h.ok) process.exit(1);\"'",
-    "sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm use \"\$NODE_RUNTIME_VERSION\" >/dev/null && pm2 list' | head -8"
+    "sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm use \"$NODE_RUNTIME_VERSION\" >/dev/null && node -p \"JSON.stringify({version:process.version,icu:process.versions.icu,tz:process.versions.tz})\"'",
+    "sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm use \"$NODE_RUNTIME_VERSION\" >/dev/null && node /home/ec2-user/rentyourride-nest-api/scripts/assert-tz-health.mjs'",
+    "sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm use \"$NODE_RUNTIME_VERSION\" >/dev/null && pm2 list' | head -8"
   ]
 }
 REMOTE

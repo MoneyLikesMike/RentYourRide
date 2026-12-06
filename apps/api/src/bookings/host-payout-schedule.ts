@@ -1,3 +1,4 @@
+import { formatZonedDateShort } from './booking-time';
 import { hostEarningsForPricing } from './host-earnings';
 import { getTripBillingDays } from './trip-billing-days';
 
@@ -253,11 +254,7 @@ export function hostPayoutPartLabel(
   part: { week: number; weeks: number; blockStart: number; blockEnd: number },
   timeZone: string,
 ): string {
-  const day = (ms: number) => new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    month: 'short',
-    day: 'numeric',
-  }).format(new Date(ms));
+  const day = (ms: number) => formatZonedDateShort(ms, timeZone);
   return `Week ${part.week} of ${part.weeks}, ${day(part.blockStart)} – ${day(part.blockEnd)}`;
 }
 

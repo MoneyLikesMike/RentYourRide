@@ -85,6 +85,8 @@ import {
   type ExtensionObstacle,
 } from './extension-quote';
 import {
+  formatZonedClock,
+  formatZonedDateShort,
   isTripEndOnOrBeforeStart,
   isTripStartInPast,
   listingTimeZone,
@@ -3372,14 +3374,10 @@ export class BookingsService {
       const totalDays = Math.round(Number(extPricing.totalTripDays) || 0);
       const extraHost = Number(extPricing.hostReceiveTotal) || 0;
       const bookingHost = Number(pricing.hostReceiveTotal) || 0;
-      const clock = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'America/Winnipeg',
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-      });
-      const label = (ms: number) => (Number.isFinite(ms) ? clock.format(new Date(ms)) : '');
+      const label = (ms: number) =>
+        Number.isFinite(ms)
+          ? `${formatZonedDateShort(ms, 'America/Winnipeg')} ${formatZonedClock(ms, 'America/Winnipeg')}`
+          : '';
       const reasons: string[] = [];
       if ((life as { qaLetter?: string }).qaLetter) reasons.push('seed');
       if (approved.length) reasons.push('extension');

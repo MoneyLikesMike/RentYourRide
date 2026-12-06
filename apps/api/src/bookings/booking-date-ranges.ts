@@ -1,3 +1,4 @@
+import moment from 'moment-timezone';
 import type { BookingStatus } from '../entities/booking.entity';
 
 /** Statuses that reserve listing dates for other guests. */
@@ -19,17 +20,9 @@ const DEFAULT_TZ = 'America/Winnipeg';
 
 /** Calendar-day key in the product timezone (UTC midnight for that civil date). */
 function dayKeyMs(ms: number, tz = DEFAULT_TZ): number {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: tz,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date(ms));
-  const y = Number(parts.find((p) => p.type === 'year')?.value);
-  const m = Number(parts.find((p) => p.type === 'month')?.value);
-  const d = Number(parts.find((p) => p.type === 'day')?.value);
-  if (!y || !m || !d) return Number.NaN;
-  return Date.UTC(y, m - 1, d);
+  const m = moment.tz(ms, tz);
+  if (!m.isValid()) return Number.NaN;
+  return Date.UTC(m.year(), m.month(), m.date());
 }
 
 /** Normalize booking/manual ranges to inclusive calendar-day timestamps. */

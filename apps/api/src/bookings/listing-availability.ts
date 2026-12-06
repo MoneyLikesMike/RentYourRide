@@ -1,3 +1,4 @@
+import moment from 'moment-timezone';
 import { listingTimeZone, ymdInZone, zonedWallTimeToUtc } from './booking-time';
 import {
   bookingDatesToDayRange,
@@ -90,30 +91,12 @@ function hm(value: string | undefined): number | null {
 }
 
 function zonedParts(ms: number, tz: string) {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: tz,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    weekday: 'short',
-  }).formatToParts(new Date(ms));
-  const get = (type: string) => parts.find((part) => part.type === type)?.value || '';
-  const num = (type: string) => Number(get(type));
+  const m = moment.tz(ms, tz);
   return {
-    ymd: `${get('year')}-${get('month')}-${get('day')}`,
-    minutes: num('hour') * 60 + num('minute'),
-    weekday: weekdayFromShort(get('weekday')),
+    ymd: m.format('YYYY-MM-DD'),
+    minutes: m.hour() * 60 + m.minute(),
+    weekday: WEEKDAY_KEYS[m.day()] as WeekdayKey,
   };
-}
-
-function weekdayFromShort(short: string): WeekdayKey {
-  const map: Record<string, WeekdayKey> = {
-    Sun: 'sun', Mon: 'mon', Tue: 'tue', Wed: 'wed', Thu: 'thu', Fri: 'fri', Sat: 'sat',
-  };
-  return map[short.slice(0, 3)] || 'sun';
 }
 
 /** A window whose until is earlier than from runs overnight (18:00–02:00). */
