@@ -82,11 +82,11 @@ const ReadyToStartEarningScreen = ({ navigation }) => {
         let row = null;
         if (listingId) {
           await syncListingPhotos(listingId, publishDraft.photos ?? []);
-          row = await listingsApi.hostPatchListing(listingId, draftToListingBody(publishDraft));
+          row = await listingsApi.hostPatchListing(listingId, draftToListingBody(publishDraft, { includeAvailability: true }));
           // Always persist blocked dates (including clearing to []).
           await listingsApi.hostListingAvailability(listingId, blockedRanges || []);
         } else {
-          row = await listingsApi.hostCreateListing(draftToListingBody(publishDraft));
+          row = await listingsApi.hostCreateListing(draftToListingBody(publishDraft, { includeAvailability: true }));
           listingId = row?.id;
           if (listingId && publishDraft.photos?.length) {
             await syncListingPhotos(listingId, publishDraft.photos);

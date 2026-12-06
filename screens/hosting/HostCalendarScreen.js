@@ -11,6 +11,7 @@ import Sheet from '../../components/ui/Sheet';
 import { fonts, palette, useThemeColors } from '../../constants/theme';
 import { rideLabel } from '../../utils/rideLabel';
 import { listingCardUri } from '../../utils/listingPhotos';
+import { availabilityToCalendarData } from '../../utils/listingAvailability';
 import { useListings } from '../../context/ListingsContext';
 import * as listingsApi from '../../services/listingsApi';
 import { useHostingListing } from './useHostingListing';
@@ -111,7 +112,7 @@ export default function HostCalendarScreen({ navigation, route }) {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const listing = useHostingListing(route);
-  const { listings } = useListings();
+  const { listings, mergeRemoteListings } = useListings();
   const rides = (listings || []).filter((item) => item?.id);
   const [listingId, setListingId] = useState(route.params?.listingId || listing?.id);
   useEffect(() => {
@@ -161,7 +162,16 @@ export default function HostCalendarScreen({ navigation, route }) {
       item.date === date ? { ...item, status: blocking ? 'blocked' : 'open' } : item
     )));
     try {
-      await listingsApi.hostBlockedDays(listingId, blocking ? { add: [date] } : { remove: [date] });
+      const saved = await listingsApi.hostBlockedDays(listingId, blocking ? { add: [date] } : { remove: [date] });
+      // Keep the cached listing in step with the server so no later save works from
+      // an older copy of the blocked dates.
+      if (Array.isArray(saved?.availability)) {
+        mergeRemoteListings([{
+          id: listingId,
+          availability: saved.availability,
+          calendarData: availabilityToCalendarData(saved.availability),
+        }]);
+      }
       load();
     } catch {
       load();

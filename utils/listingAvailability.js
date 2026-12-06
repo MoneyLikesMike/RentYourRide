@@ -24,6 +24,29 @@ export function apiRangesToCalendarData(availability) {
 }
 
 /**
+ * Host calendar shape for a server answer. Unlike apiRangesToCalendarData, an empty
+ * answer is { blockedRanges: [] } (the host has no blocks), never null, so it can
+ * replace a stale cached calendar.
+ */
+export function availabilityToCalendarData(availability) {
+  return apiRangesToCalendarData(availability) ?? { blockedRanges: [] };
+}
+
+/**
+ * Blocked dates to put in a create/patch body, or null to leave them out.
+ * Step saves leave them out: a cached listing can still hold a block the host
+ * removed, and sending it would bring that block back.
+ */
+export function availabilityForListingBody(draft, includeAvailability = false) {
+  if (!includeAvailability) return null;
+  const ranges =
+    Array.isArray(draft?.availability) && draft.availability.length > 0
+      ? draft.availability
+      : calendarDataToApiRanges(draft?.calendarData);
+  return ranges.length > 0 ? ranges : null;
+}
+
+/**
  * Guest/host calendar payload for a listing.
  * Prefer public calendarData/blockedRanges; fall back to host availability.
  */

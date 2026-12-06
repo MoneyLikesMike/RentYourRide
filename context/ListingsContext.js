@@ -6,7 +6,7 @@ import { useAuth } from './AuthContext';
 import { isRemoteListingId } from '../utils/listingId';
 import { draftToListingBody } from '../utils/listingDraftPayload';
 import { isLocalPhotoUri, syncListingPhotos } from '../utils/listingPhotos';
-import { calendarDataToApiRanges } from '../utils/listingAvailability';
+import { availabilityToCalendarData, calendarDataToApiRanges } from '../utils/listingAvailability';
 
 const ListingsContext = createContext(null);
 
@@ -338,7 +338,11 @@ export function ListingsProvider({ children }) {
     const listing = listings.find((l) => l.id === id);
     if (!listing) return false;
     setEditingListingId(id);
-    setDraft({ ...initialDraft, ...listing });
+    // The cached calendarData can be older than the server's blocked dates (it may
+    // come from a public detail or preview copy). The edit screens load the host's
+    // real blocked dates from the server, so don't seed the draft with it.
+    const { calendarData: _staleCalendarData, ...seed } = listing;
+    setDraft({ ...initialDraft, ...seed, availabilityEdited: false });
     return true;
   }, [listings]);
 
@@ -481,13 +485,20 @@ export function ListingsProvider({ children }) {
           }
         }
         if (row) mergeRemoteListings([{ ...row, owned: true }]);
-        if (Array.isArray(draft.availability)) {
-          await listingsApi.hostListingAvailability(editingListingId, draft.availability);
-        } else if (draft.calendarData?.blockedRanges) {
-          await listingsApi.hostListingAvailability(
-            editingListingId,
-            calendarDataToApiRanges(draft.calendarData),
-          );
+        // Only write blocked dates when the host changed them in this edit session.
+        // Re-sending the cached copy brings back blocks the host already removed.
+        if (draft.availabilityEdited === true) {
+          const ranges = Array.isArray(draft.availability)
+            ? draft.availability
+            : calendarDataToApiRanges(draft.calendarData);
+          const saved = await listingsApi.hostListingAvailability(editingListingId, ranges);
+          if (Array.isArray(saved)) {
+            mergeRemoteListings([{
+              id: editingListingId,
+              availability: saved,
+              calendarData: availabilityToCalendarData(saved),
+            }]);
+          }
         }
       } catch (e) {
         console.warn('[Listings] hostPatchListing failed', e?.message || e);

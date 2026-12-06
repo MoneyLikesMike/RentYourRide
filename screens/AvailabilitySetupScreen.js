@@ -22,7 +22,7 @@ import { useListings } from '../context/ListingsContext';
 import { useAuth } from '../context/AuthContext';
 import { isRemoteListingId } from '../utils/listingId';
 import {
-  apiRangesToCalendarData,
+  availabilityToCalendarData,
   buildListingAvailabilityPatch,
   calendarDataToApiRanges,
 } from '../utils/listingAvailability';
@@ -61,6 +61,8 @@ const AvailabilitySetupScreen = ({ navigation, route }) => {
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const remoteAvailLoadedRef = useRef(null);
+  const seededCalendarForRef = useRef(null);
+  const calendarEditedRef = useRef(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -77,9 +79,12 @@ const AvailabilitySetupScreen = ({ navigation, route }) => {
         setLongestTrip(d.longestTrip || extras.longestTrip);
       }
       if (d.dailyKm) setDailyKm(d.dailyKm);
-      if (d.calendarData != null) setSavedCalendarData(d.calendarData);
-      else if (Array.isArray(d.availability) && d.availability.length > 0) {
-        setSavedCalendarData(apiRangesToCalendarData(d.availability));
+      // Seed once per edit session from the host's own `availability` (manual blocks),
+      // not from a cached calendarData that can be older than the server. Re-seeding on
+      // every focus would also overwrite dates the host just changed in the calendar.
+      if (seededCalendarForRef.current !== editingListingId) {
+        seededCalendarForRef.current = editingListingId;
+        setSavedCalendarData(availabilityToCalendarData(d.availability));
       }
     }, [editingListingId])
   );
@@ -94,13 +99,24 @@ const AvailabilitySetupScreen = ({ navigation, route }) => {
       (async () => {
         try {
           const ranges = await getHostListingAvailability(id);
-          if (cancelled || !Array.isArray(ranges)) return;
-          const cal = apiRangesToCalendarData(ranges);
-          if (cal) {
-            setSavedCalendarData(cal);
-            setDraftListing({ calendarData: cal, availability: ranges });
+          if (!Array.isArray(ranges)) {
+            remoteAvailLoadedRef.current = null;
+            return;
           }
+          if (cancelled) {
+            // Left the screen before the answer arrived; load again next time.
+            remoteAvailLoadedRef.current = null;
+            return;
+          }
+          // The server's answer is authoritative, including an empty one. Skipping an
+          // empty list would leave a stale cached block in place and the next save
+          // would send it back. Don't replace dates the host already changed here.
+          if (calendarEditedRef.current) return;
+          const cal = availabilityToCalendarData(ranges);
+          setSavedCalendarData(cal);
+          setDraftListing({ calendarData: cal, availability: ranges });
         } catch {
+          remoteAvailLoadedRef.current = null;
           /* keep draft/local calendar */
         }
       })();
@@ -116,10 +132,12 @@ const AvailabilitySetupScreen = ({ navigation, route }) => {
   useEffect(() => {
     if (route.params?.calendarData) {
       const cal = route.params.calendarData;
+      calendarEditedRef.current = true;
       setSavedCalendarData(cal);
       setDraftListing({
         calendarData: cal,
         availability: calendarDataToApiRanges(cal),
+        availabilityEdited: true,
       });
       navigation.setParams({ calendarData: undefined });
     }
@@ -151,8 +169,9 @@ const AvailabilitySetupScreen = ({ navigation, route }) => {
       shortestTrip,
       longestTrip,
       dailyKm,
-      calendarData: savedCalendarData ?? null,
+      calendarData: savedCalendarData ?? { blockedRanges: [] },
       availability: ranges,
+      availabilityEdited: true,
       ...listingPatch,
     };
 

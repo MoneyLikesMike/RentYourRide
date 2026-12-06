@@ -24,6 +24,7 @@
     "web:deploy:production": "bash scripts/deploy-web.sh production",
     "web:preview": "npm run preview --prefix apps/web",
     "web:typecheck": "npm run typecheck --prefix apps/web",
+    "test:listing-availability": "apps/api/node_modules/.bin/tsx --test utils/listingDraftPayload.spec.js",
     "test:listing-card-meta": "apps/api/node_modules/.bin/tsx --test utils/listingCardMeta.spec.js apps/web/src/utils/listingCardMeta.spec.ts",
     "test:places-autocomplete": "apps/api/node_modules/.bin/tsx --test utils/placesAutocompleteQuery.spec.js utils/formatSearchPlaceLabel.spec.js apps/api/src/geocode/places-autocomplete-query.spec.ts apps/web/src/api/placesAutocompleteParams.spec.ts apps/web/src/utils/formatSearchPlaceLabel.spec.ts",
     "eas:build:ios": "eas build --platform ios --profile production",

@@ -1,4 +1,4 @@
-import { calendarDataToApiRanges } from './listingAvailability';
+import { availabilityForListingBody } from './listingAvailability';
 import { isLocalPhotoUri } from './listingPhotos';
 
 /**
@@ -6,7 +6,7 @@ import { isLocalPhotoUri } from './listingPhotos';
  * Do not send `published` — create defaults unpublished; patches must preserve
  * verification (legacy UpdateRide did not clear isVerified).
  */
-export function draftToListingBody(draft) {
+export function draftToListingBody(draft, { includeAvailability = false } = {}) {
   const extras = {
     ...(draft.extras && typeof draft.extras === 'object' ? draft.extras : {}),
   };
@@ -81,12 +81,10 @@ export function draftToListingBody(draft) {
   if (draft.video?.uri && !isLocalPhotoUri(draft.video.uri)) {
     body.video = { uri: draft.video.uri, durationSec: draft.video.durationSec ?? null, muted: true };
   }
-  const availability =
-    Array.isArray(draft.availability) && draft.availability.length > 0
-      ? draft.availability
-      : calendarDataToApiRanges(draft.calendarData);
-  if (availability.length > 0) {
-    body.availability = availability;
-  }
+  // Blocked dates are saved on their own (PATCH /availability or PUT /blocked-days).
+  // A step save must never re-send them from a cached listing: if the host removed
+  // a block since that copy was made, the old range would come back.
+  const availability = availabilityForListingBody(draft, includeAvailability);
+  if (availability) body.availability = availability;
   return body;
 }
