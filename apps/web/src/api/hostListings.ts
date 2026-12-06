@@ -70,6 +70,17 @@ export async function patchHostListing(
   });
 }
 
+/** Blocked dates only change here (never through the general PATCH). Returns the saved ranges. */
+export async function setHostListingAvailability(
+  id: string,
+  availability: Array<{ start: string; end: string }>,
+): Promise<Array<{ start: string; end: string }>> {
+  return apiFetch<Array<{ start: string; end: string }>>(
+    `v1/host/listings/${encodeURIComponent(id)}/availability`,
+    { method: 'PATCH', json: { availability } },
+  );
+}
+
 export async function publishHostListing(id: string): Promise<ListingDetail> {
   return apiFetch<ListingDetail>(
     `v1/host/listings/${encodeURIComponent(id)}/publish`,
@@ -255,7 +266,14 @@ export function emptyListRideDraft(): ListRideDraft {
   };
 }
 
-export function draftToListingBody(draft: ListRideDraft): HostListingBody {
+/**
+ * `includeAvailability` is for create only. Edits must not send blocked dates
+ * here; they go through setHostListingAvailability when the host changed them.
+ */
+export function draftToListingBody(
+  draft: ListRideDraft,
+  { includeAvailability = false }: { includeAvailability?: boolean } = {},
+): HostListingBody {
   const extras: ListingExtras = {
     fuel: {
       enabled: draft.extrasFuelOn,
@@ -317,7 +335,9 @@ export function draftToListingBody(draft: ListRideDraft): HostListingBody {
       neverHadSalvageTitle: draft.neverHadSalvageTitle,
       vin: draft.vin.trim(),
     },
-    availability: calendarDataToApiRanges(draft.calendarData),
+    ...(includeAvailability
+      ? { availability: calendarDataToApiRanges(draft.calendarData) }
+      : {}),
   };
 }
 

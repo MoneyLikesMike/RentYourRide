@@ -23,6 +23,24 @@ export function calendarDataToApiRanges(
     }));
 }
 
+/**
+ * Blocked dates to send on an edit save, or null when the host did not change them.
+ * An empty list is returned only when the host cleared every block themselves.
+ */
+export function changedBlockedRanges(
+  initial: ListRideCalendarData | null | undefined,
+  current: ListRideCalendarData | null | undefined,
+): ApiAvailabilityRange[] | null {
+  const key = (c: ListRideCalendarData | null | undefined) =>
+    (c?.blockedRanges ?? [])
+      .filter((r) => r?.start != null && r?.end != null)
+      .map((r) => `${new Date(r.start).getTime()}|${new Date(r.end).getTime()}`)
+      .sort()
+      .join(',');
+  if (key(initial) === key(current)) return null;
+  return calendarDataToApiRanges(current);
+}
+
 /** Map API availability to in-app calendarData shape. */
 export function apiRangesToCalendarData(
   availability: ApiAvailabilityRange[] | null | undefined,

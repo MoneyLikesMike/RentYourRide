@@ -17,6 +17,7 @@ import {
   listingToDraft,
   patchHostListing,
   publishHostListing,
+  setHostListingAvailability,
   syncHostListingMedia,
   type ListRideDraft,
 } from '../api/hostListings';
@@ -55,7 +56,10 @@ import {
   mergeFieldOptions,
   normalizeVin,
 } from '../utils/vin';
-import type { ListRideCalendarData } from '../utils/listingAvailability';
+import {
+  changedBlockedRanges,
+  type ListRideCalendarData,
+} from '../utils/listingAvailability';
 
 const STEPS = 6;
 
@@ -384,6 +388,8 @@ function ListYourRideWizard({
   const [pinOpen, setPinOpen] = useState(false);
   const [pinData, setPinData] = useState<PinAddressData | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
+  /** Blocked dates as loaded from the server; edit saves send them only if the host changed them. */
+  const loadedCalendarRef = useRef<ListRideCalendarData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [showAgree, setShowAgree] = useState(false);
@@ -424,6 +430,7 @@ function ListYourRideWizard({
         const listing = await getHostListing(listingId);
         if (cancelled) return;
         const next = listingToDraft(listing);
+        loadedCalendarRef.current = next.calendarData;
         setDraft(next);
         if (next.transmission) {
           setTransmissionOptions((prev) =>
@@ -931,6 +938,18 @@ function ListYourRideWizard({
       const body = draftToListingBody(draft);
       await syncHostListingMedia(listingId, draft);
       await patchHostListing(listingId, body);
+      const blocked = changedBlockedRanges(
+        loadedCalendarRef.current,
+        draft.calendarData,
+      );
+      if (blocked) {
+        await setHostListingAvailability(listingId, blocked);
+        // Take the server's blocked dates as the truth after saving.
+        const fresh = await getHostListing(listingId);
+        const next = listingToDraft(fresh);
+        loadedCalendarRef.current = next.calendarData;
+        setDraft((prev) => ({ ...prev, calendarData: next.calendarData }));
+      }
       navigate('/profile/your-rides', { replace: true });
     } catch (err) {
       setError(
@@ -949,7 +968,7 @@ function ListYourRideWizard({
     setSubmitting(true);
     setError(null);
     try {
-      const body = draftToListingBody(draft);
+      const body = draftToListingBody(draft, { includeAvailability: true });
       const created = await createHostListing(body);
       await syncHostListingMedia(created.id, draft);
       await publishHostListing(created.id);
