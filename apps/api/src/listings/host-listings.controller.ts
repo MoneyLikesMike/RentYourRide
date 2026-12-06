@@ -91,7 +91,11 @@ export class HostListingsController {
     @Param('id') id: string,
     @Body() body: Record<string, unknown>,
   ) {
-    const listing = await this.listings.update(user.id, id, body as never);
+    // Blocked dates change only through PATCH :id/availability and PUT :id/blocked-days.
+    // Older app builds re-send their cached `availability` on every step save, which
+    // would bring back dates the host already unblocked. POST create still accepts it.
+    const { availability: _ignoredAvailability, ...stepPatch } = body ?? {};
+    const listing = await this.listings.update(user.id, id, stepPatch as never);
     return listing.toHostDto();
   }
 
