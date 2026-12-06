@@ -464,8 +464,10 @@ export class PaymentsService {
         confirm: true,
         // The guest is on the page when the client can handle verification, so the bank
         // may challenge them; otherwise the hold is placed off-session as before.
+        // Card only: with other payment methods enabled in the dashboard Stripe wants a
+        // return_url, which an on-page confirmation never needs.
         ...(opts.supportsAuthentication
-          ? { use_stripe_sdk: true }
+          ? { use_stripe_sdk: true, payment_method_types: ['card'] }
           : { off_session: true }),
         description: opts.description,
         metadata: {

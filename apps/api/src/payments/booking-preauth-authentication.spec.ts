@@ -64,6 +64,8 @@ describe('booking hold and bank verification', () => {
       },
     );
     assert.equal(created[0]?.use_stripe_sdk, true);
+    // Stripe asks for a return_url unless the hold is card-only.
+    assert.deepEqual((created[0] as { payment_method_types?: string[] }).payment_method_types, ['card']);
     assert.equal(created[0]?.off_session, undefined);
     assert.equal(created[0]?.capture_method, 'manual');
   });
