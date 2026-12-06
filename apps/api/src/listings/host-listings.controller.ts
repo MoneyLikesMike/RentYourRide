@@ -82,7 +82,7 @@ export class HostListingsController {
     await this.listings.ensureHost(user);
     const listing = await this.listings.create(user.id, body as never);
     const full = await this.listings.findForHost(user.id, listing.id);
-    return full.toDetailDto();
+    return full.toHostDto();
   }
 
   @Patch(':id')
@@ -92,7 +92,7 @@ export class HostListingsController {
     @Body() body: Record<string, unknown>,
   ) {
     const listing = await this.listings.update(user.id, id, body as never);
-    return listing.toDetailDto();
+    return listing.toHostDto();
   }
 
   @Delete(':id')
@@ -103,13 +103,13 @@ export class HostListingsController {
   @Post(':id/publish')
   async publish(@ReqUser() user: UserEntity, @Param('id') id: string) {
     const l = await this.listings.publish(user.id, id, true);
-    return l.toDetailDto();
+    return l.toHostDto();
   }
 
   @Post(':id/unpublish')
   async unpublish(@ReqUser() user: UserEntity, @Param('id') id: string) {
     const l = await this.listings.publish(user.id, id, false);
-    return l.toDetailDto();
+    return l.toHostDto();
   }
 
   @Patch(':id/availability')
@@ -251,6 +251,6 @@ export class HostListingsController {
       slot: body?.slot,
       order: Number.isFinite(order) ? order : undefined,
     });
-    return { uri, listing: listing.toDetailDto() };
+    return { uri, listing: listing.toHostDto() };
   }
 }

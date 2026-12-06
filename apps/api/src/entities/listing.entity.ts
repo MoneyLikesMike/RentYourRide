@@ -14,6 +14,7 @@ import { UserEntity } from './user.entity';
 import { listingTimeZone } from '../bookings/booking-time';
 import { listingDisplayTitle } from '../listings/listing-display-title';
 import { listingStatus, normalizeSmartPricingDto } from '../listings/listing-status';
+import { hostCalendarData } from '../listings/host-calendar-data';
 
 @Entity('listings')
 export class ListingEntity {
@@ -232,6 +233,19 @@ export class ListingEntity {
         ? new Date(this.instantBookTermsAcceptedAt).toISOString()
         : null,
       instantBookTermsVersion: this.instantBookTermsVersion ?? null,
+    };
+  }
+
+  /**
+   * Host-owned listing response. Same as toDetailDto plus `calendarData`: the
+   * host's manual blocks only (never bookings), always present, never null.
+   * The app replaces its cached listing with this, so a stale local calendar
+   * cannot re-send blocks the host removed.
+   */
+  toHostDto(host?: UserEntity) {
+    return {
+      ...this.toDetailDto(host),
+      calendarData: hostCalendarData(this.availability),
     };
   }
 }

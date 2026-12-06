@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ListingEntity } from '../entities/listing.entity';
 import { UserEntity } from '../entities/user.entity';
+import { blockedRangesForListing } from '../bookings/listing-availability';
 import { withApproximateLocation } from './approximate-location';
 import {
   assertNoForbiddenPublicListingKeys,
@@ -138,6 +139,57 @@ describe('host toDetailDto trip labels', () => {
       toPublicListingDto(listing).extras.longestTrip,
       detail.extras.longestTrip,
     );
+  });
+});
+
+describe('host toHostDto calendarData', () => {
+  it('is an empty list, not null, when no dates are blocked', () => {
+    const dto = fakeListing({ availability: [] }).toHostDto();
+    assert.deepEqual(dto.calendarData, { blockedRanges: [] });
+    assert.deepEqual(dto.availability, []);
+  });
+
+  it('is an empty list when availability was never set', () => {
+    const dto = fakeListing({ availability: null }).toHostDto();
+    assert.deepEqual(dto.calendarData, { blockedRanges: [] });
+  });
+
+  it('maps manual blocks to millisecond ranges', () => {
+    const dto = fakeListing({
+      availability: [{ start: '2026-12-03T05:00:00.000Z', end: '2026-12-12T05:00:00.000Z' }],
+    }).toHostDto();
+    assert.deepEqual(dto.calendarData, {
+      blockedRanges: [{ start: Date.parse('2026-12-03T05:00:00.000Z'), end: Date.parse('2026-12-12T05:00:00.000Z') }],
+    });
+  });
+
+  it('skips malformed ranges instead of sending NaN', () => {
+    const dto = fakeListing({
+      availability: [
+        { start: 'nope', end: '2026-12-12T05:00:00.000Z' },
+        { start: '2026-12-20T05:00:00.000Z' } as never,
+      ],
+    }).toHostDto();
+    assert.deepEqual(dto.calendarData, { blockedRanges: [] });
+  });
+
+  it('never carries trips, while the public blocked list for guests does', () => {
+    const listing = fakeListing({ availability: [] });
+    const trip = {
+      startMs: Date.parse('2026-12-05T06:00:00.000Z'),
+      endMs: Date.parse('2026-12-08T06:00:00.000Z'),
+    };
+    // Guests see the trip as blocked...
+    assert.equal(blockedRangesForListing(listing, [trip]).length, 1);
+    // ...but the host calendar is manual blocks only, so a trip can never be
+    // saved back as a block by the old app.
+    assert.deepEqual(listing.toHostDto().calendarData, { blockedRanges: [] });
+  });
+
+  it('keeps every other host field the app already reads', () => {
+    const listing = fakeListing({ availability: [] });
+    const { calendarData: _calendarData, ...rest } = listing.toHostDto();
+    assert.deepEqual(rest, listing.toDetailDto());
   });
 });
 

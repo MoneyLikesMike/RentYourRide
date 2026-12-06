@@ -330,7 +330,7 @@ export class ListingsService {
   async hostCards(rows: ListingEntity[]) {
     const trust = await this.hostTrustByHost(rows.map((row) => row.hostUserId));
     return rows.map((row) => {
-      const dto = row.toDetailDto();
+      const dto = row.toHostDto();
       const known = trust.get(row.hostUserId);
       if (!known) return dto;
       const reviews = this.presentReviews(known.reviews);
