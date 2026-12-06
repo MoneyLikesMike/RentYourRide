@@ -239,3 +239,161 @@ export function ProfileIcon({ size = 22, ...p }: IconProps) {
     </svg>
   );
 }
+
+/* ---- Find and book ---- */
+export function PinIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <path d="M12 21s-7-5.6-7-11a7 7 0 0 1 14 0c0 5.4-7 11-7 11z" />
+      <circle cx="12" cy="10" r="2.6" />
+    </svg>
+  );
+}
+
+export function LocateIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <circle cx="12" cy="12" r="3.2" />
+      <circle cx="12" cy="12" r="7.5" />
+      <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" />
+    </svg>
+  );
+}
+
+export function HistoryIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5" />
+      <path d="M3.5 4v4.5H8M12 7.5V12l3 2" />
+    </svg>
+  );
+}
+
+export function SlidersIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+      <circle cx="15" cy="7" r="2" />
+      <circle cx="9" cy="17" r="2" />
+    </svg>
+  );
+}
+
+export function TruckIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <path d="M3 6.5h11v9H3zM14 10h4l3 3v2.5h-7" />
+      <circle cx="7.5" cy="17.5" r="1.8" />
+      <circle cx="17.5" cy="17.5" r="1.8" />
+    </svg>
+  );
+}
+
+export function StarIcon({ size = 16, ...p }: IconProps) {
+  return (
+    <svg {...base(size, { fill: 'currentColor', strokeWidth: 1, ...p })}>
+      <path d="M12 3.2l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.6l-5.2 2.7 1-5.8-4.3-4.1 5.9-.8z" />
+    </svg>
+  );
+}
+
+export function ShareIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <path d="M12 15V4M8 8l4-4 4 4M5 12v7h14v-7" />
+    </svg>
+  );
+}
+
+export function MapIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <path d="M9 5L3.5 7v12L9 17l6 2 5.5-2V5L15 7zM9 5v12M15 7v12" />
+    </svg>
+  );
+}
+
+export function ListIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />
+    </svg>
+  );
+}
+
+export function PlayIcon({ size = 18, ...p }: IconProps) {
+  return (
+    <svg {...base(size, { fill: 'currentColor', ...p })}>
+      <path d="M8 5.5v13l11-6.5z" />
+    </svg>
+  );
+}
+
+export function GaugeIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <path d="M4 17a8 8 0 1 1 16 0" />
+      <path d="M12 17l4-5" />
+    </svg>
+  );
+}
+
+export function TagIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <path d="M3.5 12.2V4.5h7.7l9.3 9.3-7.7 7.7z" />
+      <circle cx="8" cy="9" r="1.2" />
+    </svg>
+  );
+}
+
+export function CalendarIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="3" />
+      <path d="M3.5 10h17M8 3v4M16 3v4" />
+    </svg>
+  );
+}
+
+export function CardIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <rect x="2.5" y="5.5" width="19" height="13" rx="3" />
+      <path d="M2.5 10h19M6.5 15h4" />
+    </svg>
+  );
+}
+
+export function ShieldCheckIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <path d="M12 3l7.5 3v5.5c0 4.6-3.2 8-7.5 9.5-4.3-1.5-7.5-4.9-7.5-9.5V6z" />
+      <path d="M8.5 12l2.5 2.5 4.5-5" />
+    </svg>
+  );
+}
+
+export function MessageIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <path d="M4 5.5h16v11H9.5L5 20v-3.5H4z" />
+    </svg>
+  );
+}
+
+export function NavigationIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, { fill: 'currentColor', strokeWidth: 1.5, ...p })}>
+      <path d="M4 11.5L20 4l-7.5 16-2-6.5z" />
+    </svg>
+  );
+}
+
+export function PlusIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}

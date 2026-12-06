@@ -13,6 +13,10 @@ type Props = {
   showTitle?: boolean;
   /** Force a theme on the portal (only /dev/ui needs this). */
   theme?: 'light' | 'dark';
+  /** drawer = full-height panel on the right (phones: tall sheet). wide = roomier centred modal. */
+  variant?: 'default' | 'drawer' | 'wide';
+  /** Small element after the title (a count badge). */
+  titleExtra?: ReactNode;
 };
 
 const FOCUSABLE =
@@ -27,6 +31,8 @@ export default function Dialog({
   dismissible = true,
   showTitle = true,
   theme,
+  variant = 'default',
+  titleExtra,
 }: Props) {
   const ref = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
@@ -77,7 +83,7 @@ export default function Dialog({
 
   return createPortal(
     <div
-      className="ui-dialog-scrim"
+      className={`ui-dialog-scrim${variant === 'default' ? '' : ` ui-dialog-scrim--${variant}`}`}
       data-theme={theme}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && dismissible) onClose();
@@ -85,7 +91,7 @@ export default function Dialog({
     >
       <div
         ref={ref}
-        className="ui-dialog"
+        className={`ui-dialog${variant === 'default' ? '' : ` ui-dialog--${variant}`}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -108,6 +114,7 @@ export default function Dialog({
           ) : null}
           <h2 id={titleId} className={showTitle ? 'ui-dialog__title' : 'ui-sr-only'}>
             {title}
+            {titleExtra && showTitle ? <span className="ui-dialog__extra">{titleExtra}</span> : null}
           </h2>
         </div>
         {children}

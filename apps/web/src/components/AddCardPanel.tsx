@@ -13,6 +13,7 @@ import {
   setDefaultPaymentMethod,
 } from '../api/payments';
 import { ApiError } from '../api/http';
+import { Button, TextField } from './ui';
 
 let stripePromise: Promise<Stripe | null> | null = null;
 
@@ -31,9 +32,17 @@ export function isWebStripeConfigured(): boolean {
 type AddCardFormProps = {
   onSaved: (paymentMethodId: string) => void;
   onCancel: () => void;
+  /** Redesigned look (W2 checkout). The older payment modal keeps the original markup. */
+  redesigned?: boolean;
 };
 
-function AddCardFormInner({ onSaved, onCancel }: AddCardFormProps) {
+function readToken(name: string, fallback: string): string {
+  if (typeof document === 'undefined') return fallback;
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return v || fallback;
+}
+
+function AddCardFormInner({ onSaved, onCancel, redesigned }: AddCardFormProps) {
   const stripe = useStripe();
   const elements = useElements();
   const [cardholderName, setCardholderName] = useState('');
@@ -86,6 +95,50 @@ function AddCardFormInner({ onSaved, onCancel }: AddCardFormProps) {
       setSaving(false);
     }
   };
+
+  if (redesigned) {
+    return (
+      <form className="ck-addcard" onSubmit={onSubmit}>
+        <TextField
+          label="Cardholder name"
+          placeholder="Name on your verified licence"
+          value={cardholderName}
+          onChange={(e) => setCardholderName((e.target as HTMLInputElement).value)}
+          autoComplete="cc-name"
+          disabled={saving}
+        />
+        <div className="ck-addcard__element">
+          <CardElement
+            options={{
+              style: {
+                base: {
+                  fontFamily: readToken('--ui-font', 'Nunito, sans-serif').replace(/^'([^']+)'.*$/, '$1'),
+                  fontSize: '16px',
+                  fontWeight: '600',
+                  color: readToken('--ui-text', '#17252a'),
+                  '::placeholder': { color: readToken('--ui-text-3', '#969d9f') },
+                },
+                invalid: { color: readToken('--ui-error', '#c2412d') },
+              },
+            }}
+          />
+        </div>
+        {error ? (
+          <p className="ck-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div className="ck-addcard__actions">
+          <Button variant="secondary" onClick={onCancel} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={saving} disabled={!stripe}>
+            Save card
+          </Button>
+        </div>
+      </form>
+    );
+  }
 
   return (
     <form className="checkout-add-card" onSubmit={onSubmit}>

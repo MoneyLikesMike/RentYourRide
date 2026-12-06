@@ -17,7 +17,8 @@ export function carTimeZoneLabel(tz?: string | null): string {
 }
 
 export function carTimeNote(tz?: string | null): string {
-  return `Pickup and return times are in the car's local time (${carTimeZoneLabel(tz)}).`;
+  const city = ((tz || DEFAULT_TZ).split('/').pop() || DEFAULT_TZ).replace(/_/g, ' ');
+  return `Pickup and return times are in ${city} time, where the ride is.`;
 }
 
 /** Calendar date the guest picked ("YYYY-MM-DD"), read from the browser's own clock. */

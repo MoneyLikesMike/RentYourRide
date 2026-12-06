@@ -24,8 +24,12 @@ import './styles/trips.css';
 import './styles/motion.css';
 import './styles/ui.css';
 import './styles/illustrations.css';
+import './styles/art-cf.css';
 import './styles/auth-ui.css';
 import './styles/home-ui.css';
+import './styles/find-book.css';
+import './styles/listing-book.css';
+import './styles/checkout-book.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

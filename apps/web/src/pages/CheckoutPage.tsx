@@ -1,160 +1,100 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Link,
-  Navigate,
-  useLocation,
-  useNavigate,
-  useParams,
-} from 'react-router-dom';
-import {
-  createBooking,
-  quoteBooking,
-  type BookingQuote,
-} from '../api/bookings';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { createBooking, type BookingDto, type CreateBookingBody } from '../api/bookings';
 import { ApiError } from '../api/http';
-import {
-  getListing,
-  listingPhotoUrl,
-  type ListingDetail,
-} from '../api/listings';
-import {
-  formatLocationLabel,
-  resolveBrowserCurrentLocation,
-  reverseGeocode,
-} from '../api/maps';
-import {
-  listPaymentMethods,
-  type StripePaymentMethod,
-} from '../api/payments';
+import { getListing, listingPhotoUrl, type ListingDetail } from '../api/listings';
+import { listPaymentMethods, type StripePaymentMethod } from '../api/payments';
+import { getReferralsSummary } from '../api/referrals';
 import { useAuth } from '../auth/AuthContext';
-import AddCardPanel from '../components/AddCardPanel';
-import PlacesAutocomplete from '../components/PlacesAutocomplete';
-import PageMeta from '../components/PageMeta';
-import SiteHeader from '../components/SiteHeader';
-import UserAvatar from '../components/UserAvatar';
-import type { SearchNavState, SearchTripDates } from '../types/search';
-import { sanitizeHostBioForDisplay } from '../utils/hostBioDisplay';
+import { distanceKm } from '../utils/listingCardMeta';
 import {
-  formatListingTripLabel,
-  formatNoReviewsLabel,
-  getListingDisplayRating,
-  listingHasGuestReviews,
-} from '../utils/listingRating';
-import { carTimeNote, pickedDate } from '../utils/carTime';
+  freeCancelUntil,
+  formatStop,
+  formatTripDays,
+  money,
+  readTripWindow,
+  tripQuery,
+  windowToNavDates,
+} from '../book/tripWindow';
+import { useBookingQuote } from '../book/useBookingQuote';
+import AddCardPanel, { getStripePromise } from '../components/AddCardPanel';
+import {
+  BookedScreen,
+  CardDeclinedScreen,
+  DatesBookedScreen,
+  RequestSavedScreen,
+  RequestSentScreen,
+  type TripSummary,
+} from '../components/checkout/ResultScreens';
+import PageMeta from '../components/PageMeta';
+import WhereField from '../components/search/WhereField';
+import {
+  BackIcon,
+  BoltIcon,
+  Button,
+  CardIcon,
+  CheckIcon,
+  Dialog,
+  GaugeIcon,
+  PageShell,
+  Pill,
+  Segmented,
+  ShieldCheckIcon,
+  Skeleton,
+  StarIcon,
+  StateScreen,
+  TextField,
+  Toggle,
+} from '../components/ui';
+import type { SearchTripDates } from '../types/search';
+import { trackEvent } from '../utils/analytics';
+import { carTimeNote } from '../utils/carTime';
+import { getListingDisplayRating, listingHasGuestReviews, formatListingTripLabel } from '../utils/listingRating';
+import { rideName } from '../utils/rideName';
 import { validateTripDates } from '../utils/tripDates';
+import type { SearchPlace } from '../search/searchState';
 
 export type CheckoutNavState = {
-  search?: SearchNavState;
   dates?: SearchTripDates;
   listing?: ListingDetail;
+  backTo?: string;
 };
 
-const TRIP_FEE_DISCLOSURE =
-  'This fee helps us keep the platform safe and reliable for you. This fee also helps us provide our around the 24/7 customer service for you!';
+type Outcome =
+  | { kind: 'booked'; booking: BookingDto }
+  | { kind: 'request'; booking: BookingDto }
+  | { kind: 'saved'; booking: BookingDto }
+  | { kind: 'declined'; message?: string }
+  | { kind: 'dates-booked' };
 
-const EXTRA_ICONS: Record<string, string> = {
-  unlimitedKm: '/checkout/road.png',
-  kms: '/checkout/road.png',
-  prepaidFuel: '/checkout/fuel.png',
-  fuel: '/checkout/fuel.png',
-  prepaidClean: '/checkout/cleanCar.png',
-  clean: '/checkout/cleanCar.png',
-  delivery: '/checkout/shorttrip.png',
+const EXTRA_COPY: Record<'unlimitedKm' | 'fuel' | 'cleaning', { name: string; sub: string; key: 'unlimitedKm' | 'prepaidFuel' | 'prepaidClean' }> = {
+  unlimitedKm: { name: 'Unlimited km', sub: 'Drive as far as you like', key: 'unlimitedKm' },
+  fuel: { name: 'Prepaid fuel', sub: 'Return it on any fuel level', key: 'prepaidFuel' },
+  cleaning: { name: 'Prepaid cleaning', sub: 'No need to wash it', key: 'prepaidClean' },
 };
 
-function formatMoney(n: number): string {
-  return new Intl.NumberFormat('en-CA', {
-    style: 'currency',
-    currency: 'CAD',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(n);
+const TRIP_FEE_NOTE =
+  'The trip fee helps keep the platform safe and reliable, and pays for our 24/7 support.';
+
+function brand(b?: string): string {
+  if (!b) return 'Card';
+  return b.charAt(0).toUpperCase() + b.slice(1).toLowerCase();
 }
 
-function ordinal(day: number): string {
-  if (day >= 11 && day <= 13) return 'TH';
-  switch (day % 10) {
-    case 1:
-      return 'ST';
-    case 2:
-      return 'ND';
-    case 3:
-      return 'RD';
-    default:
-      return 'TH';
-  }
+function errorPayload(err: unknown): Record<string, unknown> | null {
+  if (!(err instanceof ApiError)) return null;
+  const body = err.body;
+  if (!body || typeof body !== 'object') return null;
+  const msg = (body as { message?: unknown }).message;
+  if (msg && typeof msg === 'object') return msg as Record<string, unknown>;
+  return body as Record<string, unknown>;
 }
 
-function formatCheckoutDateTime(iso?: string): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  const months = [
-    'JAN',
-    'FEB',
-    'MAR',
-    'APR',
-    'MAY',
-    'JUN',
-    'JUL',
-    'AUG',
-    'SEP',
-    'OCT',
-    'NOV',
-    'DEC',
-  ];
-  const day = d.getDate();
-  let hours = d.getHours();
-  const minutes = d.getMinutes();
-  const ampm = hours >= 12 ? 'PM' : 'AM';
-  hours = hours % 12;
-  if (hours === 0) hours = 12;
-  const mm = String(minutes).padStart(2, '0');
-  return `${months[d.getMonth()]} ${day}${ordinal(day)}, ${d.getFullYear()} - ${hours}:${mm} ${ampm}`;
-}
-
-function formatTimeLabel(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  let hours = d.getHours();
-  const minutes = d.getMinutes();
-  const ampm = hours >= 12 ? 'PM' : 'AM';
-  hours = hours % 12;
-  if (hours === 0) hours = 12;
-  return `${hours}:${String(minutes).padStart(2, '0')} ${ampm}`;
-}
-
-function brandLabel(brand?: string): string {
-  if (!brand) return 'CARD';
-  return brand.toUpperCase();
-}
-
-function Stars({ rating }: { rating: number }) {
-  const filled = Math.max(0, Math.min(5, Math.round(rating || 0)));
+function Stars({ value }: { value: number }) {
   return (
-    <span className="checkout-stars" aria-label={`${filled} of 5 stars`}>
-      {Array.from({ length: 5 }, (_, i) => (
-        <svg
-          key={i}
-          className={`checkout-star${i < filled ? ' checkout-star--on' : ''}`}
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          aria-hidden
-        >
-          <path d="M12 2.5l2.9 6.1 6.7.7-5 4.6 1.4 6.6L12 17.8 5.99 20.5 7.4 13.9 2.4 9.3l6.7-.7L12 2.5z" />
-        </svg>
-      ))}
+    <span className="ck-rate">
+      <StarIcon size={13} /> <strong>{value.toFixed(1)}</strong>
     </span>
-  );
-}
-
-function SectionChevron({ open }: { open: boolean }) {
-  return (
-    <span
-      className={`checkout-chevron${open ? ' is-open' : ''}`}
-      aria-hidden
-    />
   );
 }
 
@@ -165,195 +105,76 @@ export default function CheckoutPage() {
   const { isAuthenticated, user } = useAuth();
   const navState = (location.state as CheckoutNavState | null) ?? {};
 
-  const dates = navState.dates;
-  const search = navState.search;
-
-  const [listing, setListing] = useState<ListingDetail | null>(
-    navState.listing ?? null,
+  const trip = useMemo(
+    () => readTripWindow(location.search, navState.dates),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [location.search, navState.dates?.start, navState.dates?.end],
   );
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [loadingListing, setLoadingListing] = useState(!navState.listing);
 
-  const [deliveryEnabled, setDeliveryEnabled] = useState(false);
-  const [deliveryAddress, setDeliveryAddress] = useState('');
-  const [locating, setLocating] = useState(false);
-  const [locationError, setLocationError] = useState<string | null>(null);
-  const [extraUnlimitedKm, setExtraUnlimitedKm] = useState(false);
-  const [extraPrepaidFuel, setExtraPrepaidFuel] = useState(false);
-  const [extraPrepaidClean, setExtraPrepaidClean] = useState(false);
-  const [introMessage, setIntroMessage] = useState('');
+  const [listing, setListing] = useState<ListingDetail | null>(navState.listing ?? null);
+  const [loadFailed, setLoadFailed] = useState(false);
 
-  const [isExtras, setExtras] = useState(false);
-  const [isMessage, setMessage] = useState(false);
-  const [isPayment, setPayment] = useState(false);
-  const [descOpen, setDescOpen] = useState(false);
-  const [pickupDisplay, setPickupDisplay] = useState('Pickup location TBD');
+  const [mode, setMode] = useState<'pickup' | 'delivery'>('pickup');
+  const [addressText, setAddressText] = useState('');
+  const [deliveryPlace, setDeliveryPlace] = useState<SearchPlace | null>(null);
+  const [extraKeys, setExtraKeys] = useState<Record<string, boolean>>({});
+  const [message, setMessage] = useState('');
 
   const [methods, setMethods] = useState<StripePaymentMethod[]>([]);
-  const [selectedMethodId, setSelectedMethodId] = useState<string | null>(null);
-  const [showAddCard, setShowAddCard] = useState(false);
   const [methodsLoading, setMethodsLoading] = useState(false);
+  const [methodId, setMethodId] = useState<string | null>(null);
+  const [payOpen, setPayOpen] = useState(false);
+  const [addingCard, setAddingCard] = useState(false);
 
-  const [quote, setQuote] = useState<BookingQuote | null>(null);
-  const [quoteError, setQuoteError] = useState<string | null>(null);
+  const [creditBalance, setCreditBalance] = useState(0);
+  const [useCredit, setUseCredit] = useState(true);
+
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [needsVerification, setNeedsVerification] = useState(false);
-  const [confirmedBookingId, setConfirmedBookingId] = useState<string | null>(
-    null,
-  );
-  const [confirmedInstant, setConfirmedInstant] = useState(false);
-
-  const idempotencyKeyRef = useRef(
-    `book_${listingId}_${dates?.start ?? ''}_${dates?.end ?? ''}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
-  );
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
   const submittingRef = useRef(false);
+  const beganRef = useRef(false);
+  const addInfoRef = useRef(false);
 
-  const bookingDates = useMemo(() => {
-    if (!dates?.start || !dates?.end) return null;
-    const startDate = new Date(dates.start);
-    const endDate = new Date(dates.end);
-    if (validateTripDates(startDate, endDate)) return null;
-    const start = startDate.getTime();
-    const end = endDate.getTime();
-    return {
-      start,
-      end,
-      startTime: formatTimeLabel(dates.start),
-      endTime: formatTimeLabel(dates.end),
-      startDate: pickedDate(dates.start),
-      endDate: pickedDate(dates.end),
-    };
-  }, [dates?.start, dates?.end]);
+  const idempotencyKey = useRef(
+    `book_${listingId}_${trip?.start ?? ''}_${trip?.end ?? ''}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
+  );
 
-  const canDeliver = (listing?.deliveryPrice ?? 0) > 0;
-  const pickupAddress =
-    listing?.pickupAddress ||
-    search?.location?.query ||
-    search?.location?.city ||
-    'Pickup location TBD';
+  const delivers = !!listing && (listing.deliveryEnabled === true || Number(listing.deliveryPrice) > 0);
+  const deliveryOn = mode === 'delivery' && delivers;
 
-  useEffect(() => {
-    if (!listing) {
-      setPickupDisplay('Pickup location TBD');
-      return;
-    }
-
-    const raw = (listing.pickupAddress || '').replace(/^,\s*/, '').trim();
-    const fallback = formatLocationLabel({
-      fallback: raw || listing.city || 'Pickup location TBD',
-      city: listing.city,
-    });
-    setPickupDisplay(fallback);
-
-    const lat = listing.latitude;
-    const lng = listing.longitude;
-    if (typeof lat !== 'number' || typeof lng !== 'number') return;
-
-    let cancelled = false;
-    (async () => {
-      try {
-        const geo = await reverseGeocode(lat, lng);
-        if (cancelled) return;
-        setPickupDisplay(
-          formatLocationLabel({
-            formatted: geo.formatted,
-            city: geo.city || listing.city,
-            region: geo.region,
-            postalCode: geo.postalCode,
-            country: geo.country,
-            fallback: raw || listing.city,
-          }),
-        );
-      } catch {
-        /* keep fallback */
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [listing]);
+  const { quote, error: quoteError } = useBookingQuote(listing?.id, trip, {
+    extraUnlimitedKm: !!extraKeys.unlimitedKm,
+    extraPrepaidFuel: !!extraKeys.prepaidFuel,
+    extraPrepaidClean: !!extraKeys.prepaidClean,
+    deliveryEnabled: deliveryOn,
+  });
 
   useEffect(() => {
     if (!isAuthenticated || listing || !listingId) return;
     let cancelled = false;
-    (async () => {
-      setLoadingListing(true);
-      setLoadError(null);
-      try {
-        const data = await getListing(listingId);
-        if (!cancelled) setListing(data);
-      } catch (err) {
-        if (!cancelled) {
-          setLoadError(
-            err instanceof ApiError
-              ? err.message
-              : err instanceof Error
-                ? err.message
-                : 'Could not load listing',
-          );
-        }
-      } finally {
-        if (!cancelled) setLoadingListing(false);
-      }
-    })();
+    getListing(listingId)
+      .then((l) => {
+        if (!cancelled) setListing(l);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadFailed(true);
+      });
     return () => {
       cancelled = true;
     };
   }, [isAuthenticated, listing, listingId]);
 
-  useEffect(() => {
-    if (!isAuthenticated || !listing?.id || !bookingDates) return;
-    let cancelled = false;
-    (async () => {
-      setQuoteError(null);
-      try {
-        const q = await quoteBooking({
-          listingId: listing.id,
-          bookingDates,
-          extraUnlimitedKm,
-          extraPrepaidFuel,
-          extraPrepaidClean,
-          deliveryEnabled: !!(deliveryEnabled && canDeliver),
-        });
-        if (!cancelled) setQuote(q);
-      } catch (err) {
-        if (!cancelled) {
-          setQuote(null);
-          setQuoteError(
-            err instanceof ApiError
-              ? err.message
-              : err instanceof Error
-                ? err.message
-                : 'Could not quote trip',
-          );
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    isAuthenticated,
-    listing?.id,
-    bookingDates,
-    extraUnlimitedKm,
-    extraPrepaidFuel,
-    extraPrepaidClean,
-    deliveryEnabled,
-    canDeliver,
-  ]);
-
-  const refreshMethods = async (preferId?: string) => {
+  const refreshMethods = async (prefer?: string) => {
     setMethodsLoading(true);
     try {
       const list = await listPaymentMethods();
       setMethods(list);
-      setSelectedMethodId((prev) => {
-        if (preferId && list.some((m) => m.id === preferId)) return preferId;
+      setMethodId((prev) => {
+        if (prefer && list.some((m) => m.id === prefer)) return prefer;
         if (prev && list.some((m) => m.id === prev)) return prev;
-        return list[0]?.id ?? null;
+        return list.find((m) => m.isDefault)?.id ?? list[0]?.id ?? null;
       });
     } catch {
       setMethods([]);
@@ -365,48 +186,54 @@ export default function CheckoutPage() {
   useEffect(() => {
     if (!isAuthenticated) return;
     void refreshMethods();
+    getReferralsSummary()
+      .then((r) => {
+        const n = Number(r.creditsBalance);
+        setCreditBalance(Number.isFinite(n) && n > 0 ? n : 0);
+      })
+      .catch(() => setCreditBalance(0));
   }, [isAuthenticated]);
 
-  const selectedMethod = useMemo(
-    () => methods.find((m) => m.id === selectedMethodId) ?? null,
-    [methods, selectedMethodId],
-  );
+  const selected = methods.find((m) => m.id === methodId) ?? null;
+  const name = listing ? rideName(listing) : '';
 
-  const photo = listing ? listingPhotoUrl(listing) : null;
-  const vehicleTitle = [
-    listing?.vehicleData?.make,
-    listing?.vehicleData?.model,
-  ]
-    .filter(Boolean)
-    .join(' ')
-    .trim() || listing?.title || '';
-  const hostBio = sanitizeHostBioForDisplay(listing?.hostBio);
+  useEffect(() => {
+    if (!listing || !quote || beganRef.current) return;
+    beganRef.current = true;
+    trackEvent('begin_checkout', {
+      currency: 'CAD',
+      value: quote.grandTotal,
+      items: [{ item_id: listing.id, item_name: name }],
+    });
+  }, [listing, quote, name]);
 
-  const onUseCurrentLocation = async () => {
-    setLocating(true);
-    setLocationError(null);
-    try {
-      const geo = await resolveBrowserCurrentLocation();
-      setDeliveryAddress(
-        (geo.formatted || '').trim() ||
-          [geo.street, geo.city, geo.region, geo.postalCode, geo.country]
-            .filter(Boolean)
-            .join(', '),
-      );
-    } catch (err) {
-      const geoErr = err as { code?: number; message?: string };
-      const denied = typeof geoErr?.code === 'number' && geoErr.code === 1;
-      setLocationError(
-        denied
-          ? 'Allow location access to use your current location.'
-          : err instanceof Error
-            ? err.message
-            : 'Could not get your current location.',
-      );
-    } finally {
-      setLocating(false);
-    }
-  };
+  useEffect(() => {
+    if (!selected || addInfoRef.current) return;
+    addInfoRef.current = true;
+    trackEvent('add_payment_info', { payment_type: selected.funding || 'card' });
+  }, [selected]);
+
+  const credit = useMemo(() => {
+    if (!quote || creditBalance <= 0 || !useCredit) return 0;
+    const cap = Number(quote.travelCreditCap ?? 0);
+    if (!(cap > 0)) return 0;
+    return Math.round(Math.min(creditBalance, cap) * 100) / 100;
+  }, [quote, creditBalance, useCredit]);
+
+  const creditCap = Number(quote?.travelCreditCap ?? 0);
+  const total = quote ? Math.max(0, Math.round((quote.grandTotal - credit) * 100) / 100) : 0;
+
+  // Delivery radius check (host's radius, measured from the ride's approximate location).
+  const radiusKm = Number(listing?.deliveryRadiusKm ?? 0);
+  const deliveryDistance =
+    deliveryOn &&
+    deliveryPlace?.latitude != null &&
+    deliveryPlace?.longitude != null &&
+    typeof listing?.latitude === 'number' &&
+    typeof listing?.longitude === 'number'
+      ? distanceKm(listing.latitude, listing.longitude, deliveryPlace.latitude, deliveryPlace.longitude)
+      : null;
+  const outsideRadius = radiusKm > 0 && deliveryDistance != null && deliveryDistance > radiusKm;
 
   if (!isAuthenticated) {
     return (
@@ -414,674 +241,554 @@ export default function CheckoutPage() {
         to="/login"
         replace
         state={{
-          from: `/find-your-car/${listingId}/checkout`,
-          checkout: { search, dates, listing },
+          from: `${location.pathname}${location.search}`,
+          checkout: { dates: trip ? windowToNavDates(trip) : undefined, listing, backTo: navState.backTo },
+          prompt: 'Log in to book this ride',
         }}
       />
     );
   }
 
-  if (!dates?.start || !dates?.end || !bookingDates) {
+  if (!trip || validateTripDates(new Date(trip.start), new Date(trip.end))) {
+    return <Navigate to={`/find-your-car/${listingId}`} replace state={{ backTo: navState.backTo }} />;
+  }
+
+  const listingPath = `/find-your-car/${listingId}${tripQuery(trip)}`;
+  const tz = listing?.timeZone;
+
+  const summary: TripSummary | null = listing
+    ? {
+        rideName: name,
+        days: formatTripDays(trip, tz),
+        pickupTime: formatStop(trip.start, tz).split(', ')[1] ?? '',
+        place: listing.city,
+        hostName: listing.hostName,
+        listingId,
+        startMs: trip.start,
+        endMs: trip.end,
+      }
+    : null;
+
+  if (outcome && summary) {
+    if (outcome.kind === 'booked') {
+      return <BookedScreen s={{ ...summary, pickupAddress: outcome.booking.pickupAddress }} />;
+    }
+    if (outcome.kind === 'request') return <RequestSentScreen s={summary} />;
+    if (outcome.kind === 'saved') return <RequestSavedScreen s={summary} />;
+    if (outcome.kind === 'dates-booked') {
+      return (
+        <DatesBookedScreen
+          onPickDates={() => navigate(`/find-your-car/${listingId}`, { state: { backTo: navState.backTo } })}
+          similarHref={navState.backTo || '/find-your-car'}
+        />
+      );
+    }
+    if (outcome.kind === 'declined') {
+      return (
+        <CardDeclinedScreen
+          message={outcome.message}
+          onUseAnother={() => {
+            setOutcome(null);
+            setPayOpen(true);
+            setAddingCard(true);
+          }}
+          onTryAgain={() => {
+            setOutcome(null);
+            submittingRef.current = false;
+            setSubmitting(false);
+          }}
+        />
+      );
+    }
+  }
+
+  if (loadFailed) {
     return (
-      <Navigate
-        to={`/find-your-car/${listingId}`}
-        replace
-        state={{ search }}
-      />
+      <PageShell width="center" tinted>
+        <StateScreen
+          illustration="somethingWrong"
+          title="We couldn’t load this ride"
+          text="Check your connection and try again."
+          actions={<Button href={listingPath}>Back to the ride</Button>}
+        />
+      </PageShell>
     );
   }
 
   const onSubmit = async () => {
-    if (submittingRef.current || !listing || !quote || !selectedMethod) return;
-    if (deliveryEnabled && canDeliver && !deliveryAddress.trim()) {
-      setSubmitError('Enter a delivery address.');
+    if (submittingRef.current || !listing || !quote || !selected) return;
+    if (deliveryOn && !addressText.trim()) {
+      setSubmitError('Enter the address where the host should drop it off.');
       return;
     }
-    if (!introMessage.trim()) {
-      setMessage(true);
-      setSubmitError('Please introduce yourself before booking.');
+    if (outsideRadius) {
+      setSubmitError(`This host delivers within ${radiusKm} km of the ride.`);
       return;
     }
     submittingRef.current = true;
     setSubmitting(true);
     setSubmitError(null);
+    setNeedsVerification(false);
+
+    const guestName =
+      [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() || user?.fullName || 'Guest';
+    const pickup = listing.pickupAddress || listing.city || '';
+    const body: CreateBookingBody = {
+      listingId: listing.id,
+      listingSnapshot: {
+        id: listing.id,
+        title: listing.title,
+        photos: listing.photos,
+        pickupAddress: pickup,
+        hostName: listing.hostName,
+        hostPhotoUri: listing.hostPhotoUri,
+        year: listing.vehicleData?.year,
+        make: listing.vehicleData?.make,
+        model: listing.vehicleData?.model,
+        vehicleData: listing.vehicleData ? { ...listing.vehicleData } : undefined,
+      },
+      bookingDates: {
+        start: trip.start,
+        end: trip.end,
+      },
+      pickupAddress: pickup,
+      dropoffAddress: deliveryOn ? addressText.trim() : pickup,
+      deliveryEnabled: deliveryOn,
+      extras: (quote.selectedExtras ?? []).map((e) => ({ key: e.key, label: e.label, amount: e.amount })),
+      introMessage: message.trim() || undefined,
+      pricing: { ...quote },
+      selectedPaymentMethod: {
+        id: selected.id,
+        type: selected.type,
+        brand: selected.brand,
+        last4: selected.last4,
+        funding: selected.funding,
+      },
+      instantBooking: listing.instantBooking === true,
+      guestName,
+      supportsAuthentication: true,
+      useTravelCredit: credit > 0,
+      creditsToApply: credit > 0 ? credit : undefined,
+    };
+
+    const finish = (booking: BookingDto) => {
+      const status = String(booking.status || '');
+      trackEvent(
+        status === 'confirmed' ? 'booking_confirmed' : status === 'awaiting_verification' ? 'booking_saved' : 'booking_requested',
+        { currency: 'CAD', value: total, item_id: listing.id },
+      );
+      // The real status decides the screen, never the listing's instant-book setting.
+      if (status === 'confirmed') setOutcome({ kind: 'booked', booking });
+      else if (status === 'awaiting_verification') setOutcome({ kind: 'saved', booking });
+      else setOutcome({ kind: 'request', booking });
+      window.scrollTo({ top: 0 });
+    };
 
     try {
-      const extras = (quote.selectedExtras ?? []).map((e) => ({
-        key: e.key,
-        label: e.label,
-        amount: e.amount,
-      }));
-      const guestName =
-        [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() ||
-        user?.fullName ||
-        'Guest';
-      const pickupForBooking =
-        pickupDisplay && pickupDisplay !== 'Pickup location TBD'
-          ? pickupDisplay
-          : pickupAddress;
-      const dropAddr =
-        deliveryEnabled && canDeliver && deliveryAddress.trim()
-          ? deliveryAddress.trim()
-          : pickupForBooking;
-
-      const booking = await createBooking(
-        {
-          listingId: listing.id,
-          listingSnapshot: {
-            id: listing.id,
-            title: listing.title,
-            photos: listing.photos,
-            pickupAddress: pickupForBooking,
-            hostName: listing.hostName,
-            hostPhotoUri: listing.hostPhotoUri,
-            year: listing.vehicleData?.year,
-            make: listing.vehicleData?.make,
-            model: listing.vehicleData?.model,
-            vehicleData: listing.vehicleData
-              ? { ...listing.vehicleData }
-              : undefined,
-          },
-          bookingDates,
-          pickupAddress: pickupForBooking,
-          dropoffAddress: dropAddr,
-          deliveryEnabled: !!(deliveryEnabled && canDeliver),
-          extras,
-          introMessage: introMessage.trim(),
-          pricing: { ...quote },
-          selectedPaymentMethod: {
-            id: selectedMethod.id,
-            type: selectedMethod.type,
-            brand: selectedMethod.brand,
-            last4: selectedMethod.last4,
-            funding: selectedMethod.funding,
-          },
-          instantBooking: listing.instantBooking === true,
-          guestName,
-        },
-        idempotencyKeyRef.current,
-      );
-
-      setConfirmedBookingId(booking.id);
-      setConfirmedInstant(
-        booking.status === 'confirmed' || listing.instantBooking === true,
-      );
+      let booking: BookingDto;
+      try {
+        booking = await createBooking(body, idempotencyKey.current);
+      } catch (err) {
+        const p = errorPayload(err);
+        if (
+          err instanceof ApiError &&
+          err.status === 402 &&
+          p?.code === 'PAYMENT_AUTHENTICATION_REQUIRED' &&
+          typeof p.clientSecret === 'string' &&
+          typeof p.paymentIntentId === 'string'
+        ) {
+          const stripe = await getStripePromise();
+          if (!stripe) throw new Error('Card verification isn’t available right now.');
+          const result = await stripe.handleNextAction({ clientSecret: p.clientSecret });
+          if (result.error) {
+            submittingRef.current = false;
+            setSubmitting(false);
+            setOutcome({
+              kind: 'declined',
+              message: 'Your bank couldn’t verify this card. You haven’t been charged and nothing is booked.',
+            });
+            return;
+          }
+          booking = await createBooking({ ...body, stripePaymentIntentId: p.paymentIntentId }, idempotencyKey.current);
+        } else {
+          throw err;
+        }
+      }
+      finish(booking);
     } catch (err) {
       submittingRef.current = false;
       setSubmitting(false);
-      const body = err instanceof ApiError ? err.body : null;
-      const payload =
-        typeof body === 'object' &&
-        body &&
-        'message' in body &&
-        typeof (body as { message: unknown }).message === 'object' &&
-        (body as { message: unknown }).message
-          ? (body as { message: Record<string, unknown> }).message
-          : (body as Record<string, unknown> | null);
-      const code =
-        payload && typeof payload.code === 'string' ? payload.code : null;
-      if (code === 'VERIFICATION_INCOMPLETE') {
+      const p = errorPayload(err);
+      const text = err instanceof Error ? err.message : 'Booking failed';
+      if (p?.code === 'VERIFICATION_INCOMPLETE') {
         setNeedsVerification(true);
-        setSubmitError(
-          'Complete email, phone, and license verification in your account before booking.',
-        );
-      } else {
-        setSubmitError(
-          err instanceof ApiError
-            ? err.message
-            : err instanceof Error
-              ? err.message
-              : 'Booking failed',
-        );
+        setSubmitError('Finish your account checks before booking. Your trip details are kept.');
+        return;
       }
+      if (err instanceof ApiError && err.status === 409 && /no longer available|blocked|booked/i.test(text)) {
+        setOutcome({ kind: 'dates-booked' });
+        return;
+      }
+      if (/declin|insufficient|card|bank|payment/i.test(text) && !/not configured/i.test(text)) {
+        setOutcome({ kind: 'declined', message: text });
+        return;
+      }
+      setSubmitError(text);
     }
   };
 
-  if (confirmedBookingId) {
-    return (
-      <div className="checkout-page">
-        <SiteHeader />
-        <main className="checkout-wrapper">
-          <div className="checkout-success">
-            <h2>
-              {confirmedInstant ? 'Booking confirmed' : 'Request sent'}
-            </h2>
-            <p>
-              {confirmedInstant
-                ? 'Your trip is confirmed. The host has been notified and payment is being processed.'
-                : 'Your booking request was sent to the host. You’ll be notified when they respond.'}
-            </p>
-            <p className="checkout-fee-note">Booking ID: {confirmedBookingId}</p>
-            <div className="checkout-success-actions">
-              <Link to="/" className="checkout-primary-btn">
-                Back home
-              </Link>
-              <Link
-                to="/find-your-car"
-                state={search}
-                className="checkout-go-back"
-              >
-                Find another ride
-              </Link>
-            </div>
-          </div>
-        </main>
-      </div>
-    );
-  }
+  const photo = listing ? listingPhotoUrl(listing) : null;
+  const rating = listing ? getListingDisplayRating(listing) : null;
+  const cancel = freeCancelUntil(trip.start, tz);
+  const extraRows = listing
+    ? (['unlimitedKm', 'fuel', 'cleaning'] as const)
+        .map((k) => ({ k, cfg: listing.extras?.[k] as { enabled?: boolean; price?: number | string } | undefined }))
+        .filter((r) => r.cfg?.enabled)
+    : [];
+  const canSubmit = !!quote && !!selected && !quoteError && !submitting && !outsideRadius;
+  const instant = listing?.instantBooking === true;
 
   return (
-    <div className="checkout-page">
-      <PageMeta title="Checkout | Rent Your Ride" noindex />
-      <SiteHeader />
-      <main className="checkout-wrapper">
-        <div className="checkout-caption-row">
-          <h1 className="checkout-caption">Checkout</h1>
-          <button
-            type="button"
-            className="checkout-go-back"
-            onClick={() =>
-              navigate(`/find-your-car/${listingId}`, {
-                state: { search, dates },
-              })
-            }
-          >
-            <img
-              src="/return-arrow.png"
-              alt=""
-              className="checkout-back-img"
-            />
-            Back to overview
-          </button>
-        </div>
-        <div className="checkout-border" />
+    <PageShell width="content">
+      <PageMeta title="Review and request | Rent Your Ride" noindex />
+      <div className="ck">
+        <button type="button" className="ld-back" onClick={() => navigate(listingPath)}>
+          <BackIcon size={16} /> Back to the ride
+        </button>
+        <h1 className="ck-title">{instant ? 'Review and book' : 'Review and request'}</h1>
 
-        {loadingListing ? (
-          <p className="checkout-status">Loading checkout…</p>
-        ) : null}
-        {loadError ? <p className="checkout-error">{loadError}</p> : null}
-
-        {listing ? (
-          <div className="checkout-details-wrapper">
-            <div className="checkout-left">
-              <div className="checkout-location">
-                <span className="checkout-green">
-                  Pickup &amp; drop off location:
-                </span>
-                <span className="checkout-text">{pickupDisplay}</span>
-              </div>
-
-              <div className="checkout-dates">
-                <div className="checkout-date">
-                  <span className="checkout-green">Start</span>
-                  <span className="checkout-text">
-                    {formatCheckoutDateTime(dates.start)}
-                  </span>
-                </div>
-                <div className="checkout-date">
-                  <span className="checkout-green">End</span>
-                  <span className="checkout-text">
-                    {formatCheckoutDateTime(dates.end)}
-                  </span>
-                </div>
-              </div>
-              <p className="trip-time-note">{carTimeNote(listing.timeZone)}</p>
-
-              <div className="checkout-border" />
-
-              {canDeliver ? (
-                <>
-                  <div className="checkout-toggle-row">
-                    <span className="checkout-text">
-                      Have the vehicle dropped off to you
-                    </span>
-                    <label className="checkout-switch">
-                      <input
-                        type="checkbox"
-                        checked={deliveryEnabled}
-                        onChange={(e) => setDeliveryEnabled(e.target.checked)}
+        {!listing ? (
+          <div className="ck-cols" aria-busy="true">
+            <div className="ck-main">
+              <Skeleton height={190} radius={28} />
+              <Skeleton height={190} radius={28} />
+            </div>
+            <Skeleton height={380} radius={28} />
+          </div>
+        ) : (
+          <div className="ck-cols">
+            <div className="ck-main">
+              <section className="ck-card" aria-labelledby="ck-get">
+                <h2 id="ck-get" className="ck-h2">
+                  How you’ll get it
+                </h2>
+                {delivers ? (
+                  <Segmented
+                    label="How you’ll get it"
+                    value={mode}
+                    onChange={(v) => setMode(v as 'pickup' | 'delivery')}
+                    options={[
+                      { value: 'pickup', label: 'Pick up' },
+                      {
+                        value: 'delivery',
+                        label: Number(listing.deliveryPrice) > 0 ? `Delivery · ${money(Number(listing.deliveryPrice))}` : 'Delivery',
+                      },
+                    ]}
+                  />
+                ) : null}
+                {deliveryOn ? (
+                  <div className="ck-delivery">
+                    <div className="ck-where">
+                      <span className="ck-where__label">Delivery address</span>
+                      <WhereField
+                        text={addressText}
+                        onTextChange={(t) => {
+                          setAddressText(t);
+                          setDeliveryPlace(null);
+                        }}
+                        onPick={setDeliveryPlace}
+                        placeholder="Street address"
+                        showRecents={false}
+                        preciseLocation
+                        aria-label="Delivery address"
                       />
-                      <span className="checkout-switch-slider" />
-                    </label>
-                  </div>
-                  {deliveryEnabled ? (
-                    <div className="checkout-delivery-field">
-                      <div className="checkout-delivery-where">
-                        <PlacesAutocomplete
-                          value={deliveryAddress}
-                          onChange={(text) => {
-                            setDeliveryAddress(text);
-                            setLocationError(null);
-                          }}
-                          onPlaceSelected={(place) => {
-                            setDeliveryAddress(
-                              place.query ||
-                                place.city ||
-                                deliveryAddress,
-                            );
-                            setLocationError(null);
-                          }}
-                          placeholder="Enter city, airport or address"
-                          showLabel
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        className="checkout-current-location"
-                        onClick={() => void onUseCurrentLocation()}
-                        disabled={locating}
-                      >
-                        <img
-                          src="/current-location-pin.png"
-                          alt=""
-                          className="checkout-current-location-icon"
-                        />
-                        {locating ? 'Locating…' : 'Current location'}
-                      </button>
-                      {locationError ? (
-                        <p className="checkout-error">{locationError}</p>
-                      ) : null}
                     </div>
-                  ) : null}
-                  <div className="checkout-border" />
-                </>
-              ) : null}
-
-              <div className="checkout-option">
-                <button
-                  type="button"
-                  className="checkout-option-caption"
-                  onClick={() => setExtras(!isExtras)}
-                >
-                  <span className="checkout-option-title">Extras</span>
-                  <SectionChevron open={isExtras} />
-                </button>
-                {isExtras ? (
-                  <div className="checkout-options">
-                    <div className="checkout-toggle-item">
-                      <span className="checkout-text uppercase">
-                        Unlimited kms
-                      </span>
-                      <label className="checkout-switch">
-                        <input
-                          type="checkbox"
-                          checked={extraUnlimitedKm}
-                          onChange={(e) =>
-                            setExtraUnlimitedKm(e.target.checked)
-                          }
-                        />
-                        <span className="checkout-switch-slider" />
-                      </label>
-                    </div>
-                    <div className="checkout-toggle-item">
-                      <span className="checkout-text uppercase">
-                        Pre paid fuel
-                      </span>
-                      <label className="checkout-switch">
-                        <input
-                          type="checkbox"
-                          checked={extraPrepaidFuel}
-                          onChange={(e) =>
-                            setExtraPrepaidFuel(e.target.checked)
-                          }
-                        />
-                        <span className="checkout-switch-slider" />
-                      </label>
-                    </div>
-                    <div className="checkout-toggle-item">
-                      <span className="checkout-text uppercase">
-                        Pre paid clean
-                      </span>
-                      <label className="checkout-switch">
-                        <input
-                          type="checkbox"
-                          checked={extraPrepaidClean}
-                          onChange={(e) =>
-                            setExtraPrepaidClean(e.target.checked)
-                          }
-                        />
-                        <span className="checkout-switch-slider" />
-                      </label>
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-
-              <div className="checkout-border" />
-
-              <div className="checkout-option">
-                <button
-                  type="button"
-                  className="checkout-option-caption"
-                  onClick={() => setMessage(!isMessage)}
-                >
-                  <span className="checkout-option-title">Message</span>
-                  <SectionChevron open={isMessage} />
-                </button>
-                {isMessage ? (
-                  <div>
-                    <span className="checkout-message-label">
-                      Introduce yourself
-                    </span>
-                    <textarea
-                      className={`checkout-message${
-                        introMessage.trim() ? ' has-value' : ''
-                      }`}
-                      value={introMessage}
-                      onChange={(e) => {
-                        setIntroMessage(e.target.value);
-                        if (e.target.value.trim()) {
-                          setSubmitError((prev) =>
-                            prev ===
-                            'Please introduce yourself before booking.'
-                              ? null
-                              : prev,
-                          );
-                        }
-                      }}
-                      placeholder="Say hello to your host…"
-                      maxLength={2000}
-                      required
-                    />
-                  </div>
-                ) : null}
-              </div>
-
-              <div className="checkout-border" />
-
-              <div className="checkout-option">
-                <button
-                  type="button"
-                  className="checkout-option-caption"
-                  onClick={() => setPayment(!isPayment)}
-                >
-                  <span className="checkout-option-title">Payment methods</span>
-                  <SectionChevron open={isPayment} />
-                </button>
-                {isPayment ? (
-                  <div>
-                    {methodsLoading ? (
-                      <p className="checkout-status">Loading cards…</p>
-                    ) : null}
-                    <div className="checkout-payments">
-                      {methods.map((m) => (
-                        <button
-                          key={m.id}
-                          type="button"
-                          className={`checkout-payment${
-                            selectedMethodId === m.id ? ' is-selected' : ''
-                          }`}
-                          onClick={() => setSelectedMethodId(m.id)}
-                        >
-                          <div className="checkout-radio">
-                            {selectedMethodId === m.id ? (
-                              <div className="checkout-radio-dot" />
-                            ) : null}
-                          </div>
-                          <div>
-                            <div className="checkout-card-brand">
-                              {brandLabel(m.brand)}
-                            </div>
-                            <div className="checkout-card-meta">
-                              <span>
-                                XXXX - XXXX - XXXX - {m.last4}
-                              </span>
-                            </div>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                    {!methods.length && !methodsLoading && !showAddCard ? (
-                      <p className="checkout-status">
-                        No cards on file yet. Add a payment method to continue.
+                    {outsideRadius ? (
+                      <p className="ck-error" role="alert">
+                        This host delivers within {radiusKm} km of the ride. Pick an address closer by or choose pick up.
                       </p>
                     ) : null}
-                    <div className="checkout-add-method">
-                      {showAddCard ? (
-                        <AddCardPanel
-                          onSaved={(id) => {
-                            setShowAddCard(false);
-                            void refreshMethods(id);
-                          }}
-                          onCancel={() => setShowAddCard(false)}
-                        />
-                      ) : (
-                        <button
-                          type="button"
-                          className="checkout-link-btn"
-                          onClick={() => setShowAddCard(true)}
-                        >
-                          + Add payment method
-                        </button>
-                      )}
-                    </div>
+                    <p className="ck-hint">
+                      Dropped off at {formatStop(trip.start, tz).split(', ')[1]}. The host picks it up from here after.
+                    </p>
                   </div>
-                ) : null}
-              </div>
+                ) : (
+                  <p className="ck-hint">
+                    Pick up at {formatStop(trip.start, tz).split(', ')[1]}. You’ll get the exact address once your
+                    booking is confirmed.
+                  </p>
+                )}
+                <p className="ck-hint">{carTimeNote(tz)}</p>
+              </section>
 
-              <div className="checkout-border" />
-
-              <div className="checkout-summary">
-                <div className="checkout-summary-row">
-                  <span className="checkout-summary-label">
-                    Kilometres included in this trip
-                  </span>
-                  <span className="checkout-summary-value">
-                    {quote?.kmIncludedLabel ?? '—'}
-                  </span>
-                </div>
-                <div className="checkout-summary-row">
-                  <span className="checkout-summary-label">Price per day</span>
-                  <span className="checkout-summary-value">
-                    {quote
-                      ? formatMoney(quote.pricePerDay)
-                      : formatMoney(listing.pricePerDay)}
-                  </span>
-                </div>
-                <div className="checkout-summary-row">
-                  <span className="checkout-summary-label">
-                    {quote?.tripDays ?? '—'} days
-                  </span>
-                  <span className="checkout-summary-value">
-                    {quote ? formatMoney(quote.baseTripSubtotal) : '—'}
-                  </span>
-                </div>
-                {quote && quote.tripDiscountSavings > 0 ? (
-                  <>
-                    <div className="checkout-summary-row">
-                      <span className="checkout-summary-label">
-                        {quote.appliesMonthlyDiscount
-                          ? `Monthly discount (${listing.monthlyDiscount || `${quote.monthlyDiscountPct}%`})`
-                          : `Weekly discount (${listing.weeklyDiscount || `${quote.weeklyDiscountPct}%`})`}
-                      </span>
-                      <span className="checkout-summary-value checkout-summary-value--discount">
-                        − {formatMoney(quote.tripDiscountSavings)}
-                      </span>
-                    </div>
-                    <div className="checkout-summary-row">
-                      <span className="checkout-summary-label">
-                        Trip total (after discount)
-                      </span>
-                      <span className="checkout-summary-value">
-                        {formatMoney(quote.discountedTripSubtotal)}
-                      </span>
-                    </div>
-                  </>
-                ) : null}
-
-                {quote && quote.selectedExtras?.length ? (
-                  <>
-                    <div className="checkout-summary-divider" />
-                    <p className="checkout-extras-header">Selected extras</p>
-                    <div className="checkout-selected-extras">
-                      {quote.selectedExtras.map((extra) => (
-                        <div key={extra.key} className="checkout-summary-row">
-                          <span className="checkout-extra-label">
-                            {EXTRA_ICONS[extra.key] ? (
-                              <img
-                                src={EXTRA_ICONS[extra.key]}
-                                alt=""
-                                className="checkout-extra-icon"
-                              />
-                            ) : null}
-                            {extra.label}
+              {extraRows.length > 0 ? (
+                <section className="ck-card" aria-labelledby="ck-extras">
+                  <div className="ck-card__head">
+                    <h2 id="ck-extras" className="ck-h2">
+                      Add extras
+                    </h2>
+                    <span className="ck-optional">Optional</span>
+                  </div>
+                  <div className="ck-extras">
+                    {extraRows.map(({ k, cfg }) => {
+                      const copy = EXTRA_COPY[k];
+                      const on = !!extraKeys[copy.key];
+                      const price = Number(cfg?.price);
+                      return (
+                        <button
+                          key={k}
+                          type="button"
+                          className={`ck-extra${on ? ' is-on' : ''}`}
+                          aria-pressed={on}
+                          onClick={() => setExtraKeys((s) => ({ ...s, [copy.key]: !s[copy.key] }))}
+                        >
+                          <span className="ck-extra__check" aria-hidden>
+                            {on ? <CheckIcon size={14} /> : null}
                           </span>
-                          <span className="checkout-summary-value">
-                            {formatMoney(extra.amount)}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="checkout-summary-divider checkout-summary-divider--teal" />
-                  </>
-                ) : null}
-
-                <div className="checkout-summary-row">
-                  <span className="checkout-summary-label">Subtotal</span>
-                  <span className="checkout-summary-value">
-                    {quote ? formatMoney(quote.subtotal) : '—'}
-                  </span>
-                </div>
-                <div className="checkout-summary-row">
-                  <span className="checkout-summary-label checkout-trip-fee-label">
-                    Trip fee
-                    <button
-                      type="button"
-                      className="checkout-trip-fee-info"
-                      aria-label="About trip fee"
-                      title={TRIP_FEE_DISCLOSURE}
-                      onClick={() =>
-                        window.alert(`Trip fee\n\n${TRIP_FEE_DISCLOSURE}`)
-                      }
-                    >
-                      i
-                    </button>
-                  </span>
-                  <span className="checkout-summary-value">
-                    {quote ? formatMoney(quote.tripFee) : '—'}
-                  </span>
-                </div>
-                <div className="checkout-summary-row checkout-summary-row--total">
-                  <span className="checkout-total-label">Total Price</span>
-                  <span className="checkout-total-value">
-                    {quote ? formatMoney(quote.grandTotal) : '—'}
-                  </span>
-                </div>
-              </div>
-
-              {quoteError ? (
-                <p className="checkout-error">{quoteError}</p>
+                          <span className="ck-extra__name">{copy.name}</span>
+                          <span className="ck-extra__sub">{copy.sub}</span>
+                          {Number.isFinite(price) && price > 0 ? <span className="ck-extra__price">{money(price)}</span> : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
               ) : null}
 
-              <div className="checkout-border" />
+              <section className="ck-card" aria-labelledby="ck-hi">
+                <h2 id="ck-hi" className="ck-h2">
+                  Say hi to {listing.hostName || 'your host'}
+                </h2>
+                <TextField
+                  multiline
+                  rows={3}
+                  label="Message (optional)"
+                  placeholder="What’s the trip for?"
+                  value={message}
+                  maxLength={2000}
+                  onChange={(e) => setMessage((e.target as HTMLTextAreaElement).value)}
+                />
+              </section>
 
-              {submitError ? (
-                <p className="checkout-error">
-                  {submitError}
-                  {needsVerification ? (
-                    <>
-                      {' '}
+              <section className="ck-card" aria-labelledby="ck-pay">
+                <h2 id="ck-pay" className="ck-h2">
+                  Pay with
+                </h2>
+                {methodsLoading && methods.length === 0 ? <Skeleton height={56} radius={18} /> : null}
+                {selected ? (
+                  <div className="ck-pay">
+                    <span className="ck-pay__icon" aria-hidden>
+                      <CardIcon size={20} />
+                    </span>
+                    <span className="ck-pay__text">
+                      {brand(selected.brand)} ending {selected.last4}
+                    </span>
+                    <button type="button" className="ld-link" onClick={() => setPayOpen(true)}>
+                      Change
+                    </button>
+                  </div>
+                ) : !methodsLoading ? (
+                  <div className="ck-pay ck-pay--empty">
+                    <span className="ck-pay__text">Add a card to continue. It isn’t charged until the host says yes.</span>
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        setAddingCard(true);
+                        setPayOpen(true);
+                      }}
+                    >
+                      Add a card
+                    </Button>
+                  </div>
+                ) : null}
+              </section>
+
+              <section className="ck-submit">
+                <p className="ck-terms">
+                  I agree to the total, the <Link to="/terms-conditions?section=terms-of-service">Terms of Service</Link>, the{' '}
+                  <Link to="/terms-conditions?section=cancelation">cancellation policy</Link> and the{' '}
+                  <Link to="/terms-conditions?section=privacy">Privacy Policy</Link>.
+                </p>
+                {submitError ? (
+                  <p className="ck-error" role="alert">
+                    {submitError}{' '}
+                    {needsVerification ? (
                       <Link
                         to="/verify-licence"
-                        state={{
-                          from: `${location.pathname}${location.search}`,
-                          fromState: location.state ?? undefined,
-                        }}
+                        state={{ from: `${location.pathname}${location.search}`, fromState: location.state ?? undefined }}
                       >
                         Finish your checks
                       </Link>
-                    </>
-                  ) : null}
+                    ) : null}
+                  </p>
+                ) : null}
+                {quoteError ? (
+                  <p className="ck-error" role="alert">
+                    {quoteError}
+                  </p>
+                ) : null}
+                <Button full loading={submitting} disabled={!canSubmit} onClick={() => void onSubmit()}>
+                  {instant ? 'Book instantly' : 'Request to book'}
+                </Button>
+                <p className="ck-hint ck-hint--center">
+                  {instant
+                    ? 'Your trip is confirmed the moment you book.'
+                    : 'Hosts have up to 8 hours to reply, or the request is cancelled and you aren’t charged.'}
                 </p>
-              ) : null}
-
-              <div className="checkout-booking-row">
-                <button
-                  type="button"
-                  className="checkout-primary-btn"
-                  disabled={
-                    submitting ||
-                    !quote ||
-                    !selectedMethod ||
-                    Boolean(quoteError)
-                  }
-                  onClick={() => void onSubmit()}
-                >
-                  {submitting ? 'SENDING…' : 'SEND BOOKING REQUEST'}
-                </button>
-              </div>
+              </section>
             </div>
 
-            <div className="checkout-right">
-              <h2 className="checkout-host-title">Hosted by</h2>
-              <div className="checkout-host">
-                <UserAvatar
-                  url={listing.hostPhotoUri}
-                  name={listing.hostName || 'Host'}
-                  className="checkout-host-avatar"
-                  initialsClassName="checkout-host-avatar checkout-host-avatar-empty checkout-host-avatar--initials"
-                />
-                <div className="checkout-host-info">
-                  <span className="checkout-host-name">
-                    {listing.hostName || 'Host'}
-                  </span>
-                  <span className="checkout-host-location">
-                    {(listing.city || '').toUpperCase()}
-                    {listing.city ? ', CANADA' : 'CANADA'}
-                  </span>
-                  {listing.hostJoinedYear != null ? (
-                    <span className="checkout-host-joined">
-                      Joined in {listing.hostJoinedYear}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-              {hostBio ? (
-                <>
-                  <p
-                    className={`checkout-desc${descOpen ? ' is-open' : ''}`}
-                  >
-                    {hostBio}
+            <aside className="ck-summary" aria-label="Trip summary">
+              {photo ? <img className="ck-summary__photo" src={photo} alt={name} /> : <div className="ck-summary__photo" />}
+              <div className="ck-summary__body">
+                <h2 className="ck-summary__name">{name}</h2>
+                <p className="ck-summary__meta">
+                  {listingHasGuestReviews(listing) && rating != null ? <Stars value={rating} /> : <Pill tone="yellow">New host</Pill>}
+                  <span>{formatListingTripLabel(listing)}</span>
+                </p>
+                <p className="ck-summary__dates">
+                  {formatTripDays(trip, tz)} · {formatStop(trip.start, tz).split(', ')[1]}
+                </p>
+                {!cancel.ended ? (
+                  <p className="ck-summary__cancel">
+                    <ShieldCheckIcon size={16} /> Free cancellation until {cancel.label}
                   </p>
+                ) : null}
+
+                {quote ? (
+                  <dl className="ck-lines">
+                    <div>
+                      <dt>
+                        {money(quote.pricePerDay)} × {quote.tripDays} {quote.tripDays === 1 ? 'day' : 'days'}
+                      </dt>
+                      <dd>{money(quote.baseTripSubtotal, true)}</dd>
+                    </div>
+                    {quote.tripDiscountSavings > 0 ? (
+                      <div className="ck-lines__discount">
+                        <dt>
+                          {quote.appliesMonthlyDiscount
+                            ? `Monthly discount (${listing.monthlyDiscount || `${quote.monthlyDiscountPct}%`})`
+                            : `Weekly discount (${listing.weeklyDiscount || `${quote.weeklyDiscountPct}%`})`}
+                        </dt>
+                        <dd>− {money(quote.tripDiscountSavings, true)}</dd>
+                      </div>
+                    ) : null}
+                    {(quote.selectedExtras ?? []).map((e) => (
+                      <div key={e.key} className="ck-lines__extra">
+                        <dt>{e.label}</dt>
+                        <dd>{money(e.amount, true)}</dd>
+                      </div>
+                    ))}
+                    <div>
+                      <dt title={TRIP_FEE_NOTE}>Trip fee</dt>
+                      <dd>{money(quote.tripFee, true)}</dd>
+                    </div>
+                    {creditBalance > 0 && creditCap > 0 ? (
+                      <div className="ck-credit">
+                        <dt>
+                          <span className="ck-credit__name">Travel credit</span>
+                          <span className="ck-credit__sub">
+                            {money(creditBalance, true)} available · covers the trip price
+                          </span>
+                        </dt>
+                        <dd>
+                          <Toggle checked={useCredit} onChange={setUseCredit} label="Use travel credit" />
+                          <span className={useCredit ? 'ck-lines__discount' : ''}>
+                            {useCredit && credit > 0 ? `− ${money(credit, true)}` : ''}
+                          </span>
+                        </dd>
+                      </div>
+                    ) : null}
+                    <div className="ck-lines__total">
+                      <dt>Total (CAD)</dt>
+                      <dd>{money(total, true)}</dd>
+                    </div>
+                  </dl>
+                ) : (
+                  <div className="ck-lines-skel">
+                    <Skeleton height={16} />
+                    <Skeleton height={16} />
+                    <Skeleton height={24} />
+                  </div>
+                )}
+
+                {quote ? (
+                  <div className="ck-km">
+                    <span className="ck-km__icon">
+                      <GaugeIcon size={20} />
+                    </span>
+                    <span>
+                      <span className="ck-km__title">Kilometres included</span>
+                      <span className="ck-km__sub">{listing.dailyKm || ''}</span>
+                    </span>
+                    <strong>{quote.kmIncludedLabel}</strong>
+                  </div>
+                ) : null}
+                {credit > 0 ? (
+                  <p className="ck-hint">
+                    Credit comes off the trip price, not the trip fee, deposits or after-trip charges. Turn it off to save
+                    it for later.
+                  </p>
+                ) : null}
+                {instant ? (
+                  <p className="ck-instant">
+                    <BoltIcon size={14} /> Instant book
+                  </p>
+                ) : null}
+              </div>
+            </aside>
+          </div>
+        )}
+      </div>
+
+      <Dialog
+        open={payOpen}
+        onClose={() => {
+          setPayOpen(false);
+          setAddingCard(false);
+        }}
+        title={addingCard ? 'Add a card' : 'Pay with'}
+      >
+        {addingCard ? (
+          <AddCardPanel
+            redesigned
+            onSaved={(id) => {
+              setAddingCard(false);
+              setPayOpen(false);
+              void refreshMethods(id);
+            }}
+            onCancel={() => setAddingCard(false)}
+          />
+        ) : (
+          <div className="ck-methods">
+            <ul role="radiogroup" aria-label="Cards">
+              {methods.map((m) => (
+                <li key={m.id}>
                   <button
                     type="button"
-                    className="checkout-more"
-                    onClick={() => setDescOpen((open) => !open)}
+                    role="radio"
+                    aria-checked={m.id === methodId}
+                    className={`ck-method${m.id === methodId ? ' is-on' : ''}`}
+                    onClick={() => {
+                      setMethodId(m.id);
+                      setPayOpen(false);
+                    }}
                   >
-                    {descOpen ? 'Less' : 'More'}
+                    <CardIcon size={20} />
+                    <span>
+                      {brand(m.brand)} ending {m.last4}
+                    </span>
+                    {m.id === methodId ? <CheckIcon size={18} /> : null}
                   </button>
-                </>
-              ) : null}
-              {photo ? (
-                <img
-                  src={photo}
-                  alt={listing.title}
-                  className="checkout-main-photo"
-                />
-              ) : (
-                <div className="checkout-main-photo" />
-              )}
-              <h2 className="checkout-vehicle-title">
-                {vehicleTitle || listing.title}
-              </h2>
-              <div className="checkout-vehicle-meta">
-                {listingHasGuestReviews(listing) ? (
-                  <Stars rating={getListingDisplayRating(listing) ?? 0} />
-                ) : (
-                  <span className="checkout-new-host">
-                    {formatNoReviewsLabel(listing)}
-                  </span>
-                )}
-                <span>{formatListingTripLabel(listing)}</span>
-              </div>
-              <div className="checkout-day-price">
-                {formatMoney(listing.pricePerDay)}
-                <span>Per day</span>
-              </div>
-            </div>
+                </li>
+              ))}
+            </ul>
+            <Button variant="secondary" full onClick={() => setAddingCard(true)}>
+              Add a card
+            </Button>
           </div>
-        ) : null}
-      </main>
-    </div>
+        )}
+      </Dialog>
+    </PageShell>
   );
 }

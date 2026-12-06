@@ -92,6 +92,14 @@ export type ListingDetail = ListingSummary & {
     [key: string]: unknown;
   };
   blockedRanges?: Array<{ start: string; end: string }>;
+  /** Host rules for pickup and return (see utils/guestPickupTimes). */
+  hours?: Record<string, unknown> | null;
+  noticeMinutes?: number | null;
+  turnoverMinutes?: number | null;
+  minTripDays?: number | null;
+  maxTripDays?: number | null;
+  deliveryRadiusKm?: number | null;
+  deliveryEnabled?: boolean | null;
   /** Mobile-shaped blocked ranges (ms) from Nest toPublicDetailDto. */
   calendarData?: {
     blockedRanges?: Array<{ start: number; end: number }>;
@@ -104,6 +112,10 @@ export async function searchListings(params: {
   latitude?: number | null;
   longitude?: number | null;
   radiusKm?: number;
+  /** Trip window (epoch ms). Rides booked or blocked in it are dropped by the API. */
+  start?: number | null;
+  end?: number | null;
+  signal?: AbortSignal;
 }): Promise<ListingSummary[]> {
   const qs = new URLSearchParams();
   if (params.city?.trim()) qs.set('city', params.city.trim());
@@ -117,10 +129,21 @@ export async function searchListings(params: {
   if (typeof params.radiusKm === 'number' && Number.isFinite(params.radiusKm)) {
     qs.set('radiusKm', String(params.radiusKm));
   }
+  if (
+    typeof params.start === 'number' &&
+    typeof params.end === 'number' &&
+    Number.isFinite(params.start) &&
+    Number.isFinite(params.end) &&
+    params.end > params.start
+  ) {
+    qs.set('start', String(Math.round(params.start)));
+    qs.set('end', String(Math.round(params.end)));
+  }
   const suffix = qs.toString() ? `?${qs.toString()}` : '';
   return apiFetch<ListingSummary[]>(`v1/listings/search${suffix}`, {
     method: 'GET',
     auth: false,
+    signal: params.signal,
   });
 }
 

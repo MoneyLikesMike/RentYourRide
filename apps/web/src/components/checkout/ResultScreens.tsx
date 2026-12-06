@@ -1,0 +1,302 @@
+import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { Button, Card, CheckIcon, Illustration, PageShell, PinIcon, ShieldCheckIcon, CalendarIcon } from '../ui';
+import type { ArtName } from '../illustrations/art.generated';
+
+export type TripSummary = {
+  rideName: string;
+  /** "Nov 27 – Nov 29" */
+  days: string;
+  /** "10:00 AM" */
+  pickupTime: string;
+  place?: string;
+  hostName?: string;
+  listingId: string;
+  startMs: number;
+  endMs: number;
+  /** Exact address, only when the API shared it. */
+  pickupAddress?: string;
+};
+
+type TimelineStep = { title: string; sub: string; state: 'done' | 'now' | 'next' };
+
+export function Timeline({ steps }: { steps: TimelineStep[] }) {
+  return (
+    <ol className="rs-timeline">
+      {steps.map((s) => (
+        <li key={s.title} className={`rs-timeline__step is-${s.state}`}>
+          <span className="rs-timeline__dot" aria-hidden>
+            {s.state === 'done' ? <CheckIcon size={14} /> : null}
+          </span>
+          <span>
+            <span className="rs-timeline__title">{s.title}</span>
+            <span className="rs-timeline__sub">{s.sub}</span>
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function Frame({
+  art,
+  title,
+  text,
+  children,
+  actions,
+}: {
+  art?: ArtName;
+  title: string;
+  text: ReactNode;
+  children?: ReactNode;
+  actions: ReactNode;
+}) {
+  return (
+    <PageShell width="center" tinted>
+      <section className="rs">
+        {art ? <Illustration name={art} size={art === 'requestSent' ? 280 : 160} /> : null}
+        <h1 className="rs__title">{title}</h1>
+        <p className="rs__text">{text}</p>
+        {children}
+        <div className="rs__actions">{actions}</div>
+      </section>
+    </PageShell>
+  );
+}
+
+function icsDate(ms: number): string {
+  return new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+}
+
+/** Downloads a calendar file for the trip (works in every calendar app). */
+export function downloadIcs(s: TripSummary): void {
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Rent Your Ride//Trip//EN',
+    'BEGIN:VEVENT',
+    `UID:${s.listingId}-${s.startMs}@rentyourride.ca`,
+    `DTSTAMP:${icsDate(Date.now())}`,
+    `DTSTART:${icsDate(s.startMs)}`,
+    `DTEND:${icsDate(s.endMs)}`,
+    `SUMMARY:${s.rideName} (Rent Your Ride)`,
+    s.place ? `LOCATION:${s.pickupAddress || s.place}` : '',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].filter(Boolean);
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'rent-your-ride-trip.ics';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function directionsUrl(s: TripSummary): string {
+  const dest = s.pickupAddress || s.place || '';
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`;
+}
+
+function SummaryCard({ s, hint }: { s: TripSummary; hint?: string }) {
+  return (
+    <Card className="rs-summary">
+      <p className="rs-summary__days">
+        <CalendarIcon size={18} /> {s.days}
+      </p>
+      <p className="rs-summary__sub">
+        {s.pickupTime} pickup
+        {s.place ? ` · ${s.place}` : ''}
+        {hint ? ` · ${hint}` : ''}
+      </p>
+    </Card>
+  );
+}
+
+/** Instant book: the trip is confirmed. */
+export function BookedScreen({ s }: { s: TripSummary }) {
+  return (
+    <Frame
+      art="youreBooked"
+      title="You’re booked!"
+      text={`Your ${s.rideName} is ready for ${s.days.split(' – ')[0]}. No waiting on the host.`}
+      actions={
+        <>
+          <Button href="/profile/trips">View my trip</Button>
+          <Button variant="secondary" onClick={() => downloadIcs(s)} icon={<CalendarIcon size={18} />}>
+            Add to calendar
+          </Button>
+          <Button variant="secondary" href={directionsUrl(s)} target="_blank" icon={<PinIcon size={18} />}>
+            Get directions
+          </Button>
+          <Button variant="secondary" href="/messages">
+            Message host
+          </Button>
+        </>
+      }
+    >
+      <SummaryCard s={s} hint="pickup spot from your host" />
+    </Frame>
+  );
+}
+
+/** Request: the host has up to 8 hours to reply. */
+export function RequestSentScreen({ s }: { s: TripSummary }) {
+  const host = s.hostName || 'The host';
+  return (
+    <Frame
+      art="requestSent"
+      title="Request sent!"
+      text={`We’ve sent your request for the ${s.rideName} to ${(s.hostName || 'the host').replace(/\.$/, '')}.`}
+      actions={
+        <>
+          <Button href="/profile/trips">View my trip</Button>
+          <Button variant="secondary" href="/messages">
+            Message host
+          </Button>
+        </>
+      }
+    >
+      <Card className="rs-card">
+        <Timeline
+          steps={[
+            { title: 'Request sent', sub: 'Just now', state: 'done' },
+            {
+              title: `${host} is reviewing it`,
+              sub: 'They have up to 8 hours to reply. We’ll email and notify you.',
+              state: 'now',
+            },
+            { title: 'You’re booked', sub: 'Your trip shows up in Trips.', state: 'next' },
+            { title: `Check in on ${s.days.split(' – ')[0]}`, sub: 'In the app, with photos and the agreement.', state: 'next' },
+          ]}
+        />
+      </Card>
+    </Frame>
+  );
+}
+
+/** A request held while the guest's licence is checked. */
+export function RequestSavedScreen({ s }: { s: TripSummary }) {
+  const host = s.hostName || 'the host';
+  return (
+    <Frame
+      title="Request saved"
+      text={`Your request goes to ${host} as soon as your licence is approved. Nothing else to do.`}
+      actions={
+        <>
+          <Button href="/profile/trips">View my trip</Button>
+          <Button variant="secondary" href="/find-your-car">
+            Keep browsing
+          </Button>
+        </>
+      }
+    >
+      <div className="rs-badge" aria-hidden>
+        <ShieldCheckIcon size={36} />
+      </div>
+      <Card className="rs-card">
+        <p className="rs-card__head">
+          {s.rideName} · {s.days}
+        </p>
+        <Timeline
+          steps={[
+            { title: 'Request saved', sub: 'Just now', state: 'done' },
+            { title: 'Checking your licence', sub: 'We’ll notify you when it’s done.', state: 'now' },
+            { title: `Sent to ${host}`, sub: 'Automatically, the moment you’re approved.', state: 'next' },
+          ]}
+        />
+        <p className="rs-card__link">
+          <Link to="/verify-licence">See your licence check</Link>
+        </p>
+      </Card>
+    </Frame>
+  );
+}
+
+export function CardDeclinedScreen({
+  message,
+  onUseAnother,
+  onTryAgain,
+}: {
+  message?: string;
+  onUseAnother: () => void;
+  onTryAgain: () => void;
+}) {
+  return (
+    <Frame
+      art="cardDeclined"
+      title="Payment declined"
+      text={message || 'Your bank didn’t approve this card. You haven’t been charged and nothing is booked.'}
+      actions={
+        <>
+          <Button onClick={onUseAnother}>Use another card</Button>
+          <Button variant="secondary" onClick={onTryAgain}>
+            Try again
+          </Button>
+        </>
+      }
+    />
+  );
+}
+
+export function DatesBookedScreen({
+  onPickDates,
+  similarHref,
+}: {
+  onPickDates: () => void;
+  similarHref: string;
+}) {
+  return (
+    <Frame
+      art="datesBooked"
+      title="Those dates were just booked"
+      text="Someone else got there first. You haven’t been charged. Pick new dates or look at similar rides."
+      actions={
+        <>
+          <Button onClick={onPickDates}>Pick new dates</Button>
+          <Button variant="secondary" href={similarHref}>
+            Similar rides
+          </Button>
+        </>
+      }
+    />
+  );
+}
+
+/** Reached from a notification or email through the trip page. */
+export function HostDeclinedScreen({ findHref }: { findHref: string }) {
+  return (
+    <Frame
+      art="hostCantTake"
+      title="The host can’t take this trip"
+      text="You haven’t been charged. Here are other rides for the same dates."
+      actions={<Button href={findHref}>Show similar rides</Button>}
+    />
+  );
+}
+
+export function RequestExpiredScreen({
+  requestAgainHref,
+  findHref,
+}: {
+  requestAgainHref: string;
+  findHref: string;
+}) {
+  return (
+    <Frame
+      art="requestExpired"
+      title="The request expired"
+      text="The host didn’t reply in time. You haven’t been charged."
+      actions={
+        <>
+          <Button href={requestAgainHref}>Request again</Button>
+          <Button variant="secondary" href={findHref}>
+            Find another ride
+          </Button>
+        </>
+      }
+    />
+  );
+}

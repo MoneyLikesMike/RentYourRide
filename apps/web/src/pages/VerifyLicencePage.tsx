@@ -206,7 +206,13 @@ export default function VerifyLicencePage() {
             )
           }
           chevron={!licenceOk}
-          onClick={licenceOk ? undefined : () => void startDidit()}
+          onClick={
+            licenceOk
+              ? undefined
+              : inReview
+                ? () => navigate('/licence-under-review', { state: nav ?? undefined })
+                : () => void startDidit()
+          }
         />
         <ListRow
           icon={rowIcon(

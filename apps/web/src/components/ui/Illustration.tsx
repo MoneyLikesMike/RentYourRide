@@ -30,10 +30,11 @@ export default function Illustration({ name, size = 160, label }: Props) {
     return out;
   }, [name, uid]);
 
+  const wide = name === 'requestSent';
   return (
     <div
-      className="art"
-      style={{ width: size, height: size }}
+      className={wide ? 'art cf' : 'art'}
+      style={{ width: size, height: wide ? Math.round(size * (229 / 320)) : size }}
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}

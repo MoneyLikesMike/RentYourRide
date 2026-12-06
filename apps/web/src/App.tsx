@@ -19,6 +19,8 @@ import AccountSettingsPage from './pages/AccountSettingsPage';
 import CheckoutPage from './pages/CheckoutPage';
 import DiditCallbackPage from './pages/DiditCallbackPage';
 import VerifyLicencePage from './pages/VerifyLicencePage';
+import LicenceUnderReviewPage from './pages/LicenceUnderReviewPage';
+import BookingOutcomePage from './pages/BookingOutcomePage';
 import EditProfilePage from './pages/EditProfilePage';
 import FindYourCarPage from './pages/FindYourCarPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
@@ -113,6 +115,10 @@ function AppRoutes() {
           path="/find-your-car/:listingId/checkout"
           element={<CheckoutPage />}
         />
+        <Route
+          path="/find-your-car/:listingId/result/:kind"
+          element={<BookingOutcomePage />}
+        />
         <Route path="/profile" element={<Navigate to="/profile/edit" replace />} />
         <Route path="/profile/edit" element={<EditProfilePage />} />
         <Route path="/profile/overview" element={<ProfileOverviewPage />} />
@@ -203,6 +209,7 @@ function AppRoutes() {
         <Route path="/didit/callback" element={<DiditCallbackPage />} />
         <Route path="/verify-phone" element={<VerifyPhonePage />} />
         <Route path="/verify-licence" element={<VerifyLicencePage />} />
+        <Route path="/licence-under-review" element={<LicenceUnderReviewPage />} />
         <Route path="/confirm-email" element={<ConfirmEmailPage />} />
         <Route path="/session-expired" element={<SessionExpiredPage />} />
         {/* The old site linked here; the page lives under /profile. */}

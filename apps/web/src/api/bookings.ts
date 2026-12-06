@@ -36,6 +36,8 @@ export type BookingQuote = {
   tripFee: number;
   grandTotal: number;
   hostReceiveTotal: number;
+  /** Most travel credit this trip can use (never covers the trip fee). */
+  travelCreditCap?: number;
   serviceFee?: number;
   serviceFeeRate?: number;
   serviceFeeBase?: 'discounted' | 'undiscounted';
@@ -66,6 +68,14 @@ export type CreateBookingBody = {
   stripePaymentIntentId?: string | null;
   instantBooking?: boolean;
   guestName?: string;
+  /**
+   * Tells the API this client can run the bank's card verification (3D Secure).
+   * Without it, cards that need verification fail the way they always did.
+   */
+  supportsAuthentication?: boolean;
+  /** Spend referral / travel credit on the trip price. The server re-checks the cap. */
+  useTravelCredit?: boolean;
+  creditsToApply?: number;
 };
 
 export type BookingDates = {

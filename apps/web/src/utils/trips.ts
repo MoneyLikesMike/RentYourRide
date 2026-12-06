@@ -68,7 +68,8 @@ export function isHistoryForPerspective(
 }
 
 export function splitBookingBuckets(all: BookingDto[]) {
-  const pending = all.filter((b) => b.status === 'pending_host');
+  // A request held while the guest's licence is checked still belongs in Requests.
+  const pending = all.filter((b) => b.status === 'pending_host' || b.status === 'awaiting_verification');
   const active = all.filter((b) => ACTIVE_BOOKING_STATUSES.has(b.status));
   return { pending, active };
 }
