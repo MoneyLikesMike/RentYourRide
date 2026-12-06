@@ -57,6 +57,7 @@ import {
   TripCheckOutPage,
 } from './pages/TripCheckInOutPage';
 import DevCheckInPhotosPreview from './pages/DevCheckInPhotosPreview';
+import DevUiPage from './pages/DevUiPage';
 import { MessagingUnreadProvider } from './auth/MessagingUnreadContext';
 
 /** Synthetic home location so /login and /signup opened directly still have a backdrop. */
@@ -77,6 +78,8 @@ function AppRoutes() {
     state?.backgroundLocation ??
     (isAuthModal ? (AUTH_DEFAULT_BACKGROUND as typeof location) : undefined);
   const isStudio = location.pathname.startsWith('/studio');
+  /** Redesigned pages bring their own footer (src/components/ui/SiteFooter). */
+  const hasOwnFooter = location.pathname === '/dev/ui';
 
   return (
     <>
@@ -133,6 +136,8 @@ function AppRoutes() {
           element={<TripsAgreementsPage />}
         />
         <Route path="/profile/trips/payouts" element={<TripsPayoutsPage />} />
+        {/* Hidden redesign component gallery. Not linked anywhere, noindex. */}
+        <Route path="/dev/ui" element={<DevUiPage />} />
         {import.meta.env.DEV ? (
           <Route
             path="/dev/check-in-photos"
@@ -198,7 +203,7 @@ function AppRoutes() {
         <Route path="/didit/callback" element={<DiditCallbackPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      {isStudio ? null : <SiteFooter />}
+      {isStudio || hasOwnFooter ? null : <SiteFooter />}
       {background ? (
         <Routes>
           <Route path="/login" element={<LoginPage />} />

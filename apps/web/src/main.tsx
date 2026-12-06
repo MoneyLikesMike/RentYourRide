@@ -2,6 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
+import './styles/fonts.css';
+import './styles/tokens.css';
 import './styles.css';
 import './styles/auth.css';
 import './styles/home.css';
@@ -20,6 +22,8 @@ import './styles/search-time-picker.css';
 import './styles/notifications.css';
 import './styles/trips.css';
 import './styles/motion.css';
+import './styles/ui.css';
+import './styles/illustrations.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -1,0 +1,140 @@
+/* /dev/ui only. Layout for the component gallery. */
+.devui {
+  min-height: 100vh;
+  background: #8a9a9d;
+  font-family: var(--ui-font);
+}
+.devui-top {
+  padding: 16px 24px;
+  display: flex;
+  gap: 16px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  background: var(--ui-night-road);
+  color: var(--ui-white);
+  font: 600 14px/1.4 var(--ui-font);
+}
+.devui-top b {
+  font: 800 16px var(--ui-font);
+}
+.devui-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+}
+@media (max-width: 1100px) {
+  .devui-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.devui-panel {
+  background: var(--ui-bg);
+  color: var(--ui-text);
+  padding: 32px;
+  min-width: 0;
+  font-family: var(--ui-font);
+}
+.devui-h1 {
+  margin: 0 0 24px;
+  font: 400 44px/1.1 var(--ui-font-display);
+}
+.devui-h2 {
+  margin: 0 0 16px;
+  font: 800 13px/16px var(--ui-font);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ui-text-2);
+}
+.devui-section {
+  padding: 28px 0;
+  border-top: 1px solid var(--ui-sep);
+}
+.devui-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.devui-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.devui-label {
+  margin-bottom: 8px;
+  font: 700 12px/16px var(--ui-font);
+  color: var(--ui-text-3);
+}
+.devui-swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+}
+.devui-swatch {
+  font: 700 12px/16px var(--ui-font);
+  color: var(--ui-text-2);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.devui-swatch span {
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--ui-sep);
+}
+.devui-static-toasts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+.devui-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+.devui-header-box {
+  background: var(--ui-page);
+  border-radius: var(--ui-radius-card);
+  padding: 4px 0;
+  overflow: hidden;
+}
+.devui-hero {
+  background: linear-gradient(135deg, var(--ui-deep-teal), var(--ui-teal));
+}
+.devui-art {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 20px;
+}
+.devui-art figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.devui-art figcaption {
+  font: 700 12px/16px var(--ui-font);
+  color: var(--ui-text-2);
+}
+.devui-footer-box {
+  margin: 0 -32px -28px;
+}
+.devui-footer-box .ui-footer {
+  margin-top: 0;
+}
+
+/* Keep the support chat bubble out of the gallery screenshots. */
+html.devui-active #crisp-chatbox {
+  display: none !important;
+}
+
+@media (max-width: 767px) {
+  .devui-panel {
+    padding: 20px;
+  }
+  .devui-footer-box {
+    margin: 0 -20px -28px;
+  }
+}

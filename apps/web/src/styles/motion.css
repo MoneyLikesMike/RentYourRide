@@ -326,3 +326,122 @@ a,
     transition: none !important;
   }
 }
+
+/* ==========================================================================
+   Redesign motion (W1). Classes come from the website boards.
+   `rise` + `d1`..`d4`: entrance. `press`: every button. `lift`: cards.
+   `hl`: yellow highlight sweep. `rv`, `rv2`, `rv3`: scroll reveal.
+   Reduced motion: no loops, final frames.
+   ========================================================================== */
+
+@keyframes ui-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--ui-rise-distance, 18px));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ui-hl {
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+@keyframes ui-rv {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.rise {
+  animation: ui-rise var(--ui-rise-duration, 0.7s) var(--ui-ease, cubic-bezier(0.2, 0.8, 0.2, 1)) both;
+}
+.d1 {
+  animation-delay: 0.08s;
+}
+.d2 {
+  animation-delay: 0.16s;
+}
+.d3 {
+  animation-delay: 0.24s;
+}
+.d4 {
+  animation-delay: 0.32s;
+}
+
+.press {
+  transition: transform 0.15s ease, box-shadow 0.2s;
+}
+.press:active {
+  transform: scale(var(--ui-press-scale, 0.97));
+}
+
+.lift {
+  transition: transform 0.3s var(--ui-ease, cubic-bezier(0.2, 0.8, 0.2, 1)), box-shadow 0.3s;
+}
+.lift:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--ui-shadow-lift, 0 14px 30px rgba(23, 37, 42, 0.12));
+}
+
+/* Yellow highlight sweep under a word. Yellow is a highlight colour only. */
+.hl {
+  background-image: linear-gradient(
+    transparent 62%,
+    rgba(251, 175, 93, 0.9) 62%,
+    rgba(251, 175, 93, 0.9) 92%,
+    transparent 92%
+  );
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+  animation: ui-hl 0.9s 0.5s var(--ui-ease, cubic-bezier(0.2, 0.8, 0.2, 1)) forwards;
+  padding: 0 0.06em;
+}
+
+/* Scroll reveal. Where animation-timeline is not supported, show the end state. */
+@supports (animation-timeline: view()) {
+  .rv,
+  .rv2,
+  .rv3 {
+    animation: ui-rv linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 40%;
+  }
+  .rv2 {
+    animation-range: entry 8% entry 48%;
+  }
+  .rv3 {
+    animation-range: entry 16% entry 56%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise,
+  .hl,
+  .rv,
+  .rv2,
+  .rv3 {
+    animation: none !important;
+    opacity: 1;
+    transform: none;
+  }
+  .hl {
+    background-size: 100% 100%;
+  }
+  .press,
+  .lift {
+    transition: none;
+  }
+  .lift:hover {
+    transform: none;
+  }
+}

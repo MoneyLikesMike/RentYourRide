@@ -1,0 +1,171 @@
+/* Redesign tokens, copied from design/redesign/theme.js.
+   Light is the default. Dark follows the device (prefers-color-scheme).
+   `data-theme="light" | "dark"` on any element forces a theme for that subtree
+   (used by /dev/ui to show both side by side).
+   Never hard-code a colour, font, radius or size in a redesigned component. */
+
+:root {
+  /* ---- Brand palette ---- */
+  --ui-night-road: #17252a;
+  --ui-deep-teal: #2b7a78;
+  --ui-teal: #3aafa9;
+  --ui-mint: #def2f1;
+  --ui-white: #feffff;
+  --ui-yellow: #fbaf5d; /* highlight only: underlines, small badges, small illustration touches. Never buttons. */
+  --ui-yellow-deep: #d98b33;
+  --ui-error-base: #c2412d;
+
+  /* ---- Fonts ---- */
+  --ui-font-display: 'Carter One', 'Nunito', system-ui, sans-serif;
+  --ui-font: 'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* ---- Shape and size ---- */
+  --ui-radius-button: 999px; /* every button and chip is a full capsule */
+  --ui-radius-field: 18px;
+  --ui-radius-code: 14px;
+  --ui-radius-card: 24px;
+  --ui-radius-panel: 28px;
+  --ui-radius-sheet: 28px;
+  --ui-button-h: 54px;
+  --ui-button-h-sm: 44px;
+  --ui-field-h: 62px;
+  --ui-code-h: 60px;
+  --ui-icon-button: 40px;
+
+  /* ---- Layout ---- */
+  --ui-content-max: 1200px;
+  --ui-content-pad: 32px;
+  --ui-content-pad-phone: 20px;
+  --ui-gap-field: 14px;
+  --ui-gap-button: 10px;
+  --ui-gap-section: 22px;
+
+  /* ---- Motion ---- */
+  --ui-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ui-rise-distance: 18px;
+  --ui-rise-duration: 0.7s;
+  --ui-rise-stagger: 0.08s;
+  --ui-press-scale: 0.97;
+  --ui-logo-light-display: block;
+  --ui-logo-dark-display: none;
+}
+
+/* ---- Light ---- */
+:root,
+[data-theme='light'] {
+  --ui-logo-light-display: block;
+  --ui-logo-dark-display: none;
+  --ui-bg: #feffff;
+  --ui-surface: #feffff;
+  --ui-fill: #eef8f8; /* inputs, secondary buttons, icon-button circles */
+  --ui-page: #eef8f8; /* auth / state pages behind the white card */
+  --ui-text: #17252a;
+  --ui-text-2: #687175; /* subtitles, labels, helper text */
+  --ui-text-3: #969d9f; /* placeholders, chevrons, disabled */
+  --ui-text-muted: #455155; /* body copy where text-2 is too light */
+  --ui-sep: #e2e5e5;
+  --ui-primary: #3aafa9;
+  --ui-on-primary: #feffff;
+  --ui-link: #3aafa9;
+  --ui-link-hover: #2b7a78;
+  --ui-focus: #3aafa9;
+  --ui-success: #2b7a78;
+  --ui-error: #c2412d;
+  --ui-error-tint: #fce9e5;
+  --ui-warning-tint: #fdefdf;
+  --ui-info-tint: #def2f1;
+  --ui-dark: #17252a; /* "Continue with Apple" button */
+  --ui-on-dark: #feffff;
+  --ui-scrim: rgba(23, 37, 42, 0.45);
+  --ui-checkbox-border: #c4c8ca;
+  --ui-glass-bg: rgba(254, 255, 255, 0.72);
+  --ui-glass-border: rgba(254, 255, 255, 0.6);
+  --ui-glass-blur: blur(20px) saturate(1.6);
+  --ui-footer-bg: #17252a;
+  --ui-footer-text: rgba(254, 255, 255, 0.7);
+  --ui-shadow-card: 0 1px 2px rgba(23, 37, 42, 0.06), 0 14px 36px rgba(23, 37, 42, 0.08);
+  --ui-shadow-glass: 0 10px 30px rgba(23, 37, 42, 0.1);
+  --ui-shadow-pill: 0 8px 28px rgba(23, 37, 42, 0.16);
+  --ui-shadow-panel: 0 -10px 15px rgba(23, 37, 42, 0.12);
+  --ui-shadow-lift: 0 14px 30px rgba(23, 37, 42, 0.12);
+}
+
+/* ---- Dark ---- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --ui-logo-light-display: none;
+    --ui-logo-dark-display: block;
+    --ui-bg: #17252a;
+    --ui-surface: #1b3438;
+    --ui-fill: #24403f;
+    --ui-page: #0f1a1d;
+    --ui-text: #feffff;
+    --ui-text-2: #a9c4c3;
+    --ui-text-3: #7e9a99;
+    --ui-text-muted: #c9dcdb;
+    --ui-sep: #2e4b4d;
+    --ui-primary: #3aafa9;
+    --ui-on-primary: #feffff;
+    --ui-link: #5cc4be;
+    --ui-link-hover: #7fd3ce;
+    --ui-focus: #3aafa9;
+    --ui-success: #5cc4be;
+    --ui-error: #e06a55;
+    --ui-error-tint: #3a2622;
+    --ui-warning-tint: #3a3022;
+    --ui-info-tint: #24403f;
+    --ui-dark: #feffff; /* Apple button flips to white at night */
+    --ui-on-dark: #17252a;
+    --ui-scrim: rgba(0, 0, 0, 0.55);
+    --ui-checkbox-border: #3a5554;
+    --ui-glass-bg: rgba(36, 64, 63, 0.72);
+    --ui-glass-border: rgba(254, 255, 255, 0.12);
+    --ui-glass-blur: blur(20px) saturate(1.6);
+    --ui-footer-bg: #0f1a1d;
+    --ui-footer-text: rgba(254, 255, 255, 0.7);
+    --ui-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 14px 36px rgba(0, 0, 0, 0.28);
+    --ui-shadow-glass: 0 10px 30px rgba(0, 0, 0, 0.28);
+    --ui-shadow-pill: 0 8px 28px rgba(0, 0, 0, 0.4);
+    --ui-shadow-panel: 0 -10px 15px rgba(0, 0, 0, 0.3);
+    --ui-shadow-lift: 0 14px 30px rgba(0, 0, 0, 0.35);
+  }
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --ui-logo-light-display: none;
+  --ui-logo-dark-display: block;
+  --ui-bg: #17252a;
+  --ui-surface: #1b3438;
+  --ui-fill: #24403f;
+  --ui-page: #0f1a1d;
+  --ui-text: #feffff;
+  --ui-text-2: #a9c4c3;
+  --ui-text-3: #7e9a99;
+  --ui-text-muted: #c9dcdb;
+  --ui-sep: #2e4b4d;
+  --ui-primary: #3aafa9;
+  --ui-on-primary: #feffff;
+  --ui-link: #5cc4be;
+  --ui-link-hover: #7fd3ce;
+  --ui-focus: #3aafa9;
+  --ui-success: #5cc4be;
+  --ui-error: #e06a55;
+  --ui-error-tint: #3a2622;
+  --ui-warning-tint: #3a3022;
+  --ui-info-tint: #24403f;
+  --ui-dark: #feffff;
+  --ui-on-dark: #17252a;
+  --ui-scrim: rgba(0, 0, 0, 0.55);
+  --ui-checkbox-border: #3a5554;
+  --ui-glass-bg: rgba(36, 64, 63, 0.72);
+  --ui-glass-border: rgba(254, 255, 255, 0.12);
+  --ui-glass-blur: blur(20px) saturate(1.6);
+  --ui-footer-bg: #0f1a1d;
+  --ui-footer-text: rgba(254, 255, 255, 0.7);
+  --ui-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 14px 36px rgba(0, 0, 0, 0.28);
+  --ui-shadow-glass: 0 10px 30px rgba(0, 0, 0, 0.28);
+  --ui-shadow-pill: 0 8px 28px rgba(0, 0, 0, 0.4);
+  --ui-shadow-panel: 0 -10px 15px rgba(0, 0, 0, 0.3);
+  --ui-shadow-lift: 0 14px 30px rgba(0, 0, 0, 0.35);
+}
