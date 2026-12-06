@@ -1788,14 +1788,14 @@
   color: #ababab;
 }
 
-.profile-sidebar-licence-link {
+.profile-sidebar .profile-sidebar-licence-link {
   align-self: flex-start;
   font-family: 'Nunito', sans-serif;
   font-size: 0.85rem;
   font-weight: 800;
-  color: var(--ui-link);
+  color: var(--ui-deep-teal);
   text-decoration: none;
 }
-.profile-sidebar-licence-link:hover {
+.profile-sidebar .profile-sidebar-licence-link:hover {
   text-decoration: underline;
 }
