@@ -14,6 +14,7 @@ import {
   type BookingPmCheck,
 } from './payment-method-rules';
 import { cardDeclineMessage } from './card-decline';
+import { PaymentAuthenticationRequiredException } from './authentication-required';
 import { qaToolsAllowed } from '../auth/qa-account';
 
 /** How long after Stripe creates a card we still treat it as newly added. */
@@ -427,6 +428,12 @@ export class PaymentsService {
     fullAmountCents: number;
     description: string;
     metadata?: Record<string, string>;
+    /**
+     * The client can run a bank verification step (3D Secure) and retry. When true and the
+     * card needs it, throws PaymentAuthenticationRequiredException instead of failing.
+     * Older clients don't send this and keep today's behaviour exactly.
+     */
+    supportsAuthentication?: boolean;
   }): Promise<BookingPaymentResult> {
     if (!this.stripe) {
       throw new BadRequestException('Stripe is not configured');
@@ -455,7 +462,11 @@ export class PaymentsService {
         payment_method: opts.paymentMethodId,
         capture_method: 'manual',
         confirm: true,
-        off_session: true,
+        // The guest is on the page when the client can handle verification, so the bank
+        // may challenge them; otherwise the hold is placed off-session as before.
+        ...(opts.supportsAuthentication
+          ? { use_stripe_sdk: true }
+          : { off_session: true }),
         description: opts.description,
         metadata: {
           guestId: opts.guestUserId,
@@ -469,6 +480,14 @@ export class PaymentsService {
       this.rethrowCard(err);
     }
 
+    if (
+      opts.supportsAuthentication &&
+      pi.status === 'requires_action' &&
+      pi.client_secret
+    ) {
+      throw new PaymentAuthenticationRequiredException(pi.client_secret, pi.id);
+    }
+
     if (pi.status !== 'requires_capture' && pi.status !== 'succeeded') {
       this.log.error(`Preauth unexpected status=${pi.status} pi=${pi.id}`);
       throw new BadRequestException('Could not authorize payment method');
@@ -478,6 +497,38 @@ export class PaymentsService {
       paymentIntentId: pi.id,
       chargeId: this.chargeIdFromPi(pi),
       amountCents: holdCents,
+      funding,
+    };
+  }
+
+  /**
+   * The retry after a bank verification: the guest authenticated the hold we created, so it is
+   * now `requires_capture`. Check it is theirs, is a booking hold, and matches this booking.
+   */
+  async verifyAuthorizedPreauth(
+    paymentIntentId: string,
+    guestUserId: string,
+    fullAmountCents: number,
+  ): Promise<BookingPaymentResult> {
+    const pi = await this.retrievePaymentIntent(paymentIntentId);
+    if (pi.metadata?.purpose !== 'booking_preauth' || pi.metadata?.guestId !== guestUserId) {
+      throw new BadRequestException('Invalid payment');
+    }
+    if (pi.status !== 'requires_capture') {
+      throw new BadRequestException('Payment not completed');
+    }
+    if (Number(pi.metadata?.fullAmountCents) !== fullAmountCents) {
+      throw new BadRequestException('Payment amount mismatch');
+    }
+    const funding = pi.metadata?.funding || null;
+    const expectedHold = funding === 'credit' ? 100 : fullAmountCents;
+    if (pi.amount !== expectedHold) {
+      throw new BadRequestException('Payment amount mismatch');
+    }
+    return {
+      paymentIntentId: pi.id,
+      chargeId: this.chargeIdFromPi(pi),
+      amountCents: pi.amount,
       funding,
     };
   }

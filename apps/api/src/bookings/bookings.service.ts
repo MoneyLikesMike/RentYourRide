@@ -585,8 +585,44 @@ export class BookingsService {
           ? body.stripePaymentIntentId.trim()
           : '';
 
+      let authorizedPreauth: Awaited<
+        ReturnType<PaymentsService['verifyAuthorizedPreauth']>
+      > | null = null;
+      if (!holdForLicence && providedPiId && this.payments.isConfigured()) {
+        // After a bank verification the retry carries the hold the guest just authorised.
+        const known = await this.payments.retrievePaymentIntent(providedPiId);
+        if (known.metadata?.purpose === 'booking_preauth') {
+          authorizedPreauth = await this.payments.verifyAuthorizedPreauth(
+            providedPiId,
+            guestId,
+            fullAmountCents,
+          );
+        }
+      }
+
       if (holdForLicence) {
         lifecycle = { awaitingVerificationSince: Date.now() };
+      } else if (authorizedPreauth) {
+        stripePaymentIntentId = authorizedPreauth.paymentIntentId;
+        lifecycle = {
+          stripeChargeId: authorizedPreauth.chargeId,
+          paymentFunding: authorizedPreauth.funding,
+          preauthAmountCents: authorizedPreauth.amountCents,
+        };
+        if (instantBooking) {
+          const captured = await this.payments.captureOrChargeBooking({
+            paymentIntentId: authorizedPreauth.paymentIntentId,
+            fullAmountCents,
+            description: rentalDescription,
+            paymentMethodId,
+          });
+          stripePaymentIntentId = captured.paymentIntentId;
+          lifecycle = {
+            ...lifecycle,
+            stripeChargeId: captured.chargeId,
+            paymentCapturedAt: Date.now(),
+          };
+        }
       } else if (providedPiId) {
         const existingByPi = await manager.findOne(BookingEntity, {
           where: { stripePaymentIntentId: providedPiId },
@@ -631,6 +667,7 @@ export class BookingsService {
           fullAmountCents,
           description: rentalDescription,
           metadata: { listingId: listing.id },
+          supportsAuthentication: body.supportsAuthentication === true,
         });
         stripePaymentIntentId = preauth.paymentIntentId;
         lifecycle = {
