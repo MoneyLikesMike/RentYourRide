@@ -1787,3 +1787,15 @@
   font-weight: 600;
   color: #ababab;
 }
+
+.profile-sidebar-licence-link {
+  align-self: flex-start;
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--ui-link);
+  text-decoration: none;
+}
+.profile-sidebar-licence-link:hover {
+  text-decoration: underline;
+}

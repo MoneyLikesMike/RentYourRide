@@ -558,7 +558,13 @@ export default function FindYourCarPage() {
   const [openFilterSelect, setOpenFilterSelect] = useState<string | null>(null);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
   const [favBusyId, setFavBusyId] = useState<string | null>(null);
-  const [sortBy, setSortBy] = useState<'default' | 'price-asc' | 'price-desc' | 'trips' | 'rating'>('default');
+  type SortBy = 'default' | 'price-asc' | 'price-desc' | 'trips' | 'trips-asc' | 'rating';
+  const [sortBy, setSortBy] = useState<SortBy>(() => {
+    const fromUrl = new URLSearchParams(location.search).get('sort');
+    return fromUrl === 'price-asc' || fromUrl === 'price-desc' || fromUrl === 'trips' || fromUrl === 'trips-asc' || fromUrl === 'rating'
+      ? fromUrl
+      : 'default';
+  });
   const [sortOpen, setSortOpen] = useState(false);
   const [hoveredListingId, setHoveredListingId] = useState<string | null>(null);
 
@@ -710,6 +716,8 @@ export default function FindYourCarPage() {
       sorted.sort((a, b) => b.pricePerDay - a.pricePerDay);
     } else if (sortBy === 'trips') {
       sorted.sort((a, b) => (b.hostTrips ?? 0) - (a.hostTrips ?? 0));
+    } else if (sortBy === 'trips-asc') {
+      sorted.sort((a, b) => (a.hostTrips ?? 0) - (b.hostTrips ?? 0));
     } else if (sortBy === 'rating') {
       sorted.sort((a, b) => (b.hostRating ?? 0) - (a.hostRating ?? 0));
     }
@@ -977,6 +985,7 @@ export default function FindYourCarPage() {
                       ['price-asc', 'Price: low to high'],
                       ['price-desc', 'Price: high to low'],
                       ['trips', 'Most trips'],
+                      ['trips-asc', 'New hosts first'],
                       ['rating', 'Highest rated'],
                     ] as const
                   ).map(([value, label]) => (

@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import type { MeUser } from '../api/users';
 import UserAvatar from './UserAvatar';
 
@@ -160,6 +160,15 @@ export default function ProfileSidebar({
               <span className="profile-sidebar-progress-copy">
                 Verify your email, phone, and licence to book or list a ride.
               </span>
+              {!me?.licenseVerified ? (
+                <Link
+                  className="profile-sidebar-licence-link"
+                  to="/verify-licence"
+                  state={{ from: '/profile/contact-information' }}
+                >
+                  Add your driver’s licence
+                </Link>
+              ) : null}
             </div>
           ) : null}
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { rideName } from '../utils/rideName';
 import { listingPhotoUrl } from '../api/listings';
 import type { ParsedPlace } from '../api/maps';
 import { withAuthBackground } from '../auth/authModal';
@@ -260,7 +261,7 @@ export default function HomePage() {
     () =>
       [...strips.nearYou, ...strips.bestValue, ...strips.newHosts]
         .map((i) => ({
-          title: i.listing.title || 'Ride',
+          title: rideName(i.listing),
           price: Number(i.listing.pricePerDay) || 0,
           photo: listingPhotoUrl(i.listing),
         }))
@@ -370,9 +371,10 @@ export default function HomePage() {
       <GuestShowcase rides={rides} onSeeHow={() => setHowVideo('renting')} />
       <HostShowcase photos={photos} onList={listRide} />
       <Coverage />
+      {/* TODO(Michael): swap these two real listing photos for the marketing photos. */}
       <SplitCards
         rentPhoto={photos[0] ?? null}
-        listPhoto={photos[3] ?? photos[1] ?? null}
+        listPhoto={photos[1] ?? null}
         onList={listRide}
       />
       <Reviews />

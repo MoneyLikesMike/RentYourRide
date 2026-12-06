@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/http';
 import {
   getDeletionEligibility,
@@ -131,6 +132,7 @@ function AccountSettingsForm({
 
   const [showPhoneVerify, setShowPhoneVerify] = useState(false);
   const [showLicenseVerify, setShowLicenseVerify] = useState(false);
+  const navigate = useNavigate();
 
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -612,7 +614,11 @@ function AccountSettingsForm({
                 <button
                   type="button"
                   className="account-action"
-                  onClick={() => setShowLicenseVerify(true)}
+                  onClick={() =>
+                    navigate('/verify-licence', {
+                      state: { from: '/profile/contact-information' },
+                    })
+                  }
                 >
                   {(me.licenseVerificationStatus || '').trim() ===
                   'pending_review'

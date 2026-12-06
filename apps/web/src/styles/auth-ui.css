@@ -460,3 +460,40 @@ p.ui-auth__fine--left {
     top: 78px;
   }
 }
+
+/* ---- Terms dialog: who is signing in ---- */
+.ui-auth__acct {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.ui-auth__acct-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--ui-fill);
+  color: var(--ui-text);
+}
+.ui-auth__acct-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ui-auth__acct-text b {
+  font: 800 15px/20px var(--ui-font);
+}
+.ui-auth__acct-text span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 13px/18px var(--ui-font);
+  color: var(--ui-text-2);
+}
+.ui-auth__acct ~ .ui-dialog__title {
+  margin: 0 0 8px;
+}

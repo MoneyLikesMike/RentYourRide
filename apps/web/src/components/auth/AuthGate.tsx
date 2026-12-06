@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { SESSION_CLEARED_EVENT } from '../../api/storage';
-import { Button, Dialog, Note } from '../ui';
+import { AppleLogoIcon, Button, Checkbox, Dialog, GoogleLogoIcon, Note } from '../ui';
+import { LAST_METHOD_KEY } from './useSocialSignIn';
 import TermsLabel from './TermsLabel';
 
 /** Pages that must stay reachable while sign-up is unfinished. */
@@ -34,6 +35,7 @@ export default function AuthGate() {
   const navigate = useNavigate();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [agreed, setAgreed] = useState(false);
 
   useEffect(() => {
     const onCleared = () => {
@@ -67,20 +69,47 @@ export default function AuthGate() {
     return <Navigate to="/verify-phone" replace />;
   }
 
+  let method: string | null = null;
+  try {
+    method = sessionStorage.getItem(LAST_METHOD_KEY);
+  } catch {
+    /* private mode */
+  }
+  const provider = method === 'apple' ? 'Apple' : method === 'google' ? 'Google' : null;
+
   return (
-    <Dialog open={needsTerms} onClose={() => undefined} dismissible={false} title="One last thing">
+    <Dialog
+      open={needsTerms}
+      onClose={() => undefined}
+      dismissible={false}
+      showTitle={false}
+      title="One last thing"
+    >
+      <div className="ui-auth__acct">
+        <span className="ui-auth__acct-icon" aria-hidden="true">
+          {provider === 'Google' ? <GoogleLogoIcon /> : <AppleLogoIcon />}
+        </span>
+        <div className="ui-auth__acct-text">
+          <b>{provider ? `Signed in with ${provider}` : 'Signed in'}</b>
+          <span>{user.email}</span>
+        </div>
+      </div>
+      <p className="ui-dialog__title" aria-hidden="true">
+        One last thing
+      </p>
       <p className="ui-auth__sub ui-auth__sub--dialog">
         Please agree to our terms to finish creating your account.
       </p>
       <div className="ui-auth__form">
-        <p className="ui-auth__alt ui-auth__alt--left">
-          <TermsLabel lead="By continuing, you agree to the" />
-        </p>
+        <Checkbox checked={agreed} onChange={setAgreed}>
+          <TermsLabel />
+        </Checkbox>
         {error ? <Note tone="error">{error}</Note> : null}
         <div className="ui-auth__stack">
           <Button
             full
             loading={saving}
+            disabled={!agreed}
             onClick={async () => {
               setSaving(true);
               setError(null);

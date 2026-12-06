@@ -93,6 +93,16 @@ export default function LoginPage() {
       subtitle={loginReturn.prompt ?? 'Log in to pick up where you left off.'}
     >
       <PageMeta title="Log in | Rent Your Ride" noindex />
+      <SocialButtons
+        onApple={social.apple}
+        onGoogle={social.google}
+        appleBusy={social.appleBusy}
+        googleBusy={social.googleBusy}
+        disabled={busy}
+      />
+
+      <div className="ui-auth__or">or</div>
+
       <form className="ui-auth__form" onSubmit={onSubmit} noValidate>
         <TextField
           label="Email"
@@ -124,16 +134,6 @@ export default function LoginPage() {
           Log in
         </Button>
       </form>
-
-      <div className="ui-auth__or">or</div>
-
-      <SocialButtons
-        onApple={social.apple}
-        onGoogle={social.google}
-        appleBusy={social.appleBusy}
-        googleBusy={social.googleBusy}
-        disabled={busy}
-      />
 
       <p className="ui-auth__alt">
         New here?{' '}

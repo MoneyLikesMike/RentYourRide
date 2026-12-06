@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { addFavorite, listFavorites, removeFavorite } from '../../api/favorites';
 import { listingPhotoUrl, type ListingSummary } from '../../api/listings';
 import { withAuthBackground } from '../../auth/authModal';
 import { useAuth } from '../../auth/AuthContext';
 import ListingCard from '../ui/ListingCard';
+import { rideName } from '../../utils/rideName';
 import type { HomeStrips, StripItem } from './useHomeListings';
 
 function formatDistanceKm(km: number | null | undefined): string | null {
@@ -36,12 +37,18 @@ type StripProps = {
   items: StripItem[];
   /** Second line: distance (near you) or the long-trip discount (best value). */
   subFor: (item: StripItem) => string | undefined;
+  /** Search sort that matches this strip, for the "See all rides" links. */
+  sort?: string;
   favourites: Set<string>;
   onToggle: (listing: ListingSummary) => void;
 };
 
-function Strip({ title, note, items, subFor, favourites, onToggle }: StripProps) {
+const SLOTS = 4;
+
+function Strip({ title, note, items, subFor, sort, favourites, onToggle }: StripProps) {
   if (!items.length) return null;
+  const seeAll = sort ? `/find-your-car?sort=${sort}` : '/find-your-car';
+  const empty = SLOTS - items.length;
   return (
     <section className="hm-strip" aria-label={title}>
       <div className="hm-strip__head">
@@ -49,7 +56,7 @@ function Strip({ title, note, items, subFor, favourites, onToggle }: StripProps)
           {title}
           {note ? <span className="hm-strip__note">{note}</span> : null}
         </h2>
-        <Link to="/find-your-car" className="hm-link">
+        <Link to={seeAll} className="hm-link">
           See all
         </Link>
       </div>
@@ -61,7 +68,7 @@ function Strip({ title, note, items, subFor, favourites, onToggle }: StripProps)
               key={id}
               href={`/find-your-car/${id}`}
               imageUrl={listingPhotoUrl(item.listing)}
-              title={item.listing.title || 'Ride'}
+              title={rideName(item.listing)}
               sub={subFor(item)}
               price={`$${Number(item.listing.pricePerDay) || 0}`}
               priceSuffix="/day"
@@ -72,6 +79,16 @@ function Strip({ title, note, items, subFor, favourites, onToggle }: StripProps)
             />
           );
         })}
+        {empty > 0 ? (
+          <Link
+            to={seeAll}
+            className="hm-strip__more"
+            style={{ '--hm-more-span': empty } as CSSProperties}
+          >
+            <span className="hm-strip__more-title">See all rides</span>
+            <span className="hm-strip__more-sub">Browse every ride on the map</span>
+          </Link>
+        ) : null}
       </div>
     </section>
   );
@@ -143,6 +160,7 @@ export default function DiscoveryStrips({ strips }: { strips: HomeStrips }) {
         title="Best value this week"
         note="Longer trips cost less"
         items={strips.bestValue}
+        sort="price-asc"
         subFor={(i) => joinSub([typeLabel(i.listing), discountLabel(i.listing)])}
         favourites={favourites}
         onToggle={toggle}
@@ -151,6 +169,7 @@ export default function DiscoveryStrips({ strips }: { strips: HomeStrips }) {
         title="New hosts"
         note="First-booking deals"
         items={strips.newHosts}
+        sort="trips-asc"
         subFor={(i) => joinSub([typeLabel(i.listing)])}
         favourites={favourites}
         onToggle={toggle}

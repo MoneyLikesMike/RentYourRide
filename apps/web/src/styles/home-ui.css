@@ -2327,3 +2327,47 @@
     transition: none;
   }
 }
+
+/* "See all rides" tile that fills the empty slots of a short strip */
+.hm-strip__more {
+  grid-column: span var(--hm-more-span, 1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 300px;
+  padding: 24px;
+  border-radius: var(--ui-radius-panel);
+  background: var(--hm-tint);
+  color: var(--ui-text);
+  text-align: center;
+  text-decoration: none;
+  transition: transform 0.3s var(--ui-ease);
+}
+.hm-strip__more:hover {
+  transform: translateY(-3px);
+}
+.hm-strip__more:focus-visible {
+  outline: 3px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+.hm-strip__more-title {
+  font: 800 18px/24px var(--ui-font);
+  color: var(--hm-eyebrow);
+}
+.hm-strip__more-sub {
+  font: 600 14px/20px var(--ui-font);
+  color: var(--ui-text-2);
+}
+@media (max-width: 1023px) {
+  .hm-strip__more {
+    grid-column: span 1;
+  }
+}
+@media (max-width: 767px) {
+  .hm-strip__more {
+    flex: 0 0 252px;
+    min-height: 0;
+  }
+}

@@ -43,7 +43,8 @@ export function buildStrips(
   origin: { latitude: number; longitude: number } | null,
   limit = 4,
 ): HomeStrips {
-  const pool = listings.filter((l) => l && l.id);
+  // A card without a photo looks broken, so rides without one stay out of the strips.
+  const pool = listings.filter((l) => l && l.id && listingPhotoUrl(l));
   const used = new Set<string>();
 
   const claim = (
@@ -141,7 +142,11 @@ export function useHomeListings(): HomeListings {
 
       if (cancelled) return;
       const photos: string[] = [];
-      for (const l of listings) {
+      // Listings with the most photos are the best-presented: they lead the pool.
+      const byPhotos = [...listings].sort(
+        (a, b) => (b.photos?.length ?? 0) - (a.photos?.length ?? 0),
+      );
+      for (const l of byPhotos) {
         const url = listingPhotoUrl(l);
         if (url && !photos.includes(url)) photos.push(url);
         if (photos.length >= 12) break;
