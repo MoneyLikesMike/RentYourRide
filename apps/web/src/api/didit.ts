@@ -28,6 +28,8 @@ export async function abandonDiditLicenseSession(): Promise<{
 }
 
 export const DIDIT_RETURN_PATH_KEY = 'ryr.diditReturnPath';
+/** Router state (e.g. the saved checkout) to hand back when Didit returns. */
+export const DIDIT_RETURN_STATE_KEY = 'ryr.diditReturnState';
 
 export function diditWebCallbackUrl(): string {
   return `${window.location.origin}/didit/callback`;

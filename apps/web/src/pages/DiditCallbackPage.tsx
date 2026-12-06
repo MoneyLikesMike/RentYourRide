@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { DIDIT_RETURN_PATH_KEY, abandonDiditLicenseSession } from '../api/didit';
+import {
+  DIDIT_RETURN_PATH_KEY,
+  DIDIT_RETURN_STATE_KEY,
+  abandonDiditLicenseSession,
+} from '../api/didit';
 import { getMe, type MeUser } from '../api/users';
 import { useAuth } from '../auth/AuthContext';
 import PageMeta from '../components/PageMeta';
@@ -85,8 +89,16 @@ export default function DiditCallbackPage() {
   const label = labelForMe(me, queryStatus);
 
   const onContinue = () => {
+    let returnState: unknown;
+    try {
+      const raw = sessionStorage.getItem(DIDIT_RETURN_STATE_KEY);
+      if (raw) returnState = JSON.parse(raw);
+    } catch {
+      returnState = undefined;
+    }
     sessionStorage.removeItem(DIDIT_RETURN_PATH_KEY);
-    navigate(returnPath, { replace: true });
+    sessionStorage.removeItem(DIDIT_RETURN_STATE_KEY);
+    navigate(returnPath, { replace: true, state: returnState });
   };
 
   if (!user) {

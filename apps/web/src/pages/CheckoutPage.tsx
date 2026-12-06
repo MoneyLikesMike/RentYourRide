@@ -198,6 +198,7 @@ export default function CheckoutPage() {
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [needsVerification, setNeedsVerification] = useState(false);
   const [confirmedBookingId, setConfirmedBookingId] = useState<string | null>(
     null,
   );
@@ -520,6 +521,7 @@ export default function CheckoutPage() {
       const code =
         payload && typeof payload.code === 'string' ? payload.code : null;
       if (code === 'VERIFICATION_INCOMPLETE') {
+        setNeedsVerification(true);
         setSubmitError(
           'Complete email, phone, and license verification in your account before booking.',
         );
@@ -974,7 +976,23 @@ export default function CheckoutPage() {
               <div className="checkout-border" />
 
               {submitError ? (
-                <p className="checkout-error">{submitError}</p>
+                <p className="checkout-error">
+                  {submitError}
+                  {needsVerification ? (
+                    <>
+                      {' '}
+                      <Link
+                        to="/verify-licence"
+                        state={{
+                          from: `${location.pathname}${location.search}`,
+                          fromState: location.state ?? undefined,
+                        }}
+                      >
+                        Finish your checks
+                      </Link>
+                    </>
+                  ) : null}
+                </p>
               ) : null}
 
               <div className="checkout-booking-row">

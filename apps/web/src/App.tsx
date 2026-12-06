@@ -18,6 +18,7 @@ import SiteFooter from './components/SiteFooter';
 import AccountSettingsPage from './pages/AccountSettingsPage';
 import CheckoutPage from './pages/CheckoutPage';
 import DiditCallbackPage from './pages/DiditCallbackPage';
+import VerifyLicencePage from './pages/VerifyLicencePage';
 import EditProfilePage from './pages/EditProfilePage';
 import FindYourCarPage from './pages/FindYourCarPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
@@ -201,6 +202,7 @@ function AppRoutes() {
         />
         <Route path="/didit/callback" element={<DiditCallbackPage />} />
         <Route path="/verify-phone" element={<VerifyPhonePage />} />
+        <Route path="/verify-licence" element={<VerifyLicencePage />} />
         <Route path="/confirm-email" element={<ConfirmEmailPage />} />
         <Route path="/session-expired" element={<SessionExpiredPage />} />
         {/* The old site linked here; the page lives under /profile. */}

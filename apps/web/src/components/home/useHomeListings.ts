@@ -1,41 +1,48 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
   listingPhotoUrl,
   searchListings,
   type ListingSummary,
-} from '../api/listings';
+} from '../../api/listings';
 import {
   DEFAULT_MARKET,
   haversineKm,
   MAX_RESULT_DISTANCE_KM,
   resolveLocalOrigin,
   SEARCH_RADIUS_KM,
-} from '../utils/searchLocation';
+} from '../../utils/searchLocation';
 
-type StripItem = {
+export type StripItem = {
   listing: ListingSummary;
   distanceKm?: number | null;
   badge?: 'new';
 };
 
-function formatDistanceKm(km: number | null | undefined): string | null {
-  if (km == null || !Number.isFinite(km)) return null;
-  if (km < 1) return `${Math.max(0.1, Math.round(km * 10) / 10)} km`;
-  if (km < 10) return `${Math.round(km * 10) / 10} km`;
-  return `${Math.round(km)} km`;
-}
+export type HomeStrips = {
+  nearYou: StripItem[];
+  bestValue: StripItem[];
+  newHosts: StripItem[];
+};
+
+export type HomeListings = {
+  strips: HomeStrips;
+  /** Real listing photos, used by the phone and browser scenes and the photo cards. */
+  photos: string[];
+  loaded: boolean;
+};
+
+const EMPTY: HomeStrips = { nearYou: [], bestValue: [], newHosts: [] };
 
 function tripCount(listing: ListingSummary): number {
   const n = Number(listing.hostTrips ?? 0);
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
 
-function buildStrips(
+export function buildStrips(
   listings: ListingSummary[],
   origin: { latitude: number; longitude: number } | null,
-  limit = 3,
-): { nearYou: StripItem[]; bestValue: StripItem[]; newHosts: StripItem[] } {
+  limit = 4,
+): HomeStrips {
   const pool = listings.filter((l) => l && l.id);
   const used = new Set<string>();
 
@@ -98,67 +105,15 @@ function buildStrips(
   return { nearYou, bestValue, newHosts };
 }
 
-function StripCard({ item }: { item: StripItem }) {
-  const photo = listingPhotoUrl(item.listing);
-  const price = Number(item.listing.pricePerDay) || 0;
-  const dist = formatDistanceKm(item.distanceKm);
-
-  return (
-    <Link
-      to={`/find-your-car/${item.listing.id}`}
-      className="home-strip-card"
-    >
-      <div className="home-strip-photo">
-        {photo ? (
-          <img src={photo} alt="" loading="lazy" />
-        ) : (
-          <span className="home-strip-photo-empty">No photo</span>
-        )}
-        {item.badge === 'new' ? (
-          <span className="home-strip-badge home-strip-badge--new">New</span>
-        ) : null}
-      </div>
-      <p className="home-strip-title">{item.listing.title || 'Vehicle'}</p>
-      <p className="home-strip-price">
-        <span>${price}</span>/day
-      </p>
-      {dist ? <p className="home-strip-meta">{dist}</p> : null}
-    </Link>
-  );
-}
-
-function StripSection({
-  title,
-  subtitle,
-  items,
-}: {
-  title: string;
-  subtitle?: string;
-  items: StripItem[];
-}) {
-  if (!items.length) return null;
-  return (
-    <section className="home-strip-section">
-      <h2 className="home-strip-heading">{title}</h2>
-      {subtitle ? <p className="home-strip-subheading">{subtitle}</p> : null}
-      <div className="home-strip-row">
-        {items.map((item) => (
-          <StripCard key={item.listing.id} item={item} />
-        ))}
-      </div>
-    </section>
-  );
-}
-
 /**
- * Home discovery carousels. Always local-first: GPS when allowed, otherwise
- * Winnipeg — never an unbounded nationwide browse.
+ * Home discovery data. Always local-first: GPS when allowed, otherwise
+ * Winnipeg, never an unbounded nationwide browse.
  */
-export default function HomeDiscoveryStrips() {
-  const [strips, setStrips] = useState({
-    nearYou: [] as StripItem[],
-    bestValue: [] as StripItem[],
-    newHosts: [] as StripItem[],
+export function useHomeListings(): HomeListings {
+  const [state, setState] = useState<HomeListings>({
+    strips: EMPTY,
+    photos: [],
+    loaded: false,
   });
 
   useEffect(() => {
@@ -184,9 +139,18 @@ export default function HomeDiscoveryStrips() {
         listings = [];
       }
 
-      if (!cancelled) {
-        setStrips(buildStrips(listings, origin, 3));
+      if (cancelled) return;
+      const photos: string[] = [];
+      for (const l of listings) {
+        const url = listingPhotoUrl(l);
+        if (url && !photos.includes(url)) photos.push(url);
+        if (photos.length >= 12) break;
       }
+      setState({
+        strips: buildStrips(listings, origin, 4),
+        photos,
+        loaded: true,
+      });
     })();
 
     return () => {
@@ -194,21 +158,5 @@ export default function HomeDiscoveryStrips() {
     };
   }, []);
 
-  const empty =
-    !strips.nearYou.length &&
-    !strips.bestValue.length &&
-    !strips.newHosts.length;
-  if (empty) return null;
-
-  return (
-    <div className="home-discovery">
-      <StripSection title="Near you" items={strips.nearYou} />
-      <StripSection title="Best value this week" items={strips.bestValue} />
-      <StripSection
-        title="New hosts"
-        subtitle="First-booking deals"
-        items={strips.newHosts}
-      />
-    </div>
-  );
+  return state;
 }
