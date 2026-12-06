@@ -17,6 +17,10 @@ export interface AuthUser {
   licenseVerified?: boolean;
   aboutBio?: string | null;
   avatarUrl?: string | null;
+  /** Null until the person agrees to the Terms of Service and Privacy Policy. */
+  termsAcceptedAt?: string | null;
+  /** Null until phone verification finishes (sign-up isn't complete before that). */
+  onboardingCompletedAt?: string | null;
 }
 
 export interface LoginPayload {

@@ -69,7 +69,7 @@ export default function CodeInput({
           className="ui-code__box"
           inputMode="numeric"
           autoComplete={i === 0 ? 'one-time-code' : 'off'}
-          maxLength={1}
+          maxLength={i === 0 ? length : 1}
           disabled={disabled}
           autoFocus={autoFocus && i === 0}
           aria-label={`Digit ${i + 1} of ${length}`}
@@ -78,6 +78,12 @@ export default function CodeInput({
           onChange={(e) => {
             const d = e.target.value.replace(/\D/g, '');
             if (!d) return;
+            // SMS autofill drops the whole code into the first box.
+            if (d.length > 1) {
+              set(d);
+              refs.current[Math.min(d.length, length) - 1]?.focus();
+              return;
+            }
             const next = chars.slice(0, i).join('') + d[d.length - 1] + chars.slice(i + 1).join('');
             set(next);
             if (i < length - 1) refs.current[i + 1]?.focus();

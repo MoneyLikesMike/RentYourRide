@@ -39,6 +39,7 @@ import {
   TripsIcon,
   AppleLogoIcon,
   GoogleLogoIcon,
+  useRegisterOwnChrome,
 } from '../components/ui';
 import { ART_HTML, type ArtName } from '../components/illustrations/art.generated';
 
@@ -434,6 +435,7 @@ function Showcase({ theme }: { theme: Theme }) {
 }
 
 export default function DevUiPage() {
+  useRegisterOwnChrome();
   useEffect(() => {
     document.documentElement.classList.add('devui-active');
     return () => document.documentElement.classList.remove('devui-active');

@@ -21,6 +21,8 @@ export async function register(input: {
   password: string;
   firstName: string;
   lastName: string;
+  /** The API rejects sign-ups without this. */
+  acceptedTerms: true;
 }): Promise<LoginPayload> {
   const data = await apiFetch<LoginPayload>('v1/auth/register', {
     method: 'POST',
@@ -117,4 +119,12 @@ export async function refreshSession(
 
 export function logout(): void {
   clearSession();
+}
+
+/** Record Terms of Service + Privacy Policy acceptance for the signed-in person (Apple/Google first sign-in). */
+export async function acceptTerms(): Promise<{ ok: boolean }> {
+  return apiFetch<{ ok: boolean }>('v1/auth/accept-terms', {
+    method: 'POST',
+    json: {},
+  });
 }

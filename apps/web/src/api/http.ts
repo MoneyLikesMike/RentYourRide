@@ -70,6 +70,11 @@ async function postRefresh(): Promise<string | null> {
   });
 
   if (!res.ok) {
+    try {
+      sessionStorage.setItem('ryr_session_expired', '1');
+    } catch {
+      /* private mode */
+    }
     clearSession();
     return null;
   }

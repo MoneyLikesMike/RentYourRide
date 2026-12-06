@@ -1,85 +1,106 @@
-import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { forgotPassword } from '../api/auth';
 import { ApiError } from '../api/http';
 import { validateEmail } from '../auth/validation';
+import AuthSurface from '../components/auth/AuthSurface';
+import StatePage from '../components/auth/StatePage';
 import PageMeta from '../components/PageMeta';
+import { Button, Note, TextField, useToast } from '../components/ui';
+
+const RESEND_SECONDS = 30;
 
 export default function ForgotPasswordPage() {
+  const navigate = useNavigate();
+  const toast = useToast();
   const [email, setEmail] = useState('');
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
+  const [sentTo, setSentTo] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [wait, setWait] = useState(0);
 
-  const onSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  useEffect(() => {
+    if (wait <= 0) return;
+    const id = window.setTimeout(() => setWait((s) => s - 1), 1000);
+    return () => window.clearTimeout(id);
+  }, [wait]);
+
+  const send = async (address: string, resend = false) => {
     setFormError(null);
-    setDone(false);
-
-    const emailErr = validateEmail(email.trim());
-    setFieldError(emailErr ?? null);
-    if (emailErr) return;
-
     setLoading(true);
     try {
-      await forgotPassword(email.trim());
-      setDone(true);
+      await forgotPassword(address);
+      setSentTo(address);
+      setWait(RESEND_SECONDS);
+      if (resend) toast.show('Link sent again.');
     } catch (err) {
       setFormError(
-        err instanceof ApiError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : 'Request failed',
+        err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Request failed',
       );
     } finally {
       setLoading(false);
     }
   };
 
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const address = email.trim();
+    const emailErr = validateEmail(address);
+    setFieldError(emailErr ?? null);
+    if (emailErr) return;
+    await send(address);
+  };
+
+  if (sentTo) {
+    return (
+      <StatePage
+        illustration="authCheckInbox"
+        title="Check your inbox"
+        text={
+          <>
+            We sent a reset link to {sentTo}. If an account exists for it, the email will arrive in a
+            minute.
+          </>
+        }
+        actions={
+          <>
+            <Button onClick={() => navigate('/login')}>Back to log in</Button>
+            <Button
+              variant="secondary"
+              loading={loading}
+              disabled={wait > 0}
+              onClick={() => void send(sentTo, true)}
+            >
+              {wait > 0 ? `Resend in 0:${String(wait).padStart(2, '0')}` : 'Resend link'}
+            </Button>
+          </>
+        }
+      />
+    );
+  }
+
   return (
-    <div className="auth-page">
+    <AuthSurface mode="page" illustration="forgotPassword" centered title="Forgot your password?" subtitle="We’ll email you a reset link.">
       <PageMeta title="Reset your password | Rent Your Ride" noindex />
-      <form className="auth-card" onSubmit={onSubmit} noValidate>
-        <h1 className="auth-caption">Forgot Password</h1>
-        <p className="auth-note">
-          Enter your email and we’ll send reset instructions if an account
-          exists.
-        </p>
-
-        <div className="auth-field">
-          <input
-            className="auth-input"
-            type="email"
-            name="email"
-            autoComplete="email"
-            placeholder="Email Address"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          {fieldError ? <span className="auth-error">{fieldError}</span> : null}
-        </div>
-
-        {formError ? (
-          <p className="auth-error auth-error--banner">{formError}</p>
-        ) : null}
-        {done ? (
-          <p className="auth-success">
-            If that email is registered, check your inbox for a reset link.
-          </p>
-        ) : null}
-
-        <button className="auth-cta" type="submit" disabled={loading}>
-          {loading ? 'Sending…' : 'Send reset link'}
-        </button>
-
-        <p className="auth-footer">
-          <Link className="auth-link-btn" to="/login">
-            Back to log in
-          </Link>
-        </p>
+      <form className="ui-auth__form" onSubmit={onSubmit} noValidate>
+        <TextField
+          label="Email"
+          type="email"
+          name="email"
+          autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          error={fieldError ?? undefined}
+        />
+        {formError ? <Note tone="error">{formError}</Note> : null}
+        <Button type="submit" full loading={loading}>
+          Send link
+        </Button>
       </form>
-    </div>
+      <p className="ui-auth__alt">
+        <Link to="/login">Back to log in</Link>
+      </p>
+    </AuthSurface>
   );
 }

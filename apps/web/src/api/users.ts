@@ -27,6 +27,8 @@ export type MeUser = {
   licenseVerificationStatus?: string | null;
   aboutBio?: string | null;
   avatarUrl?: string | null;
+  termsAcceptedAt?: string | null;
+  onboardingCompletedAt?: string | null;
   referralCode?: string | null;
   creditsBalance?: number;
   notificationSettings?: Partial<NotificationSettings>;

@@ -1,17 +1,8 @@
 import { useEffect } from 'react';
+import { storeReferralCode } from '../auth/referral';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-export const REFERRAL_CODE_STORAGE_KEY = 'ryr_referral_code';
-
-function storeReferralCode(code: string) {
-  const trimmed = code.trim();
-  if (!trimmed) return;
-  try {
-    sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, trimmed);
-  } catch {
-    // private mode
-  }
-}
+export { REFERRAL_CODE_STORAGE_KEY } from '../auth/referral';
 
 export default function ReferralLandingPage() {
   const { code: pathCode } = useParams<{ code?: string }>();

@@ -2,51 +2,40 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { resetPassword } from '../api/auth';
 import { ApiError } from '../api/http';
-import { validatePassword } from '../auth/validation';
+import { PASSWORD_MIN, validatePassword } from '../auth/validation';
+import AuthSurface from '../components/auth/AuthSurface';
+import StatePage from '../components/auth/StatePage';
 import PageMeta from '../components/PageMeta';
+import { Button, Note, TextField } from '../components/ui';
 
 /**
  * Completes password recovery from the email link
- * (`/reset-password?token=…`). Matches the mobile “Set up password” → success flow.
+ * (`/reset-password?token=…`). Missing or expired links land on "Reset link expired".
  */
 export default function ResetPasswordPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const token = useMemo(
-    () =>
-      (
-        params.get('token') ||
-        params.get('passwordRecoveryVerificationToken') ||
-        ''
-      ).trim(),
+    () => (params.get('token') || params.get('passwordRecoveryVerificationToken') || '').trim(),
     [params],
   );
 
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [showNew, setShowNew] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
   const [newError, setNewError] = useState<string | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
+  const [expired, setExpired] = useState(!token);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
-    if (!token) {
-      setFormError(
-        'This reset link is missing a token. Request a new one from Forgot Password.',
-      );
-      return;
-    }
-
     const pwdErr = validatePassword(newPassword);
     setNewError(pwdErr ?? null);
-    const matchErr =
-      confirmPassword !== newPassword ? 'Passwords do not match' : undefined;
+    const matchErr = confirmPassword !== newPassword ? 'Passwords do not match' : undefined;
     setConfirmError(matchErr ?? null);
     if (pwdErr || matchErr) return;
 
@@ -55,13 +44,12 @@ export default function ResetPasswordPage() {
       await resetPassword(token, newPassword);
       setDone(true);
     } catch (err) {
-      setFormError(
-        err instanceof ApiError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : 'This link is invalid or has expired. Request a new reset email.',
-      );
+      // A bad token is a 4xx; anything else (offline, 5xx) can be retried on this screen.
+      if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
+        setExpired(true);
+      } else {
+        setFormError(err instanceof Error ? err.message : 'Could not save your password. Try again.');
+      }
     } finally {
       setLoading(false);
     }
@@ -69,115 +57,64 @@ export default function ResetPasswordPage() {
 
   if (done) {
     return (
-      <div className="auth-page">
-        <PageMeta title="Password changed | Rent Your Ride" noindex />
-        <div className="auth-card auth-card--reset-success">
-          <img
-            className="auth-reset-success-icon"
-            src="/car-lock-icon.png"
-            alt=""
-            width={180}
-            height={180}
-          />
-          <h1 className="auth-reset-success-title">
-            <span className="auth-reset-success-highlight">Password</span>{' '}
-            change successful
-          </h1>
-          <button
-            type="button"
-            className="auth-cta"
-            onClick={() => navigate('/login')}
-          >
-            Ok
-          </button>
-        </div>
-      </div>
+      <StatePage
+        illustration="passwordChanged"
+        title="Password changed"
+        text="Use it next time you log in."
+        actions={<Button onClick={() => navigate('/login', { replace: true })}>Done</Button>}
+      />
+    );
+  }
+
+  if (expired) {
+    return (
+      <StatePage
+        illustration="resetLinkExpired"
+        title="Reset link expired"
+        text="Request a new one and use it soon after."
+        actions={
+          <>
+            <Button onClick={() => navigate('/forgot-password')}>Send a new link</Button>
+            <Button variant="secondary" onClick={() => navigate('/login')}>
+              Back to log in
+            </Button>
+          </>
+        }
+      />
     );
   }
 
   return (
-    <div className="auth-page">
-      <PageMeta title="Set up password | Rent Your Ride" noindex />
-      <form className="auth-card auth-card--setup-password" onSubmit={onSubmit} noValidate>
-        <Link className="auth-close auth-close--left" to="/login" aria-label="Close">
-          <img className="close-x-img" src="/close.png" alt="" />
-        </Link>
-        <h1 className="auth-caption auth-caption--left">Set up password</h1>
-
-        {!token ? (
-          <p className="auth-error auth-error--banner">
-            This reset link is missing a token. Request a new one from{' '}
-            <Link className="auth-link-btn" to="/forgot-password">
-              Forgot Password
-            </Link>
-            .
-          </p>
-        ) : null}
-
-        <div className="auth-field">
-          <label className="auth-field-label" htmlFor="reset-new-password">
-            New password
-          </label>
-          <input
-            id="reset-new-password"
-            className="auth-input"
-            type={showNew ? 'text' : 'password'}
-            name="newPassword"
-            autoComplete="new-password"
-            placeholder="New password"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-          />
-          {newPassword ? (
-            <button
-              type="button"
-              className="auth-secure"
-              onClick={() => setShowNew((v) => !v)}
-            >
-              {showNew ? 'Hide' : 'Show'}
-            </button>
-          ) : null}
-          {newError ? <span className="auth-error">{newError}</span> : null}
-        </div>
-
-        <div className="auth-field">
-          <label className="auth-field-label" htmlFor="reset-confirm-password">
-            Re-enter password
-          </label>
-          <input
-            id="reset-confirm-password"
-            className="auth-input"
-            type={showConfirm ? 'text' : 'password'}
-            name="confirmPassword"
-            autoComplete="new-password"
-            placeholder="Re-enter password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-          />
-          {confirmPassword ? (
-            <button
-              type="button"
-              className="auth-secure"
-              onClick={() => setShowConfirm((v) => !v)}
-            >
-              {showConfirm ? 'Hide' : 'Show'}
-            </button>
-          ) : null}
-          {confirmError ? <span className="auth-error">{confirmError}</span> : null}
-        </div>
-
-        {formError ? (
-          <p className="auth-error auth-error--banner">{formError}</p>
-        ) : null}
-
-        <button
-          className="auth-cta auth-cta--bottom"
-          type="submit"
-          disabled={loading || !token}
-        >
-          {loading ? 'Saving…' : 'Save'}
-        </button>
+    <AuthSurface mode="page" title="Set a new password" subtitle={`Make it at least ${PASSWORD_MIN} characters.`}>
+      <PageMeta title="Set a new password | Rent Your Ride" noindex />
+      <form className="ui-auth__form" onSubmit={onSubmit} noValidate>
+        <TextField
+          label="New password"
+          type="password"
+          name="newPassword"
+          autoComplete="new-password"
+          value={newPassword}
+          onChange={(e) => setNewPassword(e.target.value)}
+          hint={`At least ${PASSWORD_MIN} characters`}
+          error={newError ?? undefined}
+        />
+        <TextField
+          label="Confirm password"
+          type="password"
+          name="confirmPassword"
+          autoComplete="new-password"
+          value={confirmPassword}
+          onChange={(e) => setConfirmPassword(e.target.value)}
+          error={confirmError ?? undefined}
+        />
+        {formError ? <Note tone="error">{formError}</Note> : null}
+        <Button type="submit" full loading={loading}>
+          Save password
+        </Button>
       </form>
-    </div>
+      <p className="ui-auth__alt">
+        <Link to="/login">Back to log in</Link>
+      </p>
+    </AuthSurface>
   );
 }

@@ -6,6 +6,10 @@ import {
 } from 'react-router-dom';
 import type { AuthLocationState } from './auth/authModal';
 import { AuthProvider } from './auth/AuthContext';
+import AuthGate from './components/auth/AuthGate';
+import AppErrorBoundary from './components/AppErrorBoundary';
+import OfflineCover from './components/OfflineCover';
+import { ChromeProvider, ToastProvider, useOwnsChrome } from './components/ui';
 import AnalyticsRouteTracker from './components/AnalyticsRouteTracker';
 import CrispChat from './components/CrispChat';
 import MotionObserver from './components/MotionObserver';
@@ -30,6 +34,10 @@ import SignupPage from './pages/SignupPage';
 import VerifyEmailPage from './pages/VerifyEmailPage';
 import ConfirmEmailChangePage from './pages/ConfirmEmailChangePage';
 import YourRidesPage from './pages/YourRidesPage';
+import ConfirmEmailPage from './pages/ConfirmEmailPage';
+import NotFoundPage from './pages/NotFoundPage';
+import SessionExpiredPage from './pages/SessionExpiredPage';
+import VerifyPhonePage from './pages/VerifyPhonePage';
 import FavouritesPage from './pages/FavouritesPage';
 import MessagesPage from './pages/MessagesPage';
 import AboutPage from './pages/AboutPage';
@@ -60,32 +68,23 @@ import DevCheckInPhotosPreview from './pages/DevCheckInPhotosPreview';
 import DevUiPage from './pages/DevUiPage';
 import { MessagingUnreadProvider } from './auth/MessagingUnreadContext';
 
-/** Synthetic home location so /login and /signup opened directly still have a backdrop. */
-const AUTH_DEFAULT_BACKGROUND = {
-  pathname: '/',
-  search: '',
-  hash: '',
-  state: null,
-  key: 'auth-default-bg',
-} as const;
-
 function AppRoutes() {
   const location = useLocation();
   const state = location.state as AuthLocationState | null;
-  const isAuthModal =
-    location.pathname === '/login' || location.pathname === '/signup';
-  const background =
-    state?.backgroundLocation ??
-    (isAuthModal ? (AUTH_DEFAULT_BACKGROUND as typeof location) : undefined);
+  /** Log in and sign up are dialogs only when opened from another page; direct visits are pages. */
+  const background = state?.backgroundLocation;
   const isStudio = location.pathname.startsWith('/studio');
   /** Redesigned pages bring their own footer (src/components/ui/SiteFooter). */
-  const hasOwnFooter = location.pathname === '/dev/ui';
+  const ownsChrome = useOwnsChrome();
 
   return (
     <>
       <ScrollToTop />
       <AnalyticsRouteTracker />
       <MotionObserver />
+      <AuthGate />
+      <OfflineCover />
+      <AppErrorBoundary resetKey={location.pathname}>
       <Routes location={background ?? location}>
         <Route path="/" element={<HomePage />} />
         <Route path="/home" element={<Navigate to="/" replace />} />
@@ -201,9 +200,18 @@ function AppRoutes() {
           element={<ConfirmEmailChangePage />}
         />
         <Route path="/didit/callback" element={<DiditCallbackPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="/verify-phone" element={<VerifyPhonePage />} />
+        <Route path="/confirm-email" element={<ConfirmEmailPage />} />
+        <Route path="/session-expired" element={<SessionExpiredPage />} />
+        {/* The old site linked here; the page lives under /profile. */}
+        <Route
+          path="/list-your-ride"
+          element={<Navigate to="/profile/list-your-ride" replace />}
+        />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
-      {isStudio || hasOwnFooter ? null : <SiteFooter />}
+      </AppErrorBoundary>
+      {isStudio || ownsChrome ? null : <SiteFooter />}
       {background ? (
         <Routes>
           <Route path="/login" element={<LoginPage />} />
@@ -218,8 +226,12 @@ export default function App() {
   return (
     <AuthProvider>
       <MessagingUnreadProvider>
-        <CrispChat />
-        <AppRoutes />
+        <ToastProvider>
+          <ChromeProvider>
+            <CrispChat />
+            <AppRoutes />
+          </ChromeProvider>
+        </ToastProvider>
       </MessagingUnreadProvider>
     </AuthProvider>
   );

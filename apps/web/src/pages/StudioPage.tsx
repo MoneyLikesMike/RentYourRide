@@ -134,7 +134,7 @@ export default function StudioPage() {
         <div className="studio-topbar-actions">
           <a
             className="studio-button"
-            href={`https://www.rentyourride.ca${tab === 'team' ? '/about' : '/news'}`}
+            href={`https://rentyourride.ca${tab === 'team' ? '/about' : '/news'}`}
             target="_blank"
             rel="noreferrer"
           >

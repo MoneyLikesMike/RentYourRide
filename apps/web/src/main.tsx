@@ -24,6 +24,7 @@ import './styles/trips.css';
 import './styles/motion.css';
 import './styles/ui.css';
 import './styles/illustrations.css';
+import './styles/auth-ui.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

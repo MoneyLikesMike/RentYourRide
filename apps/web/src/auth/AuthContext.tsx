@@ -17,6 +17,8 @@ import {
 } from '../api/storage';
 import type { AuthUser } from '../api/types';
 import { getMe, type MeUser } from '../api/users';
+import { trackEvent } from '../utils/analytics';
+import { applyStoredReferralCode } from './referral';
 import {
   isAppleSignInCancellation,
   signInWithAppleWeb,
@@ -30,20 +32,29 @@ export interface AuthContextValue {
   isAuthenticated: boolean;
   user: AuthUser | null;
   signIn: (email: string, password: string) => Promise<{ deletionCancelled?: boolean } | void>;
+  /** The caller must have the terms checkbox ticked; acceptedTerms is always sent. */
   signUp: (input: {
     email: string;
     password: string;
     firstName: string;
     lastName: string;
   }) => Promise<void>;
-  signInWithApple: () => Promise<{ deletionCancelled?: boolean } | void>;
-  signInWithGoogle: () => Promise<{ deletionCancelled?: boolean } | void>;
+  signInWithApple: () => Promise<SocialSignInResult | void>;
+  signInWithGoogle: () => Promise<SocialSignInResult | void>;
+  /** Records Terms/Privacy acceptance (Apple/Google first sign-in) and refreshes the profile. */
+  acceptTerms: () => Promise<void>;
   signOut: () => void;
   /** Refresh full profile from GET /v1/users/me and update local session. */
   refreshProfile: () => Promise<MeUser | null>;
   /** Persist a MeUser into the auth session (after patch/avatar). */
   applyMeUser: (me: MeUser) => void;
 }
+
+export type SocialSignInResult = {
+  deletionCancelled?: boolean;
+  /** True when this sign-in created the account. */
+  isNewUser?: boolean;
+};
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -71,6 +82,8 @@ function meToAuthUser(me: MeUser): AuthUser {
     licenseVerified: me.licenseVerified,
     aboutBio: me.aboutBio,
     avatarUrl: me.avatarUrl,
+    termsAcceptedAt: me.termsAcceptedAt,
+    onboardingCompletedAt: me.onboardingCompletedAt,
   };
 }
 
@@ -109,6 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(
     async (email: string, password: string) => {
       const data = await authApi.login(email, password);
+      trackEvent('login', { method: 'email' });
       bump();
       await refreshProfile();
       return { deletionCancelled: !!data.deletionCancelled };
@@ -123,7 +137,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       firstName: string;
       lastName: string;
     }) => {
-      await authApi.register(input);
+      await authApi.register({ ...input, acceptedTerms: true });
+      trackEvent('sign_up', { method: 'email' });
+      await applyStoredReferralCode();
       bump();
       await refreshProfile();
     },
@@ -134,9 +150,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const apple = await signInWithAppleWeb();
       const data = await authApi.loginWithApple(apple);
+      trackEvent(data.isNewUser ? 'sign_up' : 'login', { method: 'apple' });
+      if (data.isNewUser) await applyStoredReferralCode();
       bump();
       await refreshProfile();
-      return { deletionCancelled: !!data.deletionCancelled };
+      return { deletionCancelled: !!data.deletionCancelled, isNewUser: !!data.isNewUser };
     } catch (err) {
       if (isAppleSignInCancellation(err)) return;
       throw err;
@@ -151,14 +169,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         firstName: google.firstName,
         lastName: google.lastName,
       });
+      trackEvent(data.isNewUser ? 'sign_up' : 'login', { method: 'google' });
+      if (data.isNewUser) await applyStoredReferralCode();
       bump();
       await refreshProfile();
-      return { deletionCancelled: !!data.deletionCancelled };
+      return { deletionCancelled: !!data.deletionCancelled, isNewUser: !!data.isNewUser };
     } catch (err) {
       if (isGoogleSignInCancellation(err)) return;
       throw err;
     }
   }, [bump, refreshProfile]);
+
+  const acceptTerms = useCallback(async () => {
+    await authApi.acceptTerms();
+    await refreshProfile();
+  }, [refreshProfile]);
 
   const signOut = useCallback(() => {
     authApi.logout();
@@ -173,6 +198,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signUp,
       signInWithApple,
       signInWithGoogle,
+      acceptTerms,
       signOut,
       refreshProfile,
       applyMeUser,
@@ -184,6 +210,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signUp,
       signInWithApple,
       signInWithGoogle,
+      acceptTerms,
       signOut,
       refreshProfile,
       applyMeUser,

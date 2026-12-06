@@ -27,3 +27,4 @@ export { default as TextField } from './TextField';
 export { ToastProvider, useToast } from './Toast';
 export { default as Toggle } from './Toggle';
 export * from './icons';
+export { ChromeProvider, useOwnsChrome, useRegisterOwnChrome } from './Chrome';

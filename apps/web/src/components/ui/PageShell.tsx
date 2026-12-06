@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import SiteFooter from './SiteFooter';
 import SiteHeader from './SiteHeader';
 import TabBar from './TabBar';
+import { useRegisterOwnChrome } from './Chrome';
 import { cx } from './cx';
 
 type Props = {
@@ -28,6 +29,7 @@ export default function PageShell({
   hideFooter,
   tabBar,
 }: Props) {
+  useRegisterOwnChrome();
   return (
     <div className={cx('ui-shell', tinted && 'ui-shell--page', tabBar && 'ui-shell--tabbed')}>
       {hideHeader ? null : <SiteHeader tone={headerTone} />}

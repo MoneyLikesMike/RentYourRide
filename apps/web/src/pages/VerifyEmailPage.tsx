@@ -1,111 +1,97 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { verifyEmailWithToken } from '../api/auth';
-import { ApiError } from '../api/http';
+import { startEmailVerification } from '../api/users';
 import { useAuth } from '../auth/AuthContext';
-import PageMeta from '../components/PageMeta';
+import StatePage from '../components/auth/StatePage';
+import { Button, Skeleton, useToast } from '../components/ui';
 
-type Status = 'working' | 'success' | 'error' | 'missing';
+type Status = 'working' | 'success' | 'error';
 
 /**
- * One-click email verification (Airbnb / Turo style):
- * open link from inbox → page calls API with token → account marked verified.
- * Works whether or not the user is already signed in on this browser.
+ * One-click email verification from the inbox link (`/verify-email?token=…`).
+ * Works whether or not the person is signed in on this browser.
  */
 export default function VerifyEmailPage() {
   const navigate = useNavigate();
+  const toast = useToast();
   const [params] = useSearchParams();
   const { isAuthenticated, refreshProfile } = useAuth();
   const [status, setStatus] = useState<Status>('working');
-  const [message, setMessage] = useState('Verifying your email…');
 
-  const token = (
-    params.get('token') ||
-    params.get('emailVerificationToken') ||
-    ''
-  ).trim();
+  const token = (params.get('token') || params.get('emailVerificationToken') || '').trim();
 
   useEffect(() => {
     if (!token) {
-      setStatus('missing');
-      setMessage(
-        'This verification link is missing a token. Request a new email from your account settings.',
-      );
+      setStatus('error');
       return;
     }
-
     let cancelled = false;
     (async () => {
       try {
         await verifyEmailWithToken(token);
         if (cancelled) return;
-        if (isAuthenticated) {
-          await refreshProfile();
-        }
+        if (isAuthenticated) await refreshProfile();
         if (cancelled) return;
         setStatus('success');
-        setMessage('Your email is verified. You’re all set.');
-      } catch (err) {
-        if (cancelled) return;
-        setStatus('error');
-        setMessage(
-          err instanceof ApiError
-            ? err.message
-            : err instanceof Error
-              ? err.message
-              : 'This link is invalid or has expired. Request a new verification email.',
-        );
+      } catch {
+        if (!cancelled) setStatus('error');
       }
     })();
-
     return () => {
       cancelled = true;
     };
-  }, [token, isAuthenticated, refreshProfile]);
+    // Verify once per token; auth changes mid-flight shouldn't re-run a one-time link.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
+
+  if (status === 'working') {
+    return (
+      <StatePage
+        title="Confirming your email…"
+        text={<Skeleton height={14} width={180} />}
+      />
+    );
+  }
+
+  if (status === 'success') {
+    return (
+      <StatePage
+        illustration="emailUpdated"
+        title="Email confirmed"
+        text="You’re all set."
+        actions={
+          <Button onClick={() => navigate(isAuthenticated ? '/' : '/login', { replace: true })}>
+            {isAuthenticated ? 'Done' : 'Log in'}
+          </Button>
+        }
+      />
+    );
+  }
 
   return (
-    <div className="auth-page">
-      <PageMeta title="Verify email | Rent Your Ride" noindex />
-      <div className="auth-card auth-card--compact">
-        <h1 className="auth-caption">Email verification</h1>
-        <p
-          className={
-            status === 'success'
-              ? 'auth-success'
-              : status === 'error' || status === 'missing'
-                ? 'auth-error auth-error--banner'
-                : 'auth-note'
-          }
-        >
-          {message}
-        </p>
-
-        {status === 'success' ? (
-          <button
-            type="button"
-            className="auth-cta"
-            onClick={() =>
-              navigate(
-                isAuthenticated ? '/profile/contact-information' : '/login',
-              )
+    <StatePage
+      illustration="linkExpired"
+      title="That link expired"
+      text="Links only work for a short time."
+      actions={
+        <Button
+          onClick={async () => {
+            if (!isAuthenticated) {
+              navigate('/login', { state: { from: '/confirm-email' } });
+              return;
             }
-          >
-            {isAuthenticated ? 'Continue' : 'Log in'}
-          </button>
-        ) : null}
-
-        {status === 'error' || status === 'missing' ? (
-          <p className="auth-footer">
-            <Link className="auth-link-btn" to="/login">
-              Back to log in
-            </Link>
-            {' · '}
-            <Link className="auth-link-btn" to="/profile/contact-information">
-              Account settings
-            </Link>
-          </p>
-        ) : null}
-      </div>
-    </div>
+            try {
+              await startEmailVerification();
+              toast.show('We sent you a new link.');
+            } catch {
+              toast.show('Could not send a new link. Try again.', 'error');
+            }
+          }}
+        >
+          Send a new link
+        </Button>
+      }
+    />
   );
 }

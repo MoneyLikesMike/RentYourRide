@@ -13,4 +13,4 @@ Disallow: /messages
 Disallow: /studio
 Disallow: /*/checkout$
 
-Sitemap: https://www.rentyourride.ca/sitemap.xml
+Sitemap: https://rentyourride.ca/sitemap.xml

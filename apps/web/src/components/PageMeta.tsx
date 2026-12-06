@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-export const SITE_ORIGIN = 'https://www.rentyourride.ca';
+export const SITE_ORIGIN = 'https://rentyourride.ca';
 
 const DEFAULT_IMAGE = `${SITE_ORIGIN}/og-home.jpg`;
 const DEFAULT_DESCRIPTION =

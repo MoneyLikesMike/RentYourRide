@@ -1,0 +1,280 @@
+/* Get-started pages: sign up, log in, phone, password, system states. Tokens only. */
+
+.ui-auth {
+  width: 100%;
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap-section);
+  box-sizing: border-box;
+  padding: 40px;
+  border-radius: 28px;
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-card);
+  animation: ui-rise 0.4s var(--ui-ease) both;
+}
+.ui-auth--wide {
+  max-width: 520px;
+}
+.ui-auth__head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ui-auth__title {
+  margin: 0;
+  font: 400 32px/40px var(--ui-font-display);
+  letter-spacing: 0;
+  color: var(--ui-text);
+}
+.ui-auth__sub {
+  margin: 0;
+  font: 600 16px/24px var(--ui-font);
+  color: var(--ui-text-2);
+}
+.ui-auth__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap-field);
+}
+.ui-auth__names {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--ui-gap-field);
+}
+.ui-auth__stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap-button);
+}
+.ui-auth__or {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font: 700 14px/20px var(--ui-font);
+  color: var(--ui-text-3);
+}
+.ui-auth__or::before,
+.ui-auth__or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--ui-sep);
+}
+.ui-auth__alt {
+  margin: 0;
+  text-align: center;
+  font: 600 15px/22px var(--ui-font);
+  color: var(--ui-text-2);
+}
+.ui-auth__alt--left {
+  text-align: left;
+}
+.ui-auth__alt a,
+.ui-auth__link {
+  color: var(--ui-link);
+  font-weight: 800;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: inherit;
+}
+.ui-auth__alt a:hover,
+.ui-auth__link:hover {
+  color: var(--ui-link-hover);
+  text-decoration: underline;
+}
+.ui-auth__alt a:focus-visible,
+.ui-auth__link:focus-visible {
+  outline: 3px solid var(--ui-focus);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+.ui-auth__row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -6px;
+}
+.ui-auth__center {
+  text-align: center;
+  align-items: center;
+}
+.ui-auth__timer {
+  font: 700 14px/20px var(--ui-font);
+  color: var(--ui-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.ui-auth__timer--center {
+  text-align: center;
+  margin: 0;
+}
+.ui-auth__sub--dialog {
+  margin: -6px 0 18px;
+}
+.ui-auth__phone {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--ui-gap-field);
+  align-items: start;
+}
+/* The country picker predates the redesign: restyle it to match TextField. */
+.ui-auth__phone .phone-country-trigger {
+  height: var(--ui-field-h);
+  min-height: var(--ui-field-h);
+  box-sizing: border-box;
+  padding: 0 14px;
+  border: 2px solid transparent;
+  border-radius: var(--ui-radius-field);
+  background: var(--ui-fill);
+  font: 700 16px/22px var(--ui-font);
+  color: var(--ui-text);
+}
+.ui-auth__phone .phone-country-trigger:focus-visible {
+  outline: none;
+  border-color: var(--ui-focus);
+}
+.ui-auth__phone .phone-country-chevron {
+  border-top-color: var(--ui-text-2);
+}
+.ui-auth__phone .phone-country-panel {
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-sep);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-lift);
+}
+.ui-auth__phone .phone-country-search {
+  background: transparent;
+  border-bottom: 1px solid var(--ui-sep);
+  font: 600 15px/20px var(--ui-font);
+  color: var(--ui-text);
+}
+.ui-auth__phone .phone-country-option {
+  font: 600 15px/20px var(--ui-font);
+  color: var(--ui-text);
+}
+.ui-auth__phone .phone-country-option:hover,
+.ui-auth__phone .phone-country-option--active {
+  background: var(--ui-fill);
+}
+.ui-auth__phone .phone-country-dial {
+  color: var(--ui-text-3);
+}
+
+/* Rows used by the licence check and "finish signing up" screens */
+.ui-auth__steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ui-auth__step {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--ui-sep);
+}
+.ui-auth__step:last-child {
+  border-bottom: 0;
+}
+.ui-auth__step-dot {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--ui-info-tint);
+  color: var(--ui-success);
+}
+.ui-auth__step-dot--todo {
+  background: var(--ui-fill);
+  color: var(--ui-text-2);
+}
+.ui-auth__step-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ui-auth__step-title {
+  font: 800 16px/22px var(--ui-font);
+  color: var(--ui-text);
+}
+.ui-auth__step-sub {
+  font: 600 14px/20px var(--ui-font);
+  color: var(--ui-text-2);
+}
+.ui-auth__fine {
+  margin: 0;
+  text-align: center;
+  font: 600 13px/18px var(--ui-font);
+  color: var(--ui-text-3);
+}
+
+p.ui-auth__fine--left {
+  text-align: left;
+  margin-top: -6px;
+}
+
+/* Page frame for state screens that live on the tinted background */
+.ui-statepage {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+/* Full-screen offline cover */
+.ui-offline {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--ui-page);
+  color: var(--ui-text);
+  animation: ui-fade 0.2s ease both;
+}
+
+@media (max-width: 767px) {
+  /* Phones follow the app: no card, content sits on the page background. */
+  .ui-shell--page:has(.ui-auth),
+  .ui-shell--page:has(.ui-statepage) {
+    background: var(--ui-bg);
+  }
+  .ui-statepage .ui-state--card {
+    background: transparent;
+    box-shadow: none;
+    padding-left: 0;
+    padding-right: 0;
+  }
+  .ui-auth {
+    max-width: none;
+    padding: 8px 0 24px;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+  .ui-auth__title {
+    font-size: 28px;
+    line-height: 36px;
+  }
+}
+@media (max-width: 359px) {
+  .ui-auth__names {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-auth,
+  .ui-offline {
+    animation: none;
+  }
+}
