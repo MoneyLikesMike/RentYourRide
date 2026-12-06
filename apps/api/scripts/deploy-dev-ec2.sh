@@ -12,7 +12,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 npm run build
 rm -rf /tmp/ryr-nest-deploy && mkdir -p /tmp/ryr-nest-deploy
-cp -r dist package.json package-lock.json /tmp/ryr-nest-deploy/
+cp -r dist package.json package-lock.json scripts /tmp/ryr-nest-deploy/
 # node_modules are installed on EC2 (Linux) — do not bundle macOS native addons like bcrypt
 (cd /tmp/ryr-nest-deploy && COPYFILE_DISABLE=1 tar -czf /tmp/nest-api-deploy.tgz .)
 
