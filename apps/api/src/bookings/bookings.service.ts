@@ -39,7 +39,14 @@ import {
   formatRentalStripeDescriptionFromBooking,
   formatTripOutcomeStripeDescription,
 } from './booking-stripe-description';
-import { chargeWindowStartMs, quoteCharges, type ChargeFacts, type ChargeSelection } from './after-trip-charges';
+import {
+  chargeWindowStartMs,
+  previewCharges,
+  quoteCharges,
+  quoteSelection,
+  type ChargeFacts,
+  type ChargeSelection,
+} from './after-trip-charges';
 import { applyPayoutAttempt, payoutRetryDue, type PayoutState } from './after-trip-payout';
 import {
   bookedTripDays,
@@ -2374,9 +2381,14 @@ export class BookingsService {
 
   async previewAfterTripCharges(hostId: string, bookingId: string) {
     const { booking, facts } = await this.chargeContext(hostId, bookingId);
-    const quote = quoteCharges(facts);
+    const quote = previewCharges(facts);
     const sent = (booking.lifecycle?.afterTripCharges || null) as { status?: string } | null;
     return { bookingId: booking.id, ...quote, sent };
+  }
+
+  async quoteAfterTripCharges(hostId: string, bookingId: string, items: ChargeSelection[]) {
+    const { booking, facts } = await this.chargeContext(hostId, bookingId);
+    return { bookingId: booking.id, ...quoteSelection(facts, Array.isArray(items) ? items : []) };
   }
 
   async submitAfterTripCharges(hostId: string, bookingId: string, items: ChargeSelection[]) {

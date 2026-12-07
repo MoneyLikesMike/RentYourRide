@@ -190,6 +190,17 @@ export class BookingsController {
     return this.bookings.previewAfterTripCharges(user.id, id);
   }
 
+  @Post(':id/after-trip-charges/quote')
+  @UseGuards(AuthGuard('jwt'))
+  @ApiBearerAuth()
+  quoteAfterTripCharges(
+    @ReqUser() user: UserEntity,
+    @Param('id') id: string,
+    @Body() body: { items?: Array<{ type: 'extra_km' | 'fuel' | 'cleaning' | 'smoking' | 'late' | 'improper_return'; photoUris?: string[]; amountCents?: number; note?: string }> },
+  ) {
+    return this.bookings.quoteAfterTripCharges(user.id, id, body.items ?? []);
+  }
+
   @Post(':id/no-show')
   @UseGuards(AuthGuard('jwt'))
   @ApiBearerAuth()

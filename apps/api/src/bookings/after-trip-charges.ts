@@ -228,6 +228,53 @@ export function quoteCharges(facts: ChargeFacts, selected?: ChargeSelection[]): 
   return totals(facts, items);
 }
 
+/**
+ * The preview: the default selection and its totals, exactly as `quoteCharges(facts)`, with every other
+ * charge the host can turn on appended after it (off by default). Totals still cover the defaults only.
+ */
+export function previewCharges(facts: ChargeFacts): ChargeQuote {
+  const quote = quoteCharges(facts);
+  const shown = new Set(quote.items.map((item) => item.type));
+  const extra = applicableCharges(facts).filter((item) => !shown.has(item.type));
+  return { ...quote, items: [...quote.items, ...extra] };
+}
+
+export type MissingNeed = 'photo' | 'note' | 'amount';
+
+/**
+ * Totals for the host's current selection while they are still choosing. A missing photo, note or
+ * receipt amount is reported instead of thrown; a fuel row without a valid amount counts as $0.
+ */
+export function quoteSelection(
+  facts: ChargeFacts,
+  selected: ChargeSelection[],
+): ChargeQuote & { missing: Array<{ type: ChargeType; need: MissingNeed }> } {
+  const byType = new Map(selected.map((pick) => [pick.type, pick]));
+  const missing: Array<{ type: ChargeType; need: MissingNeed }> = [];
+  const items = applicableCharges(facts)
+    .filter((item) => byType.has(item.type))
+    .map((item) => {
+      const pick = byType.get(item.type);
+      const next: PricedCharge = { ...item, photoUris: pick?.photoUris, note: pick?.note?.trim() };
+      if (item.needsAmount) {
+        const typed = Number(pick?.amountCents);
+        if (Number.isFinite(typed) && typed >= 100 && typed <= 20000) {
+          next.guestCents = Math.round(typed) + INCONVENIENCE_CENTS;
+          next.hostCents = next.guestCents;
+          next.detail = `Receipt $${(typed / 100).toFixed(2)} + $10.00`;
+        } else {
+          next.guestCents = 0;
+          next.hostCents = 0;
+          missing.push({ type: item.type, need: 'amount' });
+        }
+      }
+      if (item.needsPhoto && !pick?.photoUris?.length) missing.push({ type: item.type, need: 'photo' });
+      if (item.needsNote && !pick?.note?.trim()) missing.push({ type: item.type, need: 'note' });
+      return next;
+    });
+  return { ...totals(facts, items), missing };
+}
+
 function applySelection(facts: ChargeFacts, item: PricedCharge, pick?: ChargeSelection): PricedCharge {
   const next = { ...item, photoUris: pick?.photoUris, note: pick?.note?.trim() };
   if (item.type === 'fuel' && item.needsAmount) {
