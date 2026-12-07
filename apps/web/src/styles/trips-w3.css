@@ -2418,12 +2418,20 @@ span.trip-cam__side {
   flex-direction: column;
   gap: 18px;
 }
-.trip-agreement__head {
+.trip-agreement__head .trip-page__h1 {
+  margin: 4px 0 0;
+}
+.trip-signature {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-info-tint);
+}
+.trip-signature__name {
+  color: var(--ui-link);
+  font: 400 22px/1.2 var(--ui-font-display);
 }
 .trip-agreement__thumbs {
   display: grid;
@@ -2484,14 +2492,14 @@ span.trip-cam__side {
   .ui-footer,
   .ui-tabbar,
   .trip-page__back,
-  .trip-agreement__head .ui-button,
+  .trip-signatures .ui-button,
   .crisp-client {
     display: none !important;
   }
   .trip-page {
     padding: 0;
   }
-  .trip-page__grid--single {
+  .trip-page__grid {
     grid-template-columns: 1fr;
   }
   .trip-box {

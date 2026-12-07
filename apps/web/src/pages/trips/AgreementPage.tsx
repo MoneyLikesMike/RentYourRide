@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ShortVersion } from '../../components/trips/ShortVersion';
-import { FactRow, Lightbox, mediaSrc, TripCardBox, TripLayout } from '../../components/trips/TripUi';
+import { FactRow, Lightbox, mediaSrc, StatusChip, TripCardBox, TripLayout } from '../../components/trips/TripUi';
 import { Button, CheckIcon, DocumentIcon } from '../../components/ui';
 import { RENTAL_TERMS, RENTAL_TERMS_INTRO } from '../../content/rentalTerms';
 import { photoCaptions } from '../../utils/checkInSteps';
@@ -62,17 +62,24 @@ export default function AgreementPage({ booking, viewer }: { booking: Trip; view
     },
   ];
 
+  const guestSignedAt = booking.guestAgreementSignedAt || booking.guestCheckoutRentalAgreementSignedAt;
+  const hostSignedAt = booking.hostCheckedInAt || booking.hostCheckoutRentalAgreementSignedAt || booking.hostTermsAcceptedAt;
+  const other = viewer === 'host' ? guest : host;
+
   const main = (
     <article className="trip-agreement">
-      <header className="trip-agreement__head">
-        <div>
-          <h1 className="trip-page__h1">Rental agreement</h1>
-          <p className="trip-muted">{`Trip #${tripNumber(booking)}`}</p>
+      <TripCardBox className="trip-agreement__head">
+        <div className="trip-hero__chips">
+          <StatusChip label={guestSignedAt ? 'Signed' : 'Not signed yet'} tone={guestSignedAt ? 'mint' : 'grey'} />
+          <span className="trip-muted">{`Trip #${tripNumber(booking)}`}</span>
         </div>
-        <Button variant="secondary" size="sm" icon={<DocumentIcon size={16} />} onClick={() => window.print()}>
-          Print or save as PDF
-        </Button>
-      </header>
+        <h1 className="trip-page__h1">Rental agreement</h1>
+        <p className="trip-muted">{`Between you and ${other} for this trip. Both of you sign it at check-in, and a copy stays in your trip.`}</p>
+      </TripCardBox>
+
+      <TripCardBox title="The short version">
+        <ShortVersion booking={booking} />
+      </TripCardBox>
 
       <TripCardBox title="The people">
         <dl className="trip-facts">
@@ -85,16 +92,11 @@ export default function AgreementPage({ booking, viewer }: { booking: Trip; view
         </dl>
       </TripCardBox>
 
-      <TripCardBox title="The ride">
+      <TripCardBox title="The ride and the trip">
         <dl className="trip-facts">
           <FactRow label="Vehicle" value={displayTitle(booking)} />
           <FactRow label="Plate" value={snap.licensePlate || '—'} />
           <FactRow label="Colour" value={colourOf(snap) || '—'} />
-        </dl>
-      </TripCardBox>
-
-      <TripCardBox title="The trip">
-        <dl className="trip-facts">
           <FactRow label="Pickup" value={when(booking.bookingDates?.start) || '—'} detail={place} />
           <FactRow label="Return" value={when(booking.bookingDates?.end) || '—'} detail={returnPlace} />
           <FactRow label="Km included" value={includedLine(booking)} />
@@ -123,10 +125,6 @@ export default function AgreementPage({ booking, viewer }: { booking: Trip; view
           </p>
         ))}
         <Lightbox title="Check-in" photos={shown} captions={captions} index={open} onIndex={setOpen} />
-      </TripCardBox>
-
-      <TripCardBox title="The short version">
-        <ShortVersion booking={booking} />
       </TripCardBox>
 
       <TripCardBox title="Acknowledgment and terms">
@@ -159,11 +157,31 @@ export default function AgreementPage({ booking, viewer }: { booking: Trip; view
     </article>
   );
 
+  const aside = (
+    <TripCardBox title="Signatures" className="trip-signatures">
+      <div className="trip-signature">
+        <span className="trip-label">Guest</span>
+        <b className="trip-signature__name">{booking.guestAgreementSignerName ? String(booking.guestAgreementSignerName) : guest}</b>
+        <span className="trip-muted">{guestSignedAt ? `Signed ${when(guestSignedAt)}` : 'Signs at check-in'}</span>
+      </div>
+      <div className="trip-signature">
+        <span className="trip-label">Host</span>
+        <b className="trip-signature__name">{host}</b>
+        <span className="trip-muted">{hostSignedAt ? `Signed ${when(hostSignedAt)}` : 'Signs at check-in'}</span>
+      </div>
+      <p className="trip-muted">Typing your name is your electronic signature.</p>
+      <Button full variant="secondary" icon={<DocumentIcon size={16} />} onClick={() => window.print()}>
+        Print or save as PDF
+      </Button>
+    </TripCardBox>
+  );
+
   return (
     <TripLayout
       back={`/profile/trips/${encodeURIComponent(booking.id)}`}
       backLabel={viewer === 'host' ? `${guest}’s trip` : 'Trip'}
       main={main}
+      aside={aside}
     />
   );
 }
