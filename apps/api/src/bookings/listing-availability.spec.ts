@@ -174,6 +174,16 @@ describe('listing availability', () => {
     assert.match(tripRejection(listing, at('2026-06-16', '10:00'), at('2026-06-20', '12:30'), at('2026-06-01', '09:00'), [{ startMs: next, endMs: at('2026-06-22', '10:00') }], []) || '', /time between trips/);
   });
 
+  it('an earlier trip that is still open does not cap the extension', () => {
+    const listing = { ...base, turnoverMinutes: 120 };
+    const earlier = { startMs: at('2026-06-10', '10:00'), endMs: at('2026-06-12', '10:00') };
+    const next = { startMs: at('2026-06-20', '14:00'), endMs: at('2026-06-22', '10:00') };
+    assert.equal(
+      latestExtensionEndMs(listing, at('2026-06-18', '10:00'), at('2026-06-16', '10:00'), [earlier, next], []),
+      next.startMs - 2 * 60 * 60 * 1000,
+    );
+  });
+
   it('treats a trip that overlaps the searched days as unavailable', () => {
     const booked = {
       start: new Date(at('2026-12-13', '10:00')).toISOString(),
