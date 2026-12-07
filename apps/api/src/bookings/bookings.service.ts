@@ -80,6 +80,7 @@ import {
 } from './listing-availability';
 import {
   extensionDayCounts,
+  extensionHoldIdempotencyKey,
   mergeExtensionIntoTrip,
   quoteExtensionStay,
   type ExtensionObstacle,
@@ -1839,7 +1840,7 @@ export class BookingsService {
     const person: TripPerson = b.guestUserId === userId ? 'guest' : 'host';
     const phase: ReadingPhase = body.phase === 'return' ? 'return' : 'check-in';
     const life = (b.lifecycle ?? {}) as Record<string, unknown>;
-    if (readingsLocked(life, person, phase)) {
+    if (readingsLocked(life, person, phase, b.status)) {
       throw new BadRequestException('These readings are already locked');
     }
     const fuel = normalizeFuel(body.fuel);
@@ -1871,7 +1872,7 @@ export class BookingsService {
     const photoPhase = phase === 'post' ? 'post' : 'pre';
     const readingPhase: ReadingPhase = photoPhase === 'post' ? 'return' : 'check-in';
     const life = (b.lifecycle ?? {}) as Record<string, unknown>;
-    if (readingsLocked(life, person, readingPhase)) {
+    if (readingsLocked(life, person, readingPhase, b.status)) {
       throw new BadRequestException('These photos are already locked');
     }
     const sharedKey = photoPhase === 'post' ? 'conditionPhotosPost' : 'conditionPhotosPre';
@@ -2006,8 +2007,9 @@ export class BookingsService {
       if (!paymentMethodId) {
         throw new BadRequestException('Add a card to request an extension');
       }
+      const earlierRequests = await this.extensionsRepo.count({ where: { bookingId: booking.id } });
       const extHoldKey = (pmId: string) =>
-        `${booking.id}_ext_${newEndMs}_${pmId}`;
+        extensionHoldIdempotencyKey(booking.id, earlierRequests, newEndMs, pmId);
       try {
         const hold = await this.payments.createExtensionHold({
           guestUserId: guestId,

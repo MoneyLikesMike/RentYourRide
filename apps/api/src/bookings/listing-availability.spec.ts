@@ -7,6 +7,7 @@ import {
   clearsTurnover,
   withinWindow,
   earliestPickupMs,
+  extensionCap,
   latestExtensionEndMs,
   legacyDayConflict,
   tripRejection,
@@ -172,6 +173,40 @@ describe('listing availability', () => {
     assert.equal(latest, next - 2 * 60 * 60 * 1000);
     assert.equal(tripRejection(listing, at('2026-06-16', '10:00'), at('2026-06-20', '12:00'), at('2026-06-01', '09:00'), [{ startMs: next, endMs: at('2026-06-22', '10:00') }], []), null);
     assert.match(tripRejection(listing, at('2026-06-16', '10:00'), at('2026-06-20', '12:30'), at('2026-06-01', '09:00'), [{ startMs: next, endMs: at('2026-06-22', '10:00') }], []) || '', /time between trips/);
+  });
+
+  it('an earlier trip that is still open does not cap the extension', () => {
+    const listing = { ...base, turnoverMinutes: 120 };
+    const earlier = { startMs: at('2026-06-10', '10:00'), endMs: at('2026-06-12', '10:00') };
+    const next = { startMs: at('2026-06-20', '14:00'), endMs: at('2026-06-22', '10:00') };
+    assert.equal(
+      latestExtensionEndMs(listing, at('2026-06-18', '10:00'), at('2026-06-16', '10:00'), [earlier, next], []),
+      next.startMs - 2 * 60 * 60 * 1000,
+    );
+  });
+
+  it('names the last free return day when the next trip caps an extension', () => {
+    const next = { startMs: at('2026-06-25', '10:00'), endMs: at('2026-06-27', '10:00') };
+    const cap = extensionCap({
+      listing: base,
+      currentEndMs: at('2026-06-18', '10:00'),
+      originalDays: 2,
+      originalStartMs: at('2026-06-16', '10:00'),
+      obstacles: [],
+      trips: [next],
+      blockedYmds: [],
+    });
+    assert.deepEqual(cap, { maxExtraDays: 6, limitLabel: 'Available until Wed, Jun 24' });
+    const none = extensionCap({
+      listing: base,
+      currentEndMs: at('2026-06-18', '10:00'),
+      originalDays: 2,
+      originalStartMs: at('2026-06-16', '10:00'),
+      obstacles: [],
+      trips: [{ startMs: at('2026-06-18', '12:00'), endMs: at('2026-06-20', '10:00') }],
+      blockedYmds: [],
+    });
+    assert.deepEqual(none, { maxExtraDays: 0, limitLabel: 'That return would run into the next trip' });
   });
 
   it('treats a trip that overlaps the searched days as unavailable', () => {

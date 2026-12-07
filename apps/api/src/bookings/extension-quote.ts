@@ -28,7 +28,7 @@ function civilDay(ms: number): number | null {
   return toDayRangeMs(ms, ms)?.start ?? null;
 }
 
-function formatCivilDay(dayMs: number): string {
+export function formatCivilDay(dayMs: number): string {
   return new Intl.DateTimeFormat('en-US', {
     weekday: 'short',
     month: 'short',
@@ -38,6 +38,19 @@ function formatCivilDay(dayMs: number): string {
 }
 
 export type ExtensionObstacle = { startMs: number; kind: 'booking' | 'blocked' };
+
+/**
+ * Stripe replays the first response for a key, so each request on a booking
+ * (counted by earlier requests) gets its own hold, and a card fallback too.
+ */
+export function extensionHoldIdempotencyKey(
+  bookingId: string,
+  earlierRequests: number,
+  requestedEndMs: number,
+  paymentMethodId: string,
+): string {
+  return `${bookingId}_ext_${earlierRequests}_${requestedEndMs}_${paymentMethodId}`;
+}
 
 /**
  * The first limit that stops the + button: the host's longest trip on the

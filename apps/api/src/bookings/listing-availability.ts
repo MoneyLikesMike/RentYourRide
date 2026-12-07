@@ -7,7 +7,7 @@ import {
   toDayRangeMs,
   type DateRangeMs,
 } from './booking-date-ranges';
-import { extensionLimit, longestTripDays, type ExtensionObstacle } from './extension-quote';
+import { extensionLimit, formatCivilDay, longestTripDays, type ExtensionObstacle } from './extension-quote';
 import { getTripBillingDays } from './trip-billing-days';
 
 const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
@@ -479,6 +479,8 @@ export function latestExtensionEndMs(
     latest = Math.min(latest, originalStartMs + cap * 24 * 60 * 60 * 1000);
   }
   for (const trip of trips) {
+    // Earlier trips still open (overdue, or never closed) are not in the way of this return.
+    if (trip.startMs < currentEndMs) continue;
     if (listing.turnoverMinutes === -1) {
       const dayBefore = previousYmd(ymdInZone(trip.startMs, tz));
       latest = Math.min(latest, zonedWallTimeToUtc(dayBefore, 23 * 60 + 59, tz));
@@ -538,7 +540,9 @@ export function extensionCap(input: {
   }
   const room = getTripBillingDays(input.currentEndMs, latest) - 1;
   if (legacy.maxExtraDays == null || room < legacy.maxExtraDays) {
-    return { maxExtraDays: Math.max(0, room), limitLabel: 'That return would run into the next trip' };
+    if (room < 1) return { maxExtraDays: 0, limitLabel: 'That return would run into the next trip' };
+    const lastDay = ymdInZone(input.currentEndMs + room * 24 * 60 * 60 * 1000, listingZone(input.listing));
+    return { maxExtraDays: room, limitLabel: `Available until ${formatCivilDay(Date.parse(`${lastDay}T00:00:00Z`))}` };
   }
   return legacy;
 }
