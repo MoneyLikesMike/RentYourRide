@@ -1532,7 +1532,21 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.trip-statchips li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--ui-mint);
+  color: var(--ui-deep-teal);
+  font: 800 12px/1.2 var(--ui-font);
+  white-space: nowrap;
 }
 .trip-scene {
   max-width: 100%;

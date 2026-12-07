@@ -1,11 +1,11 @@
 /* Crisp launcher: keep it out of the way of dialogs and phone bottom bars. */
 
-html.ryr-overlay-open #crisp-chatbox {
+html.ryr-overlay-open:not(.ryr-crisp-open) #crisp-chatbox {
   display: none !important;
 }
 
 @media (max-width: 767px) {
-  html.ryr-avoid-bottom #crisp-chatbox {
+  html.ryr-avoid-bottom:not(.ryr-crisp-open) #crisp-chatbox {
     display: none !important;
   }
 

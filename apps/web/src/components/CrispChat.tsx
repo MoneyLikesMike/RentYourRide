@@ -24,6 +24,7 @@ export function openCrispChat(message?: string): void {
   if (!isCrispConfigured()) return;
   window.$crisp = window.$crisp || [];
   if (message) window.$crisp.push(['set', 'message:text', [message]]);
+  document.documentElement.classList.add('ryr-crisp-open');
   window.$crisp.push(['do', 'chat:open']);
 }
 
@@ -34,8 +35,17 @@ function pushCrisp(...args: unknown[]) {
 
 /** Crisp opens its welcome card on page load. Close it so the launcher is the only entry point. */
 function keepLauncherOnly() {
-  pushCrisp('on', 'session:loaded', () => pushCrisp('do', 'chat:close'));
+  pushCrisp('on', 'session:loaded', () => {
+    if (!document.documentElement.classList.contains('ryr-crisp-open')) pushCrisp('do', 'chat:close');
+  });
   pushCrisp('do', 'chat:close');
+}
+
+/** An open chat stays visible over dialogs (help is often asked for from one); only the launcher hides. */
+function trackChatOpen() {
+  const root = document.documentElement;
+  pushCrisp('on', 'chat:opened', () => root.classList.add('ryr-crisp-open'));
+  pushCrisp('on', 'chat:closed', () => root.classList.remove('ryr-crisp-open'));
 }
 
 const OVERLAY_SELECTOR = '[role="dialog"], [aria-modal="true"]';
@@ -99,6 +109,7 @@ export default function CrispChat() {
       document.head.appendChild(script);
     }
     keepLauncherOnly();
+    trackChatOpen();
   }, [websiteId]);
 
   useEffect(() => {
