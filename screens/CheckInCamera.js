@@ -22,6 +22,7 @@ import { STENCIL_XML } from '../components/trips/stencilXml';
 import { fonts, palette, radius, useThemeColors } from '../constants/theme';
 import * as bookingsApi from '../services/bookingsApi';
 import { patchBookingLifecycle } from '../services/bookingsApi';
+import { hostPhotosBlockedReason } from '../utils/hostTripPhotos';
 
 const FUELS = [
   { key: 'E', label: 'E' },
@@ -228,13 +229,22 @@ export default function CheckInCamera({ navigation, route }) {
       } else if (flow === 'guestCheckout') {
         navigation.navigate('GuestCheckoutScreen', { bookingId });
       } else if (flow === 'hostCheckout') {
-        navigation.navigate('HostReturnInspectionScreen', { bookingId });
+        navigation.replace('HostReturnInspectionScreen', { bookingId });
       } else if (flow === 'hostCheckIn') {
-        navigation.navigate('HostBookingDetailsScreen', { bookingId });
+        navigation.popTo('HostBookingDetailsScreen', { bookingId });
       } else {
         navigation.navigate('GuestBookingDetailsScreen', { bookingId });
       }
     } catch (error) {
+      if ((flow === 'hostCheckIn' || flow === 'hostCheckout') && /already locked/i.test(error?.message || '')) {
+        const fresh = await bookingsApi.getBooking(bookingId).catch(() => null);
+        Alert.alert(
+          flow === 'hostCheckout' ? 'Return photos' : 'Check-in',
+          hostPhotosBlockedReason(fresh, flow) || 'These photos can’t be changed any more.',
+        );
+        navigation.popTo('HostBookingDetailsScreen', { bookingId });
+        return;
+      }
       Alert.alert('Could not save photos', error?.message || 'Try again.');
     } finally {
       setBusy(false);

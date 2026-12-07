@@ -100,16 +100,6 @@ export async function syncBookingPatchToApi(id, patch, { isAuthenticated, isRead
         '',
     });
   }
-  if (patch.hostRentalAgreementSignedAt || patch.hostCheckoutRentalAgreementSignedAt) {
-    await bookingsApi.signAgreement(id, {
-      role: 'host',
-      signature:
-        patch.hostRentalAgreementSignerName ||
-        patch.hostCheckoutRentalAgreementSignerName ||
-        '',
-    });
-  }
-
   if (patch.guestTripStartedAt || patch.hostTripStartedAt) {
     await swallowInvalidTransition(() => bookingsApi.tripStart(id));
   }

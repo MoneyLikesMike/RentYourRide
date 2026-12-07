@@ -184,8 +184,7 @@ export default function HostReturnInspectionScreen({ navigation, route }) {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <ScreenHeader onBack={() => navigation.goBack()} />
-      <Text style={[styles.barTitle, { color: colors.text }]}>Return inspection</Text>
+      <ScreenHeader onBack={() => navigation.goBack()} title="Return inspection" />
       <ScrollView contentContainerStyle={[styles.body, { paddingBottom: footerHeight + 24 }]}>
         <Text style={[styles.title, { color: colors.text }]}>Anything to charge?</Text>
         <Text style={[styles.lead, { color: colors.textSecondary }]}>
@@ -195,7 +194,7 @@ export default function HostReturnInspectionScreen({ navigation, route }) {
         <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
           <View style={styles.cardHead}>
             <Text style={[styles.section, { color: colors.text }]}>Readings</Text>
-            <Text style={styles.link} onPress={() => navigation.navigate('HostVehicleConditionPhotosScreen', { bookingId })}>Compare photos</Text>
+            <Text style={styles.link} onPress={() => navigation.navigate('TripPhotosCompareScreen', { bookingId })}>Compare photos</Text>
           </View>
           <Pair label="Odometer" left="Pickup" leftValue={Number.isFinite(startKm) ? `${startKm.toLocaleString('en-CA')} km` : '—'} right="Return" rightValue={Number.isFinite(endKm) ? `${endKm.toLocaleString('en-CA')} km` : '—'} note={driven == null ? '' : `${driven.toLocaleString('en-CA')} km driven`} />
           <Pair label="Fuel" left="Pickup" leftValue={preview ? 'Full' : (FUEL[start.fuel] || '—')} right="Return" rightValue={preview ? '½' : (FUEL[end.fuel] || '—')} note="" />
@@ -306,7 +305,6 @@ function Pair({ label, left, leftValue, right, rightValue, note }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  barTitle: { fontFamily: fonts.heavy, fontSize: 16, textAlign: 'center', marginTop: -28 },
   body: { paddingHorizontal: 20, paddingTop: 12, gap: 14 },
   title: { fontFamily: fonts.display, fontSize: 26, lineHeight: 30 },
   lead: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 22 },
