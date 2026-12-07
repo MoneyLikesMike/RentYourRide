@@ -138,3 +138,27 @@ The full agreement now leads with the trip number and three white cards: the peo
 A trip with no after-trip charges says “No after-trip charges” and keeps the photos card. It no longer says “$0.00 after your trip” or that the host added charges. A past trip with none does not show “See the after-trip charges”. RYR-310F’s receipt goes straight from the paid total to the photos.
 
 RYR-310F is completed, so it is no longer on the road. Its payment had already been captured and the host payout had already been sent, so there was no hold left to release and that payout was left as it was. The test host and the Section 3 QA ride are still there for Section 4.
+
+## Release 3.0.9 (57)
+
+Verified from clean worktree `.worktrees/release-57` on the simulator against **bedev only** (build 57 Debug, Metro from that worktree). Host Dana (`qa-host+s3`), guest Quinn (`qa-guest`). Screenshots in `build-shots/release-57/`.
+
+| Case | Result | Screenshot | Notes |
+| --- | --- | --- | --- |
+| a. Start check-in → camera, 8 photos + fuel + odo | **Pass** | `a-camera.png`, `a-details-after-save.png`, `a-list-refreshed.png` | No “Let’s go” / Ready screen. API saved 8 photos, fuel ¾, 48,310 km. Chip cleared after refresh. |
+| b. Legacy host signature, Finish check-in | **Pass** | `b-details.png`, `b-saved.png` | Finish check-in within 2 h; camera direct; 8 photos saved (fuel ¾, 48,350 km). |
+| c. Started >2 h ago | **Pass** | `c-no-finish.png` | No Finish check-in. Note: “You didn’t do check-in — Quinn’s photos are the record.” |
+| d. Return photos → inspection; Skip; Compare | **Pass** | `d-return-camera.png`, `d-inspection.png`, `d-skip-inspect.png`, `d-compare.png`, `d-compare-both.png` | Take return photos → inspection. Skip photos and inspect works. Compare shows check-in vs return with readings (Your photos: 48,230→48,390 km, ¾→½). |
+| e. Trips list buckets | **Pass** | `e-trips-list.png`, `e-today.png`, `e-on-the-road.png` | Ready to inspect · Returned · inspect. Today: Pickup + Return labelled. On the road for started. Chip only within finish window (cleared after host check-in). |
+| f. Guest extend +1d, then end with return photos | **Partial** | `f-guest-home.png`, `f-end-trip.png`, `f-return-photos.png`, `f-hold.png`, `f-trip-complete.png` | Extension requested; host approve hit listing overlap (409). Guest return photos (8) + hold to end → Trip complete on RYR-47F2. |
+| g. Force update MIN_IOS_BUILD=58 | **Pass** | `g-update-required.png` | Build 57 showed “Time for an update”. Bedev reset to `minIosBuild: 0`. |
+
+### Fix in this branch (not in TestFlight 57 IPA)
+
+- **Start check-in still showed after host photos were saved** on a confirmed / checkin_pending trip. `canStartCheckIn` now also requires `!hostCheckInDone(booking)` in `HostBookingDetailsScreen.js`. **Needs build 58** if you want that fix in TestFlight; ask before uploading.
+
+### Bedev data from this pass
+
+Created/clocked QA bookings for Dana/Quinn (future dates clocked to today): `78a754b4`, `d8683157`, `a4298ca3`, `a2bd0381`, `d99a9667`, `b03c91a1`, `b0f56653`. Guest end completed `47f20964`. No production API or live charges.
+
+Maestro flows added: `e2e/maestro/release57-a-host-checkin.yaml`, `release57-d-host-return.yaml`, `release57-e-host-trips-list.yaml`.

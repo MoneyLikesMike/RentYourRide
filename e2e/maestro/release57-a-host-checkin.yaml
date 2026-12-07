@@ -1,0 +1,58 @@
+# Release 57 — Host a: Start check-in opens camera directly (no Let's go), 8 photos + fuel + odo
+appId: com.rentyourride.ios
+---
+- tapOn: "Trips"
+- extendedWaitUntil:
+    visible: "Host"
+    timeout: 20000
+- tapOn: "Host"
+- scrollUntilVisible:
+    element: "Today"
+    direction: DOWN
+    timeout: 45000
+    visibilityPercentage: 40
+- tapOn:
+    text: ".*Pickup at.*"
+- extendedWaitUntil:
+    visible: "Start check-in"
+    timeout: 25000
+- scrollUntilVisible:
+    element: "Start check-in"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Start check-in"
+- assertNotVisible: "Let's go"
+- assertNotVisible: "Ready to get started"
+- extendedWaitUntil:
+    visible: "Take photo|Front|Check-in photos"
+    timeout: 20000
+- repeat:
+    times: 6
+    commands:
+      - tapOn:
+          id: "checkin-shutter"
+      - waitForAnimationToEnd:
+          timeout: 2500
+- tapOn:
+    id: "checkin-shutter"
+- extendedWaitUntil:
+    visible: "¾"
+    timeout: 15000
+- tapOn: "¾"
+- tapOn: "Next"
+- tapOn:
+    id: "checkin-shutter"
+- extendedWaitUntil:
+    visible: "Reading.*"
+    timeout: 15000
+- tapOn: "Reading.*"
+- eraseText
+- inputText: "48310"
+- tapOn: "Next"
+- extendedWaitUntil:
+    visible: "Save photos"
+    timeout: 20000
+- tapOn: "Save photos"
+- extendedWaitUntil:
+    visible: "Quinn|Section 3|Trip"
+    timeout: 60000

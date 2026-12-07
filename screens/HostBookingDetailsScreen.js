@@ -305,7 +305,7 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
   const endMs = Number(booking.bookingDates?.end);
   const beforeEnd = Number.isFinite(endMs) ? Date.now() < endMs : !overdue;
   const noShowReady = pickupPassed && Date.now() >= startMs + 60 * 60 * 1000;
-  const canStartCheckIn = waitingOnGuest && beforeEnd;
+  const canStartCheckIn = waitingOnGuest && beforeEnd && !hostCheckInDone(booking);
   const pickupClock = booking.bookingDates?.startTime || 'the pickup time';
   const noShowPay = hostNoShowEarnings(booking).payout;
   const openCamera = async (flow) => {
