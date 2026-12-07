@@ -73,7 +73,7 @@ export function PhoneHandoff({
       <div className="trip-handoff__card">
         <h2>{cardTitle}</h2>
         <QrCode value={url} label={`QR code that opens ${url}`} />
-        <p>Scan with your phone’s camera. It opens in your browser, or in the app if you have it.</p>
+        <p>Scan with your phone’s camera. It opens this step in your phone’s browser.</p>
         <a className="trip-store" href={APP_STORE_URL} target="_blank" rel="noreferrer">
           <AppleLogoIcon size={18} /> App Store
         </a>
