@@ -257,7 +257,7 @@ export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
           </button>
         </div>
       )}
-      {quote?.limitLabel && atMax && !noRoom && !pending ? <p className="trip-muted">{quote.limitLabel}</p> : null}
+      {quote?.limitLabel && !noRoom && !pending ? <p className="trip-muted">{quote.limitLabel}</p> : null}
       {loading && !noRoom && !pending ? <p className="trip-muted">Pricing…</p> : null}
       {!loading && priced ? (
         <>
