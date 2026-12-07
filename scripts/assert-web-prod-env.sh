@@ -40,6 +40,12 @@ if [[ -d "$DIST" ]]; then
   if grep -Rql 'pk_test_' "$DIST" 2>/dev/null; then
     die "Built dist still contains pk_test_ — use a live Stripe publishable key."
   fi
+  # Design-review pages are registered only in testing builds (App.tsx: MODE !== 'production').
+  for marker in '"/dev/ui"' '/dev/results/:kind' 'Result screens | Rent Your Ride' 'UI kit | Rent Your Ride'; do
+    if grep -Rqs -F -- "$marker" "$DIST" 2>/dev/null; then
+      die "Production dist contains the dev-only page marker $marker — /dev/ routes must not ship."
+    fi
+  done
 fi
 
 echo "OK: production web env (API=$ORIGIN, Stripe=pk_live_…)"

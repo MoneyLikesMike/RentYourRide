@@ -143,9 +143,13 @@ function AppRoutes() {
           element={<TripsAgreementsPage />}
         />
         <Route path="/profile/trips/payouts" element={<TripsPayoutsPage />} />
-        {/* Hidden redesign component gallery. Not linked anywhere, noindex. */}
-        <Route path="/dev/ui" element={<DevUiPage />} />
-        <Route path="/dev/results/:kind" element={<DevResultsPage />} />
+        {/* Hidden design-review pages. Testing builds only (not --mode production): they are not in the production bundle. */}
+        {import.meta.env.MODE !== 'production' ? (
+          <Route path="/dev/ui" element={<DevUiPage />} />
+        ) : null}
+        {import.meta.env.MODE !== 'production' ? (
+          <Route path="/dev/results/:kind" element={<DevResultsPage />} />
+        ) : null}
         {import.meta.env.DEV ? (
           <Route
             path="/dev/check-in-photos"
