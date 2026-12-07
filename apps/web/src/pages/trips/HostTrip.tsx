@@ -449,7 +449,7 @@ export function HostDetails({ booking, onNoShow, onCloseTrip, closing }: {
           <LinkRow
             icon={<DocumentIcon size={18} />}
             title="Rental agreement"
-            detail={started && (hostPhotos.length || booking.hostCheckedInAt) ? 'Signed at check-in' : 'Signed when the guest checks in'}
+            detail={started ? 'Signed at check-in' : 'Signed when the guest checks in'}
             href={`${tripBase}/agreement`}
           />
           {past && !reviewDone && status === 'completed' ? (
@@ -473,7 +473,7 @@ export function HostDetails({ booking, onNoShow, onCloseTrip, closing }: {
           </Button>
         ) : null}
       </div>
-      {booking.status === 'pending_host' || overdue || pickupPassed ? null : hostBlocked ? (
+      {booking.status === 'pending_host' || overdue || pickupPassed || returned || past ? null : hostBlocked ? (
         <button type="button" className="trip-inline-link trip-muted" onClick={() => openTripHelp(booking.id, `Need to end this trip early (${displayTitle(booking)})`)}>
           Need to end this trip early? Message us
         </button>
