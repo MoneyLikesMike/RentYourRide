@@ -53,6 +53,7 @@ export default function LicenceUnderReviewPage() {
       <PageMeta title="Checking your licence | Rent Your Ride" noindex />
       <Card className="rs-card">
         <Timeline
+          tone="amber"
           steps={[
             { title: 'Licence submitted', sub: 'We have your photos and details.', state: 'done' },
             {

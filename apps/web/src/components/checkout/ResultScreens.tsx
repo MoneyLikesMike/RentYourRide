@@ -20,9 +20,9 @@ export type TripSummary = {
 
 type TimelineStep = { title: string; sub: string; state: 'done' | 'now' | 'next' };
 
-export function Timeline({ steps }: { steps: TimelineStep[] }) {
+export function Timeline({ steps, tone = 'teal' }: { steps: TimelineStep[]; tone?: 'teal' | 'amber' }) {
   return (
-    <ol className="rs-timeline">
+    <ol className={`rs-timeline rs-timeline--${tone}`}>
       {steps.map((s) => (
         <li key={s.title} className={`rs-timeline__step is-${s.state}`}>
           <span className="rs-timeline__dot" aria-hidden>
@@ -206,6 +206,7 @@ export function RequestSavedScreen({ s }: { s: TripSummary }) {
           {s.rideName} · {s.days}
         </p>
         <Timeline
+          tone="amber"
           steps={[
             { title: 'Request saved', sub: 'Just now', state: 'done' },
             { title: 'Checking your licence', sub: 'We’ll notify you when it’s done.', state: 'now' },
