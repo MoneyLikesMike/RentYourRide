@@ -274,10 +274,22 @@ export default function CheckoutPage() {
 
   if (outcome && summary) {
     if (outcome.kind === 'booked') {
-      return <BookedScreen s={{ ...summary, pickupAddress: outcome.booking.pickupAddress }} />;
+      return (
+        <BookedScreen
+          s={{
+            ...summary,
+            pickupAddress: outcome.booking.pickupAddress,
+            bookingId: outcome.booking.id,
+          }}
+        />
+      );
     }
-    if (outcome.kind === 'request') return <RequestSentScreen s={summary} />;
-    if (outcome.kind === 'saved') return <RequestSavedScreen s={summary} />;
+    if (outcome.kind === 'request') {
+      return <RequestSentScreen s={{ ...summary, bookingId: outcome.booking.id }} />;
+    }
+    if (outcome.kind === 'saved') {
+      return <RequestSavedScreen s={{ ...summary, bookingId: outcome.booking.id }} />;
+    }
     if (outcome.kind === 'dates-booked') {
       return (
         <DatesBookedScreen

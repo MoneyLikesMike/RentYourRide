@@ -82,6 +82,8 @@ function AppRoutes() {
         <Route path="/" element={<HomePage />} />
         <Route path="/home" element={<Navigate to="/" replace />} />
         <Route path="/messages" element={<MessagesPage />} />
+        <Route path="/messages/search" element={<MessagesPage mode="search" />} />
+        <Route path="/messages/:conversationId" element={<MessagesPage />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="/contact" element={<ContactPage />} />
         <Route path="/download" element={<DownloadPage />} />

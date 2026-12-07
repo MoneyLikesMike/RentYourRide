@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { withAuthBackground } from '../../auth/authModal';
 import { useMessagingUnread } from '../../auth/MessagingUnreadContext';
+import { formatUnreadBadge } from '../../utils/messagesInbox';
 import { ExploreIcon, MessagesIcon, ProfileIcon, TripsIcon } from './icons';
 import SmartLink from './SmartLink';
 import { cx } from './cx';
@@ -57,7 +58,7 @@ export default function TabBar({ activeKey, inline, messagesUnread, signedIn }: 
       <div className="ui-tabbar__bar ui-glass">
         {TABS.map(({ key, label, to, Icon, auth }) => {
           const active = current === key;
-          const badge = key === 'messages' && unread > 0 ? (unread > 9 ? '9+' : String(unread)) : null;
+          const badge = key === 'messages' ? formatUnreadBadge(unread) : null;
           const inner = (
             <>
               <span className="ui-tabbar__icon">

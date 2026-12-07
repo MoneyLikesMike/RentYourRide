@@ -1,5 +1,6 @@
 /* Crisp launcher: keep it out of the way of dialogs and phone bottom bars. */
 
+html.ryr-hide-crisp:not(.ryr-crisp-open) #crisp-chatbox,
 html.ryr-overlay-open:not(.ryr-crisp-open) #crisp-chatbox {
   display: none !important;
 }

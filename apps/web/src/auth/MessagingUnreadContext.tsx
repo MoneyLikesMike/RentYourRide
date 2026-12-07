@@ -12,7 +12,8 @@ import { conversationsUnreadCount } from '../api/messaging';
 import { getNotificationSettings } from '../api/users';
 import { useAuth } from './AuthContext';
 
-const POLL_MS = 20000;
+const POLL_VISIBLE_MS = 20_000;
+const POLL_HIDDEN_MS = 60_000;
 const PREFS_KEY = 'ryr_notification_prefs';
 
 type MessagingUnreadContextValue = {
@@ -39,20 +40,15 @@ function readPushPref(): boolean {
   }
 }
 
-function showDesktopNotification(unread: number) {
+function showDesktopNotification(_unread: number) {
   if (typeof window === 'undefined' || !('Notification' in window)) return;
   if (Notification.permission !== 'granted') return;
   if (!readPushPref()) return;
   if (document.visibilityState === 'visible') return;
 
-  const body =
-    unread === 1
-      ? 'You have a new message.'
-      : `You have ${unread > 99 ? '99+' : unread} unread messages.`;
-
   try {
     const n = new Notification('Rent Your Ride', {
-      body,
+      body: 'New message',
       icon: '/logo.png',
       tag: 'ryr-messages-unread',
     });
@@ -119,8 +115,16 @@ export function MessagingUnreadProvider({ children }: { children: ReactNode }) {
       return;
     }
     void refreshUnread();
-    const id = window.setInterval(() => void refreshUnread(), POLL_MS);
+    let id = window.setInterval(
+      () => void refreshUnread(),
+      document.visibilityState === 'visible' ? POLL_VISIBLE_MS : POLL_HIDDEN_MS,
+    );
     const onVis = () => {
+      window.clearInterval(id);
+      id = window.setInterval(
+        () => void refreshUnread(),
+        document.visibilityState === 'visible' ? POLL_VISIBLE_MS : POLL_HIDDEN_MS,
+      );
       if (document.visibilityState === 'visible') void refreshUnread();
     };
     document.addEventListener('visibilitychange', onVis);

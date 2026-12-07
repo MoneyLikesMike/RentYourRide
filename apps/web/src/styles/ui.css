@@ -1183,6 +1183,10 @@ a.ui-list-row:hover {
   .ui-header__actions {
     margin-left: auto;
   }
+  /* Tab bar already has Messages — drop the duplicate header icon while it shows. */
+  html.ryr-has-tabbar .ui-header__messages {
+    display: none;
+  }
 }
 
 /* ---------- SiteFooter ---------- */

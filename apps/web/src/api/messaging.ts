@@ -1,21 +1,30 @@
 import { apiFetch } from './http';
 
+export type InboxFilter = 'all' | 'unread' | 'hosting' | 'my_trips';
+export type SearchType = 'everything' | 'photos' | 'places';
+export type StatusPill = 'Request' | 'Your trip' | 'Booked' | 'Done' | 'Cancelled' | 'Expired';
+
 export type ConversationLastMessage = {
+  id?: string;
   text: string;
   createdAt: number;
   senderUserId: string | null;
-  type: 'text' | 'system' | 'image' | string;
+  type: 'text' | 'system' | 'image' | 'location' | string;
+  metadata?: Record<string, unknown> | null;
 };
 
 export type Conversation = {
   id: string;
   bookingId: string | null;
+  role: 'guest' | 'host';
   counterpart: {
     id: string;
     firstName: string;
     lastName: string;
     fullName: string;
     avatarUrl: string | null;
+    rating?: number | null;
+    replyMinutes?: number | null;
   };
   bookingSnapshot: {
     id: string;
@@ -25,11 +34,22 @@ export type Conversation = {
     listingCoverUri: string | null;
     guestUserId: string;
     hostUserId: string;
+    replyDeadline?: number | null;
+    latitude?: number | null;
+    longitude?: number | null;
+    pickupAddress?: string | null;
+    bookingDates?: { start?: number; end?: number; timeZone?: string } | null;
   } | null;
   lastMessage: ConversationLastMessage | null;
   unreadCount: number;
   counterpartLastReadAt?: number | null;
   mediaUnlocked?: boolean;
+  muted?: boolean;
+  archived?: boolean;
+  statusPill?: StatusPill | string | null;
+  carLabel?: string | null;
+  dateRangeLabel?: string | null;
+  replyDeadlineMs?: number | null;
   createdAt: number;
   updatedAt: number;
 };
@@ -38,26 +58,60 @@ export type ChatMessage = {
   id: string;
   conversationId: string;
   senderUserId: string | null;
-  type: 'text' | 'system' | 'image' | string;
+  type: 'text' | 'system' | 'image' | 'location' | string;
   text: string;
   metadata: Record<string, unknown> | null;
   createdAt: number;
+  offPlatform?: boolean;
 };
 
-export async function listConversations(): Promise<Conversation[]> {
-  return apiFetch<Conversation[]>('v1/conversations', { method: 'GET' });
+export type MessageSearchHit = {
+  conversationId: string;
+  messageId: string;
+  createdAt: number;
+  type: string;
+  text: string;
+  highlight?: string;
+  archived?: boolean;
+  counterpartName?: string;
+  carLabel?: string;
+  dateRangeLabel?: string;
+  imageUrl?: string | null;
+  placeLabel?: string | null;
+};
+
+export type SavedReply = {
+  id: string;
+  title: string;
+  text: string;
+};
+
+export type HostMessagingSettings = {
+  autoMessages?: Record<string, { enabled: boolean; text: string }>;
+  savedReplies?: SavedReply[];
+};
+
+export async function listConversations(opts?: {
+  archived?: boolean;
+  filter?: InboxFilter;
+}): Promise<Conversation[]> {
+  const qs = new URLSearchParams();
+  if (opts?.archived) qs.set('archived', 'true');
+  if (opts?.filter && opts.filter !== 'all') qs.set('filter', opts.filter);
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return apiFetch<Conversation[]>(`v1/conversations${suffix}`, { method: 'GET' });
 }
 
 /** The trip's conversation between guest and host, created on first use. */
 export async function openBookingConversation(bookingId: string): Promise<Conversation> {
-  return apiFetch<Conversation>(`v1/conversations/booking/${encodeURIComponent(bookingId)}`, { method: 'POST' });
+  return apiFetch<Conversation>(`v1/conversations/booking/${encodeURIComponent(bookingId)}`, {
+    method: 'POST',
+    json: {},
+  });
 }
 
 export async function getConversation(id: string): Promise<Conversation> {
-  return apiFetch<Conversation>(
-    `v1/conversations/${encodeURIComponent(id)}`,
-    { method: 'GET' },
-  );
+  return apiFetch<Conversation>(`v1/conversations/${encodeURIComponent(id)}`, { method: 'GET' });
 }
 
 export async function listMessages(
@@ -86,13 +140,24 @@ export async function sendMessage(
 
 export async function sendPhotoMessage(
   conversationId: string,
-  file: File,
+  file: Blob,
+  filename = `chat-${Date.now()}.jpg`,
 ): Promise<ChatMessage> {
   const form = new FormData();
-  form.append('file', file);
+  form.append('file', file, filename);
   return apiFetch(
     `v1/conversations/${encodeURIComponent(conversationId)}/messages/photo`,
     { method: 'POST', body: form },
+  );
+}
+
+export async function sendLocationMessage(
+  conversationId: string,
+  body: { lat: number; lng: number; label?: string; address?: string },
+): Promise<ChatMessage> {
+  return apiFetch(
+    `v1/conversations/${encodeURIComponent(conversationId)}/messages/location`,
+    { method: 'POST', json: body },
   );
 }
 
@@ -105,10 +170,64 @@ export async function markConversationRead(
   );
 }
 
-export async function conversationsUnreadCount(): Promise<number> {
-  const res = await apiFetch<{ count: number }>(
-    'v1/conversations/unread-count',
-    { method: 'GET' },
+export async function setConversationArchived(
+  conversationId: string,
+  archived: boolean,
+): Promise<Conversation> {
+  return apiFetch(
+    `v1/conversations/${encodeURIComponent(conversationId)}/archive`,
+    { method: 'POST', json: { archived } },
   );
+}
+
+export async function setConversationMuted(
+  conversationId: string,
+  muted: boolean,
+): Promise<Conversation> {
+  return apiFetch(
+    `v1/conversations/${encodeURIComponent(conversationId)}/mute`,
+    { method: 'POST', json: { muted } },
+  );
+}
+
+export async function reportConversation(
+  conversationId: string,
+  message: string,
+): Promise<{ caseNumber?: string }> {
+  return apiFetch(
+    `v1/conversations/${encodeURIComponent(conversationId)}/report`,
+    { method: 'POST', json: { message } },
+  );
+}
+
+export async function blockConversationCounterpart(
+  conversationId: string,
+): Promise<{ ok?: boolean } | Conversation> {
+  return apiFetch(
+    `v1/conversations/${encodeURIComponent(conversationId)}/block`,
+    { method: 'POST', json: {} },
+  );
+}
+
+export async function conversationsUnreadCount(): Promise<number> {
+  const res = await apiFetch<{ count: number }>('v1/conversations/unread-count', {
+    method: 'GET',
+  });
   return Number(res?.count) || 0;
+}
+
+export async function searchMessages(opts: {
+  q: string;
+  type?: SearchType;
+  take?: number;
+}): Promise<{ results: MessageSearchHit[] }> {
+  const qs = new URLSearchParams();
+  qs.set('q', opts.q);
+  qs.set('type', opts.type || 'everything');
+  if (opts.take) qs.set('take', String(opts.take));
+  return apiFetch(`v1/messaging/search?${qs.toString()}`, { method: 'GET' });
+}
+
+export async function getHostMessagingSettings(): Promise<HostMessagingSettings> {
+  return apiFetch<HostMessagingSettings>('v1/messaging/host-settings', { method: 'GET' });
 }

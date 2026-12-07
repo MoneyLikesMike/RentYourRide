@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import '../styles/crisp.css';
 
@@ -94,7 +95,15 @@ export function useCrispAvoidBottomBar(): void {
  */
 export default function CrispChat() {
   const { user, isAuthenticated } = useAuth();
+  const location = useLocation();
   const websiteId = crispWebsiteId();
+  const onMessages = location.pathname === '/messages' || location.pathname.startsWith('/messages/');
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('ryr-hide-crisp', onMessages);
+    return () => root.classList.remove('ryr-hide-crisp');
+  }, [onMessages]);
 
   useEffect(() => {
     if (!websiteId || typeof document === 'undefined') return;

@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Card, CheckIcon, Illustration, PageShell, PinIcon, ShieldCheckIcon, CalendarIcon } from '../ui';
 import type { ArtName } from '../illustrations/art.generated';
+import { useMessageTrip } from '../../utils/tripActions';
 
 export type TripSummary = {
   rideName: string;
@@ -16,7 +17,25 @@ export type TripSummary = {
   endMs: number;
   /** Exact address, only when the API shared it. */
   pickupAddress?: string;
+  /** Opens the trip conversation when Message host is tapped. */
+  bookingId?: string;
 };
+
+function MessageHostButton({ bookingId }: { bookingId?: string }) {
+  const { open, busy } = useMessageTrip(bookingId);
+  if (!bookingId) {
+    return (
+      <Button variant="secondary" href="/messages">
+        Message host
+      </Button>
+    );
+  }
+  return (
+    <Button variant="secondary" onClick={() => void open()} disabled={busy}>
+      {busy ? 'Opening…' : 'Message host'}
+    </Button>
+  );
+}
 
 type TimelineStep = { title: string; sub: string; state: 'done' | 'now' | 'next' };
 
@@ -136,9 +155,7 @@ export function BookedScreen({ s }: { s: TripSummary }) {
           <Button variant="secondary" href={directionsUrl(s)} target="_blank" icon={<PinIcon size={18} />}>
             Get directions
           </Button>
-          <Button variant="secondary" href="/messages">
-            Message host
-          </Button>
+          <MessageHostButton bookingId={s.bookingId} />
         </>
       }
     >
@@ -158,9 +175,7 @@ export function RequestSentScreen({ s }: { s: TripSummary }) {
       actions={
         <>
           <Button href="/profile/trips">View my trip</Button>
-          <Button variant="secondary" href="/messages">
-            Message host
-          </Button>
+          <MessageHostButton bookingId={s.bookingId} />
         </>
       }
     >

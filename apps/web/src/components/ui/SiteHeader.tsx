@@ -124,7 +124,7 @@ export default function SiteHeader({
                   label={unread > 0 ? `Messages, ${unread} unread` : 'Messages'}
                   href="/messages"
                   badge={unread > 0 ? unread : false}
-                  className="ui-header__icon"
+                  className="ui-header__icon ui-header__messages"
                 >
                   <MessagesIcon />
                 </IconButton>

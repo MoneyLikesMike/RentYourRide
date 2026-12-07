@@ -15,7 +15,7 @@ export function useMessageTrip(bookingId: string | undefined) {
     setBusy(true);
     try {
       const convo = await openBookingConversation(bookingId);
-      navigate(`/messages?c=${encodeURIComponent(convo.id)}`);
+      navigate(`/messages/${encodeURIComponent(convo.id)}`);
     } catch (err) {
       toast.show(err instanceof Error ? err.message : 'Couldn’t open messages. Try again.', 'error');
     } finally {

@@ -1,186 +1,90 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  FormEvent,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
-import { Link, Navigate, useLocation } from 'react-router-dom';
+  Navigate,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom';
 import { ApiError } from '../api/http';
-import {
-  listConversations,
-  listMessages,
-  markConversationRead,
-  sendMessage,
-  sendPhotoMessage,
-  type ChatMessage,
-  type Conversation,
-} from '../api/messaging';
+import { listConversations, type Conversation, type InboxFilter } from '../api/messaging';
+import { listHostListings } from '../api/hostListings';
 import { useAuth } from '../auth/AuthContext';
 import { useMessagingUnread } from '../auth/MessagingUnreadContext';
 import PageMeta from '../components/PageMeta';
-import SiteHeader from '../components/SiteHeader';
+import { PageShell } from '../components/ui';
+import InboxList, { inboxListSuffix } from './messages/InboxList';
+import SearchPanel from './messages/SearchPanel';
+import ThreadView from './messages/ThreadView';
 import {
-  chatMediaLockMessage,
-  isChatMediaUnlocked,
-} from '../utils/chatCapabilities';
+  INBOX_POLL_MS,
+  inboxQuery,
+  parseInboxFilter,
+  useMediaQuery,
+} from './messages/helpers';
 
-const POLL_MS = 8000;
-
-function initials(name: string): string {
-  return String(name || '')
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() || '')
-    .join('');
-}
-
-function formatMessageTime(ts: number): string {
-  const d = new Date(ts);
-  const hours = d.getHours();
-  const mins = String(d.getMinutes()).padStart(2, '0');
-  const suffix = hours >= 12 ? 'PM' : 'AM';
-  const h12 = ((hours + 11) % 12) + 1;
-  return `${h12}:${mins} ${suffix}`;
-}
-
-function dayLabel(ts: number): string {
-  const d = new Date(ts);
-  const today = new Date();
-  const yesterday = new Date();
-  yesterday.setDate(today.getDate() - 1);
-  const sameDay = (a: Date, b: Date) =>
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate();
-  if (sameDay(d, today)) return 'Today';
-  if (sameDay(d, yesterday)) return 'Yesterday';
-  return d.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
-
-type ThreadItem =
-  | { kind: 'day'; id: string; label: string }
-  | { kind: 'message'; message: ChatMessage };
-
-function withDaySeparators(messages: ChatMessage[]): ThreadItem[] {
-  if (!messages.length) return [];
-  const out: ThreadItem[] = [];
-  let lastDay = '';
-  for (const msg of messages) {
-    const label = dayLabel(msg.createdAt);
-    if (label !== lastDay) {
-      out.push({ kind: 'day', id: `sep-${msg.id}`, label });
-      lastDay = label;
-    }
-    out.push({ kind: 'message', message: msg });
-  }
-  return out;
-}
-
-function bookingStatusMeta(status: string | undefined): {
-  label: string;
-  tone: 'approved' | 'requested' | 'complete' | 'neutral';
-} {
-  switch (status) {
-    case 'pending_host':
-      return { label: 'Requested', tone: 'requested' };
-    case 'confirmed':
-    case 'checkin_pending':
-    case 'active':
-    case 'extension_pending':
-    case 'checkout_pending':
-      return { label: 'Approved', tone: 'approved' };
-    case 'completed':
-      return { label: 'Complete', tone: 'complete' };
-    case 'declined':
-      return { label: 'Declined', tone: 'neutral' };
-    case 'cancelled':
-      return { label: 'Cancelled', tone: 'neutral' };
-    default:
-      return { label: status ? status.replace(/_/g, ' ') : 'Message', tone: 'neutral' };
-  }
-}
-
-function Avatar({
-  name,
-  url,
-  size = 70,
-}: {
-  name: string;
-  url?: string | null;
-  size?: number;
-}) {
-  if (url) {
-    return (
-      <img
-        src={url}
-        alt=""
-        className="msg-avatar"
-        style={{ width: size, height: size }}
-      />
-    );
-  }
-  return (
-    <span
-      className="msg-avatar msg-avatar--placeholder"
-      style={{ width: size, height: size }}
-      aria-hidden
-    >
-      {initials(name) || '?'}
-    </span>
-  );
-}
-
-export default function MessagesPage() {
+export default function MessagesPage({ mode = 'inbox' }: { mode?: 'inbox' | 'search' }) {
   const { isAuthenticated, user } = useAuth();
   const { refreshUnread } = useMessagingUnread();
   const location = useLocation();
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [draft, setDraft] = useState('');
-  const [loadingList, setLoadingList] = useState(true);
-  const [loadingThread, setLoadingThread] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const threadScrollRef = useRef<HTMLDivElement | null>(null);
-  const currentUserId = user?.id;
+  const navigate = useNavigate();
+  const { conversationId: routeId } = useParams<{ conversationId?: string }>();
+  const [params] = useSearchParams();
 
-  const selected = useMemo(
-    () => conversations.find((c) => c.id === selectedId) ?? null,
-    [conversations, selectedId],
+  const isDesktop = useMediaQuery('(min-width: 1024px)');
+  const isPhone = useMediaQuery('(max-width: 767px)');
+
+  const filter = parseInboxFilter(params.get('filter'));
+  const archived = params.get('archived') === '1' || params.get('archived') === 'true';
+  const conversationId = routeId || null;
+  const searching = mode === 'search';
+
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [archivedCount, setArchivedCount] = useState(0);
+  const [showHosting, setShowHosting] = useState(false);
+  const [loadingList, setLoadingList] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const unreadInList = useMemo(
+    () => conversations.reduce((n, c) => n + (c.unreadCount || 0), 0),
+    [conversations],
   );
 
-  const mediaUnlocked =
-    selected?.mediaUnlocked === true ||
-    isChatMediaUnlocked(selected?.bookingSnapshot?.status);
-
-  const lastMineMessageId = useMemo(() => {
-    for (let i = messages.length - 1; i >= 0; i -= 1) {
-      const m = messages[i];
-      if (m.type === 'system') continue;
-      if (m.senderUserId === currentUserId) return m.id;
-    }
-    return null;
-  }, [messages, currentUserId]);
-
-  const counterpartLastReadAt = selected?.counterpartLastReadAt ?? null;
-
-  const threadItems = useMemo(() => withDaySeparators(messages), [messages]);
-
-  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const syncQuery = useCallback(
+    (next: { filter?: InboxFilter; archived?: boolean }) => {
+      const f = next.filter ?? filter;
+      const a = next.archived ?? archived;
+      const path = conversationId
+        ? `/messages/${encodeURIComponent(conversationId)}`
+        : '/messages';
+      navigate(`${path}${inboxQuery({ filter: f, archived: a })}`, { replace: true });
+    },
+    [filter, archived, conversationId, navigate],
+  );
 
   const refreshList = useCallback(async () => {
-    const rows = await listConversations();
+    const rows = await listConversations({
+      archived,
+      filter: archived ? 'all' : filter,
+    });
     setConversations(rows);
     return rows;
-  }, []);
+  }, [archived, filter]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let cancelled = false;
+    void listHostListings()
+      .then((rows) => {
+        if (!cancelled) setShowHosting(Array.isArray(rows) && rows.length > 0);
+      })
+      .catch(() => {
+        if (!cancelled) setShowHosting(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -189,10 +93,11 @@ export default function MessagesPage() {
       setLoadingList(true);
       setError(null);
       try {
-        const rows = await refreshList();
-        if (cancelled) return;
-        const wanted = new URLSearchParams(location.search).get('c');
-        setSelectedId((prev) => prev ?? (wanted && rows.some((r) => r.id === wanted) ? wanted : rows[0]?.id ?? null));
+        await refreshList();
+        if (!archived) {
+          const archivedRows = await listConversations({ archived: true, filter: 'all' });
+          if (!cancelled) setArchivedCount(archivedRows.length);
+        }
       } catch (err) {
         if (!cancelled) {
           setError(
@@ -210,379 +115,130 @@ export default function MessagesPage() {
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, refreshList]);
+  }, [isAuthenticated, refreshList, archived]);
 
-  const loadThread = useCallback(async (conversationId: string) => {
-    setLoadingThread(true);
-    setError(null);
-    try {
-      const page = await listMessages(conversationId, { take: 80 });
-      setMessages(page.messages || []);
-      await markConversationRead(conversationId);
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === conversationId ? { ...c, unreadCount: 0 } : c,
-        ),
-      );
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const tick = () => {
+      if (document.visibilityState !== 'visible') return;
+      void refreshList().catch(() => undefined);
       void refreshUnread();
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : 'Could not load conversation',
-      );
-    } finally {
-      setLoadingThread(false);
-    }
-  }, [refreshUnread]);
+    };
+    const id = window.setInterval(tick, INBOX_POLL_MS);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
+    const onFocus = () => tick();
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [isAuthenticated, refreshList, refreshUnread]);
 
-  useEffect(() => {
-    if (!selectedId) {
-      setMessages([]);
-      return;
-    }
-    void loadThread(selectedId);
-  }, [selectedId, loadThread]);
-
-  useEffect(() => {
-    const el = threadScrollRef.current;
-    if (!el) return;
-    // Scroll only the thread pane — never the page (scrollIntoView jumps the window).
-    el.scrollTop = el.scrollHeight;
-  }, [messages.length, selectedId]);
-
-  useEffect(() => {
-    if (!isAuthenticated || !selectedId) return;
-    const id = window.setInterval(() => {
-      void (async () => {
-        try {
-          const page = await listMessages(selectedId, { take: 80 });
-          setMessages(page.messages || []);
-          const rows = await refreshList();
-          setConversations(rows);
-        } catch {
-          /* ignore poll errors */
-        }
-      })();
-    }, POLL_MS);
-    return () => window.clearInterval(id);
-  }, [isAuthenticated, selectedId, refreshList]);
-
-  const onSend = async (e?: FormEvent) => {
-    e?.preventDefault();
-    const text = draft.trim();
-    if (!text || !selectedId || sending) return;
-    setSending(true);
-    setError(null);
-    try {
-      const sent = await sendMessage(selectedId, text);
-      setDraft('');
-      setMessages((prev) => [...prev, sent]);
-      await refreshList();
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : 'Could not send message',
-      );
-    } finally {
-      setSending(false);
-    }
-  };
-
-  const onPickPhoto = async (file: File | null | undefined) => {
-    if (!file || !selectedId || sending) return;
-    if (!mediaUnlocked) {
-      setError(chatMediaLockMessage(selected?.bookingSnapshot?.status));
-      return;
-    }
-    setSending(true);
-    setError(null);
-    try {
-      const sent = await sendPhotoMessage(selectedId, file);
-      setMessages((prev) => [...prev, sent]);
-      await refreshList();
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : 'Could not send photo',
-      );
-    } finally {
-      setSending(false);
-      if (photoInputRef.current) photoInputRef.current.value = '';
-    }
-  };
+  const legacyC = params.get('c');
+  if (legacyC && !routeId) {
+    const next = new URLSearchParams(params);
+    next.delete('c');
+    const suffix = next.toString();
+    return (
+      <Navigate
+        to={`/messages/${encodeURIComponent(legacyC)}${suffix ? `?${suffix}` : ''}`}
+        replace
+      />
+    );
+  }
 
   if (!isAuthenticated) {
     return (
       <Navigate
         to="/login"
         replace
-        state={{ backgroundLocation: location, from: '/messages' }}
+        state={{ backgroundLocation: location, from: location.pathname + location.search }}
       />
     );
   }
 
+  const onConversationUpdated = (c: Conversation) => {
+    setConversations((prev) => {
+      const i = prev.findIndex((row) => row.id === c.id);
+      if (i < 0) return prev;
+      const next = [...prev];
+      next[i] = { ...next[i], ...c };
+      return next;
+    });
+  };
+
+  const showListPane = isDesktop || !conversationId || searching;
+  const hideTabBar = isPhone && !!conversationId && !searching;
+
+  const listQuerySuffix = inboxListSuffix(filter, archived);
+  const searchClose = () => {
+    navigate(`/messages${inboxQuery({ filter, archived })}`);
+  };
+
   return (
-    <div className="messages-page">
+    <PageShell width="content" tabBar={!hideTabBar} tinted>
       <PageMeta title="Messages | Rent Your Ride" noindex />
-      <SiteHeader />
-      <div className="messages-shell">
-        <h1 className="messages-title">Messages</h1>
-        <hr className="messages-header-rule" />
+      <div className="msg-page">
+        <header className="msg-page__head">
+          <h1 className="msg-page__title">Messages</h1>
+          <p className="msg-page__sub">Live updates, read receipts and photos, same as the app.</p>
+        </header>
 
-        <div className="messages-body">
-        <aside className="messages-list-pane">
-          {loadingList ? (
-            <p className="messages-muted">Loading conversations…</p>
-          ) : conversations.length === 0 ? (
-            <div className="messages-empty-panel">
-              <img src="/messages.png" alt="" className="messages-empty-icon" />
-              <p>You don’t have any messages yet.</p>
-              <Link to="/find-your-car" className="messages-empty-link">
-                Find a ride
-              </Link>
-            </div>
-          ) : (
-            <ul className="messages-conv-list">
-              {conversations.map((c) => {
-                const active = c.id === selectedId;
-                const status = bookingStatusMeta(c.bookingSnapshot?.status);
-                const preview =
-                  c.lastMessage?.type === 'system'
-                    ? c.lastMessage.text
-                    : c.lastMessage?.type === 'image'
-                      ? c.lastMessage.senderUserId === currentUserId
-                        ? 'You: Photo'
-                        : 'Photo'
-                    : c.lastMessage
-                      ? c.lastMessage.senderUserId === currentUserId
-                        ? `You: ${c.lastMessage.text}`
-                        : c.lastMessage.text
-                      : 'Start the conversation';
-                const unread = c.unreadCount > 0;
-                return (
-                  <li key={c.id}>
-                    <button
-                      type="button"
-                      className={`messages-conv${active ? ' is-active' : ''}${unread ? ' is-unread' : ''}`}
-                      onClick={() => setSelectedId(c.id)}
-                    >
-                      <span className="messages-conv-avatar-wrap">
-                        <Avatar
-                          name={c.counterpart.fullName}
-                          url={c.counterpart.avatarUrl}
-                        />
-                        {unread ? (
-                          <span className="messages-unread-dot" aria-hidden />
-                        ) : null}
-                      </span>
-                      <span className="messages-conv-body">
-                        <span className="messages-conv-top">
-                          <span className="messages-conv-name">
-                            {c.counterpart.fullName}
-                          </span>
-                          {unread ? (
-                            <span className="messages-new-badge">New</span>
-                          ) : null}
-                        </span>
-                        <span
-                          className={`messages-conv-status messages-conv-status--${status.tone}`}
-                        >
-                          {status.label}
-                        </span>
-                        <span className="messages-conv-preview">{preview}</span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </aside>
+        <div
+          className={`msg-layout${conversationId ? ' has-thread' : ''}${searching ? ' is-searching' : ''}`}
+        >
+          {showListPane ? (
+            <aside className="msg-layout__list">
+              {searching ? (
+                <SearchPanel
+                  onClose={searchClose}
+                  embedded={isDesktop}
+                  conversations={conversations}
+                />
+              ) : (
+                <InboxList
+                  conversations={conversations}
+                  selectedId={conversationId}
+                  filter={filter}
+                  archived={archived}
+                  archivedCount={archivedCount}
+                  unreadInList={unreadInList}
+                  showHosting={showHosting}
+                  loading={loadingList}
+                  currentUserId={user?.id}
+                  searchHref="/messages/search"
+                  listQuerySuffix={listQuerySuffix}
+                  onFilter={(f) => syncQuery({ filter: f, archived: false })}
+                  onOpenArchived={() => syncQuery({ archived: true, filter: 'all' })}
+                  onBackFromArchived={() => syncQuery({ archived: false })}
+                />
+              )}
+            </aside>
+          ) : null}
 
-        <section className="messages-thread-pane" aria-live="polite">
-          {!selectedId ? (
-            <div className="messages-thread-empty">
-              <p>Select a conversation to start messaging.</p>
-            </div>
-          ) : (
-            <>
-              <div className="messages-thread-header">
-                <div className="messages-thread-header-main">
-                  <Avatar
-                    name={selected?.counterpart.fullName || 'User'}
-                    url={selected?.counterpart.avatarUrl}
-                    size={40}
-                  />
-                  <div>
-                    <p className="messages-thread-counterpart">
-                      {selected?.counterpart.fullName || 'User'}
-                    </p>
-                    {selected?.bookingSnapshot?.listingTitle ? (
-                      selected?.bookingSnapshot?.listingId ? (
-                        <a
-                          className="messages-thread-listing"
-                          href={`/find-your-car/${encodeURIComponent(selected.bookingSnapshot.listingId)}`}
-                        >
-                          {selected.bookingSnapshot.listingTitle}
-                        </a>
-                      ) : (
-                        <p className="messages-thread-listing">
-                          {selected.bookingSnapshot.listingTitle}
-                        </p>
-                      )
-                    ) : null}
-                  </div>
+          {isDesktop || (conversationId && !searching) ? (
+            <section className="msg-layout__thread">
+              {conversationId ? (
+                <ThreadView
+                  conversationId={conversationId}
+                  onConversationUpdated={onConversationUpdated}
+                  showBack={!isDesktop}
+                  backTo={`/messages${inboxQuery({ filter, archived })}`}
+                />
+              ) : (
+                <div className="msg-thread-empty">
+                  <p>Pick a conversation</p>
                 </div>
-              </div>
-              <div className="messages-thread-scroll" ref={threadScrollRef}>
-                {loadingThread && messages.length === 0 ? (
-                  <p className="messages-muted">Loading messages…</p>
-                ) : messages.length === 0 ? (
-                  <p className="messages-muted">
-                    No messages yet — say hello to start the conversation.
-                  </p>
-                ) : (
-                  threadItems.map((item) => {
-                    if (item.kind === 'day') {
-                      return (
-                        <div key={item.id} className="messages-day-sep">
-                          <span className="messages-day-sep-line" aria-hidden />
-                          <span className="messages-day-sep-label">
-                            {item.label}
-                          </span>
-                          <span className="messages-day-sep-line" aria-hidden />
-                        </div>
-                      );
-                    }
-                    const msg = item.message;
-                    const isMine =
-                      msg.type !== 'system' &&
-                      !!currentUserId &&
-                      msg.senderUserId === currentUserId;
-                    const isSystem = msg.type === 'system';
-                    const imageUrl =
-                      msg.type === 'image' &&
-                      typeof msg.metadata?.imageUrl === 'string'
-                        ? String(msg.metadata.imageUrl)
-                        : null;
-                    const name = isSystem
-                      ? 'RentYourRide'
-                      : isMine
-                        ? 'You'
-                        : selected?.counterpart.fullName || 'User';
-                    const avatarUrl = isMine
-                      ? user?.avatarUrl
-                      : selected?.counterpart.avatarUrl;
-                    const showRead =
-                      isMine &&
-                      msg.id === lastMineMessageId &&
-                      counterpartLastReadAt != null &&
-                      msg.createdAt <= counterpartLastReadAt;
-                    return (
-                      <article
-                        key={msg.id}
-                        className={`messages-bubble-row${isSystem ? ' is-system' : ''}${isMine ? ' is-mine' : ''}`}
-                      >
-                        {!isMine ? (
-                          <Avatar name={name} url={avatarUrl} size={70} />
-                        ) : (
-                          <span className="msg-avatar-spacer" aria-hidden />
-                        )}
-                        <div className="messages-bubble-body">
-                          <header className="messages-bubble-meta">
-                            <span className="messages-bubble-name">{name}</span>
-                            <time
-                              className="messages-bubble-time"
-                              dateTime={new Date(msg.createdAt).toISOString()}
-                            >
-                              {formatMessageTime(msg.createdAt)}
-                            </time>
-                          </header>
-                          {imageUrl ? (
-                            <img
-                              src={imageUrl}
-                              alt="Shared photo"
-                              className="messages-bubble-photo"
-                            />
-                          ) : (
-                            <p className="messages-bubble-text">{msg.text}</p>
-                          )}
-                          {showRead ? (
-                            <span className="messages-read-receipt">Read</span>
-                          ) : null}
-                        </div>
-                      </article>
-                    );
-                  })
-                )}
-              </div>
-
-              <form className="messages-composer" onSubmit={onSend}>
-                <input
-                  ref={photoInputRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
-                  className="messages-photo-input"
-                  disabled={sending || !mediaUnlocked}
-                  aria-label="Attach photo"
-                  onChange={(e) => {
-                    void onPickPhoto(e.target.files?.[0]);
-                  }}
-                />
-                <button
-                  type="button"
-                  className={`messages-attach${mediaUnlocked ? '' : ' is-locked'}`}
-                  disabled={sending}
-                  title={
-                    mediaUnlocked
-                      ? 'Send a photo'
-                      : chatMediaLockMessage(selected?.bookingSnapshot?.status)
-                  }
-                  onClick={() => {
-                    if (!mediaUnlocked) {
-                      setError(
-                        chatMediaLockMessage(selected?.bookingSnapshot?.status),
-                      );
-                      return;
-                    }
-                    photoInputRef.current?.click();
-                  }}
-                >
-                  +
-                </button>
-                <input
-                  className="messages-composer-input"
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  placeholder="Enter your message"
-                  maxLength={2000}
-                  disabled={sending}
-                  aria-label="Message"
-                />
-                <button
-                  type="submit"
-                  className="messages-send"
-                  disabled={sending || !draft.trim()}
-                >
-                  {sending ? '…' : 'Send'}
-                </button>
-              </form>
-            </>
-          )}
-        </section>
+              )}
+            </section>
+          ) : null}
         </div>
+        {error ? <p className="msg-error">{error}</p> : null}
       </div>
-
-      {error ? <p className="messages-error">{error}</p> : null}
-    </div>
+    </PageShell>
   );
 }
