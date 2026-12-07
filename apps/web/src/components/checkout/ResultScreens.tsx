@@ -233,8 +233,8 @@ export function CardDeclinedScreen({
   return (
     <Frame
       art="cardDeclined"
-      title="Payment declined"
-      text={message || 'Your bank didn’t approve this card. You haven’t been charged and nothing is booked.'}
+      title="Card declined"
+      text={message || 'Your bank didn’t approve this payment. Try another card.'}
       actions={
         <>
           <Button onClick={onUseAnother}>Use another card</Button>
@@ -250,15 +250,18 @@ export function CardDeclinedScreen({
 export function DatesBookedScreen({
   onPickDates,
   similarHref,
+  datesLabel,
 }: {
   onPickDates: () => void;
   similarHref: string;
+  /** "Nov 27 – 29" */
+  datesLabel?: string;
 }) {
   return (
     <Frame
       art="datesBooked"
-      title="Those dates were just booked"
-      text="Someone else got there first. You haven’t been charged. Pick new dates or look at similar rides."
+      title="Those dates just got booked"
+      text={`Someone booked ${datesLabel ? `${datesLabel} ` : 'them '}a moment ago.`}
       actions={
         <>
           <Button onClick={onPickDates}>Pick new dates</Button>
@@ -272,13 +275,13 @@ export function DatesBookedScreen({
 }
 
 /** Reached from a notification or email through the trip page. */
-export function HostDeclinedScreen({ findHref }: { findHref: string }) {
+export function HostDeclinedScreen({ findHref, hostName }: { findHref: string; hostName?: string }) {
   return (
     <Frame
       art="hostCantTake"
-      title="The host can’t take this trip"
-      text="You haven’t been charged. Here are other rides for the same dates."
-      actions={<Button href={findHref}>Show similar rides</Button>}
+      title={`${hostName || 'The host'} can’t take this trip`}
+      text="No charge. Here are rides free on the same dates."
+      actions={<Button href={findHref}>See available rides</Button>}
     />
   );
 }
@@ -286,15 +289,17 @@ export function HostDeclinedScreen({ findHref }: { findHref: string }) {
 export function RequestExpiredScreen({
   requestAgainHref,
   findHref,
+  hostName,
 }: {
   requestAgainHref: string;
   findHref: string;
+  hostName?: string;
 }) {
   return (
     <Frame
       art="requestExpired"
-      title="The request expired"
-      text="The host didn’t reply in time. You haven’t been charged."
+      title="Your request expired"
+      text={`${hostName || 'The host'} didn’t reply in time. No charge.`}
       actions={
         <>
           <Button href={requestAgainHref}>Request again</Button>

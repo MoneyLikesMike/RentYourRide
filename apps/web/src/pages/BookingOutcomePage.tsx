@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import { Navigate, useLocation, useParams } from 'react-router-dom';
+import { getListing } from '../api/listings';
 import { HostDeclinedScreen, RequestExpiredScreen } from '../components/checkout/ResultScreens';
 import PageMeta from '../components/PageMeta';
 
@@ -9,6 +11,18 @@ import PageMeta from '../components/PageMeta';
 export default function BookingOutcomePage() {
   const { listingId = '', kind = '' } = useParams<{ listingId: string; kind: string }>();
   const { search } = useLocation();
+  const [hostName, setHostName] = useState('');
+  useEffect(() => {
+    let live = true;
+    if (listingId) {
+      getListing(listingId)
+        .then((l) => live && setHostName(l.hostName || ''))
+        .catch(() => undefined);
+    }
+    return () => {
+      live = false;
+    };
+  }, [listingId]);
   const dates = new URLSearchParams(search);
   const keep = new URLSearchParams();
   for (const k of ['start', 'end']) {
@@ -21,7 +35,7 @@ export default function BookingOutcomePage() {
     return (
       <>
         <PageMeta title="Request declined | Rent Your Ride" noindex />
-        <HostDeclinedScreen findHref={`/find-your-car${q}`} />
+        <HostDeclinedScreen findHref={`/find-your-car${q}`} hostName={hostName} />
       </>
     );
   }
@@ -29,7 +43,7 @@ export default function BookingOutcomePage() {
     return (
       <>
         <PageMeta title="Request expired | Rent Your Ride" noindex />
-        <RequestExpiredScreen requestAgainHref={`/find-your-car/${listingId}${q}`} findHref={`/find-your-car${q}`} />
+        <RequestExpiredScreen requestAgainHref={`/find-your-car/${listingId}${q}`} findHref={`/find-your-car${q}`} hostName={hostName} />
       </>
     );
   }

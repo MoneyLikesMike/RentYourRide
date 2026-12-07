@@ -280,6 +280,7 @@ export default function CheckoutPage() {
         <DatesBookedScreen
           onPickDates={() => navigate(`/find-your-car/${listingId}`, { state: { backTo: navState.backTo } })}
           similarHref={navState.backTo || '/find-your-car'}
+          datesLabel={summary.days}
         />
       );
     }
