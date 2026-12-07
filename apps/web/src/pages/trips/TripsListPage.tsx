@@ -634,15 +634,17 @@ export default function TripsListPage() {
 
   const rideChips =
     effectiveRole === 'host' && rides.length > 1 ? (
-      <ChipGroup
-        label="Filter by ride"
-        value={rideId}
-        onChange={setRideId}
-        options={[
-          { value: 'all', label: `All rides · ${rides.length}` },
-          ...rides.map((r) => ({ value: String(r.id), label: rideName(r) })),
-        ]}
-      />
+      <div className="trips-ride-chips">
+        <ChipGroup
+          label="Filter by ride"
+          value={rideId}
+          onChange={setRideId}
+          options={[
+            { value: 'all', label: `All rides · ${rides.length}` },
+            ...rides.map((r) => ({ value: String(r.id), label: rideName(r) })),
+          ]}
+        />
+      </div>
     ) : null;
 
   let body: React.ReactNode;

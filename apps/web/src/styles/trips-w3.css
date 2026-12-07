@@ -2540,6 +2540,19 @@ span.trip-cam__side {
   .tlist-stats b {
     font-size: 24px;
   }
+  .trips-ride-chips {
+    margin: 0 -20px;
+    padding: 0 20px 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .trips-ride-chips::-webkit-scrollbar {
+    display: none;
+  }
+  .trips-ride-chips .ui-chips {
+    flex-wrap: nowrap;
+    width: max-content;
+  }
   .tlist-review {
     flex-wrap: wrap;
   }
