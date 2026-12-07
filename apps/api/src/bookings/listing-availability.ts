@@ -479,6 +479,8 @@ export function latestExtensionEndMs(
     latest = Math.min(latest, originalStartMs + cap * 24 * 60 * 60 * 1000);
   }
   for (const trip of trips) {
+    // Earlier trips still open (overdue, or never closed) are not in the way of this return.
+    if (trip.startMs < currentEndMs) continue;
     if (listing.turnoverMinutes === -1) {
       const dayBefore = previousYmd(ymdInZone(trip.startMs, tz));
       latest = Math.min(latest, zonedWallTimeToUtc(dayBefore, 23 * 60 + 59, tz));
