@@ -174,7 +174,7 @@ export function RequestSentScreen({ s }: { s: TripSummary }) {
               state: 'now',
             },
             { title: 'You’re booked', sub: 'Your trip shows up in Trips.', state: 'next' },
-            { title: `Check in on ${s.days.split(' – ')[0]}`, sub: 'In the app, with photos and the agreement.', state: 'next' },
+            { title: `Check in on ${s.days.split(' – ')[0]}`, sub: 'On your phone, with photos and the agreement.', state: 'next' },
           ]}
         />
       </Card>

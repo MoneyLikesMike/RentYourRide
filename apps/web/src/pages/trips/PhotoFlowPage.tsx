@@ -634,7 +634,7 @@ function CameraStage({
   children?: ReactNode;
 }) {
   useRegisterOwnChrome();
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [failed, setFailed] = useState(uploadMode || !navigator.mediaDevices?.getUserMedia);
@@ -666,12 +666,17 @@ function CameraStage({
     };
   }, [failed]);
 
-  useEffect(() => {
-    if (videoRef.current && stream) {
-      videoRef.current.srcObject = stream;
-      videoRef.current.play().catch(() => {});
-    }
-  }, [stream]);
+  // The video element unmounts while a still is shown (fuel and odometer prompts), so attach on every mount.
+  const attachVideo = useCallback(
+    (el: HTMLVideoElement | null) => {
+      videoRef.current = el;
+      if (el && stream && el.srcObject !== stream) {
+        el.srcObject = stream;
+        el.play().catch(() => {});
+      }
+    },
+    [stream],
+  );
 
   const toggleTorch = async () => {
     const track = stream?.getVideoTracks()[0];
@@ -742,7 +747,7 @@ function CameraStage({
           <div className="trip-cam__fallback">{step.stencil ? <img className="trip-cam__stencil trip-cam__stencil--static" src={step.stencil} alt="" /> : <CameraIcon size={48} />}</div>
         ) : (
           <>
-            <video ref={videoRef} className="trip-cam__video" playsInline muted autoPlay />
+            <video ref={attachVideo} className="trip-cam__video" playsInline muted autoPlay />
             {step.stencil ? <img className="trip-cam__stencil" src={step.stencil} alt="" aria-hidden /> : null}
           </>
         )}
