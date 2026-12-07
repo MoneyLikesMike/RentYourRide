@@ -67,7 +67,7 @@ Nothing uses the map yet: the web has no inbox until W6. **API emails and SMS ha
 
 ## Backend changes
 
-All five are deployed to **bedev** only. **Production only at cutover.**
+All six are deployed to **bedev**. **3, 4, 5 and 6 went to production on Dec 7 as a hotfix** (see Production API hotfix); 1 and 2 ship at cutover.
 
 1. **Bank verification (3DS) for extension holds** (`04da1b0`, `payments.service.ts`, `bookings.service.ts`, `bookings.controller.ts`). It works the same way as the W2 booking hold. Only when the request body has `supportsAuthentication: true` (sent by the web only), the hold is created card-only with `use_stripe_sdk: true`. If the bank asks, the API replies `402 { code: 'PAYMENT_AUTHENTICATION_REQUIRED', clientSecret, paymentIntentId }`. The web completes the step with Stripe, then retries `POST /bookings/:id/extension` with the **same Idempotency-Key** and `stripePaymentIntentId`. **Without the flag, behaviour is exactly as today**, so existing app builds are unaffected. Spec: `extension-hold-authentication.spec.ts`. **The app should adopt the same flag later**; today a card that needs verification still fails there. Test card on fedev: 4000 0025 0000 3155.
 2. **After-trip preview and quote** (`46ee835`, `after-trip-charges.ts`, `bookings.service.ts`, `bookings.controller.ts`). Additive only.
@@ -77,8 +77,9 @@ All five are deployed to **bedev** only. **Production only at cutover.**
 3. **Extension cap ignored earlier trips** (`5593c7d`, `listing-availability.ts`). Found in the e2e run. For rides on the new availability settings, `latestExtensionEndMs` capped the return at the start of *every* other open booking on the ride, including trips that began before this one. Any ride with an earlier booking still `confirmed` or `active` (overdue, or never closed) therefore offered **0 extra days on every later trip** ("That return would run into the next trip"). The older `extensionLimit` only counts bookings after the current return day; the new one now skips trips that start before the current return. This is a bug on `main` and production today, for the app as well. Spec: "an earlier trip that is still open does not cap the extension".
 4. **Extension hold key replayed a cancelled hold** (`9e8e98b`, `bookings.service.ts`, `extension-quote.ts`). Found in the e2e run. The Stripe idempotency key was `bookingId + newEndMs + card`. After a host declined (the hold is cancelled), a new request for the same return got Stripe's saved reply for the first hold. On the web that showed a bank check on a cancelled payment and stopped. In the app (off-session) it would have saved the **cancelled** hold as the new one, so approving would fail to capture. The key now includes how many extension requests the booking already has (`extensionHoldIdempotencyKey`), so a retry of one request keeps its key and a new request gets a new hold. Also a bug on `main` and production today. Spec: `charge-card-fallback.spec.ts`.
 5. **Extension limit wording** (`9fb3e81`, `listing-availability.ts`). On the new availability settings, every capped quote said "That return would run into the next trip", even with 11 free days. Both the app and the web show this label under the stepper, so guests were told they couldn't extend when they could. It now says "Available until Wed, Jun 24" (the last return day the stepper allows), like the older "Available until … · next booking" label. "That return would run into the next trip" stays for 0 days. Spec: "names the last free return day when the next trip caps an extension".
+6. **Host check-in locked by a host signature** (`e5adf50`, `agreement-record.ts`, `bookings.service.ts`). The host's check-in photos and readings locked as soon as `hostAgreementSignedAt` was set. Older app builds (before the Dec 1 trips rebuild) let the host sign and start the trip without photos, so on those trips the host could never add check-in photos. They now lock only once the host's check-in readings are saved or the trip has ended (`guestCheckedOutAt`, `hostCheckoutTripEndedAt`, or status `checkout_pending`, `completed`, `cancelled`, `declined`, `no_show`). The guest's lock on the guest signature is unchanged. Spec: `agreement-record.spec.ts`.
 
-`0de4d88` only fixes a test: `host-earnings.spec.ts` compared against `apps/web/src/utils/hostEarnings.ts`, which W3 replaced with `hostBookingEarnings.ts`. **API tests: 304/304 pass.** `extension-flow.spec.ts` is not in the test script and fails on `main` too (it creates a trip that ends less than an hour from now). It was left as it is.
+`0de4d88` only fixes a test: `host-earnings.spec.ts` compared against `apps/web/src/utils/hostEarnings.ts`, which W3 replaced with `hostBookingEarnings.ts`. **API tests: 306/306 pass** (304 before change 6). `extension-flow.spec.ts` is not in the test script and fails on `main` too (it creates a trip that ends less than an hour from now). It was left as it is.
 
 ## Bedev data changes (dev only, nothing on production)
 
@@ -184,9 +185,49 @@ Remaining differences:
 - **Inspection readings** show "—" for odometer and fuel on QA trips that were moved with the clock tool, because they have no real readings. Real returns fill them in.
 - The cancel dialog links to `/terms-conditions?section=cancelation` for the full policy (there is no separate policy page yet).
 
+## Production API hotfix (Dec 7)
+
+Branch `api-hotfix-extensions`, from `main` (`35dbea0`), with no website changes: `98990bb` (= `5593c7d`), `01871d6` (= `9e8e98b`, without the `supportsAuthentication` line from `04da1b0`), `8061140` (= `9fb3e81`) and `cae13d2` (backend change 6, the same as `e5adf50`). API tests 286/286 on `main`. Deployed to bedev, re-tested, then deployed to production with `AWS_PROFILE=ryr-prod npm run api:deploy:prod`. Production health is OK, and the build has the lock fix and the new hold key but not `04da1b0`. Bedev then went back to `web-redesign`'s API (`e5adf50`).
+
+**Why the host was locked out on RYR-4926** (booking `492621d9-7184-4249-a416-15b87353d048`, read-only lookup on production; the booking was not changed). It's an instant book created Dec 6 at 22:32:17 UTC. 53 seconds later the iOS app's old host check-in flow wrote, in order:
+- empty `hostRentalAgreementDamageNotes` and `hostCheckInDamageNotes`;
+- `hostCheckedInAt`, `hostRentalAgreementCompletedAt` and `hostRentalAgreementSignedAt` (22:33:10.711);
+- then, through the app's lifecycle sync, `agreement/sign` as the host, which set `hostAgreementSignedAt` and `agreementSignerRole: "host"` (22:33:10.976);
+- then `hostTripStartedAt` and trip start (22:33:14), which made it `active`.
+
+It has no host photos or readings, and the guest has not checked in. The old website writes the same signature keys but never the damage-note keys, so it was the app, on a build from before the Dec 1 trips rebuild (`dfce646` removed that path).
+
+**Bedev re-test (API only, as the production app calls it):**
+
+| Case | Result |
+|---|---|
+| Extension: request +1 day, host declines, request the same return again, host approves | Pass. The approval captured the new hold; booking `extended`, return +1 day |
+| Host check-in after the same writes as RYR-4926, booking still `confirmed` | Pass. Host's 8 photos and readings accepted, then a second save is refused as locked |
+| The same, with check-in start and the host's trip start, booking `active` (exactly RYR-4926) | Pass, same as above |
+| Guest check-in on both | Photos and readings accepted, locked after the guest signs |
+
+The first approval returned 409 "overlaps another trip": QA booking `5d623aa3` (Dec 7 01:57 – Dec 9 01:57 UTC) overlapped the clocked test trip. Moving the return to 9:00 PM cleared it. That's test data, not a bug.
+
+**Bedev data changes for the hotfix test.** Four bookings created on fedev by Quinn on the QA ride, card 4242:
+
+- **`a6a885ff-75cc-45eb-9916-221eaff1d199`**, booked for Dec 20–22. Now `extended`.
+  - Dana accepted it.
+  - QA clock: `{"start":1796580000000,"end":1796752800000,"startTime":"8:00 PM","endTime":"8:00 PM","checkInDone":true,"pickedUpAt":1796658217461}`.
+  - Quinn called `checkin/start`, `agreement/sign` ("Quinn Guest") and `trip/start`.
+  - Extension +1 day ($63.80), declined. A second request for the same return was stopped at approval by the 409 above, then declined.
+  - QA clock again with `"endTime":"9:00 PM"`.
+  - Two more +1 day requests: one declined, one approved and $63.80 captured. Return moved to Dec 9, 9:00 PM; trip total $127.60 → $191.40.
+- **`2ca5cac4-587d-4ef9-b81c-737de8c56d05`** (Dec 23–25), **`e5876757-43ff-4162-ba95-c5631a409e00`** (Dec 26–28) and **`cfe5d4f7-ffaa-4c50-9305-927b615e35f4`** (Dec 29–31). On each:
+  - Dana accepted it.
+  - QA clock: `{"start":1796580000000,"end":1796752800000,"startTime":"8:00 PM","endTime":"8:00 PM"}`.
+  - Dana's lifecycle writes: empty damage notes, the legacy host signing keys ("Dana Host"), `agreement/sign` as the host, and `hostTripStartedAt`.
+  - Host check-in: 8 photos, readings (2ca5cac4: ¾, 48,210 km; the other two: ½, 51,002 km).
+  - Guest check-in: 2 photos, the same readings, signed "Quinn Guest".
+  - `cfe5d4f7` also had `checkin/start` and the host's `trip/start`, so it's `active`. On `e5876757` the host's `trip/start` was refused ("Invalid transition"), so it and `2ca5cac4` are still `confirmed`.
+
 ## Ship at cutover
 
-1. Deploy the API (`04da1b0`, `46ee835`, `5593c7d`, `9e8e98b`, `9fb3e81`; `0de4d88` is test-only) to production **before** the web. If the web goes first, the inspection can't load its quote, and extension cards that need bank verification fail as they do today. `5593c7d`, `9e8e98b` and `9fb3e81` fix extension bugs that affect the app today, so they could ship on their own, earlier.
+1. Deploy the API (`04da1b0`, `46ee835`; `0de4d88` is test-only) to production **before** the web. If the web goes first, the inspection can't load its quote, and extension cards that need bank verification fail as they do today. `5593c7d`, `9e8e98b`, `9fb3e81` and the lock fix are already on production (Dec 7 hotfix); merge `main` with `api-hotfix-extensions` so the branches don't drift.
 2. Deploy the web build from `web-redesign`.
 3. **Universal links: the QR and trip links will not open the app yet.** Neither `apple-app-site-association` nor `assetlinks.json` is served from rentyourride.ca, so a scanned QR or a trip link always opens the website (which works on its own). To open the app when it's installed:
    - Serve `/.well-known/apple-app-site-association` (team ID + `com.rentyourride.ios`, paths `/profile/trips/*`). `assetlinks.json` only matters if an Android app ships.
