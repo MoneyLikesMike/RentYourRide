@@ -31,6 +31,8 @@ import './styles/home-ui.css';
 import './styles/find-book.css';
 import './styles/listing-book.css';
 import './styles/checkout-book.css';
+import './styles/scenes.css';
+import './styles/trips-w3.css';
 
 installRadioGroups();
 createRoot(document.getElementById('root')!).render(

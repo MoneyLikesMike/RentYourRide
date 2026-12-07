@@ -413,7 +413,7 @@ export default function ContactPage() {
               <button
                 type="button"
                 className="help-contact-card"
-                onClick={openCrispChat}
+                onClick={() => openCrispChat()}
               >
                 <span className="help-contact-label">Instant chat</span>
                 <span className="help-contact-detail">

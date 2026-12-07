@@ -19,10 +19,11 @@ export function isCrispConfigured(): boolean {
   return Boolean(crispWebsiteId());
 }
 
-/** Open the Crisp chatbox (no-op if Crisp isn’t loaded yet). */
-export function openCrispChat(): void {
+/** Open the Crisp chatbox (no-op if Crisp isn’t loaded yet). `message` fills the composer. */
+export function openCrispChat(message?: string): void {
   if (!isCrispConfigured()) return;
   window.$crisp = window.$crisp || [];
+  if (message) window.$crisp.push(['set', 'message:text', [message]]);
   window.$crisp.push(['do', 'chat:open']);
 }
 

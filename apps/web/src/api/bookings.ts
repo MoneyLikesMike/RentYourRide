@@ -168,25 +168,166 @@ export async function getBooking(id: string): Promise<BookingDto> {
   });
 }
 
-export async function cancelBooking(id: string): Promise<BookingDto> {
-  return apiFetch<BookingDto>(
-    `v1/bookings/${encodeURIComponent(id)}/cancel`,
-    { method: 'POST', json: {} },
-  );
+const path = (id: string, rest = '') => `v1/bookings/${encodeURIComponent(id)}${rest}`;
+
+export type CancelPreview = {
+  refundDollars?: number;
+  refundCents?: number;
+  keptGuestDollars?: number;
+  keptGuestCents?: number;
+  reason?: string;
+  [key: string]: unknown;
+};
+
+export async function cancelBookingPreview(id: string): Promise<CancelPreview> {
+  return apiFetch<CancelPreview>(path(id, '/cancel-preview'), { method: 'GET' });
+}
+
+export async function cancelBooking(id: string, cancelReason?: string): Promise<BookingDto> {
+  return apiFetch<BookingDto>(path(id, '/cancel'), {
+    method: 'POST',
+    json: cancelReason ? { cancelReason } : {},
+  });
 }
 
 export async function acceptBooking(id: string): Promise<BookingDto> {
-  return apiFetch<BookingDto>(
-    `v1/bookings/${encodeURIComponent(id)}/accept`,
-    { method: 'POST', json: {} },
-  );
+  return apiFetch<BookingDto>(path(id, '/accept'), { method: 'POST', json: {} });
 }
 
-export async function declineBooking(id: string): Promise<BookingDto> {
-  return apiFetch<BookingDto>(
-    `v1/bookings/${encodeURIComponent(id)}/decline`,
-    { method: 'POST', json: {} },
-  );
+export async function declineBooking(id: string, reason?: string): Promise<BookingDto> {
+  return apiFetch<BookingDto>(path(id, '/decline'), {
+    method: 'POST',
+    json: reason ? { reason } : {},
+  });
+}
+
+export async function markGuestNoShow(id: string): Promise<BookingDto> {
+  return apiFetch<BookingDto>(path(id, '/no-show'), { method: 'POST', json: {} });
+}
+
+export type ReadingsBody = {
+  phase: 'check-in' | 'return';
+  fuel: string;
+  odometerKm: number;
+  photoCount: number;
+};
+
+export async function saveReadings(id: string, body: ReadingsBody): Promise<BookingDto> {
+  return apiFetch<BookingDto>(path(id, '/readings'), { method: 'POST', json: body });
+}
+
+export type ChargeType = 'extra_km' | 'fuel' | 'cleaning' | 'smoking' | 'late' | 'improper_return';
+
+export type PricedCharge = {
+  type: ChargeType;
+  label: string;
+  detail: string;
+  guestCents: number;
+  hostCents: number;
+  defaultOn: boolean;
+  needsPhoto: boolean;
+  needsNote: boolean;
+  needsAmount: boolean;
+  photoUris?: string[];
+  note?: string;
+};
+
+export type ChargeTotals = {
+  items: PricedCharge[];
+  hostCents: number;
+  guestCents: number;
+  processingCents: number;
+  tripFeeCents: number;
+};
+
+export type ChargePreview = ChargeTotals & {
+  bookingId: string;
+  windowOpen: boolean;
+  windowClosesAt: number;
+  lateMinutes: number;
+  sent: { status?: string; [key: string]: unknown } | null;
+};
+
+export type ChargeSelection = {
+  type: ChargeType;
+  photoUris?: string[];
+  note?: string;
+  amountCents?: number;
+};
+
+export type ChargeQuote = ChargeTotals & {
+  bookingId: string;
+  missing: Array<{ type: ChargeType; need: 'photo' | 'note' | 'amount' }>;
+};
+
+export async function previewAfterTripCharges(id: string): Promise<ChargePreview> {
+  return apiFetch<ChargePreview>(path(id, '/after-trip-charges/preview'), { method: 'GET' });
+}
+
+export async function quoteAfterTripCharges(id: string, items: ChargeSelection[]): Promise<ChargeQuote> {
+  return apiFetch<ChargeQuote>(path(id, '/after-trip-charges/quote'), { method: 'POST', json: { items } });
+}
+
+export async function submitAfterTripCharges(id: string, items: ChargeSelection[]): Promise<BookingDto> {
+  return apiFetch<BookingDto>(path(id, '/after-trip-charges'), { method: 'POST', json: { items } });
+}
+
+export async function requestAfterTripHelp(id: string): Promise<unknown> {
+  return apiFetch<unknown>(path(id, '/after-trip-charges/help'), { method: 'POST' });
+}
+
+export async function submitReport(
+  id: string,
+  body: { issues: string[]; note: string; photoUris: string[] },
+): Promise<BookingDto> {
+  return apiFetch<BookingDto>(path(id, '/reports'), { method: 'POST', json: body });
+}
+
+export type ReviewBody = {
+  rating: number;
+  text: string;
+  role: 'guest' | 'host';
+  compliments: string[];
+  privateNote: string;
+};
+
+export async function submitReview(id: string, body: ReviewBody): Promise<BookingDto> {
+  return apiFetch<BookingDto>(path(id, '/reviews'), { method: 'POST', json: body });
+}
+
+export type ExtensionQuote = {
+  available: boolean;
+  maxExtraDays?: number;
+  limitLabel?: string;
+  kmAddedLabel?: string;
+  pricePerDay: number;
+  tripDays: number;
+  totalTripDays?: number;
+  baseTripSubtotal: number;
+  tripDiscountSavings: number;
+  appliesWeeklyDiscount?: boolean;
+  appliesMonthlyDiscount?: boolean;
+  weeklyDiscountPct?: number;
+  monthlyDiscountPct?: number;
+  tripFee: number;
+  grandTotal: number;
+  [key: string]: unknown;
+};
+
+export async function quoteExtension(id: string, newEndMs: number): Promise<ExtensionQuote> {
+  return apiFetch<ExtensionQuote>(path(id, '/extension/quote'), { method: 'POST', json: { newEndMs } });
+}
+
+export async function requestExtension(
+  id: string,
+  body: { newEndMs: number; stripePaymentIntentId?: string; supportsAuthentication?: boolean },
+  idempotencyKey?: string,
+): Promise<BookingDto> {
+  return apiFetch<BookingDto>(path(id, '/extension'), {
+    method: 'POST',
+    json: body,
+    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+  });
 }
 
 export async function checkinStart(id: string): Promise<BookingDto> {
@@ -227,10 +368,7 @@ export async function patchBookingLifecycle(
   );
 }
 
-export async function signAgreement(
-  id: string,
-  body: { role: 'guest' | 'host'; signature: string },
-): Promise<BookingDto> {
+export async function signAgreement(id: string, body: { name: string }): Promise<BookingDto> {
   return apiFetch<BookingDto>(
     `v1/bookings/${encodeURIComponent(id)}/agreement/sign`,
     { method: 'POST', json: body },

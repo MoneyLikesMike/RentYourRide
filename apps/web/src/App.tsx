@@ -54,20 +54,9 @@ import NewsPage from './pages/NewsPage';
 import StudioPage from './pages/StudioPage';
 import TermsConditionsPage from './pages/TermsConditionsPage';
 import NotificationsPage from './pages/NotificationsPage';
-import TripsPage from './pages/TripsPage';
-import {
-  TripsActivePage,
-  TripsAgreementsPage,
-  TripsHistoryPage,
-  TripsRequestsPage,
-} from './pages/TripsSectionPages';
+import TripsListPage from './pages/trips/TripsListPage';
+import TripPage from './pages/trips/TripPage';
 import TripsPayoutsPage from './pages/TripsPayoutsPage';
-import TripBookingDetailPage from './pages/TripBookingDetailPage';
-import {
-  TripCheckInPage,
-  TripCheckOutPage,
-} from './pages/TripCheckInOutPage';
-import DevCheckInPhotosPreview from './pages/DevCheckInPhotosPreview';
 import DevUiPage from './pages/DevUiPage';
 import DevResultsPage from './pages/DevResultsPage';
 import { MessagingUnreadProvider } from './auth/MessagingUnreadContext';
@@ -131,16 +120,22 @@ function AppRoutes() {
           path="/profile/notifications"
           element={<NotificationsPage />}
         />
-        <Route path="/profile/trips" element={<TripsPage />} />
+        <Route path="/profile/trips" element={<TripsListPage />} />
         <Route
           path="/profile/trips/requests"
-          element={<TripsRequestsPage />}
+          element={<Navigate to="/profile/trips?role=host&tab=upcoming" replace />}
         />
-        <Route path="/profile/trips/active" element={<TripsActivePage />} />
-        <Route path="/profile/trips/history" element={<TripsHistoryPage />} />
+        <Route
+          path="/profile/trips/active"
+          element={<Navigate to="/profile/trips?role=guest&tab=upcoming" replace />}
+        />
+        <Route
+          path="/profile/trips/history"
+          element={<Navigate to="/profile/trips?role=guest&tab=past" replace />}
+        />
         <Route
           path="/profile/trips/agreements"
-          element={<TripsAgreementsPage />}
+          element={<Navigate to="/profile/trips?role=guest&tab=past" replace />}
         />
         <Route path="/profile/trips/payouts" element={<TripsPayoutsPage />} />
         {/* Hidden design-review pages. Testing builds only (not --mode production): they are not in the production bundle. */}
@@ -150,24 +145,7 @@ function AppRoutes() {
         {import.meta.env.MODE !== 'production' ? (
           <Route path="/dev/results/:kind" element={<DevResultsPage />} />
         ) : null}
-        {import.meta.env.DEV ? (
-          <Route
-            path="/dev/check-in-photos"
-            element={<DevCheckInPhotosPreview />}
-          />
-        ) : null}
-        <Route
-          path="/profile/trips/:bookingId/check-in"
-          element={<TripCheckInPage />}
-        />
-        <Route
-          path="/profile/trips/:bookingId/check-out"
-          element={<TripCheckOutPage />}
-        />
-        <Route
-          path="/profile/trips/:bookingId"
-          element={<TripBookingDetailPage />}
-        />
+        <Route path="/profile/trips/:bookingId/:action?" element={<TripPage />} />
         <Route
           path="/profile/account-settings"
           element={<Navigate to="/profile/contact-information" replace />}

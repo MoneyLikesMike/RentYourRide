@@ -397,3 +397,143 @@ export function PlusIcon({ size = 20, ...p }: IconProps) {
     </svg>
   );
 }
+
+export function MinusIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <path d="M5 12h14" />
+    </svg>
+  );
+}
+
+export function CameraIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <path d="M3.5 8.5a2 2 0 0 1 2-2h2l1.5-2h6l1.5 2h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
+      <circle cx="12" cy="13" r="3.5" />
+    </svg>
+  );
+}
+
+export function FlashIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <path d="M13 3L5.5 13.5H12L11 21l7.5-10.5H12z" />
+    </svg>
+  );
+}
+
+export function RedoIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9" />
+      <path d="M4.5 4.5V9H9" />
+    </svg>
+  );
+}
+
+export function KeyIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <circle cx="8" cy="15" r="4" />
+      <path d="M11 12l8-8M16 7l2.5 2.5M14 9l2 2" />
+    </svg>
+  );
+}
+
+export function FuelIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <path d="M5 20V5.5A1.5 1.5 0 0 1 6.5 4h6A1.5 1.5 0 0 1 14 5.5V20M3.5 20h12M5 10h9" />
+      <path d="M14 8.5l3 2.5v6a1.5 1.5 0 0 0 3 0V9l-2.5-2.5" />
+    </svg>
+  );
+}
+
+export function PencilIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 013 3L8 18.5z" />
+      <path d="M13.5 7l3 3" />
+    </svg>
+  );
+}
+
+export function DocumentIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <path d="M6.5 3.5h7l4 4v13h-11z" />
+      <path d="M13.5 3.5v4h4M9 12.5h6M9 16h6" />
+    </svg>
+  );
+}
+
+export function ReceiptIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <path d="M6 3.5h12v17l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3z" />
+      <path d="M9 8.5h6M9 12h6M9 15.5h3.5" />
+    </svg>
+  );
+}
+
+export function ClockIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </svg>
+  );
+}
+
+export function PhoneIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <rect x="7" y="2.5" width="10" height="19" rx="2.5" />
+      <path d="M11 18.5h2" />
+    </svg>
+  );
+}
+
+export function HelpIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M9.6 9.5a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6M12 17h.01" />
+    </svg>
+  );
+}
+
+export function ImageIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+      <circle cx="9" cy="10" r="1.6" />
+      <path d="M20.5 16l-5-5-8.5 8.5" />
+    </svg>
+  );
+}
+
+export function SparkleIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <path d="M12 3.5c.7 4 1.5 4.8 5.5 5.5-4 .7-4.8 1.5-5.5 5.5-.7-4-1.5-4.8-5.5-5.5 4-.7 4.8-1.5 5.5-5.5zM18.5 15c.3 1.6.7 2 2.3 2.3-1.6.3-2 .7-2.3 2.3-.3-1.6-.7-2-2.3-2.3 1.6-.3 2-.7 2.3-2.3z" />
+    </svg>
+  );
+}
+
+export function SmokeIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <path d="M3.5 16h13v3.5h-13zM19 16v3.5M21 16v3.5M17 12.5c0-2 2-2 2-4s-2-2-2-4M20.5 12.5c0-2 1.5-2 1.5-4" />
+    </svg>
+  );
+}
+
+export function RoadIcon({ size = 20, ...p }: IconProps) {
+  return (
+    <svg {...base(size, p)}>
+      <path d="M8 3.5L4 20.5M16 3.5l4 17M12 4.5v2.5M12 10.5v3M12 17v3" />
+    </svg>
+  );
+}

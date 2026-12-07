@@ -48,6 +48,11 @@ export async function listConversations(): Promise<Conversation[]> {
   return apiFetch<Conversation[]>('v1/conversations', { method: 'GET' });
 }
 
+/** The trip's conversation between guest and host, created on first use. */
+export async function openBookingConversation(bookingId: string): Promise<Conversation> {
+  return apiFetch<Conversation>(`v1/conversations/booking/${encodeURIComponent(bookingId)}`, { method: 'POST' });
+}
+
 export async function getConversation(id: string): Promise<Conversation> {
   return apiFetch<Conversation>(
     `v1/conversations/${encodeURIComponent(id)}`,

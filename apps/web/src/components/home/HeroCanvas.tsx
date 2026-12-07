@@ -368,7 +368,15 @@ function isNight(): boolean {
 /** Final frame used when Reduce Motion is on: still, no loop, no pointer parallax. */
 const STILL_T = 2.4;
 
-export default function HeroCanvas() {
+type HeroCanvasProps = {
+  /** Horizon line as a share of the height. */
+  top?: number;
+  carSize?: number;
+  speed?: number;
+  className?: string;
+};
+
+export default function HeroCanvas({ top = 0.5844, carSize, speed = 1, className = 'hm-hero__canvas' }: HeroCanvasProps = {}) {
   const ref = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -399,10 +407,10 @@ export default function HeroCanvas() {
         ctx,
         cw,
         ch,
-        t,
+        t * speed,
         {
-          top: 0.5844,
-          carSize: cw < 700 ? 56 : 78,
+          top,
+          carSize: carSize ?? (cw < 700 ? 56 : 78),
           clear: [0.28, 0.72],
           sunX: narrow ? 0.92 : 0.84,
           sunY: narrow ? 0.28 : 0.58,
@@ -485,7 +493,7 @@ export default function HeroCanvas() {
       reduceQuery.removeEventListener('change', onSetting);
       colourQuery.removeEventListener('change', onSetting);
     };
-  }, []);
+  }, [top, carSize, speed]);
 
-  return <canvas ref={ref} className="hm-hero__canvas" aria-hidden="true" />;
+  return <canvas ref={ref} className={className} aria-hidden="true" />;
 }

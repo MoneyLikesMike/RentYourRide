@@ -16,7 +16,10 @@ type Props = {
   tone?: 'default' | 'hero';
   /** Force the signed-in / signed-out layout (used by /dev/ui). Default: follow auth. */
   signedIn?: boolean;
-  /** Unread notifications dot. Wire to the real count when the notifications API exposes one. */
+  /**
+   * Shows the bell with an unread dot. Left out, the bell is hidden: it has no inbox to open until
+   * the notifications inbox is built.
+   */
   notificationsUnread?: boolean;
   /** Override the unread message count (otherwise from MessagingUnreadContext). */
   messagesUnread?: number;
@@ -105,15 +108,17 @@ export default function SiteHeader({
           <div className="ui-header__actions">
             {authed ? (
               <>
-                <IconButton
-                  plain
-                  label="Notifications"
-                  href="/profile/notifications"
-                  badge={!!notificationsUnread}
-                  className="ui-header__icon"
-                >
-                  <BellIcon />
-                </IconButton>
+                {notificationsUnread !== undefined ? (
+                  <IconButton
+                    plain
+                    label="Notifications"
+                    href="/profile/notifications"
+                    badge={!!notificationsUnread}
+                    className="ui-header__icon"
+                  >
+                    <BellIcon />
+                  </IconButton>
+                ) : null}
                 <IconButton
                   plain
                   label={unread > 0 ? `Messages, ${unread} unread` : 'Messages'}

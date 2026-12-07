@@ -191,7 +191,8 @@ export default function MessagesPage() {
       try {
         const rows = await refreshList();
         if (cancelled) return;
-        setSelectedId((prev) => prev ?? (rows[0]?.id ?? null));
+        const wanted = new URLSearchParams(location.search).get('c');
+        setSelectedId((prev) => prev ?? (wanted && rows.some((r) => r.id === wanted) ? wanted : rows[0]?.id ?? null));
       } catch (err) {
         if (!cancelled) {
           setError(
