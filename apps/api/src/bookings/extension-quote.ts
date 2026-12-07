@@ -28,7 +28,7 @@ function civilDay(ms: number): number | null {
   return toDayRangeMs(ms, ms)?.start ?? null;
 }
 
-function formatCivilDay(dayMs: number): string {
+export function formatCivilDay(dayMs: number): string {
   return new Intl.DateTimeFormat('en-US', {
     weekday: 'short',
     month: 'short',
