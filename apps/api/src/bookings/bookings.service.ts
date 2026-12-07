@@ -1840,7 +1840,7 @@ export class BookingsService {
     const person: TripPerson = b.guestUserId === userId ? 'guest' : 'host';
     const phase: ReadingPhase = body.phase === 'return' ? 'return' : 'check-in';
     const life = (b.lifecycle ?? {}) as Record<string, unknown>;
-    if (readingsLocked(life, person, phase)) {
+    if (readingsLocked(life, person, phase, b.status)) {
       throw new BadRequestException('These readings are already locked');
     }
     const fuel = normalizeFuel(body.fuel);
@@ -1872,7 +1872,7 @@ export class BookingsService {
     const photoPhase = phase === 'post' ? 'post' : 'pre';
     const readingPhase: ReadingPhase = photoPhase === 'post' ? 'return' : 'check-in';
     const life = (b.lifecycle ?? {}) as Record<string, unknown>;
-    if (readingsLocked(life, person, readingPhase)) {
+    if (readingsLocked(life, person, readingPhase, b.status)) {
       throw new BadRequestException('These photos are already locked');
     }
     const sharedKey = photoPhase === 'post' ? 'conditionPhotosPost' : 'conditionPhotosPre';

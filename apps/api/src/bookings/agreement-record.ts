@@ -96,14 +96,22 @@ export function readingsKey(person: TripPerson, phase: ReadingPhase): string {
   return phase === 'return' ? 'hostReturnReadings' : 'hostCheckInReadings';
 }
 
+const TRIP_OVER_STATUSES = new Set(['checkout_pending', 'completed', 'cancelled', 'declined', 'no_show']);
+
 export function readingsLocked(
   life: Record<string, unknown>,
   person: TripPerson,
   phase: ReadingPhase,
+  status?: string | null,
 ): boolean {
   if (phase === 'check-in') {
-    const signed = person === 'guest' ? life.guestAgreementSignedAt : life.hostAgreementSignedAt;
-    return signed != null;
+    if (person === 'guest') return life.guestAgreementSignedAt != null;
+    // A host signature can exist before check-in, so it must not lock the host's photos and readings.
+    const tripOver =
+      life.guestCheckedOutAt != null ||
+      life.hostCheckoutTripEndedAt != null ||
+      (status != null && TRIP_OVER_STATUSES.has(status));
+    return life.hostCheckInReadings != null || tripOver;
   }
   const ended = person === 'guest' ? life.guestCheckedOutAt : life.hostCheckoutTripEndedAt;
   return ended != null;
