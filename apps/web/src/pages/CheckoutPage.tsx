@@ -587,7 +587,12 @@ export default function CheckoutPage() {
                     <span className="ck-pay__text">
                       {brand(selected.brand)} ending {selected.last4}
                     </span>
-                    <button type="button" className="ld-link" onClick={() => setPayOpen(true)}>
+                    <button
+                      type="button"
+                      className="ld-link"
+                      aria-label={`Change payment method (${brand(selected.brand)} ending ${selected.last4})`}
+                      onClick={() => setPayOpen(true)}
+                    >
                       Change
                     </button>
                   </div>
