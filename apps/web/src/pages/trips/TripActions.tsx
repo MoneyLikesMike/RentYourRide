@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   acceptBooking,
@@ -89,9 +89,18 @@ function Shell({ title, onClose, children, wide, dismissible = true }: { title: 
 }
 
 function Stars({ value, onChange, words }: { value: number; onChange: (n: number) => void; words: string[] }) {
+  const row = useRef<HTMLDivElement | null>(null);
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0;
+    const next = e.key === 'Home' ? 1 : e.key === 'End' ? 5 : step ? Math.min(5, Math.max(1, value + step)) : 0;
+    if (!next) return;
+    e.preventDefault();
+    onChange(next);
+    row.current?.querySelectorAll<HTMLButtonElement>('[role=radio]')[next - 1]?.focus();
+  };
   return (
     <div className="trip-stars">
-      <div className="trip-stars__row" role="radiogroup" aria-label="Rating">
+      <div className="trip-stars__row" role="radiogroup" aria-label="Rating" ref={row} onKeyDown={onKeyDown}>
         {[1, 2, 3, 4, 5].map((n) => (
           <button
             key={n}
@@ -99,6 +108,7 @@ function Stars({ value, onChange, words }: { value: number; onChange: (n: number
             role="radio"
             aria-checked={value === n}
             aria-label={`${n} star${n === 1 ? '' : 's'}`}
+            tabIndex={value === n ? 0 : -1}
             className={`trip-stars__star${n <= value ? ' is-on' : ''}`}
             onClick={() => onChange(n)}
           >
