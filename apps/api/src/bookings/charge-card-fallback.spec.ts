@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { extensionHoldIdempotencyKey } from './extension-quote';
 
 /** Pure rule for chargeWithBookingCardOrDefault — never retry the same card. */
 export function resolveChargeFallback(opts: {
@@ -23,14 +24,6 @@ export function offSessionIdempotencyKey(
   paymentMethodId: string,
 ): string {
   return `${bookingId}_${purpose}_${paymentMethodId}`;
-}
-
-export function extensionHoldIdempotencyKey(
-  bookingId: string,
-  requestedEndMs: number,
-  paymentMethodId: string,
-): string {
-  return `${bookingId}_ext_${requestedEndMs}_${paymentMethodId}`;
 }
 
 describe('chargeWithBookingCardOrDefault fallback', () => {
@@ -57,14 +50,21 @@ describe('chargeWithBookingCardOrDefault fallback', () => {
     assert.equal(a, 'b1_after_trip_charges_pm_1');
   });
 
-  it('keys extension holds per requested end and payment method', () => {
+  it('keys extension holds per request, requested end and payment method', () => {
     assert.equal(
-      extensionHoldIdempotencyKey('b1', 1700000000000, 'pm_1'),
-      'b1_ext_1700000000000_pm_1',
+      extensionHoldIdempotencyKey('b1', 0, 1700000000000, 'pm_1'),
+      'b1_ext_0_1700000000000_pm_1',
     );
     assert.notEqual(
-      extensionHoldIdempotencyKey('b1', 1700000000000, 'pm_1'),
-      extensionHoldIdempotencyKey('b1', 1700000000001, 'pm_1'),
+      extensionHoldIdempotencyKey('b1', 0, 1700000000000, 'pm_1'),
+      extensionHoldIdempotencyKey('b1', 0, 1700000000001, 'pm_1'),
+    );
+  });
+
+  it('gives a new request for the same return after a decline its own hold', () => {
+    assert.notEqual(
+      extensionHoldIdempotencyKey('b1', 0, 1700000000000, 'pm_1'),
+      extensionHoldIdempotencyKey('b1', 1, 1700000000000, 'pm_1'),
     );
   });
 });

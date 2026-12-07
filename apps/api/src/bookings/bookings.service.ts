@@ -88,6 +88,7 @@ import {
 } from './listing-availability';
 import {
   extensionDayCounts,
+  extensionHoldIdempotencyKey,
   mergeExtensionIntoTrip,
   quoteExtensionStay,
   type ExtensionObstacle,
@@ -2077,8 +2078,9 @@ export class BookingsService {
       if (!paymentMethodId) {
         throw new BadRequestException('Add a card to request an extension');
       }
+      const earlierRequests = await this.extensionsRepo.count({ where: { bookingId: booking.id } });
       const extHoldKey = (pmId: string) =>
-        `${booking.id}_ext_${newEndMs}_${pmId}`;
+        extensionHoldIdempotencyKey(booking.id, earlierRequests, newEndMs, pmId);
       const supportsAuthentication = body.supportsAuthentication === true;
       try {
         const hold = await this.payments.createExtensionHold({
