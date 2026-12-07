@@ -76,6 +76,8 @@ function WizardBody({ mode }: { mode: Mode }) {
 
   const isHost = isHostForBooking(booking || ({} as BookingDto), user?.id);
   const isCheckout = mode === 'check-out';
+  // Hosts don't sign at check-in.
+  const hostCheckIn = isHost && !isCheckout;
   const guidelines = isHost ? HOST_GUIDELINES : GUEST_GUIDELINES;
   const steps = ['intro', 'guidelines', 'photos', 'sign', 'finish'] as const;
   const stepKey = steps[step] || 'intro';
@@ -114,7 +116,12 @@ function WizardBody({ mode }: { mode: Mode }) {
     try {
       await persistPhotos(photos);
       setConditionPhotos(photos);
-      setStep(3);
+      if (hostCheckIn) {
+        if (booking?.id) await syncBookingPatchToApi(booking.id, { hostCheckedInAt: Date.now() });
+        setStep(4);
+      } else {
+        setStep(3);
+      }
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -228,7 +235,9 @@ function WizardBody({ mode }: { mode: Mode }) {
           type="button"
           className="trips-back"
           aria-label="Back"
-          onClick={() => (step > 0 ? setStep((s) => s - 1) : navigate(-1))}
+          onClick={() =>
+            step > 0 ? setStep((s) => (hostCheckIn && s === 4 ? 2 : s - 1)) : navigate(-1)
+          }
         >
           ‹
         </button>
@@ -346,7 +355,9 @@ function WizardBody({ mode }: { mode: Mode }) {
           <p className="trips-wizard-copy">
             {isCheckout
               ? 'Agreement signed. End the trip when you are ready.'
-              : 'Agreement signed. Start the trip when you are ready.'}
+              : hostCheckIn
+                ? 'Check-in photos saved. Start the trip when you are ready.'
+                : 'Agreement signed. Start the trip when you are ready.'}
           </p>
           <button
             type="button"
