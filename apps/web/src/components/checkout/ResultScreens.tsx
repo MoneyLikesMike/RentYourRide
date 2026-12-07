@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Card, CheckIcon, Illustration, PageShell, PinIcon, ShieldCheckIcon, CalendarIcon } from '../ui';
 import type { ArtName } from '../illustrations/art.generated';
@@ -51,11 +51,16 @@ export function Frame({
   children?: ReactNode;
   actions: ReactNode;
 }) {
+  // The screen swaps in without a page load, so move focus to the title for keyboard and screen-reader users.
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    titleRef.current?.focus({ preventScroll: true });
+  }, []);
   return (
     <PageShell width="center" tinted>
       <section className="rs">
         {art ? <Illustration name={art} size={art === 'requestSent' ? 280 : 160} /> : null}
-        <h1 className="rs__title">{title}</h1>
+        <h1 ref={titleRef} tabIndex={-1} className="rs__title">{title}</h1>
         <p className="rs__text">{text}</p>
         {children}
         <div className="rs__actions">{actions}</div>

@@ -40,6 +40,8 @@ export default function SearchBar({ initial, onSubmit, variant = 'hero', onPlace
   const [closeToken, setCloseToken] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const wrapRef = useRef<HTMLFormElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const openedFrom = useRef<HTMLElement | null>(null);
 
   // Follow the URL when it changes underneath (back button, "Change dates", …).
   useEffect(() => {
@@ -67,7 +69,10 @@ export default function SearchBar({ initial, onSubmit, variant = 'hero', onPlace
       if (!wrapRef.current?.contains(e.target as Node)) setDatesOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDatesOpen(false);
+      if (e.key === 'Escape') {
+        setDatesOpen(false);
+        openedFrom.current?.focus();
+      }
     };
     document.addEventListener('mousedown', onDoc);
     document.addEventListener('keydown', onKey);
@@ -75,6 +80,11 @@ export default function SearchBar({ initial, onSubmit, variant = 'hero', onPlace
       document.removeEventListener('mousedown', onDoc);
       document.removeEventListener('keydown', onKey);
     };
+  }, [datesOpen]);
+
+  // Keyboard users land inside the pop-up when it opens.
+  useEffect(() => {
+    if (datesOpen) popRef.current?.focus();
   }, [datesOpen]);
 
   const resolvePlace = (): SearchPlace | null => {
@@ -186,11 +196,17 @@ export default function SearchBar({ initial, onSubmit, variant = 'hero', onPlace
           bias={place?.latitude != null && place?.longitude != null ? { latitude: place.latitude, longitude: place.longitude } : null}
         />
       </div>
-      <button type="button" className="sb-field sb-field--when" aria-haspopup="dialog" aria-expanded={datesOpen} onClick={() => setDatesOpen((v) => !v)}>
+      <button type="button" className="sb-field sb-field--when" aria-haspopup="dialog" aria-expanded={datesOpen} onClick={(e) => {
+        openedFrom.current = e.currentTarget;
+        setDatesOpen((v) => !v);
+      }}>
         <span className="sb-field__cap">Start</span>
         <span className={start == null ? 'sb-field__value is-empty' : 'sb-field__value'}>{dateLabel(start)}</span>
       </button>
-      <button type="button" className="sb-field sb-field--when" aria-haspopup="dialog" aria-expanded={datesOpen} onClick={() => setDatesOpen((v) => !v)}>
+      <button type="button" className="sb-field sb-field--when" aria-haspopup="dialog" aria-expanded={datesOpen} onClick={(e) => {
+        openedFrom.current = e.currentTarget;
+        setDatesOpen((v) => !v);
+      }}>
         <span className="sb-field__cap">End</span>
         <span className={end == null ? 'sb-field__value is-empty' : 'sb-field__value'}>{dateLabel(end)}</span>
       </button>
@@ -205,7 +221,7 @@ export default function SearchBar({ initial, onSubmit, variant = 'hero', onPlace
         </button>
       )}
       {datesOpen ? (
-        <div className="sb-pop" role="dialog" aria-label="Choose dates">
+        <div ref={popRef} tabIndex={-1} className="sb-pop" role="dialog" aria-label="Choose dates">
           {picker}
         </div>
       ) : null}

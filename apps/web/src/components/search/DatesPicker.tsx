@@ -187,9 +187,9 @@ export default function DatesPicker({ start, end, rules, blocked, onApply, onCle
             <ChevronIcon size={16} />
           </button>
         </div>
-        <div className="dp-grid" role="grid" aria-label={`${MONTHS[m]} ${y}`}>
+        <div className="dp-grid" role="group" aria-label={`${MONTHS[m]} ${y}`}>
           {WEEKDAYS_SHORT.map((w) => (
-            <span key={w} className="dp-dow" role="columnheader" aria-label={WEEKDAYS_LONG[WEEKDAYS_SHORT.indexOf(w)]}>
+            <span key={w} className="dp-dow" aria-hidden="true">
               {w.charAt(0)}
             </span>
           ))}

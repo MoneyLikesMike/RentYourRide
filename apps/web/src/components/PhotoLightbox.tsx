@@ -47,8 +47,11 @@ export default function PhotoLightbox({
   const total = items.length;
   const currentUrl = items[index]?.url;
 
+  const dialogRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
     closeRef.current?.focus();
+    return () => previous?.focus?.();
   }, []);
 
   // React doesn't reflect `muted` as an attribute, so the autoPlay attribute alone gets blocked.
@@ -64,6 +67,19 @@ export default function PhotoLightbox({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
+      if (event.key === 'Tab') {
+        const list = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not([disabled]),a[href],video[controls]') ?? []);
+        if (list.length === 0) return;
+        const first = list[0];
+        const last = list[list.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
       if (event.key === 'ArrowLeft') onIndexChange((index - 1 + total) % total);
       if (event.key === 'ArrowRight') onIndexChange((index + 1) % total);
     };
@@ -84,6 +100,7 @@ export default function PhotoLightbox({
 
   return createPortal(
     <div
+      ref={dialogRef}
       className="lightbox"
       role="dialog"
       aria-modal="true"
