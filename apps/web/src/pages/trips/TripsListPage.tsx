@@ -45,6 +45,8 @@ import {
   reviewCandidate,
   splitGuestUpcoming,
   splitHostUpcoming,
+  hostCheckInChip,
+  hostTodayKind,
   guestReturned,
   tripEndYear,
   tripPhoto,
@@ -384,8 +386,9 @@ function HostUpcoming({ trips, now, onAccept, busyId }: { trips: Trip[]; now: nu
       {groups.today.length ? (
         <Section title="Today" count={todayHeading(now)}>
           {groups.today.map((b) => {
-            const pickup = isPickupToday(b, now);
+            const pickup = hostTodayKind(b) === 'pickup';
             const time = pickup ? b.bookingDates?.startTime : b.bookingDates?.endTime;
+            const label = hostCheckInChip(b, now) || (pickup ? null : 'Inspect when it’s back');
             return (
               <TripRow
                 key={b.id}
@@ -393,7 +396,7 @@ function HostUpcoming({ trips, now, onAccept, busyId }: { trips: Trip[]; now: nu
                 leading="icon"
                 title={pickup ? `Pickup at ${time || '10:00 AM'}` : `Return at ${time || 'the return time'}`}
                 detail={`${personName(b, 'guest')} · ${displayTitle(b)}`}
-                chip={{ label: pickup ? 'Check in with guest' : 'Inspect when it’s back', tone: 'mint' }}
+                chip={label ? { label, tone: 'mint' } : null}
               />
             );
           })}
@@ -403,6 +406,7 @@ function HostUpcoming({ trips, now, onAccept, busyId }: { trips: Trip[]; now: nu
         <Section title="On the road" count={groups.road.length}>
           {groups.road.map((b) => {
             const extension = b.status === 'extension_pending';
+            const checkIn = hostCheckInChip(b, now);
             return (
               <TripRow
                 key={b.id}
@@ -411,7 +415,7 @@ function HostUpcoming({ trips, now, onAccept, busyId }: { trips: Trip[]; now: nu
                 initial={personName(b, 'guest')}
                 title={`${personName(b, 'guest')} has your ${modelName(b)}`}
                 detail={extension ? 'Extension requested' : returnLine(b, now).text}
-                chip={extension ? { label: 'Extension requested', tone: 'warn' } : null}
+                chip={extension ? { label: 'Extension requested', tone: 'warn' } : checkIn ? { label: checkIn, tone: 'mint' } : null}
               />
             );
           })}

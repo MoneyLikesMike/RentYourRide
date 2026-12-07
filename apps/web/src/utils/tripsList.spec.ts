@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { calendarFit } from './hostTripCopy';
-import { guestReturned, splitHostUpcoming, type Trip } from './tripsList';
+import { guestReturned, hostCheckInChip, hostTodayKind, splitHostUpcoming, type Trip } from './tripsList';
 
 const DAY = 86400000;
 const NOW = Date.UTC(2026, 11, 6, 18);
@@ -36,6 +36,42 @@ describe('splitHostUpcoming', () => {
     assert.deepEqual(groups.inspect.map((b) => b.id), ['r']);
     assert.deepEqual(groups.open.map((b) => b.id), ['o']);
     assert.equal(groups.count, 2);
+  });
+
+  const H = 3600000;
+  const at = Date.parse('2026-12-07T17:00:00Z');
+  const dated = (id: string, status: string, start: number, end: number, startDate: string, endDate: string, extra: Record<string, unknown> = {}) =>
+    ({ ...trip(id, status, start, end, extra), bookingDates: { start, end, startDate, endDate, timeZone: 'America/Winnipeg' } }) as unknown as Trip;
+  const bucketOf = (b: Trip) => {
+    const groups = splitHostUpcoming([b], at);
+    return (['reply', 'inspect', 'missed', 'today', 'road', 'week', 'later', 'open'] as const).find((k) => groups[k].length) || null;
+  };
+
+  it('keeps a pickup today that hasn’t started in Today, with Check in with guest until the host checks in', () => {
+    const b = dated('a', 'confirmed', at + 2 * H, at + 50 * H, '2026-12-07', '2026-12-09');
+    assert.equal(bucketOf(b), 'today');
+    assert.equal(hostTodayKind(b), 'pickup');
+    assert.equal(hostCheckInChip(b, at), 'Check in with guest');
+    assert.equal(hostCheckInChip({ ...b, status: 'checkin_pending', hostCheckInPhotos: ['x'] } as Trip, at), null);
+  });
+
+  it('moves a trip that started today to On the road, with Check in with guest only within 2 hours', () => {
+    const b = dated('b', 'active', at - H, at + 47 * H, '2026-12-07', '2026-12-09', { tripStartedAt: at - H });
+    assert.equal(bucketOf(b), 'road');
+    assert.equal(hostCheckInChip(b, at), 'Check in with guest');
+    assert.equal(hostCheckInChip(b, at + 2 * H), null);
+    assert.equal(hostCheckInChip({ ...b, hostCheckInPhotos: ['x'] } as Trip, at), null);
+  });
+
+  it('puts a returned trip in Ready to inspect', () => {
+    assert.equal(bucketOf(dated('c', 'checkout_pending', at - 30 * H, at + 2 * H, '2026-12-06', '2026-12-07')), 'inspect');
+  });
+
+  it('keeps a return due today in Today as a return', () => {
+    const b = dated('d', 'active', at - 26 * H, at + 3 * H, '2026-12-06', '2026-12-07', { tripStartedAt: at - 26 * H });
+    assert.equal(bucketOf(b), 'today');
+    assert.equal(hostTodayKind(b), 'return');
+    assert.equal(hostCheckInChip(b, at), null);
   });
 });
 

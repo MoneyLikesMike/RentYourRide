@@ -286,6 +286,35 @@ export function splitGuestUpcoming(bookings: Trip[]) {
   return { happening, waiting, coming, count: happening.length + waiting.length + coming.length };
 }
 
+const UNDERWAY = new Set(['active', 'extended', 'extension_declined']);
+const CHECK_IN_WINDOW_MS = 2 * 60 * 60 * 1000;
+
+function hostCheckInDone(booking: Trip): boolean {
+  const photos = Array.isArray(booking?.hostCheckInPhotos) ? booking.hostCheckInPhotos.filter(Boolean) : [];
+  return photos.length > 0 || booking?.hostCheckInReadings != null;
+}
+
+/** The later of the booked and the actual start. */
+function startedAt(booking: Trip): number | null {
+  const times = [Number(booking?.bookingDates?.start), Number(booking?.guestTripStartedAt || booking?.tripStartedAt || booking?.hostTripStartedAt)]
+    .filter((ms) => Number.isFinite(ms) && ms > 0);
+  return times.length ? Math.max(...times) : null;
+}
+
+/** Today's row for a host: a pickup that hasn't started, or a return due today. */
+export function hostTodayKind(booking: Trip): 'pickup' | 'return' {
+  return COMING.has(booking?.status) ? 'pickup' : 'return';
+}
+
+/** "Check in with guest" until the host's check-in is done, and for 2 hours once the trip is active (same rule as the app). */
+export function hostCheckInChip(booking: Trip, now: number): string | null {
+  if (hostCheckInDone(booking)) return null;
+  if (COMING.has(booking?.status)) return 'Check in with guest';
+  if (!UNDERWAY.has(booking?.status) || booking?.guestCheckedOutAt != null || booking?.hostCheckoutTripEndedAt != null) return null;
+  const start = startedAt(booking);
+  return start == null || now < start + CHECK_IN_WINDOW_MS ? 'Check in with guest' : null;
+}
+
 const HOST_BUCKETS = ['reply', 'inspect', 'missed', 'today', 'road', 'week', 'later', 'open'] as const;
 export type HostBuckets = Record<(typeof HOST_BUCKETS)[number], Trip[]> & { count: number };
 
@@ -315,7 +344,9 @@ export function splitHostUpcoming(bookings: Trip[], now: number): HostBuckets {
       out.open.push(booking);
       continue;
     }
-    if (isSameWall(start, today) || isSameWall(end, today)) {
+    const pickupToday = waitingToStart && isSameWall(start, today);
+    const returnToday = HAPPENING.has(booking.status) && isSameWall(end, today);
+    if (pickupToday || returnToday) {
       out.today.push(booking);
       continue;
     }
