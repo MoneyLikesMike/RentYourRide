@@ -37,6 +37,10 @@ PLACES_KEY=$(echo "$SECRET" | jq -r '.GOOGLE_PLACES_API_KEY // empty')
 MAILERLITE_API_TOKEN=$(echo "$SECRET" | jq -r '.MAILERLITE_API_TOKEN // .MAILERLITE_API_KEY // empty')
 MAILERLITE_GROUP_ID=$(echo "$SECRET" | jq -r '.MAILERLITE_GROUP_ID // empty')
 DB_URL=$(echo "$SECRET" | jq -r '.DATABASE_URL // .NEST_DATABASE_URL // empty')
+# Oldest store builds allowed to use the app; older builds see "Update the app". Only raise
+# MIN_IOS_BUILD once that build is live on the App Store, or nobody can update past the screen.
+MIN_IOS_BUILD="${MIN_IOS_BUILD:-$(echo "$SECRET" | jq -r '.MIN_IOS_BUILD // empty')}"
+MIN_ANDROID_BUILD="${MIN_ANDROID_BUILD:-$(echo "$SECRET" | jq -r '.MIN_ANDROID_BUILD // empty')}"
 
 if [ -z "$DB_URL" ] || [ "$DB_URL" = "null" ]; then
   echo "Building DATABASE_URL from prod backend production.env..."
@@ -114,6 +118,9 @@ append_env AWS_PINPOINT_SENDER_ADDRESS "$PINPOINT_SENDER" "donotreply@rentyourri
 append_env ADMIN_EMAIL "$ADMIN_EMAIL" "donotreply@rentyourride.ca"
 append_env MAILERLITE_API_TOKEN "$MAILERLITE_API_TOKEN"
 append_env MAILERLITE_GROUP_ID "$MAILERLITE_GROUP_ID"
+append_env MIN_IOS_BUILD "$MIN_IOS_BUILD"
+append_env MIN_ANDROID_BUILD "$MIN_ANDROID_BUILD"
+echo "MIN_IOS_BUILD=${MIN_IOS_BUILD:-0} MIN_ANDROID_BUILD=${MIN_ANDROID_BUILD:-0}"
 echo "BEDEV_API_BASE_URL=https://bedev.rentyourride.ca" >> /tmp/nest-api.env
 chmod 600 /tmp/nest-api.env
 
