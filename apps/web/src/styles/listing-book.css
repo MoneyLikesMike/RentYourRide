@@ -254,9 +254,17 @@
   align-items: start;
   margin-top: 28px;
 }
+/* DOM order puts the price card first (so keyboard users reach booking before the map and
+   details); grid placement keeps it in the right column on desktop. */
+.ld-main {
+  grid-column: 1;
+  grid-row: 1;
+}
 .ld-side {
   position: sticky;
   top: 96px;
+  grid-column: 2;
+  grid-row: 1;
 }
 .ld-main > * + * {
   margin-top: 28px;
@@ -667,11 +675,16 @@
     font-size: 30px;
   }
   .ld-cols {
-    display: block;
+    display: flex;
+    flex-direction: column;
     margin-top: 20px;
+  }
+  .ld-main {
+    order: 1;
   }
   .ld-side {
     position: static;
+    order: 2;
   }
   .ld-features {
     grid-template-columns: repeat(2, minmax(0, 1fr));

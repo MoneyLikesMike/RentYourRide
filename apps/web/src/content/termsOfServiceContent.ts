@@ -143,7 +143,7 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '5.1',
-    text: 'RYR may charge fees to Hosts (“Service Fees”) and/or Guests (“Guest Fees”) (collectively, “RYR Fees”) in consideration for the use of the RYR Platform. More information about when RYR Fees apply and how they are calculated can be found within our policies or guides.',
+    text: 'RYR may charge fees to Hosts (“Service Fees”) and/or Guests (“Guest Fees”) (collectively, “RYR Fees”) in consideration for the use of the RYR Platform. For Guests, the Guest Fee is the trip fee: 10% of the total trip price, shown at checkout as “Trip fee”. Service Fees are deducted from the Host’s payout and shown as “Service fee”. More information about when RYR Fees apply and how they are calculated can be found within our policies or guides.',
   },
   {
     type: 'sub',

@@ -481,6 +481,20 @@ export default function ListingDetailPage() {
         <ListingGallery media={media} title={name} />
 
         <div className="ld-cols">
+          <div className="ld-side">
+            <PriceCard
+              listing={listing}
+              window={trip}
+              onWindowChange={setTrip}
+              quote={quote}
+              quoteLoading={quoteLoading}
+              quoteError={quoteError}
+              error={error}
+              onContinue={onContinue}
+              datesOpen={datesOpen}
+              setDatesOpen={setDatesOpen}
+            />
+          </div>
           <div className="ld-main">
             <section className="ld-host" aria-label="Your host">
               <Avatar url={listing.hostPhotoUri} name={listing.hostName || 'Host'} size={52} />
@@ -619,20 +633,6 @@ export default function ListingDetailPage() {
             </section>
           </div>
 
-          <div className="ld-side">
-            <PriceCard
-              listing={listing}
-              window={trip}
-              onWindowChange={setTrip}
-              quote={quote}
-              quoteLoading={quoteLoading}
-              quoteError={quoteError}
-              error={error}
-              onContinue={onContinue}
-              datesOpen={datesOpen}
-              setDatesOpen={setDatesOpen}
-            />
-          </div>
         </div>
       </div>
     </PageShell>
