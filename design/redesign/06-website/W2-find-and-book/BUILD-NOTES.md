@@ -147,3 +147,13 @@ No API changes. No bedev data changes in this pass.
 - Search results: Tab order is logo, nav, Where, Start, End, Search, filter chips, Filters, then each ride card followed by its Save button. Every stop shows a focus ring. Where draws its own teal ring, so its CSS outline is `none`; this is intended.
 - Listing: Tab order is Back to rides, Share, Save, five photo buttons, Read more, Keyboard shortcuts, then the Google Map (map region, camera controls, Open in Google Maps, Keyboard shortcuts again, Terms, Report a map error), and only then Choose your dates and Continue. Finding: about 20 stops come before the booking controls. Not fixed here. Options: move the price card earlier in the DOM on desktop, or take the map out of tab order (the camera controls would stay reachable).
 - Not in this pass: checkout (covered in the earlier keyboard pass), and screen-reader listening (still not tested). Apple and Google sign-in and the host reply time remain open items.
+
+## W2.1b: follow-up from the keyboard pass
+
+Code on `web-redesign`: `7a48312` (listing booking card, Terms), `d098dfb` (checkout button name). Deployed to fedev only.
+
+- **Listing tab order.** The price card now comes before the main column in the DOM. It stays in the right column on desktop (grid placement) and below the content on phone (flex order), so the visual layout is unchanged. Tab order on desktop: back, Share, Save, five photos, then "Choose your dates" and "Continue" (stops 15 and 16, down from 23 and 24). The map and its Google controls now come after booking. Phone tab order also reaches the price card before the description; that is intended.
+- **Checkout Change button.** Named "Change payment method (Visa ending 4242)" so it isn't a bare "Change" in the list. Checkout tab order checked: back, message, Change, Terms, cancellation policy, Privacy Policy, Request to book, support links, footer. The message field's label is associated with its textarea (checked by label, not visually).
+- **Terms, section 5 (legal review needed).** The Guest Fee is now stated as the trip fee, 10% of the total trip price, shown at checkout as "Trip fee". Service Fees are stated as shown on host payouts as "Service fee". Defined terms are unchanged. This is copy only and needs a legal read before production.
+
+Screenshots: `listing-mack` refreshed at 1440 and 390, light and dark (after the DOM change; layout matches the earlier capture).
