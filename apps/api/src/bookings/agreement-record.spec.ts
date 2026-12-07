@@ -67,6 +67,24 @@ describe('agreement record', () => {
     assert.equal(readingsLocked({ guestCheckedOutAt: 1 }, 'host', 'return'), false);
   });
 
+  it('does not lock host check-in on a host signature, only on saved host readings or a finished trip', () => {
+    const legacySigned = { hostAgreementSignedAt: 1, hostRentalAgreementSignedAt: 1 };
+    assert.equal(readingsLocked(legacySigned, 'host', 'check-in', 'confirmed'), false);
+    assert.equal(readingsLocked(legacySigned, 'host', 'check-in', 'checkin_pending'), false);
+    assert.equal(readingsLocked({}, 'host', 'check-in', 'active'), false);
+    assert.equal(readingsLocked({ hostCheckInReadings: { fuel: '3/4', odometerKm: 1 } }, 'host', 'check-in', 'checkin_pending'), true);
+    assert.equal(readingsLocked({ guestCheckedOutAt: 1 }, 'host', 'check-in', 'active'), true);
+    assert.equal(readingsLocked({ hostCheckoutTripEndedAt: 1 }, 'host', 'check-in'), true);
+    for (const status of ['checkout_pending', 'completed', 'cancelled', 'declined', 'no_show']) {
+      assert.equal(readingsLocked({}, 'host', 'check-in', status), true, status);
+    }
+  });
+
+  it('still locks guest check-in on the guest signature', () => {
+    assert.equal(readingsLocked({ hostCheckInReadings: { fuel: 'F', odometerKm: 1 } }, 'guest', 'check-in', 'active'), false);
+    assert.equal(readingsLocked({ guestAgreementSignedAt: 1 }, 'guest', 'check-in', 'checkin_pending'), true);
+  });
+
   it('accepts the fuel chips and a two-word name', () => {
     assert.equal(normalizeFuel('¾'), '3/4');
     assert.equal(normalizeFuel('nope'), null);
