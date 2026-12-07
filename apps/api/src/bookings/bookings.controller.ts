@@ -417,9 +417,11 @@ export class BookingsController {
       newEnd?: number;
       stripePaymentIntentId?: string;
       guestMessage?: string;
+      supportsAuthentication?: boolean;
     },
+    @Headers('idempotency-key') idem?: string,
   ) {
-    return this.bookings.requestExtension(user.id, id, body);
+    return this.bookings.requestExtension(user.id, id, body, idem);
   }
 
   @Post(':id/extension/respond')

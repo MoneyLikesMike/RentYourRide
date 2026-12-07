@@ -545,6 +545,8 @@ export class PaymentsService {
     description: string;
     metadata?: Record<string, string>;
     idempotencyKey?: string;
+    /** Same contract as createBookingPreauth: a 402 with the client secret instead of failing. */
+    supportsAuthentication?: boolean;
   }): Promise<BookingPaymentResult> {
     if (!this.stripe) {
       throw new BadRequestException('Stripe is not configured');
@@ -555,11 +557,14 @@ export class PaymentsService {
     }
     const { customerId } = await this.ensureStripeCustomer(opts.guestUserId);
     const bookingId = opts.metadata?.bookingId;
-    const idempotencyKey =
+    const baseKey =
       opts.idempotencyKey ||
       (bookingId
         ? `${bookingId}_extension_hold_${opts.paymentMethodId}`
         : undefined);
+    // Stripe rejects a reused key with different parameters, so the on-page hold gets its own.
+    const idempotencyKey =
+      baseKey && opts.supportsAuthentication ? `${baseKey}_auth` : baseKey;
     let pi: Stripe.PaymentIntent;
     try {
       pi = await this.stripe.paymentIntents.create(
@@ -570,7 +575,9 @@ export class PaymentsService {
           payment_method: opts.paymentMethodId,
           capture_method: 'manual',
           confirm: true,
-          off_session: true,
+          ...(opts.supportsAuthentication
+            ? { use_stripe_sdk: true, payment_method_types: ['card'] }
+            : { off_session: true }),
           description: opts.description,
           metadata: {
             guestId: opts.guestUserId,
@@ -583,6 +590,13 @@ export class PaymentsService {
     } catch (err) {
       this.rethrowCard(err);
     }
+    if (
+      opts.supportsAuthentication &&
+      pi.status === 'requires_action' &&
+      pi.client_secret
+    ) {
+      throw new PaymentAuthenticationRequiredException(pi.client_secret, pi.id);
+    }
     if (pi.status !== 'requires_capture' && pi.status !== 'succeeded') {
       this.log.error(`Extension hold unexpected status=${pi.status} pi=${pi.id}`);
       throw new BadRequestException('Could not hold the card for this extension');
@@ -591,6 +605,35 @@ export class PaymentsService {
       paymentIntentId: pi.id,
       chargeId: this.chargeIdFromPi(pi),
       amountCents,
+      funding: null,
+    };
+  }
+
+  /** The retry after a bank verification on an extension hold. */
+  async verifyAuthorizedExtensionHold(
+    paymentIntentId: string,
+    guestUserId: string,
+    bookingId: string,
+    amountCents: number,
+  ): Promise<BookingPaymentResult> {
+    const pi = await this.retrievePaymentIntent(paymentIntentId);
+    if (
+      pi.metadata?.purpose !== 'extension_hold' ||
+      pi.metadata?.guestId !== guestUserId ||
+      pi.metadata?.bookingId !== bookingId
+    ) {
+      throw new BadRequestException('Invalid payment');
+    }
+    if (pi.status !== 'requires_capture' && pi.status !== 'succeeded') {
+      throw new BadRequestException('Payment not completed');
+    }
+    if (pi.amount !== Math.round(amountCents)) {
+      throw new BadRequestException('Payment amount mismatch');
+    }
+    return {
+      paymentIntentId: pi.id,
+      chargeId: this.chargeIdFromPi(pi),
+      amountCents: pi.amount,
       funding: null,
     };
   }

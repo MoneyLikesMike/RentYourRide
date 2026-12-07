@@ -17,6 +17,7 @@ import { MessagingService } from '../messaging/messaging.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { isConfirmedTripStatus } from '../notifications/host-cancel-notify';
 import { PaymentsService } from '../payments/payments.service';
+import { PaymentAuthenticationRequiredException } from '../payments/authentication-required';
 import { assertIdentityVerified } from '../common/user-verification';
 import { hostReplyClock, savedRequestGate } from './saved-request';
 import { qaAccountEmail, qaToolsAllowed } from '../auth/qa-account';
@@ -2009,25 +2010,51 @@ export class BookingsService {
   async requestExtension(
     guestId: string,
     bookingId: string,
-    body: { newEndMs?: number; newEnd?: number; stripePaymentIntentId?: string; guestMessage?: string },
+    body: {
+      newEndMs?: number;
+      newEnd?: number;
+      stripePaymentIntentId?: string;
+      guestMessage?: string;
+      supportsAuthentication?: boolean;
+    },
+    idempotencyKey?: string,
   ) {
     const newEndMs = Number(body.newEndMs ?? body.newEnd);
     if (!Number.isFinite(newEndMs)) {
       throw new BadRequestException('newEndMs is required');
     }
-    const booking = await this.requireBookingForExtension(guestId, bookingId, newEndMs);
+    const requestKey = idempotencyKey?.trim() || null;
     const pending = await this.extensionsRepo.findOne({
       where: { bookingId, status: 'pending' },
     });
+    if (pending && requestKey && pending.pricing?.requestKey === requestKey) {
+      const existing = await this.bookingsRepo.findOne({ where: { id: bookingId } });
+      if (existing && existing.guestUserId === guestId) return presentBooking(existing, guestId);
+    }
+    const booking = await this.requireBookingForExtension(guestId, bookingId, newEndMs);
     if (pending) {
       throw new BadRequestException('An extension request is already pending');
     }
 
     const quote = await this.priceExtension(booking, newEndMs);
     const currentEnd = this.bookingEndMs(booking);
+    const holdCents = Math.round(Number(quote.grandTotal) * 100);
+    const providedPiId =
+      typeof body.stripePaymentIntentId === 'string' ? body.stripePaymentIntentId.trim() : '';
 
     let stripePaymentIntentId: string | null = null;
-    if (Number(quote.grandTotal) >= 0.5) {
+    if (Number(quote.grandTotal) >= 0.5 && providedPiId) {
+      if (!this.payments.isConfigured()) {
+        throw new BadRequestException('Payment required for extension');
+      }
+      const verified = await this.payments.verifyAuthorizedExtensionHold(
+        providedPiId,
+        guestId,
+        booking.id,
+        holdCents,
+      );
+      stripePaymentIntentId = verified.paymentIntentId;
+    } else if (Number(quote.grandTotal) >= 0.5) {
       if (!this.payments.isConfigured()) {
         throw new BadRequestException('Payment required for extension');
       }
@@ -2045,17 +2072,20 @@ export class BookingsService {
       }
       const extHoldKey = (pmId: string) =>
         `${booking.id}_ext_${newEndMs}_${pmId}`;
+      const supportsAuthentication = body.supportsAuthentication === true;
       try {
         const hold = await this.payments.createExtensionHold({
           guestUserId: guestId,
           paymentMethodId,
-          amountCents: Math.round(Number(quote.grandTotal) * 100),
+          amountCents: holdCents,
           description: 'Trip extension',
           metadata: { bookingId: booking.id, purpose: 'extension_hold' },
           idempotencyKey: extHoldKey(paymentMethodId),
+          supportsAuthentication,
         });
         stripePaymentIntentId = hold.paymentIntentId;
       } catch (err) {
+        if (err instanceof PaymentAuthenticationRequiredException) throw err;
         const guest = await this.usersRepo.findOne({ where: { id: guestId } });
         const fallback = guest?.stripeCustomerId
           ? await this.payments.defaultCardId(guest.stripeCustomerId)
@@ -2064,10 +2094,11 @@ export class BookingsService {
         const hold = await this.payments.createExtensionHold({
           guestUserId: guestId,
           paymentMethodId: fallback,
-          amountCents: Math.round(Number(quote.grandTotal) * 100),
+          amountCents: holdCents,
           description: 'Trip extension',
           metadata: { bookingId: booking.id, purpose: 'extension_hold' },
           idempotencyKey: extHoldKey(fallback),
+          supportsAuthentication,
         });
         stripePaymentIntentId = hold.paymentIntentId;
         usedFallback = true;
@@ -2091,7 +2122,7 @@ export class BookingsService {
       previousEndMs: String(currentEnd),
       newEndMs: String(newEndMs),
       status: 'pending',
-      pricing: { ...quote },
+      pricing: requestKey ? { ...quote, requestKey } : { ...quote },
       stripePaymentIntentId,
       guestMessage: body.guestMessage?.trim() || null,
     });
