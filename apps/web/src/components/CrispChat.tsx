@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useAuth } from '../auth/AuthContext';
+import '../styles/crisp.css';
 
 declare global {
   interface Window {
@@ -30,6 +31,52 @@ function pushCrisp(...args: unknown[]) {
   window.$crisp.push(args);
 }
 
+/** Crisp opens its welcome card on page load. Close it so the launcher is the only entry point. */
+function keepLauncherOnly() {
+  pushCrisp('on', 'session:loaded', () => pushCrisp('do', 'chat:close'));
+  pushCrisp('do', 'chat:close');
+}
+
+const OVERLAY_SELECTOR = '[role="dialog"], [aria-modal="true"]';
+
+/**
+ * Adds `ryr-overlay-open` to <html> while a dialog, drawer or sheet is open, so CSS can hide the
+ * Crisp launcher underneath it. Crisp's own widget is ignored.
+ */
+function watchOverlays(): () => void {
+  const root = document.documentElement;
+  const sync = () => {
+    const open = Array.from(document.querySelectorAll(OVERLAY_SELECTOR)).some(
+      (el) => !el.closest('#crisp-chatbox'),
+    );
+    root.classList.toggle('ryr-overlay-open', open);
+  };
+  sync();
+  const observer = new MutationObserver(sync);
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['role', 'aria-modal', 'hidden', 'open', 'style', 'class'],
+  });
+  return () => {
+    observer.disconnect();
+    root.classList.remove('ryr-overlay-open');
+  };
+}
+
+/**
+ * Pages with a sticky bottom bar on phones (Continue, Show N rides, Book). On phone widths the
+ * Crisp launcher would cover the bar's buttons, so it's hidden while the page is mounted.
+ */
+export function useCrispAvoidBottomBar(): void {
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.add('ryr-avoid-bottom');
+    return () => root.classList.remove('ryr-avoid-bottom');
+  }, []);
+}
+
 /**
  * Loads the Crisp chat widget once website-wide when VITE_CRISP_WEBSITE_ID is set.
  * Syncs nickname / email for signed-in users.
@@ -50,6 +97,12 @@ export default function CrispChat() {
       script.async = true;
       document.head.appendChild(script);
     }
+    keepLauncherOnly();
+  }, [websiteId]);
+
+  useEffect(() => {
+    if (!websiteId || typeof document === 'undefined') return;
+    return watchOverlays();
   }, [websiteId]);
 
   useEffect(() => {

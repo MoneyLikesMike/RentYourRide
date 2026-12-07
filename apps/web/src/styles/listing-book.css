@@ -463,6 +463,13 @@
 .ld-map > div {
   height: 100%;
 }
+/* The shared pickup-area block adds a top gap and bleed for full-width use; inside the card it should just fill the box. */
+.ld-map .listing-location {
+  margin: 0;
+}
+.ld-map .listing-location-map {
+  height: 100%;
+}
 .ld-where {
   display: flex;
   align-items: center;

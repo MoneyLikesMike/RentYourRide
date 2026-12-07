@@ -212,22 +212,24 @@ function Row({ items, reverse }: { items: ReturnType<typeof pick>; reverse?: boo
   return (
     <div className="hm-marq-mask">
       <div className={`hm-marq${reverse ? ' hm-marq--r' : ''}`}>
-        {[0, 1].map((copy) =>
-          items.map((r) => (
-            <figure className="hm-review" key={`${copy}-${r.author}`} aria-hidden={copy === 1 ? true : undefined}>
-              <span className="hm-review__stars" role="img" aria-label="5 out of 5 stars">
-                <Star />
-                <Star />
-                <Star />
-                <Star />
-                <Star />
-              </span>
-              <b>{r.title}</b>
-              <blockquote>“{r.body}”</blockquote>
-              <figcaption>{r.author} · App Store</figcaption>
-            </figure>
-          )),
-        )}
+        {[0, 1].map((copy) => (
+          <div key={copy} className="hm-marq__set" style={{ display: 'contents' }} aria-hidden={copy === 1 ? 'true' : undefined}>
+            {items.map((r) => (
+              <figure className="hm-review" key={`${copy}-${r.author}`}>
+                <span className="hm-review__stars" role="img" aria-label="5 out of 5 stars">
+                  <Star />
+                  <Star />
+                  <Star />
+                  <Star />
+                  <Star />
+                </span>
+                <b>{r.title}</b>
+                <blockquote>“{r.body}”</blockquote>
+                <figcaption>{r.author} · App Store</figcaption>
+              </figure>
+            ))}
+          </div>
+        ))}
       </div>
     </div>
   );

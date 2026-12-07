@@ -53,6 +53,8 @@ import { getListingDisplayRating, listingHasGuestReviews, formatListingTripLabel
 import { rideName } from '../utils/rideName';
 import { validateTripDates } from '../utils/tripDates';
 import type { SearchPlace } from '../search/searchState';
+import { useCrispAvoidBottomBar } from '../components/CrispChat';
+import { formatDailyKm } from '../utils/dailyKm';
 
 export type CheckoutNavState = {
   dates?: SearchTripDates;
@@ -99,6 +101,7 @@ function Stars({ value }: { value: number }) {
 }
 
 export default function CheckoutPage() {
+  useCrispAvoidBottomBar();
   const { listingId = '' } = useParams<{ listingId: string }>();
   const location = useLocation();
   const navigate = useNavigate();
@@ -720,7 +723,7 @@ export default function CheckoutPage() {
                     </span>
                     <span>
                       <span className="ck-km__title">Kilometres included</span>
-                      <span className="ck-km__sub">{listing.dailyKm || ''}</span>
+                      <span className="ck-km__sub">{formatDailyKm(listing.dailyKm)}</span>
                     </span>
                     <strong>{quote.kmIncludedLabel}</strong>
                   </div>

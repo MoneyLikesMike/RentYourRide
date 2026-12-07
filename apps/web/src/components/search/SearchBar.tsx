@@ -5,6 +5,7 @@ import type { SearchPlace } from '../../search/searchState';
 import Button from '../ui/Button';
 import Dialog from '../ui/Dialog';
 import { SearchIcon } from '../ui/icons';
+import { firstPlaceFor, PRAIRIE_BIAS } from '../../search/resolvePrediction';
 import DatesPicker, { formatDayTime, formatRangeShort, type DateRangeMs } from './DatesPicker';
 import WhereField from './WhereField';
 
@@ -24,10 +25,6 @@ type Props = {
   onPlacePicked?: (value: SearchBarValue) => void;
 };
 
-function cityFromText(text: string): string {
-  return text.split(',')[0]?.trim() ?? '';
-}
-
 export default function SearchBar({ initial, onSubmit, variant = 'hero', onPlacePicked }: Props) {
   const phone = useMediaQuery(PHONE_QUERY);
   const [text, setText] = useState(initial.place.label);
@@ -39,6 +36,9 @@ export default function SearchBar({ initial, onSubmit, variant = 'hero', onPlace
   const [step, setStep] = useState<'where' | 'dates'>('where');
   const [closeToken, setCloseToken] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [resolving, setResolving] = useState(false);
+  // The last place the guest picked. Typing clears `place`, so Escape / leaving the form restores from here.
+  const [committed, setCommitted] = useState<SearchPlace | null>(initial.place.city || initial.place.latitude != null ? initial.place : null);
   const wrapRef = useRef<HTMLFormElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const openedFrom = useRef<HTMLElement | null>(null);
@@ -46,7 +46,9 @@ export default function SearchBar({ initial, onSubmit, variant = 'hero', onPlace
   // Follow the URL when it changes underneath (back button, "Change dates", …).
   useEffect(() => {
     setText(initial.place.label);
-    setPlace(initial.place.city || initial.place.latitude != null ? initial.place : null);
+    const fromUrl = initial.place.city || initial.place.latitude != null ? initial.place : null;
+    setPlace(fromUrl);
+    setCommitted(fromUrl);
     setStart(initial.start);
     setEnd(initial.end);
   }, [initial.place.label, initial.place.city, initial.place.latitude, initial.place.longitude, initial.start, initial.end]);
@@ -87,25 +89,42 @@ export default function SearchBar({ initial, onSubmit, variant = 'hero', onPlace
     if (datesOpen) popRef.current?.focus();
   }, [datesOpen]);
 
-  const resolvePlace = (): SearchPlace | null => {
-    if (place && (place.city || place.latitude != null)) return place;
-    const city = cityFromText(text);
-    if (!city) return null;
-    return { label: text.trim(), city, region: '', latitude: null, longitude: null };
-  };
-
-  const run = (nextStart: number | null, nextEnd: number | null, nextPlace?: SearchPlace) => {
-    const p = nextPlace ?? resolvePlace();
-    if (!p) {
+  // Runs `then` with a place. Typed text with no pick uses its top suggestion; with none, the guest is asked to pick.
+  const withPlace = async (then: (p: SearchPlace) => void) => {
+    if (place && (place.city || place.latitude != null)) {
+      then(place);
+      return;
+    }
+    const q = text.trim();
+    if (!q) {
       setError('Enter a city, airport or address to search.');
       return;
     }
     setError(null);
-    setCloseToken((n) => n + 1);
-    setDatesOpen(false);
-    setSheetOpen(false);
-    saveRecentSearch({ label: p.label, city: p.city, region: p.region, latitude: p.latitude, longitude: p.longitude });
-    onSubmit({ place: p, start: nextStart, end: nextEnd });
+    setResolving(true);
+    const p = await firstPlaceFor(q);
+    setResolving(false);
+    if (!p) {
+      setDatesOpen(false);
+      setError('Pick a place from the list.');
+      wrapRef.current?.querySelector<HTMLInputElement>('.sb-where__input')?.focus();
+      return;
+    }
+    setText(p.label);
+    setPlace(p);
+    setCommitted(p);
+    then(p);
+  };
+
+  const run = (nextStart: number | null, nextEnd: number | null) => {
+    void withPlace((p) => {
+      setError(null);
+      setCloseToken((n) => n + 1);
+      setDatesOpen(false);
+      setSheetOpen(false);
+      saveRecentSearch({ label: p.label, city: p.city, region: p.region, latitude: p.latitude, longitude: p.longitude });
+      onSubmit({ place: p, start: nextStart, end: nextEnd });
+    });
   };
 
   const submit = (e: FormEvent) => {
@@ -115,19 +134,21 @@ export default function SearchBar({ initial, onSubmit, variant = 'hero', onPlace
 
   const picked = (p: SearchPlace) => {
     setPlace(p);
+    setCommitted(p);
     setError(null);
     onPlacePicked?.({ place: p, start, end });
     if (phone) setStep('dates');
   };
 
+  const restored = (p: SearchPlace) => {
+    setPlace(p);
+    setError(null);
+  };
+
   const applyDates = (range: DateRangeMs) => {
     setStart(range.start);
     setEnd(range.end);
-    if (resolvePlace()) run(range.start, range.end);
-    else {
-      setDatesOpen(false);
-      setError('Enter a city, airport or address to search.');
-    }
+    run(range.start, range.end);
   };
 
   const clearDates = () => {
@@ -162,7 +183,16 @@ export default function SearchBar({ initial, onSubmit, variant = 'hero', onPlace
         <Dialog open={sheetOpen} onClose={() => setSheetOpen(false)} title={step === 'where' ? 'Where to?' : 'When?'}>
           <div className="sb-sheet">
             {step === 'where' ? (
-              <WhereField text={text} onTextChange={(t) => { setText(t); setPlace(null); }} onPick={picked} inline autoFocus closeToken={closeToken} />
+              <WhereField
+                text={text}
+                onTextChange={(t) => { setText(t); setPlace(null); }}
+                onPick={picked}
+                inline
+                autoFocus
+                closeToken={closeToken}
+                committed={committed}
+                onRestore={restored}
+              />
             ) : (
               <>
                 <button type="button" className="sb-sheet__where" onClick={() => setStep('where')}>
@@ -193,7 +223,9 @@ export default function SearchBar({ initial, onSubmit, variant = 'hero', onPlace
           }}
           onPick={picked}
           closeToken={closeToken}
-          bias={place?.latitude != null && place?.longitude != null ? { latitude: place.latitude, longitude: place.longitude } : null}
+          bias={PRAIRIE_BIAS}
+          committed={committed}
+          onRestore={restored}
         />
       </div>
       <button type="button" className="sb-field sb-field--when" aria-haspopup="dialog" aria-expanded={datesOpen} onClick={(e) => {
@@ -211,12 +243,12 @@ export default function SearchBar({ initial, onSubmit, variant = 'hero', onPlace
         <span className={end == null ? 'sb-field__value is-empty' : 'sb-field__value'}>{dateLabel(end)}</span>
       </button>
       {variant === 'hero' ? (
-        <button type="submit" className="sb-go sb-go--label">
+        <button type="submit" className="sb-go sb-go--label" aria-busy={resolving || undefined} disabled={resolving}>
           <SearchIcon size={20} />
           Search
         </button>
       ) : (
-        <button type="submit" className="sb-go" aria-label="Search rides">
+        <button type="submit" className="sb-go" aria-label="Search rides" aria-busy={resolving || undefined} disabled={resolving}>
           <SearchIcon size={20} />
         </button>
       )}

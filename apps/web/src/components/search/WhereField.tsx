@@ -1,7 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import {
-  parsePlaceDetails,
-  placeDetails,
   placesAutocomplete,
   provinceCode,
   resolveBrowserCurrentLocation,
@@ -10,6 +8,7 @@ import {
 } from '../../api/maps';
 import type { PlacesAutocompleteBias } from '../../api/placesAutocompleteParams';
 import { loadRecentSearches, type RecentSearch } from '../../search/recentSearches';
+import { newSessionToken, placeFromPrediction } from '../../search/resolvePrediction';
 import type { SearchPlace } from '../../search/searchState';
 import { HistoryIcon, LocateIcon, PinIcon, SpinnerIcon } from '../ui/icons';
 
@@ -30,6 +29,9 @@ type Props = {
   /** "Use current location" fills the full street address instead of just the city. */
   preciseLocation?: boolean;
   onFocus?: () => void;
+  /** The last place the guest picked. Escape or leaving the form puts this back over unpicked typing. */
+  committed?: SearchPlace | null;
+  onRestore?: (place: SearchPlace) => void;
   'aria-label'?: string;
 };
 
@@ -37,12 +39,6 @@ type Row =
   | { kind: 'locate' }
   | { kind: 'prediction'; row: PlacePrediction }
   | { kind: 'recent'; row: RecentSearch };
-
-function sessionToken(): string {
-  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : `s-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
 
 /** Where dropdown: use current location, Places suggestions, then recent searches. ARIA combobox. */
 export default function WhereField({
@@ -57,13 +53,15 @@ export default function WhereField({
   showRecents = true,
   preciseLocation = false,
   onFocus,
+  committed = null,
+  onRestore,
   'aria-label': ariaLabel = 'Where',
 }: Props) {
   const id = useId();
   const listId = `${id}-list`;
   const wrapRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const session = useRef(sessionToken());
+  const session = useRef(newSessionToken());
   const paused = useRef(false);
   const [open, setOpen] = useState(false);
   const [predictions, setPredictions] = useState<PlacePrediction[]>([]);
@@ -75,6 +73,14 @@ export default function WhereField({
   const close = () => {
     setOpen(false);
     setActive(-1);
+  };
+
+  // Put back the last picked place (Escape, or focus leaving the search form). Typed text that was never picked goes too.
+  const restoreCommitted = () => {
+    if (!committed || text.trim() === committed.label) return;
+    paused.current = true;
+    onTextChange(committed.label);
+    onRestore?.(committed);
   };
 
   useEffect(() => {
@@ -171,23 +177,19 @@ export default function WhereField({
       return;
     }
     onTextChange(row.row.description);
-    let parsed;
-    try {
-      parsed = parsePlaceDetails(await placeDetails(row.row.place_id, session.current), row.row.description);
-    } catch {
-      parsed = parsePlaceDetails(null, row.row.description);
-    }
-    session.current = sessionToken();
-    const city = parsed.city.trim() || row.row.description.split(',')[0]!.trim();
-    const label = parsed.postalCode || parsed.street ? parsed.query : formatLocationLabel({ city, region: parsed.region, regionCode: parsed.regionCode, fallback: parsed.query });
-    onTextChange(label || row.row.description);
-    onPick({
-      label: label || row.row.description,
-      city,
-      region: provinceCode(parsed.regionCode || parsed.region || ''),
-      latitude: parsed.latitude,
-      longitude: parsed.longitude,
-    });
+    const token = session.current;
+    session.current = newSessionToken();
+    const place = await placeFromPrediction(row.row, token);
+    onTextChange(place.label);
+    onPick(place);
+  };
+
+  // Leaving for something outside the search form restores the last pick. Moving to the rest of the form
+  // (dates, Search) keeps what was typed, and submitting resolves it to the first suggestion.
+  const onBlur = (e: FocusEvent<HTMLInputElement>) => {
+    const next = e.relatedTarget as Node | null;
+    if (next && inputRef.current?.closest('form')?.contains(next)) return;
+    restoreCommitted();
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -197,6 +199,7 @@ export default function WhereField({
         e.stopPropagation();
         close();
       }
+      restoreCommitted();
       return;
     }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -251,6 +254,7 @@ export default function WhereField({
           onFocus?.();
         }}
         onKeyDown={onKeyDown}
+        onBlur={onBlur}
       />
       {showList ? (
         <ul id={listId} role="listbox" className={inline ? 'sb-list sb-list--inline' : 'sb-list'} aria-label="Places">

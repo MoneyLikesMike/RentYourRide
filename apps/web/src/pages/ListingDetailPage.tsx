@@ -51,6 +51,8 @@ import {
 import { rememberPendingFavorite, takePendingFavorite } from '../utils/pendingFavorite';
 import { rideName } from '../utils/rideName';
 import { validateTripDates, tripDatesErrorMessage } from '../utils/tripDates';
+import { useCrispAvoidBottomBar } from '../components/CrispChat';
+import { formatDailyKm } from '../utils/dailyKm';
 
 export type ListingDetailNavState = {
   dates?: SearchTripDates;
@@ -71,8 +73,8 @@ function percent(v?: string): number {
 function kmPerDay(dailyKm?: string): { label: string; unlimited: boolean } {
   const raw = String(dailyKm ?? '');
   if (/unlimited/i.test(raw)) return { label: 'Unlimited km', unlimited: true };
-  const n = Number(raw.replace(/[^\d]/g, ''));
-  return { label: n ? `${n} km a day included` : 'Kilometres included', unlimited: false };
+  const km = formatDailyKm(raw);
+  return { label: km ? `${km} included` : 'Kilometres included', unlimited: false };
 }
 
 function reviewDate(ms?: number): string {
@@ -108,6 +110,7 @@ function ReviewCard({ r }: { r: GuestListingReview }) {
 }
 
 export default function ListingDetailPage() {
+  useCrispAvoidBottomBar();
   const { listingId = '' } = useParams<{ listingId: string }>();
   const navigate = useNavigate();
   const location = useLocation();

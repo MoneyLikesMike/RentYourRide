@@ -52,10 +52,10 @@ function Strip({ title, note, items, subFor, sort, favourites, onToggle }: Strip
   return (
     <section className="hm-strip" aria-label={title}>
       <div className="hm-strip__head">
-        <h2 className="hm-strip__title">
-          {title}
-          {note ? <span className="hm-strip__note">{note}</span> : null}
-        </h2>
+        <div className="hm-strip__titles">
+          <h2 className="hm-strip__title">{title}</h2>
+          {note ? <p className="hm-strip__note">{note}</p> : null}
+        </div>
         <Link to={seeAll} className="hm-link">
           See all
         </Link>

@@ -462,8 +462,15 @@
   letter-spacing: -0.01em;
   color: var(--ui-text);
 }
+.hm-strip__titles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+  min-width: 0;
+}
 .hm-strip__note {
-  margin-left: 10px;
+  margin: 0;
   font: 700 16px var(--ui-font);
   letter-spacing: 0;
   color: var(--ui-text-2);
@@ -827,7 +834,8 @@
   color: var(--ui-white);
   padding-top: 52px;
   box-sizing: border-box;
-  background: radial-gradient(120% 80% at 50% 40%, var(--ui-fill), var(--ui-night-road));
+  /* Fixed in both themes: the viewfinder is a photo-like backdrop, not a surface. */
+  background: radial-gradient(120% 80% at 50% 40%, #2c4148, #0e1a1e);
 }
 .hm-cam > b {
   font: 800 14px var(--ui-font);
@@ -1551,6 +1559,10 @@
   position: absolute;
   inset: 0;
   background: linear-gradient(180deg, rgba(23, 37, 42, 0.05) 20%, rgba(23, 37, 42, 0.86) 100%);
+}
+/* Rent card: a stronger band at the bottom so the copy reads over bright photos. */
+.hm-card--rent .hm-card__shade {
+  background: linear-gradient(0deg, rgba(14, 26, 30, 0.75) 0%, rgba(14, 26, 30, 0) 55%);
 }
 .hm-card__text {
   position: absolute;

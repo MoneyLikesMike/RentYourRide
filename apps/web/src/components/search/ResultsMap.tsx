@@ -23,6 +23,10 @@ type Props = {
 type Item = { id: string; price: number; instant: boolean; title: string; position: google.maps.LatLngLiteral };
 
 const CLUSTER_PX = 46;
+/** Padding around all pins when fitting the map to results. */
+const FIT_PADDING = 64;
+/** Closest zoom the fit will choose, so a cluster of rides on one street still shows the neighbourhood. */
+const MAX_FIT_ZOOM = 13;
 
 function reducedMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -162,6 +166,10 @@ export default function ResultsMap({ listings, center, activeId, onSelect, onSea
     const area = currentArea();
     if (!area) return;
     skipFit.current = true;
+    // Failsafe: if the area search returns the same results (so the fit effect never runs), don't leave the flag set.
+    window.setTimeout(() => {
+      skipFit.current = false;
+    }, 10_000);
     setMoved(false);
     onSearchAreaRef.current(area);
   }
@@ -242,11 +250,19 @@ export default function ResultsMap({ listings, center, activeId, onSelect, onSea
       skipFit.current = false;
       return;
     }
+    // Filter changes and new searches always fit, even if an earlier area search left the skip flag set.
     programmatic.current = true;
     if (items.length > 1) {
       const b = new api.core.LatLngBounds();
       items.forEach((i) => b.extend(i.position));
-      map.fitBounds(b, 64);
+      map.fitBounds(b, FIT_PADDING);
+      // Rides on one street would otherwise zoom to street level; keep it at neighbourhood scale.
+      api.core.event.addListenerOnce(map, 'idle', () => {
+        if ((map.getZoom() ?? 0) > MAX_FIT_ZOOM) {
+          programmatic.current = true;
+          map.setZoom(MAX_FIT_ZOOM);
+        }
+      });
     } else if (items.length === 1) {
       map.setCenter(items[0]!.position);
       map.setZoom(13);

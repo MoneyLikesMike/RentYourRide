@@ -47,6 +47,7 @@ import {
   isNewHostListing,
 } from '../utils/listingCardMeta';
 import { rideName } from '../utils/rideName';
+import { useCrispAvoidBottomBar } from '../components/CrispChat';
 
 const WIDE_MAP_QUERY = '(min-width: 1024px)';
 
@@ -78,6 +79,7 @@ function median(values: number[]): number {
 }
 
 export default function FindYourCarPage() {
+  useCrispAvoidBottomBar();
   const navigate = useNavigate();
   const location = useLocation();
   const { isAuthenticated } = useAuth();
