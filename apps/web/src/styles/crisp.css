@@ -8,4 +8,10 @@ html.ryr-overlay-open #crisp-chatbox {
   html.ryr-avoid-bottom #crisp-chatbox {
     display: none !important;
   }
+
+  /* Crisp's class names are generated, so the closed launcher is matched by its attributes.
+     Sits 12px above the phone tab bar (64px tall, see .ui-tabbar). */
+  html.ryr-has-tabbar #crisp-chatbox [role='button'][data-maximized='false'] {
+    bottom: calc(max(env(safe-area-inset-bottom, 0px), 10px) + 76px) !important;
+  }
 }

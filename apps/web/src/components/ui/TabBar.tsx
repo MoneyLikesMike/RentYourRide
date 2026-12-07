@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { withAuthBackground } from '../../auth/authModal';
@@ -43,6 +44,13 @@ export default function TabBar({ activeKey, inline, messagesUnread, signedIn }: 
   const authed = signedIn ?? isAuthenticated;
   const unread = messagesUnread ?? unreadTotal;
   const current = activeKey ?? keyFromPath(location.pathname);
+
+  useEffect(() => {
+    if (inline) return;
+    const root = document.documentElement;
+    root.classList.add('ryr-has-tabbar');
+    return () => root.classList.remove('ryr-has-tabbar');
+  }, [inline]);
 
   return (
     <nav className={cx('ui-tabbar', inline && 'ui-tabbar--inline')} aria-label="Primary">
