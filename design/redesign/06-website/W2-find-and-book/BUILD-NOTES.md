@@ -105,7 +105,7 @@ Remaining differences:
 - Apple and Google sign-in on checkout (left for you to test on fedev).
 - Host reply time is left out of the listing's host row and the request screens until the API sends `hostReplyTime`.
 - Dead CSS: `.hm-search*` in `home-ui.css` and legacy `checkout.css` / `listing.css` classes (lightbox styles in `listing.css` are still used).
-- `/dev/results/:kind` (booked, sent, saved, declined, dates) is a hidden, unlinked, noindex preview of the result screens with sample data, like `/dev/ui`. Remove it at cutover if you don't want it on production.
+- **Design-review pages are testing-only.** `/dev/ui` and `/dev/results/:kind` (booked, sent, saved, declined, dates: the result screens with sample data) are hidden and noindex. They are registered only when `import.meta.env.MODE !== 'production'` (`App.tsx`), so they exist on fedev (`build:dev`) and not in `build:prod`. `scripts/assert-web-prod-env.sh` fails a production build whose `dist` contains any of their markers (`"/dev/ui"`, `/dev/results/:kind`, the two page titles). Checked: the production build has none of them, the testing build has all four, and the guard fails on a leaked fixture and passes on the clean production output. Nothing to remove at cutover.
 
 ## Ship at cutover
 
