@@ -69,6 +69,7 @@ import {
 } from './pages/TripCheckInOutPage';
 import DevCheckInPhotosPreview from './pages/DevCheckInPhotosPreview';
 import DevUiPage from './pages/DevUiPage';
+import DevResultsPage from './pages/DevResultsPage';
 import { MessagingUnreadProvider } from './auth/MessagingUnreadContext';
 
 function AppRoutes() {
@@ -144,6 +145,7 @@ function AppRoutes() {
         <Route path="/profile/trips/payouts" element={<TripsPayoutsPage />} />
         {/* Hidden redesign component gallery. Not linked anywhere, noindex. */}
         <Route path="/dev/ui" element={<DevUiPage />} />
+        <Route path="/dev/results/:kind" element={<DevResultsPage />} />
         {import.meta.env.DEV ? (
           <Route
             path="/dev/check-in-photos"

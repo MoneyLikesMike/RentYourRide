@@ -411,7 +411,12 @@
   gap: 14px;
   width: 100%;
   max-width: 560px;
-  margin: 0 auto;
+  margin: 8px auto 0;
+  padding: 28px 28px 32px;
+  box-sizing: border-box;
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-card);
   text-align: center;
 }
 .rs__title {
@@ -572,6 +577,9 @@
   .ck-extra {
     width: calc(50% - 6px);
   }
+  .rs {
+    padding: 24px 18px 28px;
+  }
   .rs__title {
     font-size: 30px;
   }
@@ -592,10 +600,10 @@
   text-align: left;
 }
 
-/* Result pages sit on the tinted page colour, so secondary buttons need a white fill to read. */
-.ui-shell--page .rs .ui-button--secondary {
-  background: var(--ui-surface);
-  box-shadow: var(--ui-shadow-glass);
+/* The board puts the whole result in one white card; inner cards and notes become tinted panels. */
+.rs .ui-card {
+  background: var(--ui-fill);
+  box-shadow: none;
 }
 
 .rs__title:focus {
