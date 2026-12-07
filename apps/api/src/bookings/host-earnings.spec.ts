@@ -12,7 +12,7 @@ import { extensionPaymentDetails, hostBreakdownVars, serviceFee, hostReceiveTota
 import { toAdminBookingRegistration, toAdminBookingRow } from '../admin/admin.mapper';
 import type { BookingEntity } from '../entities/booking.entity';
 import type { ListingEntity } from '../entities/listing.entity';
-import { getHostEarnings } from '../../../web/src/utils/hostEarnings';
+import { getHostEarningsBreakdown } from '../../../web/src/utils/hostBookingEarnings';
 import {
   getHostNetEarnings,
   getHostServiceFee,
@@ -421,7 +421,7 @@ describe('every surface shows the same host net for one booking', () => {
         hostEmail: hostReceiveTotal(booking),
         adminRow: toAdminBookingRow(booking).hostEarnings,
         adminRegistration: toAdminBookingRegistration(booking).hostEarnings / 100,
-        web: getHostEarnings(booking.pricing as Record<string, unknown>, q.selectedExtras as { amount: number }[]).hostNet,
+        web: getHostEarningsBreakdown({ pricing: booking.pricing, extras: q.selectedExtras } as never).net,
         mobile: getHostNetEarnings(booking),
       };
       for (const [name, value] of Object.entries(surfaces)) {
@@ -430,7 +430,7 @@ describe('every surface shows the same host net for one booking', () => {
       const fees = {
         hostEmail: serviceFee(booking),
         adminRow: toAdminBookingRow(booking).serviceFee,
-        web: getHostEarnings(booking.pricing as Record<string, unknown>, q.selectedExtras as { amount: number }[]).serviceFee,
+        web: getHostEarningsBreakdown({ pricing: booking.pricing, extras: q.selectedExtras } as never).serviceFee,
         mobile: getHostServiceFee(booking),
       };
       for (const [name, value] of Object.entries(fees)) {

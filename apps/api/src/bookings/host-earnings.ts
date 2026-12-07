@@ -5,7 +5,7 @@
  * (pricing.tripFee) stays with RYR and is never part of the base. Taxes are
  * never part of host earnings.
  *
- * Web (apps/web/src/utils/hostEarnings.ts) and mobile (utils/hostBookingEarnings.js)
+ * Web (apps/web/src/utils/hostBookingEarnings.ts) and mobile (utils/hostBookingEarnings.js)
  * prefer the values saved on pricing and fall back to this same rule.
  */
 
