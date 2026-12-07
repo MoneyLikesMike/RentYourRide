@@ -154,7 +154,7 @@ export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
   const atMax = noRoom || (Number.isFinite(maxDays) && days >= maxDays);
   const priced = !noRoom && Number(quote?.baseTripSubtotal) > 0;
   const total = Number(quote?.grandTotal);
-  const until = formatReturnClock({ ...booking.bookingDates, end: newEnd }, booking.listingSnapshot);
+  const until = formatReturnClock({ ...booking.bookingDates, end: newEnd, endDate: undefined }, booking.listingSnapshot);
   const lines: ReceiptLine[] = [];
   if (quote) {
     const d = Number(quote.tripDays) || 1;
@@ -204,7 +204,7 @@ export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
   };
 
   if (sent) {
-    const when = formatReturnClock({ ...booking.bookingDates, end: sent.newEnd }, booking.listingSnapshot);
+    const when = formatReturnClock({ ...booking.bookingDates, end: sent.newEnd, endDate: undefined }, booking.listingSnapshot);
     return (
       <Shell title="Request sent" onClose={onClose}>
         <Celebration
@@ -247,7 +247,7 @@ export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
           </button>
         </div>
       )}
-      {quote?.limitLabel ? <p className="trip-muted">{quote.limitLabel}</p> : null}
+      {quote?.limitLabel && atMax && !noRoom && !pending ? <p className="trip-muted">{quote.limitLabel}</p> : null}
       {loading && !noRoom && !pending ? <p className="trip-muted">Pricing…</p> : null}
       {!loading && priced ? (
         <>
