@@ -61,7 +61,7 @@ export default function InsurancePage() {
         canonical={`${SITE_ORIGIN}/insurance`}
         jsonLd={breadcrumbLd([{ name: 'Protection and insurance', path: '/insurance' }])}
       />
-      <div className="mkt">
+      <div className="mkt mkt--banded">
         <header className="mkt__intro">
           <p className="mkt__eyebrow">Protection</p>
           <h1 className="mkt__title">

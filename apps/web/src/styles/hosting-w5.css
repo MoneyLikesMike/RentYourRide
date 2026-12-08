@@ -133,10 +133,23 @@
   border-radius: 28px;
   background: var(--ui-surface);
   box-shadow: var(--ui-shadow-card);
-  cursor: pointer;
   color: inherit;
   font: inherit;
   height: 100%;
+}
+
+.host-rides__open {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .host-rides__tile:hover {
@@ -145,7 +158,7 @@
 
 .host-rides__tile-photo {
   width: 100%;
-  aspect-ratio: 16 / 10;
+  height: 170px;
   border-radius: 18px;
   object-fit: cover;
   background: var(--ui-info-tint);
@@ -172,7 +185,7 @@
 
 .host-rides__continue {
   width: 100%;
-  margin-top: auto;
+  margin-top: 12px;
 }
 
 .host-rides__card {
@@ -644,8 +657,12 @@
 .host-auto__replies {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 0;
   margin-top: 12px;
+  background: var(--ui-surface);
+  border-radius: 20px;
+  box-shadow: var(--ui-shadow-card);
+  overflow: hidden;
 }
 
 .host-auto__reply {
@@ -653,9 +670,12 @@
   gap: 12px;
   align-items: flex-start;
   padding: 16px 18px;
-  border-radius: 20px;
-  background: var(--ui-surface);
-  box-shadow: var(--ui-shadow-card);
+  background: transparent;
+  border-top: 1px solid var(--ui-sep);
+}
+
+.host-auto__reply:first-child {
+  border-top: 0;
 }
 
 .host-auto__reply-icon {
@@ -692,6 +712,39 @@
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 10px;
+}
+.host-auto__card-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.host-auto__preview-btn {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 16px;
+}
+.host-auto__preview-btn:hover .host-auto__preview {
+  background: color-mix(in srgb, var(--ui-fill) 70%, var(--ui-surface));
+}
+.host-auto__editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.host-auto__editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.host-auto__replies-head {
+  margin-top: 28px;
 }
 
 .host-auto__card-title {
@@ -809,6 +862,12 @@
   justify-content: space-between;
   gap: 12px;
 }
+.host-cal__head-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
 
 .host-cal__saved {
   min-height: 20px;
@@ -854,6 +913,42 @@
   border-radius: 999px;
   object-fit: cover;
   background: var(--tinted, #def2f1);
+}
+
+.host-cal__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+  margin-top: 8px;
+}
+
+@media (min-width: 960px) {
+  .host-cal__layout {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 22px;
+  }
+}
+
+.host-cal__month {
+  min-width: 0;
+  background: var(--ui-surface);
+  border-radius: var(--ui-radius-panel);
+  box-shadow: var(--ui-shadow-card);
+  padding: 18px 18px 16px;
+}
+
+.host-cal__side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.host-cal__side .host-cal__day-panel,
+.host-cal__side .host-cal__coming,
+.host-cal__side .host-cal__away {
+  margin-top: 0;
 }
 
 .host-cal__board {
@@ -917,8 +1012,24 @@
 }
 
 .host-cal__cell.is-booked {
-  background: transparent;
+  background: var(--ui-teal);
+  color: #feffff;
   box-shadow: none;
+}
+.host-cal__cell.is-booked .host-cal__bar {
+  color: #feffff;
+  font: 800 11px/1.2 var(--ui-font);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.host-cal__cell.is-turnover {
+  background: linear-gradient(135deg, var(--ui-teal) 48%, var(--ui-yellow) 52%);
+  color: var(--ui-text);
+}
+.host-cal__cell.is-turnover .host-cal__bar {
+  color: var(--ui-text);
 }
 
 .host-cal__cell.is-selected {
@@ -952,21 +1063,13 @@
 .host-cal__bar {
   margin-top: auto;
   border-radius: 8px;
-  padding: 4px 6px;
-  background: var(--teal, #3aafa9);
-  color: #fff;
-  font: 800 11px/1.2 Nunito, system-ui, sans-serif;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: 800 11px/1.2 var(--ui-font);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.host-cal__cell.is-alt .host-cal__bar {
-  background: #1f6f68;
-}
-
-.host-cal__cell.is-turnover .host-cal__bar {
-  background: linear-gradient(90deg, var(--teal, #3aafa9) 50%, #1f6f68 50%);
 }
 
 .host-cal__legend {
@@ -1065,7 +1168,8 @@
   margin-top: 20px;
   padding: 16px;
   border-radius: 20px;
-  background: var(--fill, #eef8f8);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-card);
   display: flex;
   flex-direction: column;
   gap: 8px;

@@ -29,3 +29,14 @@ Shipped to **fedev only** (not production). Claude rechecks every page against i
 - About: equal-width value cards with icons; How it works 4-up step cards; Host landing two-column hero + calculator.
 
 Remaining for Claude’s live board pass: Calendar 3-column polish, host trips list card actions closer to WebTripsHost, guest next-trip steps card polish, any leftover marketing spacing vs canvas.
+
+## Design fidelity round 2 (Dec 8, 2026)
+
+Fedev only. Claude’s Dana recheck against the boards.
+
+1. **Marketing teal** — Fixed the intro band so `#EEF8F8` / `--ui-page` paints full-bleed from behind the header through the intro (no `z-index: -1` disappearing act). Heights: How it works ~423px; About ~544px; Host ~688px; Download taller; Help/Learn/News/Insurance/Terms/Contact end below the intro.
+2. **About hero photo** — Real host car photo (`/list-ride/examples/front.jpeg`) instead of the empty mint box.
+3. **Automatic messages** — Preview-only cards with highlighted fill-ins; editor opens on preview click or Edit; hides on Save/Cancel. Chip row only while editing. “New reply” sits beside Saved replies.
+4. **Calendar** — Three columns (ride chips + month card; right: day panel, Coming up, Away for a while); Save top-right; booked days filled teal with guest name; same-day turnover teal/orange; blocked hatched.
+5. **Host trips** — Sections Needs your reply / Today · date / On the road (+ later groups); car thumbnails; in-card actions (Review, Check in with guest, Inspect when it’s back).
+6. **Guest Trips** — Compact Upcoming/Past pill (not full-width).

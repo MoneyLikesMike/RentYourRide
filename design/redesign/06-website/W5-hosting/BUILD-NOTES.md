@@ -196,3 +196,7 @@ Fedev first; production with the next change.
 ## Design fidelity (Dec 8, 2026)
 
 Cross-cutting board match for backgrounds, side menu, header tabs, trips segmented control, Your rides grid, auto messages, marketing intro bands, etc. See `../BUILD-NOTES.md` and `../DESIGN-FIDELITY.md`. **Fedev only** — Claude live board pass before production.
+
+## Design fidelity round 2 (Dec 8, 2026)
+
+Marketing full-bleed teal bands, About car photo, auto-message preview editor, Calendar 3-col + day fills, host trips cards/actions, compact guest Upcoming/Past. Details in `../BUILD-NOTES.md`. **Fedev only.**

@@ -32,6 +32,14 @@
   font-size: 44px;
   line-height: 1.1;
 }
+.tlist-when {
+  display: flex;
+  justify-content: flex-start;
+}
+.tlist-when .ui-segmented {
+  width: auto;
+  align-self: flex-start;
+}
 .tlist-tabs {
   display: flex;
   gap: 28px;

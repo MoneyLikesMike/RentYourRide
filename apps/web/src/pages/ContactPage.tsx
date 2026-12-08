@@ -17,7 +17,7 @@ export default function ContactPage() {
         canonical={`${SITE_ORIGIN}/contact`}
         jsonLd={breadcrumbLd([{ name: 'Contact', path: '/contact' }])}
       />
-      <div className="mkt">
+      <div className="mkt mkt--banded">
         <header className="mkt__intro">
           <p className="mkt__eyebrow">Contact</p>
           <h1 className="mkt__title">

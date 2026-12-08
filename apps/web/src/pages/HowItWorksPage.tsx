@@ -122,7 +122,7 @@ export default function HowItWorksPage() {
         canonical={`${SITE_ORIGIN}/how-it-works`}
         jsonLd={breadcrumbLd([{ name: 'How it works', path: '/how-it-works' }])}
       />
-      <div className="mkt">
+      <div className="mkt mkt--banded mkt--how">
         <header className="mkt__intro">
           <p className="mkt__eyebrow">How it works</p>
           <h1 className="mkt__title">

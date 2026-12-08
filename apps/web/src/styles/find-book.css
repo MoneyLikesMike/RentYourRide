@@ -454,11 +454,12 @@ button.sb-field:focus-visible {
 
 /* ---------- Results page ---------- */
 .fb-page {
-  /* Align with header content width (DESIGN-FIDELITY §3 Search). */
-  max-width: 1200px;
+  /* Same 1200px column as the header, so results and the map line up with it. */
+  max-width: var(--ui-content-max);
   margin: 0 auto;
-  padding: 16px 32px 64px;
+  padding: 16px var(--ui-content-pad) 64px;
   box-sizing: border-box;
+  width: 100%;
 }
 .fb-bar {
   position: relative;

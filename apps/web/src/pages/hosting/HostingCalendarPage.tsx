@@ -324,9 +324,19 @@ function Body() {
             Tap a day to block it. Drag across days to block a range. Tap a booked day for its trips.
           </p>
         </div>
-        <span className={`host-cal__saved${savedFlash ? ' is-on' : ''}`} aria-live="polite">
-          {savedFlash ? 'Saved' : calLoading ? 'Updating…' : ''}
-        </span>
+        <div className="host-cal__head-actions">
+          <span className={`host-cal__saved${savedFlash ? ' is-on' : ''}`} aria-live="polite">
+            {savedFlash ? 'Saved' : calLoading ? 'Updating…' : ''}
+          </span>
+          <Button
+            onClick={() => {
+              flashSaved();
+              void loadCalendar();
+            }}
+          >
+            Save
+          </Button>
+        </div>
       </div>
 
       {error ? (
@@ -335,6 +345,8 @@ function Body() {
         </Note>
       ) : null}
 
+      <div className="host-cal__layout">
+        <div className="host-cal__month">
       <div className="host-cal__switcher">
         {rides.map((ride) => {
           const on = String(ride.id) === String(listingId);
@@ -464,9 +476,11 @@ function Body() {
           </span>
         ))}
       </div>
+        </div>
 
+        <aside className="host-cal__side" aria-label="Day and upcoming">
       {selectedDay ? (
-        <div className="host-cal__day-panel" role="dialog" aria-label={dayTitle(selectedDay.date)}>
+        <div className="host-cal__day-panel" aria-label={dayTitle(selectedDay.date)}>
           <div className="host-cal__day-panel-head">
             <b>{dayTitle(selectedDay.date)}</b>
             <button type="button" className="host-cal__close" onClick={() => setSelected(null)}>
@@ -480,7 +494,12 @@ function Body() {
             supportsTurnover={supportsTurnover}
           />
         </div>
-      ) : null}
+      ) : (
+        <div className="host-cal__day-panel">
+          <b>Select a day</b>
+          <p className="acct-muted">Tap a day to see its trips, or to block it.</p>
+        </div>
+      )}
 
       <div className="host-cal__coming">
         <h2 className="host-payouts__section-title">Coming up</h2>
@@ -506,6 +525,8 @@ function Body() {
         {listingId ? (
           <Link to={`/hosting/rides/${encodeURIComponent(listingId)}`}>Snooze</Link>
         ) : null}
+      </div>
+        </aside>
       </div>
     </div>
   );

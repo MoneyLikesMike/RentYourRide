@@ -45,7 +45,7 @@ export default function AboutPage() {
           },
         ]}
       />
-      <div className="mkt">
+      <div className="mkt mkt--banded mkt--about">
         <header className="mkt__intro mkt__intro--about">
           <div className="mkt-host-hero">
             <div>
@@ -59,7 +59,13 @@ export default function AboutPage() {
                 already have.
               </p>
             </div>
-            <div className="mkt-about-photo" aria-hidden="true" />
+            <img
+              className="mkt-about-photo"
+              src="/list-ride/examples/front.jpeg"
+              alt="A Rent Your Ride host’s car"
+              width={640}
+              height={340}
+            />
           </div>
         </header>
 

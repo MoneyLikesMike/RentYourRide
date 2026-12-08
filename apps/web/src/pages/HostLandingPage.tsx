@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import PageMeta, { breadcrumbLd, SITE_ORIGIN } from '../components/PageMeta';
-import { Button, PageShell } from '../components/ui';
+import { Button, CheckIcon, PageShell } from '../components/ui';
 import { suggestSmartPrice } from '../api/smartPrice';
 import { trackEvent } from '../utils/analytics';
 
@@ -71,7 +71,7 @@ export default function HostLandingPage() {
         canonical={`${SITE_ORIGIN}/host`}
         jsonLd={breadcrumbLd([{ name: 'Host your ride', path: '/host' }])}
       />
-      <div className="mkt">
+      <div className="mkt mkt--banded mkt--host">
         <header className="mkt__intro mkt__intro--host">
           <div className="mkt-host-hero">
             <div>
@@ -84,9 +84,9 @@ export default function HostLandingPage() {
                 verification, payments and support.
               </p>
               <div className="mkt__chips">
-                <span className="mkt__chip">Every guest verified</span>
-                <span className="mkt__chip">Paid the day after each trip</span>
-                <span className="mkt__chip">Signed agreement on every trip</span>
+                <span className="mkt__chip"><CheckIcon size={14} /> Every guest verified</span>
+                <span className="mkt__chip"><CheckIcon size={14} /> Paid the day after each trip</span>
+                <span className="mkt__chip"><CheckIcon size={14} /> Signed agreement on every trip</span>
               </div>
               <div className="mkt__actions">
                 <Button
@@ -111,27 +111,20 @@ export default function HostLandingPage() {
               </div>
               <p>a month</p>
 
-              <div className="mkt-earn__row">
-                <span className="mkt-earn__label" id="days-label">
-                  Days booked a month
-                </span>
-                <div className="mkt-stepper" role="group" aria-labelledby="days-label">
-                  <button
-                    type="button"
-                    aria-label="Fewer days"
-                    onClick={() => setDays((d) => Math.max(1, d - 1))}
-                  >
-                    −
-                  </button>
+              <div className="mkt-slider">
+                <div className="mkt-slider__top">
+                  <span id="days-label">Days booked a month</span>
                   <output aria-live="polite">{days}</output>
-                  <button
-                    type="button"
-                    aria-label="More days"
-                    onClick={() => setDays((d) => Math.min(30, d + 1))}
-                  >
-                    +
-                  </button>
                 </div>
+                <input
+                  type="range"
+                  min={1}
+                  max={30}
+                  step={1}
+                  value={days}
+                  aria-labelledby="days-label"
+                  onChange={(e) => setDays(Number(e.target.value))}
+                />
               </div>
 
               <div className="mkt-earn__row">

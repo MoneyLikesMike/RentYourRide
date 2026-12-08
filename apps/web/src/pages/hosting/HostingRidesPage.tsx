@@ -334,48 +334,43 @@ function Body() {
           const done = draftStepsDone(listing, { payoutReady });
           return (
             <li key={listing.id}>
-              <button type="button" className="host-rides__tile" onClick={() => openRide(listing)}>
-                {photo ? (
-                  <img src={photo} alt="" className="host-rides__tile-photo" />
-                ) : (
-                  <div className="host-rides__tile-photo host-rides__tile-photo--empty" aria-hidden />
-                )}
-                <div className="host-rides__tile-body">
-                  <div className="host-rides__tile-top">
-                    <div className="host-rides__name">{rideLabel(listing)}</div>
-                    <Pill tone={status === 'listed' ? 'mint' : status === 'draft' ? 'grey' : 'yellow'}>
-                      {listingStatusLabel(listing)}
-                    </Pill>
-                  </div>
-                  <div className="host-rides__meta">{listingPriceSummary(listing)}</div>
-                  {status === 'snoozed' && listing.snoozedUntil ? (
-                    <div className="host-rides__meta">
-                      Hidden from search until {snoozeLabel(listing.snoozedUntil)} · trips stay booked
-                    </div>
-                  ) : null}
-                  {status === 'draft' && done < 8 ? (
-                    <Button
-                      className="host-rides__continue"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        openRide(listing);
-                      }}
-                    >
-                      Continue
-                    </Button>
-                  ) : null}
-                  {status === 'draft' && done >= 8 ? (
-                    <Button
-                      className="host-rides__continue"
-                      loading={publishingId === listing.id}
-                      onClick={(e) => void publish(listing, e)}
-                    >
-                      Publish
-                    </Button>
-                  ) : null}
-                </div>
-              </button>
+              <article className="host-rides__tile">
+                <button type="button" className="host-rides__open" onClick={() => openRide(listing)}>
+                  {photo ? (
+                    <img src={photo} alt="" className="host-rides__tile-photo" />
+                  ) : (
+                    <div className="host-rides__tile-photo host-rides__tile-photo--empty" aria-hidden />
+                  )}
+                  <span className="host-rides__tile-body">
+                    <span className="host-rides__tile-top">
+                      <span className="host-rides__name">{rideLabel(listing)}</span>
+                      <Pill tone={status === 'listed' ? 'mint' : status === 'draft' ? 'grey' : 'yellow'}>
+                        {listingStatusLabel(listing)}
+                      </Pill>
+                    </span>
+                    <span className="host-rides__meta">{listingPriceSummary(listing)}</span>
+                    {status === 'snoozed' && listing.snoozedUntil ? (
+                      <span className="host-rides__meta">
+                        Hidden from search until {snoozeLabel(listing.snoozedUntil)} · trips stay booked
+                      </span>
+                    ) : null}
+                  </span>
+                </button>
+                {status === 'draft' && done < 8 ? (
+                  <Button className="host-rides__continue" onClick={() => openRide(listing)}>
+                    Continue
+                  </Button>
+                ) : null}
+                {status === 'draft' && done >= 8 ? (
+                  <Button
+                    className="host-rides__continue"
+                    loading={publishingId === listing.id}
+                    onClick={(e) => void publish(listing, e)}
+                  >
+                    Publish
+                  </Button>
+                ) : null}
+              </article>
             </li>
           );
         })}

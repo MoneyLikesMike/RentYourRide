@@ -80,7 +80,7 @@ export default function LearnPage() {
         canonical={`${SITE_ORIGIN}/learn`}
         jsonLd={breadcrumbLd([{ name: 'Learn', path: '/learn' }])}
       />
-      <div className="mkt">
+      <div className="mkt mkt--banded">
         <header className="mkt__intro">
           <p className="mkt__eyebrow">Learn</p>
           <h1 className="mkt__title">

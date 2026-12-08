@@ -34,7 +34,7 @@ function insertToken(text: string, token: string, caret = text.length): string {
 function MessagePreview({ text }: { text: string }) {
   const parts = text.split(/(\{[a-z]+\})/gi);
   return (
-    <p className="host-auto__preview" aria-label="Message preview">
+    <p className="host-auto__preview">
       {parts.map((part, i) =>
         /^\{[a-z]+\}$/i.test(part) ? (
           <span key={`${part}-${i}`} className="host-auto__fill">
@@ -56,6 +56,9 @@ function Body() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [editingKind, setEditingKind] = useState<AutoMessageKind | null>(null);
+  const [draft, setDraft] = useState('');
+  const [newOpen, setNewOpen] = useState(false);
   const [draftTitle, setDraftTitle] = useState('');
   const [draftText, setDraftText] = useState('');
   const [edit, setEdit] = useState<SavedReply | null>(null);
@@ -96,7 +99,49 @@ function Body() {
     setNotice(null);
   };
 
-  const save = async () => {
+  const openEditor = (kind: AutoMessageKind) => {
+    if (!auto) return;
+    setEditingKind(kind);
+    setDraft(auto[kind].text);
+    setNotice(null);
+  };
+
+  const cancelEditor = () => {
+    setEditingKind(null);
+    setDraft('');
+  };
+
+  const saveEditor = async () => {
+    if (!editingKind || !baseline || !auto) return;
+    const next = { ...auto, [editingKind]: { ...auto[editingKind], text: draft } };
+    const patch = changedAutoMessages(baseline, next);
+    setAuto(next);
+    if (!patch) {
+      setEditingKind(null);
+      setDraft('');
+      setNotice('Nothing to save.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const data = await putHostMessagingSettings(patch);
+      const normalized = normalizeAutoMessages(data?.autoMessages);
+      setBaseline(normalized);
+      setAuto(normalized);
+      if (Array.isArray(data?.savedReplies)) setReplies(data.savedReplies);
+      setEditingKind(null);
+      setDraft('');
+      setNotice('Saved.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveToggles = async () => {
     if (!baseline || !auto) return;
     const patch = changedAutoMessages(baseline, auto);
     if (!patch) {
@@ -132,6 +177,7 @@ function Body() {
       setReplies(Array.isArray(data?.savedReplies) ? data.savedReplies : []);
       setDraftTitle('');
       setDraftText('');
+      setNewOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not add reply');
     } finally {
@@ -179,6 +225,8 @@ function Body() {
     );
   }
 
+  const toggleDirty = Boolean(dirtyPatch && !editingKind);
+
   return (
     <div className="acct-page host-auto">
       <div className="acct-head">
@@ -189,16 +237,6 @@ function Body() {
             each trip.
           </p>
         </div>
-        <Button
-          icon={<PlusIcon size={18} />}
-          onClick={() => {
-            setDraftTitle('');
-            setDraftText('');
-            document.getElementById('host-auto-new')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }}
-        >
-          New reply
-        </Button>
       </div>
 
       {error ? (
@@ -215,6 +253,7 @@ function Body() {
       <div className="host-auto__list">
         {AUTO_MESSAGE_TRIGGERS.map((trigger) => {
           const row = auto[trigger.kind];
+          const open = editingKind === trigger.kind;
           return (
             <section key={trigger.kind} className="host-auto__card">
               <div className="host-auto__card-head">
@@ -222,54 +261,90 @@ function Body() {
                   <b className="host-auto__card-title">{trigger.title}</b>
                   <div className="acct-muted">{trigger.timing}</div>
                 </div>
-                <Toggle
-                  checked={!!row.enabled}
-                  label={trigger.title}
-                  onChange={(checked) => updateKind(trigger.kind, { enabled: checked })}
-                />
+                <div className="host-auto__card-tools">
+                  {!open ? (
+                    <Button variant="link" onClick={() => openEditor(trigger.kind)}>
+                      Edit
+                    </Button>
+                  ) : null}
+                  <Toggle
+                    checked={!!row.enabled}
+                    label={trigger.title}
+                    onChange={(checked) => updateKind(trigger.kind, { enabled: checked })}
+                  />
+                </div>
               </div>
-              <MessagePreview text={row.text} />
-              <label className="host-auto__label">
-                Edit message
-                <textarea
-                  className="host-auto__textarea"
-                  rows={3}
-                  value={row.text}
-                  onChange={(e) => updateKind(trigger.kind, { text: e.target.value })}
-                />
-              </label>
-              <div className="host-auto__chips" aria-label="Insert a fill-in">
-                {AUTO_MESSAGE_TOKENS.map((token) => (
-                  <button
-                    key={token}
-                    type="button"
-                    className="host-auto__chip"
-                    onClick={() =>
-                      updateKind(trigger.kind, {
-                        text: insertToken(row.text, token),
-                      })
-                    }
-                  >
-                    {token.replace(/[{}]/g, '')}
-                  </button>
-                ))}
-              </div>
+              {open ? (
+                <div className="host-auto__editor">
+                  <label className="host-auto__label">
+                    Message
+                    <textarea
+                      className="host-auto__textarea"
+                      rows={4}
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      autoFocus
+                    />
+                  </label>
+                  <div className="host-auto__chips" aria-label="Insert a fill-in">
+                    {AUTO_MESSAGE_TOKENS.map((token) => (
+                      <button
+                        key={token}
+                        type="button"
+                        className="host-auto__chip"
+                        onClick={() => setDraft((text) => insertToken(text, token))}
+                      >
+                        {token.replace(/[{}]/g, '')}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="host-auto__editor-actions">
+                    <Button loading={saving} onClick={() => void saveEditor()}>
+                      Save
+                    </Button>
+                    <Button variant="secondary" onClick={cancelEditor}>
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="host-auto__preview-btn"
+                  onClick={() => openEditor(trigger.kind)}
+                  aria-label={`Edit ${trigger.title}`}
+                >
+                  <MessagePreview text={row.text} />
+                </button>
+              )}
             </section>
           );
         })}
       </div>
 
-      <div className="acct-actions host-auto__save">
-        <Button loading={saving} disabled={!dirtyPatch} onClick={() => void save()}>
-          {saving ? 'Saving…' : 'Save'}
-        </Button>
-      </div>
+      {toggleDirty ? (
+        <div className="acct-actions host-auto__save">
+          <Button loading={saving} onClick={() => void saveToggles()}>
+            Save
+          </Button>
+        </div>
+      ) : null}
 
-      <div className="acct-head" style={{ marginTop: 28 }}>
+      <div className="acct-head host-auto__replies-head">
         <div>
           <h2 className="host-payouts__section-title">Saved replies</h2>
           <p className="acct-muted">Shortcuts you can send from a trip chat.</p>
         </div>
+        <Button
+          icon={<PlusIcon size={18} />}
+          onClick={() => {
+            setNewOpen(true);
+            setDraftTitle('');
+            setDraftText('');
+          }}
+        >
+          New reply
+        </Button>
       </div>
 
       <div className="host-auto__replies">
@@ -303,29 +378,28 @@ function Body() {
             </div>
           </section>
         ))}
+        {!replies.length ? <p className="acct-muted">No saved replies yet.</p> : null}
       </div>
 
-      <div className="host-auto__new" id="host-auto-new">
-        <TextField label="Title" value={draftTitle} onChange={(e) => setDraftTitle(e.target.value)} />
-        <label className="host-auto__label">
-          Reply
-          <textarea
-            className="host-auto__textarea"
-            rows={3}
-            value={draftText}
-            onChange={(e) => setDraftText(e.target.value)}
-          />
-        </label>
-        <Button loading={busyReply === 'new'} onClick={() => void addReply()}>
-          Add saved reply
-        </Button>
-      </div>
+      <Dialog open={newOpen} onClose={() => setNewOpen(false)} title="New reply">
+        <div className="host-auto__new">
+          <TextField label="Title" value={draftTitle} onChange={(e) => setDraftTitle(e.target.value)} />
+          <label className="host-auto__label">
+            Reply
+            <textarea
+              className="host-auto__textarea"
+              rows={3}
+              value={draftText}
+              onChange={(e) => setDraftText(e.target.value)}
+            />
+          </label>
+          <Button loading={busyReply === 'new'} onClick={() => void addReply()}>
+            Add saved reply
+          </Button>
+        </div>
+      </Dialog>
 
-      <Dialog
-        open={!!edit}
-        onClose={() => setEdit(null)}
-        title="Edit saved reply"
-      >
+      <Dialog open={!!edit} onClose={() => setEdit(null)} title="Edit saved reply">
         <div className="host-auto__new">
           <TextField label="Title" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
           <label className="host-auto__label">
