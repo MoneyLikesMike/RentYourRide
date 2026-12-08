@@ -21,4 +21,16 @@ describe('listingDisplayTitle', () => {
       'Section 3 QA Ride',
     );
   });
+
+  it('keeps hyphen model codes upper (CX-90)', () => {
+    assert.equal(
+      listingDisplayTitle('2026 MAZDA CX-90', {
+        year: 2026,
+        make: 'MAZDA',
+        model: 'CX-90',
+      }),
+      '2026 Mazda CX-90',
+    );
+    assert.equal(tidyDisplayName('CX-90'), 'CX-90');
+  });
 });

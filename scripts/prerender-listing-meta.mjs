@@ -83,11 +83,24 @@ function tidyWord(word) {
     : lower.slice(0, first) + lower.charAt(first).toUpperCase() + lower.slice(first + 1);
 }
 
+function tidyHyphenated(word) {
+  const parts = word.split('-');
+  if (parts.length <= 1) return tidyWord(word);
+  const hasDigit = parts.some((p) => /\d/.test(p.replace(/[()]/g, '')));
+  return parts
+    .map((part) => {
+      const bare = part.replace(/[()]/g, '');
+      if (hasDigit && /^[A-Z]+$/.test(bare)) return bare;
+      return tidyWord(part);
+    })
+    .join('-');
+}
+
 function tidyName(text) {
   return String(text || '')
     .trim()
     .split(/\s+/)
-    .map((w) => w.split('-').map(tidyWord).join('-'))
+    .map(tidyHyphenated)
     .join(' ');
 }
 

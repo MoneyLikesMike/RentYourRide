@@ -42,12 +42,26 @@ function tidyWord(word: string): string {
     : lower.slice(0, first) + lower.charAt(first).toUpperCase() + lower.slice(first + 1);
 }
 
+/** Hyphen model codes keep letter parts upper: CX-90, F-150 (not Cx-90). */
+function tidyHyphenated(word: string): string {
+  const parts = word.split('-');
+  if (parts.length <= 1) return tidyWord(word);
+  const hasDigit = parts.some((p) => /\d/.test(p.replace(/[()]/g, '')));
+  return parts
+    .map((part) => {
+      const bare = part.replace(/[()]/g, '');
+      if (hasDigit && /^[A-Z]+$/.test(bare)) return bare;
+      return tidyWord(part);
+    })
+    .join('-');
+}
+
 /** "2015 DODGE Grand Caravan" -> "2015 Dodge Grand Caravan". */
 export function tidyName(text: string): string {
   return text
     .trim()
     .split(/\s+/)
-    .map((w) => w.split('-').map(tidyWord).join('-'))
+    .map(tidyHyphenated)
     .join(' ');
 }
 

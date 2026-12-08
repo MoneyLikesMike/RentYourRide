@@ -183,3 +183,12 @@ Michael OK. Same order as W6: production API first, then production web. Include
 ## Next app build
 
 - **Listing-level rating / trips / reviews on VehicleDetail** — API now returns `listingTrips`, listing-scoped `guestReviews` / `hostRating`, plus `hostTrips` + `hostTrustRating` for the Hosted by card. App still paints host-wide on the title line; match web (New when this ride has none; host totals only under Hosted by).
+
+## W5.11 — Model codes + footer Payouts (Dec 8, 2026)
+
+Fedev first; production with the next change.
+
+1. **Model codes** — Hyphen codes keep letter parts upper on cards, titles, listing pages and prerender (**CX-90**, not Cx-90). Same tidy rule as trims (make only).
+2. **Footer Payouts** — Host column link goes to `/hosting/payouts` (was `/profile/trips/payouts`).
+
+**Deploy:** web → fedev; API title tidy → bedev with web.
