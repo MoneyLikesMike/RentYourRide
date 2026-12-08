@@ -1,0 +1,24 @@
+# Old Wix URL → new path (nginx map $uri $ryr_wix_redirect).
+# Fill remaining rows from Michael's Wix URL export before cutover.
+# Format:  exact_uri  target_path;
+#
+# Still needed from Michael: full Wix page + blog URL export.
+
+/faq /help;
+/FAQ /help;
+/learn-more /learn;
+/howitworks /how-it-works;
+/how-it-works/ /how-it-works;
+/host-your-ride /host;
+/list-your-car /host;
+/insurance-coverage /insurance;
+/protection /insurance;
+/about-us /about;
+/contact-us /contact;
+/get-the-app /download;
+/download-app /download;
+/terms /terms-conditions;
+/privacy /terms-conditions?section=privacy;
+/privacy-policy /terms-conditions?section=privacy;
+/cancellation-policy /terms-conditions?section=cancelation;
+/blog /news;

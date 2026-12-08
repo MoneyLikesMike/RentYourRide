@@ -170,7 +170,7 @@ const PREPAID_CLEANING_TIP =
   'Offer a pre-paid cleaning option so the vehicle is returned detailed. Set the price you charge for this add-on.';
 
 const UNLIMITED_KM_TIP =
-  'Allow guests to drive without a daily kilometre limit for an extra fee. This can attract renters planning longer trips. Set the price for this add-on.';
+  'Allow guests to drive without a daily kilometre limit for an extra fee. This can attract guests planning longer trips. Set the price for this add-on.';
 
 /** Zeplin https://zpl.io/jplj90W / legacy FifthPage photo slots */
 const PHOTO_SLOTS = [

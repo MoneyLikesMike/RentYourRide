@@ -1,10 +1,10 @@
 import type { ContentBlock } from '../pages/legalContentTypes';
 
 export const PRIVACY_POLICY_BLOCKS: ContentBlock[] = [
-  { type: 'updated', text: 'Last updated: August 19, 2026' },
+  { type: 'updated', text: 'Last updated: December 7, 2026' },
   {
     type: 'p',
-    text: 'Mobi Ride Share Ltd. operating as Rent Your Ride (hereinafter, “Rent Your Ride”, “we”, “us” or “our”) wants to make sure you know we consider the privacy of our users to be extremely important. This Privacy Policy document describes in detail the types of personal information that is collected and recorded by Rent Your Ride when using our platform to communicate with other Rent Your Ride users or us on any device, or when personal information is otherwise provided to us. If you do not agree to any part of this Privacy Policy please refrain from using our platform and delete your Rent Your Ride account as described below. By providing Personal Information to us, you agree to the terms and conditions of this Privacy Policy.',
+    text: 'RentYourRide Ltd. operating as Rent Your Ride (hereinafter, “Rent Your Ride”, “we”, “us” or “our”) wants to make sure you know we consider the privacy of our users to be extremely important. This Privacy Policy document describes in detail the types of personal information that is collected and recorded by Rent Your Ride when using our platform to communicate with other Rent Your Ride users or us on any device, or when personal information is otherwise provided to us. If you do not agree to any part of this Privacy Policy please refrain from using our platform and delete your Rent Your Ride account as described below. By providing Personal Information to us, you agree to the terms and conditions of this Privacy Policy.',
   },
 
   { type: 'section', title: 'Changes to the Privacy Policy' },
@@ -117,14 +117,18 @@ export const PRIVACY_POLICY_BLOCKS: ContentBlock[] = [
     text: 'We may use Third Parties to process the making or receiving of purchases or payments through the RYR Platform. By registering an RYR Account, you consent to your personal information being collected by our Third Party Service Provider for the purpose of making or receiving purchases or payments through the RYR Platform. To the extent a Third Party Service Provider provides such services, the collection, storage and use of Personal Information by the Third Party Service Provider shall be governed by the applicable Privacy Policy of the Third Party Service Provider.',
   },
 
-  { type: 'section', title: 'Location Sharing and Vehicle Tracking' },
+  { type: 'section', title: 'Location sharing, camera and vehicle tracking' },
   {
     type: 'p',
-    text: 'Our Location Sharing feature allows you to share your location with other users. We collect data from your mobile device to give information about the location of the vehicle you’re renting or your vehicle during the period of rental. Your location will be shared with us and other Users. By using our Location Services you agree to the terms of this Privacy Policy. If you do not agree with this Privacy Policy as it relates to the Location Sharing Services, please refrain from using our Location Sharing services. Our Location Sharing service is active only if you agree to activate it and it can be easily deactivated in your settings of your mobile device.',
+    text: 'Our Location Sharing feature allows you to share your location with other users in chat when you choose to. We ask for location permission only when a feature needs it (for example sharing a location in a message). By using Location Sharing you agree to the terms of this Privacy Policy. You can stop sharing from your device settings.',
   },
   {
     type: 'p',
-    text: 'Certain of the vehicles rented on the RYR Platform may be equipped with a vehicle tracking device allowing the Owner of the vehicle to continuously track the use of their vehicle, including speed, current and past locations and driving habits, by means of an in-car device operated and installed by a Third Party Service Provider. Any vehicle with a vehicle tracking service will be disclosed to the User in the vehicle’s Listing. By making a request for a Listing with a vehicle tracking device you are agreeing to have your location, direction of travel, past travel routes, and speed recorded and shared with the Owner. In such case, the Owner of the vehicle and the Third Party Service Provider are responsible for the collection, storage and use of the Personal Information recorded by the vehicle tracking device. If you do not agree with the terms of this Privacy Policy as it related to the vehicle tracking device, you should refrain from renting a vehicle with a vehicle tracking device.',
+    text: 'Check-in and return photos require camera access on your phone, in the app or the browser. We request camera permission only when you take those photos.',
+  },
+  {
+    type: 'p',
+    text: 'Certain rides on the RYR Platform may be equipped with a vehicle tracking device allowing the host to track use of the vehicle, including speed, locations and driving habits, through a Third Party Service Provider. Any ride with tracking will be disclosed in the listing. By booking such a ride you agree that location, direction of travel, routes and speed may be recorded and shared with the host and the provider. If you do not agree, do not book a ride with vehicle tracking.',
   },
 
   { type: 'section', title: 'Using the RYR Platform' },
@@ -151,11 +155,15 @@ export const PRIVACY_POLICY_BLOCKS: ContentBlock[] = [
   },
   {
     type: 'p',
-    text: 'We may collect Personal Information through Third Party sources such as verification of your identity and credit from credit bureaus.',
+    text: 'We may collect Personal Information through Third Party sources such as verification of your identity and credit from credit bureaus, and driver’s licence checks through Didit.',
   },
   {
     type: 'p',
-    text: 'Our platform has the option of signing up or logging in using Third Party applications such as Facebook or Google. By choosing to log in or sign up using a third party application, Personal Information from the Third Party application may be shared with us. Information about you may be linked to your visit to the RYR Platform to your account with the Third Party application you signed in with. We are not responsible for the collection, storage and use of Personal Information outside of the RYR Platform, including Third Party applications. Please make reference to the any applicable Privacy Policies of any such Third Parties to understand how your personal information may be shared or used.',
+    text: 'Our platform has the option of signing up or logging in using Third Party applications such as Apple or Google. By choosing to log in or sign up using a third party application, Personal Information from the Third Party application may be shared with us. Information about you may be linked to your visit to the RYR Platform to your account with the Third Party application you signed in with. We are not responsible for the collection, storage and use of Personal Information outside of the RYR Platform, including Third Party applications. Please make reference to the any applicable Privacy Policies of any such Third Parties to understand how your personal information may be shared or used.',
+  },
+  {
+    type: 'p',
+    text: 'We use named Third Party Service Providers for key parts of the service, including Didit (identity and driver’s licence verification), Stripe (guest payments and host payouts), and tax reporting to the Canada Revenue Agency (CRA) as described in our Terms of Service. Their use of your information is governed by their privacy policies as well as this Policy where we share data with them.',
   },
 
   {

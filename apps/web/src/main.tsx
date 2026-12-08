@@ -33,6 +33,7 @@ import './styles/listing-book.css';
 import './styles/checkout-book.css';
 import './styles/scenes.css';
 import './styles/trips-w3.css';
+import './styles/marketing.css';
 
 installRadioGroups();
 createRoot(document.getElementById('root')!).render(

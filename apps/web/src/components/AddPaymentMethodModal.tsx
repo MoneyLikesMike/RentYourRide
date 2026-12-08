@@ -69,7 +69,6 @@ function AddPaymentMethodForm({
 }: Omit<Props, 'open'>) {
   const stripe = useStripe();
   const elements = useElements();
-  const [tab, setTab] = useState<'card' | 'paypal'>('card');
   const [cardholderName, setCardholderName] = useState('');
   const [country, setCountry] = useState<CountryCode>('US');
   const [postalCode, setPostalCode] = useState('');
@@ -144,29 +143,7 @@ function AddPaymentMethodForm({
     <form className="add-pay-modal-form" onSubmit={(e) => void onSubmit(e)}>
       <h2 className="add-pay-modal-title">Add payment method</h2>
 
-      <div className="add-pay-tabs">
-        <button
-          type="button"
-          className={`add-pay-tab${tab === 'card' ? ' is-active' : ''}`}
-          onClick={() => setTab('card')}
-        >
-          Card
-        </button>
-        <button
-          type="button"
-          className={`add-pay-tab${tab === 'paypal' ? ' is-active' : ''}`}
-          onClick={() => setTab('paypal')}
-        >
-          Paypal
-        </button>
-      </div>
-
-      {tab === 'paypal' ? (
-        <p className="add-pay-paypal-stub">
-          PayPal isn’t available yet. Please add a card.
-        </p>
-      ) : (
-        <div className="add-pay-fields">
+      <div className="add-pay-fields">
           <label className="add-pay-field">
             <span className="add-pay-label">Cardholder Name</span>
             <input
@@ -260,8 +237,7 @@ function AddPaymentMethodForm({
               ) : null}
             </label>
           </div>
-        </div>
-      )}
+      </div>
 
       {error ? <p className="add-pay-error-text">{error}</p> : null}
 
@@ -290,7 +266,7 @@ function AddPaymentMethodForm({
         <button
           type="submit"
           className="add-pay-btn add-pay-btn--filled"
-          disabled={saving || tab !== 'card' || !stripe}
+          disabled={saving || !stripe}
         >
           {saving ? 'SAVING…' : 'SAVE'}
         </button>

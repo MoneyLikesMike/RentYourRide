@@ -1,156 +1,101 @@
-import ContentPageHero from '../components/ContentPageHero';
 import PageMeta, { breadcrumbLd, SITE_ORIGIN } from '../components/PageMeta';
-import PhoneMockup from '../components/PhoneMockup';
-import SiteHeader from '../components/SiteHeader';
-import { AppStoreBadge } from '../components/StoreBadges';
-import TeamGrid from '../components/TeamGrid';
-import TextDecorator from '../components/TextDecorator';
-import { APP_STORE_URL } from '../constants/appStore';
+import { Button, PageShell } from '../components/ui';
+import { trackEvent } from '../utils/analytics';
+
+const CARDS = [
+  {
+    title: 'A diverse selection',
+    text: 'Everyday rides, SUVs, trucks and the odd luxury car, from local hosts.',
+  },
+  {
+    title: 'A trusted community',
+    text: 'Verified guests and hosts, honest reviews and real people to help.',
+  },
+  {
+    title: 'Local to the Prairies',
+    text: 'Built in Winnipeg, serving Manitoba and Saskatchewan.',
+  },
+] as const;
 
 export default function AboutPage() {
   return (
-    <div className="content-page">
+    <PageShell>
       <PageMeta
-        title="About Rent Your Ride | Peer to Peer Car Rentals"
-        description="Learn about Rent Your Ride — Canada’s peer-to-peer vehicle sharing platform connecting hosts and travellers."
+        title="About Rent Your Ride | Peer-to-peer car rental"
+        description="Rent Your Ride connects hosts and travellers across Manitoba and Saskatchewan — a diverse selection, a trusted community, built in Winnipeg."
         canonical={`${SITE_ORIGIN}/about`}
-        jsonLd={breadcrumbLd([{ name: 'About', path: '/about' }])}
+        jsonLd={[
+          breadcrumbLd([{ name: 'About', path: '/about' }]),
+          {
+            '@context': 'https://schema.org',
+            '@type': 'Organization',
+            name: 'RentYourRide Ltd.',
+            url: SITE_ORIGIN,
+            email: 'support@rentyourride.ca',
+            telephone: '+1-204-977-7677',
+            address: {
+              '@type': 'PostalAddress',
+              addressLocality: 'Winnipeg',
+              addressRegion: 'MB',
+              addressCountry: 'CA',
+            },
+          },
+        ]}
       />
-      <SiteHeader />
-      <ContentPageHero crumb="About" />
-      <div className="content-page-body content-page-body--about">
-        <section className="about-row about-row--text-left">
-          <div className="about-copy">
-            <img
-              src="/home/big-circle.png"
-              alt=""
-              className="about-circle about-circle--big-left"
-            />
-            <img
-              src="/home/circle.png"
-              alt=""
-              className="about-circle about-circle--small-left"
-            />
-            <h1 className="content-page-title">
-              <TextDecorator title="Who are we?" width="100%" />
-            </h1>
-            <p className="content-page-copy">
-              Rent Your Ride is a Peer to Peer vehicle sharing platform that
-              provides a cost effective, diverse selection of rental vehicles
-              for travellers to choose from. We&apos;ve created a space that
-              allows vehicle owners to list their rides for rent while
-              connecting them with travellers who are looking to rent a
-              vehicle.
-            </p>
-          </div>
-          <img
-            src="/about/people-c.png"
-            alt="Two people walking together."
-            className="about-image about-image--people about-image--flip"
-          />
-        </section>
-
-        <section className="about-row about-row--text-right">
-          <div className="about-copy">
-            <img
-              src="/home/big-circle.png"
-              alt=""
-              className="about-circle about-circle--big-right"
-            />
-            <img
-              src="/home/small-circle.png"
-              alt=""
-              className="about-circle about-circle--small-right"
-            />
-            <h2 className="content-page-title">
-              <TextDecorator title="How we came to be." width="100%" />
-            </h2>
-            <p className="content-page-copy">
-              The sharing economy is growing quickly. From your phone you can
-              connect with millions of people at any given moment. With the tap
-              of a button you&apos;re able to rent someone&apos;s personal home
-              in a foreign country. You can hail a driver who is ready to take
-              you to your desired destination with their personal vehicle.
-            </p>
-            <p className="content-page-copy">
-              You have the ability to start your own business in minutes and
-              earn money from sharing a car. Why not make renting vehicles that
-              easy?
-            </p>
-          </div>
-          <img
-            src="/about/people-a.png"
-            alt="Two people walking toward new opportunities."
-            className="about-image about-image--people"
-          />
-        </section>
-
-        <section className="about-mission">
-          <img
-            src="/home/big-circle.png"
-            alt=""
-            className="about-circle about-circle--big-center"
-          />
-          <img
-            src="/home/small-circle.png"
-            alt=""
-            className="about-circle about-circle--small-center"
-          />
-          <h2 className="content-page-title">
-            <TextDecorator title="Our Mission" width="100%" />
-          </h2>
-          <p className="content-page-copy">
-            Rent Your Ride’s mission is to change the rental industry through
-            innovation and sharing by connecting vehicle owners with those who
-            are looking to rent a vehicle, while providing world class customer
-            service.
+      <div className="mkt">
+        <header className="mkt__hero">
+          <p className="mkt__eyebrow">About us</p>
+          <h1 className="mkt__title">
+            Experience more, <span className="mkt-mark">together</span>.
+          </h1>
+          <p className="mkt__lead">
+            Rent Your Ride is a peer-to-peer vehicle sharing platform that gives travellers a
+            cost-effective, diverse selection of vehicles, and lets hosts earn from the cars they
+            already have.
           </p>
+        </header>
+
+        <section className="mkt-card">
+          <h2>Our mission</h2>
+          <p>Change the rental industry through innovation and sharing.</p>
+          <p>
+            We connect hosts with people who are looking to rent a vehicle, while providing
+            world-class service. The sharing economy is growing quickly — from your phone you can
+            rent someone’s home in another country or book a ride nearby. You can start hosting in
+            minutes and earn money from sharing a car.
+          </p>
+          <p>So why not make renting vehicles that easy?</p>
         </section>
 
-        <section className="about-family">
-          <h2 className="content-page-title">
-            <TextDecorator title="The Family" width="100%" />
-          </h2>
-          <TeamGrid />
-        </section>
-
-        <section className="about-row about-row--text-right">
-          <div className="about-copy">
-            <img
-              src="/home/circle.png"
-              alt=""
-              className="about-circle about-circle--big-right"
-            />
-            <img
-              src="/home/small-circle.png"
-              alt=""
-              className="about-circle about-circle--small-right"
-            />
-            <h2 className="content-page-title">
-              <TextDecorator title="Book The Perfect Ride" width="100%" />
-            </h2>
-            <p className="content-page-copy">
-              Choose from a diverse selection of vehicles offered by local
-              vehicle hosts. Browse through luxury cars, trucks and your
-              everyday ride.
-            </p>
-            <div className="download-store-buttons">
-              <a
-                href={APP_STORE_URL}
-                className="store-link"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <AppStoreBadge className="store-badge" />
-              </a>
-            </div>
+        <div className="mkt-grid-2" style={{ gridTemplateColumns: undefined }}>
+          <div className="mkt-topic-grid" style={{ gridColumn: '1 / -1' }}>
+            {CARDS.map((c) => (
+              <div key={c.title} className="mkt-card">
+                <h3>{c.title}</h3>
+                <p>{c.text}</p>
+              </div>
+            ))}
           </div>
-          <PhoneMockup
-            src="/about/app-listing-screen.png"
-            alt="The Rent Your Ride app showing a vehicle listing ready to book."
-          />
+        </div>
+
+        <section className="mkt-band">
+          <h2>Questions, partnerships or press?</h2>
+          <p className="mkt__lead" style={{ color: 'inherit' }}>
+            We’d love to hear from you.
+          </p>
+          <div className="mkt__actions">
+            <Button
+              href="/contact"
+              onClick={() => trackEvent('cta_click', { page: 'about', cta: 'contact' })}
+            >
+              Contact us
+            </Button>
+            <Button variant="secondary" href="/news">
+              Read our news
+            </Button>
+          </div>
         </section>
       </div>
-    </div>
+    </PageShell>
   );
 }

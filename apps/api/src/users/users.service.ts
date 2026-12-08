@@ -77,6 +77,12 @@ export class UsersService {
     return this.repo.findOne({ where: { id } });
   }
 
+  async findByReferralCode(code: string): Promise<UserEntity | null> {
+    const normalized = normalizeReferralCode(code);
+    if (!normalized) return null;
+    return this.repo.findOne({ where: { referralCode: normalized } });
+  }
+
   async requireById(id: string): Promise<UserEntity> {
     const u = await this.findById(id);
     if (!u) throw new NotFoundException('User not found');

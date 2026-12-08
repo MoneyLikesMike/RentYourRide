@@ -1,4 +1,11 @@
-/** Same text as the app's constants/guestRentalAcknowledgmentTerms.js (version 2026-11-30). */
+/**
+ * Word-for-word from the app:
+ * - `constants/rentalTerms.js` → RENTAL_TERMS_VERSION
+ * - `constants/guestRentalAcknowledgmentTerms.js` → GUEST_RENTAL_ACKNOWLEDGMENT_TERMS
+ * Keep in step with `apps/api/src/bookings/agreement-record.ts`.
+ */
+export const RENTAL_TERMS_VERSION = '2026-11-30';
+
 export const RENTAL_TERMS_INTRO =
   "I acknowledge that I have a valid driver's licence and I am responsible for any damage to the vehicle, including any deductible, while the vehicle is in my possession. I have read the rental agreement and I agree to it. I also understand and agree to the following.";
 

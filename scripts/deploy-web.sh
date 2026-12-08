@@ -98,9 +98,36 @@ fi
 
 echo "==> Prerendering listing share previews from $API"
 if [[ "$MODE" == "production" ]]; then
-  node "$ROOT/scripts/prerender-listing-meta.mjs" "$ROOT/apps/web/dist" "$API" "https://www.rentyourride.ca"
+  SITE_ORIGIN="https://www.rentyourride.ca"
+  node "$ROOT/scripts/prerender-listing-meta.mjs" "$ROOT/apps/web/dist" "$API" "$SITE_ORIGIN"
+  echo "==> Prerendering marketing / news / help meta"
+  node "$ROOT/scripts/prerender-marketing-meta.mjs" "$ROOT/apps/web/dist" "$API" "$SITE_ORIGIN"
+  # Production robots: allow marketing; block private app surfaces.
+  cat > "$ROOT/apps/web/dist/robots.txt" <<'ROBOTS'
+User-agent: *
+Allow: /
+Disallow: /profile
+Disallow: /messages
+Disallow: /dev
+Disallow: /studio
+Disallow: /checkout
+Disallow: /find-your-car/*/book
+Disallow: /login
+Disallow: /signup
+Disallow: /forgot-password
+Disallow: /reset-password
+Sitemap: https://www.rentyourride.ca/sitemap.xml
+ROBOTS
 else
-  node "$ROOT/scripts/prerender-listing-meta.mjs" "$ROOT/apps/web/dist" "$API" "https://$HOST"
+  SITE_ORIGIN="https://$HOST"
+  node "$ROOT/scripts/prerender-listing-meta.mjs" "$ROOT/apps/web/dist" "$API" "$SITE_ORIGIN"
+  echo "==> Prerendering marketing / news / help meta (fedev)"
+  node "$ROOT/scripts/prerender-marketing-meta.mjs" "$ROOT/apps/web/dist" "$API" "$SITE_ORIGIN"
+fi
+
+# Wix 301 map ships with the dist for nginx to include at cutover.
+if [[ -f "$ROOT/apps/web/public/wix-redirects.map" ]]; then
+  cp "$ROOT/apps/web/public/wix-redirects.map" "$ROOT/apps/web/dist/wix-redirects.map"
 fi
 
 echo "==> Packing dist → s3://${BUCKET}/${KEY}"

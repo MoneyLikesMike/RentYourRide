@@ -1,24 +1,43 @@
 import type { ContentBlock } from '../pages/legalContentTypes';
 
 export const ADDITIONAL_USAGE_POLICY_BLOCKS: ContentBlock[] = [
-  { type: 'updated', text: 'Last updated: July 28, 2026' },
+  { type: 'updated', text: 'Last updated: December 7, 2026' },
   {
     type: 'p',
-    text: 'It is very important that guests return vehicles at the scheduled trip end time. When a guest is late it can cause a disruption in the hosts schedule and unnecessary stress. If a guest needs to extend their trip or will be late it is always recommended that they contact the host as soon as possible and send a trip extension to avoid any issues related to scheduling and or stress to the host. We recommend that the host and guest stay in regular contact to avoid situations like this from arising.',
+    text: 'Guests must return the vehicle at the scheduled trip end time. A late return can disrupt the host’s next trip. If you need more time, message your host as soon as you know and request an extension in the app or on the website. Extensions are only valid when booked through Rent Your Ride.',
   },
-  { type: 'section', title: 'Guest Obligation' },
+  { type: 'section', title: 'Guest obligation' },
   {
     type: 'p',
-    text: 'It is the guests obligation to return the vehicle to the host on time. We expect guests to be aware of the effects that returning a vehicle late can have on a host. If there is the possibility of returning the vehicle late to the host we always recommend that the host is contacted right away as well as Rent Your Ride support. It is also recommended that a trip extension is sent as soon as possible. Trip extensions are only valid if they are booked through the platform. Anything booked outside of the platform is not permitted whether it be a verbal or written transaction. A trip extension can’t be booked if there is insufficient funds or if the vehicle is not available. If this is the case the vehicle must be returned to the host at the scheduled end time of the trip. If the vehicle is returned more than 30 minutes after the trip end time the guest is subject to fines and fees for late return.',
+    text: 'Return the vehicle on time. If you might be late, contact the host and Rent Your Ride support right away and send a trip extension. An extension can’t be booked if there aren’t enough funds or the vehicle isn’t available — in that case, return it at the scheduled end time.',
   },
-  { type: 'section', title: 'Host Obligation' },
+  { type: 'section', title: 'Host obligation' },
   {
     type: 'p',
-    text: 'It is the hosts obligation to try to accommodate any late returns or trip extensions within reason. We expect hosts to stay in regular contact with the guest regarding return times and trip usage. If the host would like to charge the guest for additional usage of the vehicle they must message the guest as soon as possible notifying them to extend the trip and that they will be charged for additional usage.',
+    text: 'Hosts should try to accommodate late returns or extensions within reason, and stay in contact about return times. To charge for additional usage, message the guest promptly to extend the trip.',
   },
-  { type: 'section', title: 'Late Return Fee' },
+  { type: 'section', title: 'Late return charges' },
   {
     type: 'p',
-    text: 'If a guest returns a vehicle more than 30 minutes after the scheduled trip has ended they may be charged a $20 late return fee plus the cost of the additional hours they have used the vehicle.',
+    text: 'There is a 30-minute grace period after the scheduled return. Returning the vehicle late without the host’s approval is not permitted.',
+  },
+  {
+    type: 'p',
+    text: 'A return 30 minutes to 1 hour 59 minutes late is charged half of the trip’s average daily rate. A return 2 hours or more late is charged the full average daily rate. In either case the guest also pays the trip fee, a $20 inconvenience fee (to the host) and the processing fee.',
+  },
+  { type: 'section', title: 'Fuel' },
+  {
+    type: 'p',
+    text: 'Return the vehicle with the same fuel (or charge) level as at pickup, unless you bought prepaid fuel. If it comes back lower, you pay the cost to refill to the pickup level using the host’s refuel price, plus a $10 inconvenience fee and the processing fee. With prepaid fuel there’s no fuel charge.',
+  },
+  { type: 'section', title: 'Kilometres' },
+  {
+    type: 'p',
+    text: 'The listing’s daily kilometre allowance × trip days is included. Extra kilometres are charged at the listing’s overage rate (default $0.25/km) after the trip from the odometer photos, only if the host chooses. Unlimited kilometres has no overage charge.',
+  },
+  { type: 'section', title: 'Improper return' },
+  {
+    type: 'p',
+    text: 'If the vehicle is returned to the wrong spot, abandoned, or the guest stops responding, an improper return fee of $50 plus the processing fee may be charged, in addition to any other charges.',
   },
 ];

@@ -22,6 +22,22 @@ export async function listArticles(limit = 12): Promise<Article[]> {
   });
 }
 
+export async function listHelpArticles(opts: {
+  limit?: number;
+  topic?: string;
+} = {}): Promise<Article[]> {
+  const limit = opts.limit ?? 24;
+  const qs = new URLSearchParams({
+    category: 'help',
+    limit: String(limit),
+  });
+  if (opts.topic?.trim()) qs.set('topic', opts.topic.trim());
+  return apiFetch<Article[]>(`v1/articles?${qs.toString()}`, {
+    method: 'GET',
+    auth: false,
+  });
+}
+
 export async function getArticle(slug: string): Promise<Article> {
   return apiFetch<Article>(`v1/articles/${encodeURIComponent(slug)}`, {
     method: 'GET',

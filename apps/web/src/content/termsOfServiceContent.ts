@@ -1,7 +1,7 @@
 import type { ContentBlock } from '../pages/legalContentTypes';
 
 export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
-  { type: 'updated', text: 'Last updated: October 11, 2026' },
+  { type: 'updated', text: 'Last updated: December 7, 2026' },
 
   { type: 'section', title: '1. — Scope of RYR Services' },
   {
@@ -67,12 +67,12 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '2.5',
-    text: 'RYR cannot guarantee and does not assume any responsibility for the confirmation of any User’s identity. Notwithstanding the above, for transparency and fraud prevention purposes, and as permitted by applicable laws, we may, but have no obligation to (a) ask Users to provide a form of identification or other information, (b) request, undertake, obtain and review any additional information, checks, searches, reports, histories or registrations to the extent allowable by law in order to confirm the representations and warranties made by the Users pursuant to these Terms of Service or the information provided to RYR or to other Users in connection therewith.',
+    text: 'RYR cannot guarantee and does not assume any responsibility for the confirmation of any User’s identity. Notwithstanding the above, for transparency and fraud prevention purposes, and as permitted by applicable laws, we may, but have no obligation to (a) ask Users to provide a form of identification or other information, including driver’s licence verification through Didit, (b) request, undertake, obtain and review any additional information, checks, searches, reports, histories or registrations to the extent allowable by law in order to confirm the representations and warranties made by the Users pursuant to these Terms of Service or the information provided to RYR or to other Users in connection therewith.',
   },
   {
     type: 'sub',
     id: '2.6',
-    text: 'You must register an account (“RYR Account”) to access and use certain features of the RYR Platform, such as creating or booking an Offering. You can register an RYR Account by providing us your first and last name, email address, and creating a password or connecting through an account with a third-party site or service (including Apple, Facebook, and Google).',
+    text: 'You must register an account (“RYR Account”) to access and use certain features of the RYR Platform, such as creating or booking an Offering. You can register an RYR Account by providing us your first and last name, email address, and creating a password or connecting through an account with a third-party site or service (including Apple and Google).',
   },
   {
     type: 'sub',
@@ -143,7 +143,7 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '5.1',
-    text: 'RYR may charge fees to Hosts (“Service Fees”) and/or Guests (“Guest Fees”) (collectively, “RYR Fees”) in consideration for the use of the RYR Platform. For Guests, the Guest Fee is the trip fee: 10% of the total trip price, shown at checkout as “Trip fee”. Service Fees are deducted from the Host’s payout and shown as “Service fee”. More information about when RYR Fees apply and how they are calculated can be found within our policies or guides.',
+    text: 'RYR may charge fees to Hosts (“Service Fees”) and/or Guests (“Guest Fees”) (collectively, “RYR Fees”) in consideration for the use of the RYR Platform. For Guests, the Guest Fee is the trip fee: 10% of the trip price after any discount, shown at checkout as “Trip fee”. The trip fee is refunded when a trip is cancelled according to the RYR Cancellation Policy. Service Fees are 25% of the daily rate, deducted from the Host’s payout and shown as “Service fee”; Hosts keep 75% of the daily rate. Extras, delivery and after-trip charges paid by Guests go to the Host in full. After-trip charges may include a processing fee of 10% of the charge (minimum CAD $1). See Fees and charges on the Site for details.',
   },
   {
     type: 'sub',
@@ -158,12 +158,17 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '5.4',
-    text: 'When you provide RYR a payment method, you authorize RYR, or third-party service providers acting on behalf of RYR, to store your payment credential for future use in the event you owe RYR any money. You authorize RYR to use stored payment credentials for balances, including for Trip costs, service fees, and guest fees (e.g., late fees, security deposits, processing fees and claims costs, and related administrative fees). In some cases, our payment processors have arrangements with card networks to automatically update stored payment credentials whenever you receive a new card (e.g., replacing an expired card or one that was reported lost or stolen) and we will rely on such updates to stored payment credentials for balances.',
+    text: 'When you provide RYR a payment method, you authorize RYR, or third-party service providers acting on behalf of RYR, to store your payment credential for future use in the event you owe RYR any money. You authorize RYR to use stored payment credentials for balances, including for Trip costs, service fees, guest fees, processing fees, after-trip charges and claims costs, and related administrative fees. In some cases, our payment processors have arrangements with card networks to automatically update stored payment credentials whenever you receive a new card (e.g., replacing an expired card or one that was reported lost or stolen) and we will rely on such updates to stored payment credentials for balances.',
   },
   {
     type: 'sub',
     id: '5.5',
     text: 'RYR and its service providers will employ all legal methods available to collect amounts due, including the engagement of collection agencies or legal counsel. RYR, or the collection agencies we retain, may also report information about your RYR Account to credit bureaus. As a result, late payments, missed payments, or other defaults on your RYR Account may be reflected in your credit report. In addition to the amount due, delinquent accounts or chargebacks will be charged with fees and/or charges that are incidental to the collection of delinquent accounts or chargebacks including, but not limited to, collection fees, convenience fees, and/or other third party charges. If you wish to dispute the information RYR reported to a credit bureau (i.e., Experian, Equifax, or TransUnion), please contact support@rentyourride.ca. If you wish to dispute the information a collection agency reported to a credit bureau regarding your RYR Account, you must contact the collection agency directly.',
+  },
+  {
+    type: 'sub',
+    id: '5.6',
+    text: 'Travel credit and invites: eligible Users may receive travel credit (for example $25 when a friend signs up with an invite code). Credit applies to the trip price, not the trip fee or after-trip charges. It cannot be cashed out, does not expire while the RYR Account remains open, and returns in full if a trip is cancelled. One welcome credit per new RYR Account unless RYR states otherwise.',
   },
 
   { type: 'section', title: '6. — Terms Specific for Hosts' },
@@ -175,7 +180,7 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '6.2',
-    text: 'You are responsible for setting a price for your Offering (“Offering Fee”). Once a Guest requests a booking of your Offering, you may not request that the Renter pay a higher price than in the booking request.',
+    text: 'You are responsible for setting a price for your Offering (“Offering Fee”). Once a Guest requests a booking of your Offering, you may not request that the Guest pay a higher price than in the booking request.',
   },
   {
     type: 'sub',
@@ -231,12 +236,12 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '7.2',
-    text: 'When you decline a RYR protection package or where no protection package is offered, you waive, on behalf of yourself and any affiliated individuals (including, but not limited to, employees, employers, associates, contractors, or any other related personnel) or entities (whether they be corporations, partnerships, sole proprietorships, limited liability companies, or otherwise) (collectively, “Affiliates”) any protection plan normally offered via the Services, to you or any Affiliates, your vehicles, and any guests or approved drivers of all of the vehicles you list on RYR.',
+    text: 'When you decline a RYR protection package or where no protection package is offered, you waive, on behalf of yourself and any affiliated individuals (including, but not limited to, employees, employers, associates, contractors, or any other related personnel) or entities (whether they be corporations, partnerships, sole proprietorships, limited liability companies, or otherwise) (collectively, “Affiliates”) any protection plan normally offered via the Services, to you or any Affiliates, your vehicles, and any Guests using those vehicles through RYR.',
   },
   {
     type: 'sub',
     id: '7.3',
-    text: 'When you choose to provide your own corporate rental insurance in Canada, or where no protection or insurance is offered via the Services in your region, you, as the host, or an authorized representative acting on behalf of the host, shall be exclusively responsible for providing corporate rental insurance coverage for any reservation of your vehicles through RYR. You shall carry no less than the minimum applicable liability and/or physical damage automobile insurance for your vehicle, your guest, and his/her authorized drivers.',
+    text: 'When you choose to provide your own corporate rental insurance in Canada, or where no protection or insurance is offered via the Services in your region, you, as the host, or an authorized representative acting on behalf of the host, shall be exclusively responsible for providing corporate rental insurance coverage for any reservation of your vehicles through RYR. You shall carry no less than the minimum applicable liability and/or physical damage automobile insurance for your vehicle and the Guest.',
   },
   {
     type: 'sub',
@@ -266,7 +271,7 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '7.9',
-    text: 'You must disclose on your listing page any applicable additional fees, costs, and/or taxes you assess in addition to other requirements you may impose (such as a security deposit or if you do not accept debit cards, for example).',
+    text: 'You must disclose on your listing page any applicable additional fees, costs, and/or taxes you assess in addition to other requirements you may impose (such as if you do not accept debit cards, for example).',
   },
   {
     type: 'sub',
@@ -281,14 +286,14 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '7.12',
-    text: 'You shall defend, indemnify, and hold RYR, its subsidiaries, affiliates, employees, officers, directors, and agents, and any of your guests or their authorized drivers, harmless from and against any and all claims, demands, suits, judgments, costs, expenses, liabilities, attorneys fees, damages, consequential damages, punitive damages, property damage, personal injury, theft or otherwise, without limitation, related to or arising out of any reservation or use of any vehicles, including without limitation, any vehicle damage, personal injury or property damage where you have declined a protection plan made available via the Services or one is not available in your region.',
+    text: 'You shall defend, indemnify, and hold RYR, its subsidiaries, affiliates, employees, officers, directors, and agents, and any of your Guests, harmless from and against any and all claims, demands, suits, judgments, costs, expenses, liabilities, attorneys fees, damages, consequential damages, punitive damages, property damage, personal injury, theft or otherwise, without limitation, related to or arising out of any reservation or use of any vehicles, including without limitation, any vehicle damage, personal injury or property damage where you have declined a protection plan made available via the Services or one is not available in your region.',
   },
 
   { type: 'section', title: '8. — Terms Specific for Guests' },
   {
     type: 'sub',
     id: '8.1',
-    text: 'You can book an Offering available on the RYR Platform by following the booking process on the RYR Platform. All applicable charges and fees, including the Offering Fee, Security Deposit (if applicable), Guest’s Fee and any applicable Taxes (collectively, “Total Fees”) will be presented to you prior to the completion of a booking. You agree to pay the Total Fees for any booking requested in connection with your RYR Account.',
+    text: 'You can book an Offering available on the RYR Platform by following the booking process on the RYR Platform. All applicable charges and fees, including the Offering Fee, Guest’s Fee and any applicable Taxes (collectively, “Total Fees”) will be presented to you prior to the completion of a booking. You agree to pay the Total Fees for any booking requested in connection with your RYR Account.',
   },
   {
     type: 'sub',
@@ -298,7 +303,7 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '8.3',
-    text: 'If you book a Host Service on behalf of additional Guests, you are required to ensure that every additional Guest meets these Terms any requirements set by the Host, and is made aware of and agrees to these Terms of Service, the Terms of the Rental Agreement and any terms and conditions, rules and restrictions set by the Host.',
+    text: 'Only the Guest named on the booking may drive the vehicle. Additional drivers are not supported on the RYR Platform.',
   },
   {
     type: 'sub',
@@ -335,7 +340,7 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '9.4',
-    text: 'If an Host cancels a confirmed booking, the Renter will receive a full refund of the Total Fees for such booking and RYR may publish an automated review on the Offering cancelled by the Host indicating that a booking was cancelled. In addition, RYR may (i) keep the calendar for the Offering unavailable or blocked for the dates of the cancelled booking, and/or (ii) if the cancellation occurred after the Cancellation Period, impose a cancellation fee, unless the Host has a valid reason for cancelling the booking that constitutes extenuating circumstances (such circumstances to be determined at the sole discretion of RYR) or has legitimate concerns about the Guest’s behaviour (to be determined at the sole discretion of RYR).',
+    text: 'If a Host cancels a confirmed booking, the Guest will receive a full refund of the Total Fees for such booking and RYR may publish an automated review on the Offering cancelled by the Host indicating that a booking was cancelled. In addition, RYR may (i) keep the calendar for the Offering unavailable or blocked for the dates of the cancelled booking, and/or (ii) if the cancellation occurred after the Cancellation Period, impose a cancellation fee, unless the Host has a valid reason for cancelling the booking that constitutes extenuating circumstances (such circumstances to be determined at the sole discretion of RYR) or has legitimate concerns about the Guest’s behaviour (to be determined at the sole discretion of RYR).',
   },
   {
     type: 'sub',
@@ -374,6 +379,11 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
     id: '10.5',
     text: 'You may not use a false e-mail address, pretend to be someone other than yourself, or otherwise mislead us, Users or third-parties including as to the origin of any comments. You may not manipulate the Ratings and Reviews system in any manner, such as instructing a third party write a positive or negative Review about another User. You are solely responsible for any comments you make and their accuracy. We take no responsibility and assume no liability for any comments posted by you or any third-party.',
   },
+  {
+    type: 'sub',
+    id: '10.6',
+    text: 'Reviews are shared when both the Guest and Host have submitted a Review, or after fourteen (14) days from the end of the booking, whichever comes first.',
+  },
 
   { type: 'section', title: '11. — Damage to Vehicles, User Disputes' },
   {
@@ -411,12 +421,12 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '12.4',
-    text: 'Users may be required to add a financial instrument to their RYR Account in order to use the RYR Platform, publish or accept an Offering. Such financial instruments could include a credit card, debit card, PayPal account or other payment method that is accepted on the RYR Platform from time to time (for Guests, a “Payment Method” and for Hosts, a “Payout Method”).',
+    text: 'Users may be required to add a financial instrument to their RYR Account in order to use the RYR Platform, publish or accept an Offering. Such financial instruments could include a credit card, debit card or other payment method that is accepted on the RYR Platform from time to time (for Guests, a “Payment Method” and for Hosts, a “Payout Method”). Host payout accounts are provided through Stripe.',
   },
   {
     type: 'sub',
     id: '12.5',
-    text: 'In order to add a Payment Method or Payout Method, you will be required to provide customary billing information including your name, billing address, and financial instrument information either to RYR or, if applicable, a third-party payment processor. You must provide up-to-date, accurate, and complete information when adding a Payment Method or Payout Method, and you are required to keep your Payment Method and Payout Method up-to-date and accurate at all times. For guests booking a vehicle, the cardholder name on your Payment Method must match the legal name on your verified driver\'s license; RYR may decline or cancel a booking when names do not match, to reduce fraud and unauthorized use of payment cards. You are solely responsible for the accuracy and completeness of your Payment Method and Payout Method information. RYR is not responsible for any loss suffered by you as a result of your failure to provide accurate and complete Payment Method and Payout Method information.',
+    text: 'In order to add a Payment Method or Payout Method, you will be required to provide customary billing information including your name, billing address, and financial instrument information either to RYR or, if applicable, a third-party payment processor such as Stripe. You must provide up-to-date, accurate, and complete information when adding a Payment Method or Payout Method, and you are required to keep your Payment Method and Payout Method up-to-date and accurate at all times. For Guests booking a vehicle, the cardholder name on your Payment Method must match the legal name on your driver\'s licence as verified through Didit; RYR may decline or cancel a booking when names do not match, to reduce fraud and unauthorized use of payment cards. You are solely responsible for the accuracy and completeness of your Payment Method and Payout Method information. RYR is not responsible for any loss suffered by you as a result of your failure to provide accurate and complete Payment Method and Payout Method information.',
   },
   {
     type: 'sub',
@@ -446,12 +456,12 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '12.11',
-    text: 'In most circumstances, RYR will collect the Total Fees from a Renter by charging the Renter’s Payment Method once the booking request is accepted by the Owner.',
+    text: 'In most circumstances, RYR will collect the Total Fees from a Guest by charging the Guest’s Payment Method once the booking request is accepted by the Host, or immediately when instant book is used.',
   },
   {
     type: 'sub',
     id: '12.12',
-    text: 'In order to receive a payout you must have a valid Payout Method linked to your RYR Account. RYR will generally initiate payouts to your selected Payout Method within 1-2 business days of the end of the booking, subject to these Terms of Service. The time it takes to receive payouts once released by RYR may depend upon the Payout Method you select. RYR may delay or cancel any payout for purposes of preventing unlawful activity or fraud, risk assessment, security, or investigation or otherwise in accordance with these Terms of Service.',
+    text: 'In order to receive a payout you must have a valid Payout Method linked to your RYR Account. RYR will generally initiate payouts to your selected Payout Method through Stripe on the day after each trip ends, subject to these Terms of Service; banks usually show the deposit within about two business days. Hosts may elect weekly payouts on Mondays in payout settings. RYR may delay or cancel any payout for purposes of preventing unlawful activity or fraud, risk assessment, security, or investigation or otherwise in accordance with these Terms of Service.',
   },
   {
     type: 'sub',
@@ -544,7 +554,7 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '13.2',
-    text: 'The Host acknowledge RYR may have a legal obligation to and in such circumstances shall be entitled to (a) collect necessary Tax information from Hosts (b) withhold Taxes from payouts to Hosts, and/or (c) facilitate the collection and remittance of Taxes on behalf of Hosts. The details respecting the amount of any Taxes, if any, collected and remitted by RYR shall be provided to the Renter and Host in writing.',
+    text: 'Hosts acknowledge RYR may have a legal obligation to and in such circumstances shall be entitled to (a) collect necessary tax information from Hosts, including a Social Insurance Number or business number (and GST/HST registration where applicable), (b) withhold Taxes from payouts to Hosts, and/or (c) facilitate the collection and remittance of Taxes on behalf of Hosts. RYR may send Hosts and the Canada Revenue Agency a yearly summary of earnings. The details respecting the amount of any Taxes, if any, collected and remitted by RYR shall be provided to the Guest and Host in writing.',
   },
   {
     type: 'sub',
@@ -766,7 +776,7 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '17.7',
-    text: 'IN NO CASE SHALL RYR, OUR DIRECTORS, OFFICERS, EMPLOYEES, AFFILIATES, AGENTS, CONTRACTORS, INTERNS, SUPPLIERS, SERVICE PROVIDERS OR LICENSORS BE LIABLE FOR ANY INJURY, LOSS, CLAIM, OR ANY DIRECT, INDIRECT, INCIDENTAL, PUNITIVE, SPECIAL, OR CONSEQUENTIAL DAMAGES OF ANY KIND, INCLUDING, WITHOUT LIMITATION ANY LOST PROFITS, LOST REVENUE, LOST SAVINGS, LOSS OF DATA, REPLACEMENT COSTS, OR ANY SIMILAR DAMAGES, WHETHER BASED IN CONTRACT, TORT (INCLUDING NEGLIGENCE), STRICT LIABILITY OR OTHERWISE, ARISING FROM YOUR USE OF ANY OF THE RYR PLATFORM OR ANY OWNERS SERVICES PROCURED BY THE USERS IN USING THE RYR PLATFORM, OR FOR ANY OTHER CLAIM RELATED IN ANY WAY TO YOUR USE OF THE RYR PLATFORM OR ANY PRODUCT OR SERVICE, INCLUDING, BUT NOT LIMITED TO, ANY ERRORS OR OMISSIONS IN ANY CONTENT, OR ANY LOSS OR DAMAGE OF ANY KIND INCURRED AS A RESULT OF THE USE OF THE RYR PLATFORM OR ANY CONTENT (OR OFFERINGS) POSTED, TRANSMITTED, OR OTHERWISE MADE AVAILABLE VIA THE RYR PLATFORM, EVEN IF ADVISED OF THEIR POSSIBILITY.',
+    text: 'IN NO CASE SHALL RYR, OUR DIRECTORS, OFFICERS, EMPLOYEES, AFFILIATES, AGENTS, CONTRACTORS, INTERNS, SUPPLIERS, SERVICE PROVIDERS OR LICENSORS BE LIABLE FOR ANY INJURY, LOSS, CLAIM, OR ANY DIRECT, INDIRECT, INCIDENTAL, PUNITIVE, SPECIAL, OR CONSEQUENTIAL DAMAGES OF ANY KIND, INCLUDING, WITHOUT LIMITATION ANY LOST PROFITS, LOST REVENUE, LOST SAVINGS, LOSS OF DATA, REPLACEMENT COSTS, OR ANY SIMILAR DAMAGES, WHETHER BASED IN CONTRACT, TORT (INCLUDING NEGLIGENCE), STRICT LIABILITY OR OTHERWISE, ARISING FROM YOUR USE OF ANY OF THE RYR PLATFORM OR ANY HOST SERVICES PROCURED BY THE USERS IN USING THE RYR PLATFORM, OR FOR ANY OTHER CLAIM RELATED IN ANY WAY TO YOUR USE OF THE RYR PLATFORM OR ANY PRODUCT OR SERVICE, INCLUDING, BUT NOT LIMITED TO, ANY ERRORS OR OMISSIONS IN ANY CONTENT, OR ANY LOSS OR DAMAGE OF ANY KIND INCURRED AS A RESULT OF THE USE OF THE RYR PLATFORM OR ANY CONTENT (OR OFFERINGS) POSTED, TRANSMITTED, OR OTHERWISE MADE AVAILABLE VIA THE RYR PLATFORM, EVEN IF ADVISED OF THEIR POSSIBILITY.',
   },
   {
     type: 'sub',

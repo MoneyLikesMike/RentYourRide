@@ -1,158 +1,188 @@
-import { useRef, useState } from 'react';
-import ContentPageHero from '../components/ContentPageHero';
+import { useEffect, useRef, type ReactNode } from 'react';
 import PageMeta, { breadcrumbLd, SITE_ORIGIN } from '../components/PageMeta';
-import SiteHeader from '../components/SiteHeader';
-import TextDecorator from '../components/TextDecorator';
+import { Button, PageShell } from '../components/ui';
+import { AppStoreBadge } from '../components/StoreBadges';
+import { APP_STORE_URL } from '../constants/appStore';
+import { trackEvent } from '../utils/analytics';
+import { useReveal } from '../hooks/useReveal';
 
-const LIST_STEPS = [
-  'Join the family! The RYR platform is a way to build relationships. By joining RYR you’re joining a safe trusted community.',
-  'List your ride and start making money! Set your daily price, add a description and upload some pictures.',
-  'Start responding to your guests. Guests can instantly book your ride or send a request based on your listing.',
-  'Meet your guest! Provide a clean vehicle with a full tank of fuel. Do a walk around of the vehicle and complete the check in process on the app.',
-  'Receive your ride with a new friendship and money in your pocket! Do a walk around of the vehicle. Complete the checkout process through the app and leave a review for your guest.',
+const GUEST_STEPS = [
+  {
+    title: 'Find your ride',
+    text: 'Search by city and dates and see cars, SUVs and trucks from hosts around you. Prices include all fees.',
+  },
+  {
+    title: 'Book in minutes',
+    text: 'Instant book, or send a request. Hosts have up to 8 hours to reply, and you’re not charged until they accept.',
+  },
+  {
+    title: 'Check in with photos',
+    text: 'Meet your host or use their lockbox. Take the guided photos, sign the agreement on your phone, in the app or the browser, and go.',
+  },
+  {
+    title: 'Return and review',
+    text: 'Bring it back on time, with the same fuel. Take 8 return photos, hand back the keys and leave a review.',
+  },
 ] as const;
 
-const BOOK_STEPS = [
-  'Join the family! The RYR platform is a way to build relationships. By joining RYR you’re joining a safe trusted community.',
-  'Find the perfect ride! Search available listings in your city and refine your results to best suit your trip.',
-  'Send a booking request! The host will then accept or deny your request. If it’s an instant booking you will get an automatic approval.',
-  'Meet the host! Bring your license, do a full walk around of the vehicle and complete the check in process through the app. If you have any questions just ask your friendly host.',
-  'Return the vehicle clean, with a full tank, a new friendship and a positive experience. Do a walk around on the vehicle and complete the checkout process through the app. Don’t forget to leave a review for the host!',
+const HOST_STEPS = [
+  {
+    title: 'List your ride',
+    text: 'Scan the VIN, take 6 guided photos, set your price, extras and hours. About 15 minutes.',
+  },
+  {
+    title: 'Choose who books',
+    text: 'Instant book or approve each request. Every guest’s licence, phone and email are verified.',
+  },
+  {
+    title: 'Hand over the keys',
+    text: 'Check in together with photos and a signed agreement, or use a lockbox.',
+  },
+  {
+    title: 'Get paid',
+    text: 'The day after each trip ends, through Stripe. Add after-trip charges for fuel, km, cleaning or late returns.',
+  },
 ] as const;
 
-function StepList({ steps }: { steps: readonly string[] }) {
+function Reveal({ children, className = '' }: { children: ReactNode; className?: string }) {
+  const ref = useReveal<HTMLDivElement>();
   return (
-    <ol className="how-steps">
-      {steps.map((step, i) => (
-        <li key={step} className="how-step">
-          <span className="how-step-num" aria-hidden>
-            {i + 1}
-          </span>
-          <p className="how-step-text">{step}</p>
-        </li>
-      ))}
-    </ol>
+    <div ref={ref} className={`mkt-rv ${className}`.trim()}>
+      {children}
+    </div>
   );
 }
 
-function HowColumnVideo({
-  src,
-  poster,
-  label,
+function StepColumn({
+  heading,
+  steps,
+  cta,
 }: {
-  src: string;
-  poster: string;
-  label: string;
+  heading: string;
+  steps: readonly { title: string; text: string }[];
+  cta: { label: string; href: string; event: string };
 }) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(false);
-
-  const play = () => {
-    setPlaying(true);
-    const video = videoRef.current;
-    if (!video) return;
-    void video.play().catch(() => {
-      /* autoplay may be blocked; controls remain available */
-    });
-  };
-
   return (
-    <div className={`how-column-video-wrap${playing ? ' is-playing' : ''}`}>
-      <video
-        ref={videoRef}
-        className="how-column-video"
-        src={src}
-        poster={poster}
-        controls={playing}
-        playsInline
-        preload="none"
-        onEnded={() => setPlaying(false)}
-        onPause={(e) => {
-          if (e.currentTarget.ended) setPlaying(false);
-        }}
-      />
-      {!playing ? (
-        <button
-          type="button"
-          className="how-column-video-cover"
-          onClick={play}
-          aria-label={`Play ${label} video`}
+    <div className="mkt-card">
+      <h2>{heading}</h2>
+      <ol className="mkt-steps">
+        {steps.map((s, i) => (
+          <li key={s.title}>
+            <span className="mkt-steps__n" aria-hidden>
+              {i + 1}
+            </span>
+            <div className="mkt-steps__body">
+              <b>{s.title}</b>
+              <span>{s.text}</span>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <div className="mkt__actions">
+        <Button
+          href={cta.href}
+          onClick={() => trackEvent('cta_click', { page: 'how_it_works', cta: cta.event })}
         >
-          <img src={poster} alt="" className="how-column-video-poster" />
-          <span className="how-column-video-play" aria-hidden>
-            <img src="/home/play.svg" alt="" />
-          </span>
-        </button>
-      ) : null}
+          {cta.label}
+        </Button>
+      </div>
     </div>
   );
 }
 
 export default function HowItWorksPage() {
+  const peaceRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = peaceRef.current;
+    if (!el) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) {
+      el.querySelectorAll('.mkt-rv').forEach((n) => n.classList.add('is-in'));
+    }
+  }, []);
+
   return (
-    <div className="content-page">
+    <PageShell>
       <PageMeta
-        title="How Rent Your Ride Works | List & Book a Vehicle"
-        description="See how Rent Your Ride works for hosts and guests — list your ride to earn, or book vehicles from local hosts across Canada."
+        title="How Rent Your Ride Works | Guests and hosts"
+        description="From search to the open road — how guests book and how hosts list, hand over keys and get paid the day after each trip."
         canonical={`${SITE_ORIGIN}/how-it-works`}
-        jsonLd={breadcrumbLd([{ name: 'How It Works', path: '/how-it-works' }])}
+        jsonLd={breadcrumbLd([{ name: 'How it works', path: '/how-it-works' }])}
       />
-      <SiteHeader />
-      <ContentPageHero crumb="How It Works" />
-      <div className="content-page-body content-page-body--how">
-        <h1 className="content-page-title">
-          How Rent Your Ride{' '}
-          <TextDecorator title="Works" width="6.5rem" />
-        </h1>
+      <div className="mkt">
+        <header className="mkt__hero">
+          <p className="mkt__eyebrow">How it works</p>
+          <h1 className="mkt__title">
+            From search to the <span className="mkt-mark">open road</span>
+          </h1>
+          <p className="mkt__lead">
+            Rent a car from people near you, or put your own ride to work. Here’s how a trip goes,
+            for guests and for hosts.
+          </p>
+        </header>
 
-        <h2 className="how-mission-heading">
-          <TextDecorator title="Innovation" width="100%" />, World Class{' '}
-          <TextDecorator title="Customer Service" width="100%" /> &amp;{' '}
-          <TextDecorator title="Sharing" width="100%" />
-        </h2>
-
-        <p className="content-page-copy">
-          Rent Your Ride’s mission is to change the rental industry through
-          innovation and sharing by connecting vehicle owners with those who
-          are looking to rent a vehicle, while providing world class customer
-          service.
-        </p>
-        <p className="content-page-copy">
-          We are creating a place where both locals and travellers are able to
-          rent a diverse selection of vehicles with ease, anywhere in the
-          world…. Where a vehicle owner can turn their ride into a source of
-          income to help drive future adventures; and a tool to build
-          relationships and connections around the globe.
-        </p>
-
-        <div className="how-columns">
-          <section className="how-column">
-            <h3 className="how-column-title">
-              <TextDecorator title="List A Ride" width="100%" />
-            </h3>
-            <StepList steps={LIST_STEPS} />
-            <HowColumnVideo
-              src="/home/how-listing-works.mp4"
-              poster="/home/how-listing-works-cover.jpg"
-              label="List A Ride"
+        <div className="mkt-grid-2">
+          <Reveal>
+            <StepColumn
+              heading="For guests"
+              steps={GUEST_STEPS}
+              cta={{ label: 'Find a ride', href: '/find-your-car', event: 'find_ride' }}
             />
-          </section>
-
-          <div className="how-columns-divider" aria-hidden />
-
-          <section className="how-column">
-            <h3 className="how-column-title">
-              <TextDecorator title="Book A Ride" width="100%" />
-            </h3>
-            <StepList steps={BOOK_STEPS} />
-            <HowColumnVideo
-              src="/home/how-it-works.mp4"
-              poster="/home/how-it-works-cover.jpg"
-              label="Book A Ride"
+          </Reveal>
+          <Reveal>
+            <StepColumn
+              heading="For hosts"
+              steps={HOST_STEPS}
+              cta={{ label: 'List your ride', href: '/host', event: 'list_ride' }}
             />
-          </section>
+          </Reveal>
         </div>
+
+        <section className="mkt-band" ref={peaceRef} aria-labelledby="peace-title">
+          <h2 id="peace-title">Peace of mind on every trip</h2>
+          <p className="mkt__lead" style={{ color: 'inherit' }}>
+            Licence verification with Didit, photos at both ends (10 at check-in, 8 at return), a
+            signed rental agreement, and Udrive coverage.{' '}
+            <a href="/insurance">Protection and insurance</a>
+          </p>
+          <div className="mkt-stats">
+            <Reveal>
+              <div className="mkt-stat">
+                <strong>10%</strong>
+                <span>Guest trip fee on the trip price. Prices you see include fees.</span>
+              </div>
+            </Reveal>
+            <Reveal>
+              <div className="mkt-stat">
+                <strong>75%</strong>
+                <span>Hosts keep of the daily price, plus 100% of extras and after-trip charges.</span>
+              </div>
+            </Reveal>
+            <Reveal>
+              <div className="mkt-stat">
+                <strong>24 h</strong>
+                <span>
+                  Free cancellation more than 24 hours before pickup.{' '}
+                  <a href="/terms-conditions?section=cancelation">Cancellation policy</a>
+                </span>
+              </div>
+            </Reveal>
+          </div>
+        </section>
+
+        <section className="mkt-card">
+          <h2>Better in the app</h2>
+          <p>
+            Check-in photos, live trip updates and pushes. The website does everything too,
+            including check-in on your phone’s browser.
+          </p>
+          <div className="mkt__actions">
+            <a href={APP_STORE_URL} aria-label="Download on the App Store">
+              <AppStoreBadge />
+            </a>
+          </div>
+        </section>
       </div>
-    </div>
+    </PageShell>
   );
 }

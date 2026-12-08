@@ -32,7 +32,7 @@ type Props = {
 const NAV = [
   { label: 'Explore', to: '/find-your-car', match: ['/find-your-car'] },
   { label: 'Trips', to: '/profile/trips', match: ['/profile/trips'] },
-  { label: 'Host your ride', to: '/profile/list-your-ride', match: ['/profile/list-your-ride'] },
+  { label: 'Host your ride', to: '/host', match: ['/host', '/profile/list-your-ride', '/list-your-ride'] },
 ] as const;
 
 const MENU = [

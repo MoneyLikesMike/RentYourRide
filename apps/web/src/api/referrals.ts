@@ -39,6 +39,19 @@ export async function applyReferralCode(
   });
 }
 
+export type InviteLookup = {
+  valid: boolean;
+  firstName: string | null;
+};
+
+/** Public — invite landing uses this to show the inviter’s first name. */
+export async function lookupInvite(code: string): Promise<InviteLookup> {
+  return apiFetch<InviteLookup>(
+    `v1/referrals/invite/${encodeURIComponent(code.trim())}`,
+    { method: 'GET', auth: false },
+  );
+}
+
 /** Shareable invite URL on the canonical www origin (apex deep links 404). */
 export function inviteLink(code: string): string {
   return `${SITE_ORIGIN}/invite?code=${encodeURIComponent(code)}`;

@@ -9,15 +9,15 @@ const COLUMNS: { title: string; links: LinkItem[] }[] = [
       { label: 'Find a ride', to: '/find-your-car' },
       { label: 'How it works', to: '/how-it-works' },
       { label: 'Protection and insurance', to: '/insurance' },
-      { label: 'Help centre', to: '/insurance#faq' },
+      { label: 'Help centre', to: '/help' },
     ],
   },
   {
     title: 'Host',
     links: [
-      { label: 'List your ride', to: '/profile/list-your-ride' },
-      { label: 'Earnings and smart pricing', to: '/how-it-works' },
-      { label: 'Host rules', to: '/terms-conditions?section=host-guidelines' },
+      { label: 'List your ride', to: '/host' },
+      { label: 'Earnings and smart pricing', to: '/host#earnings' },
+      { label: 'Host rules', to: '/terms-conditions?section=host-rules' },
       { label: 'Payouts', to: '/profile/trips/payouts' },
     ],
   },
@@ -37,7 +37,7 @@ const COLUMNS: { title: string; links: LinkItem[] }[] = [
       { label: 'Terms of Service', to: '/terms-conditions?section=terms-of-service' },
       { label: 'Privacy Policy', to: '/terms-conditions?section=privacy' },
       { label: 'Cancellation policy', to: '/terms-conditions?section=cancelation' },
-      { label: 'Fees and charges', to: '/terms-conditions?section=terms-of-service' },
+      { label: 'Fees and charges', to: '/terms-conditions?section=fees' },
     ],
   },
 ];

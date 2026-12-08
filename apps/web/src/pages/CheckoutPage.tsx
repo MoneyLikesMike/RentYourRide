@@ -76,7 +76,7 @@ const EXTRA_COPY: Record<'unlimitedKm' | 'fuel' | 'cleaning', { name: string; su
 };
 
 const TRIP_FEE_NOTE =
-  'The trip fee helps keep the platform safe and reliable, and pays for our 24/7 support.';
+  'The trip fee helps keep the platform safe and reliable, and pays for support when you need it.';
 
 function brand(b?: string): string {
   if (!b) return 'Card';

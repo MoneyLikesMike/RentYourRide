@@ -1,149 +1,143 @@
 import { Link } from 'react-router-dom';
-import ContentPageHero from '../components/ContentPageHero';
-import NewsCard from '../components/NewsCard';
 import PageMeta, { breadcrumbLd, SITE_ORIGIN } from '../components/PageMeta';
-import SiteHeader from '../components/SiteHeader';
-import SocialFeed from '../components/SocialFeed';
-import { AppStoreBadge } from '../components/StoreBadges';
-import TextDecorator from '../components/TextDecorator';
-import { APP_STORE_URL } from '../constants/appStore';
-import { useNewsFeed } from '../content/newsFeed';
+import { Button, PageShell } from '../components/ui';
 
-const TOPICS = [
+const CARDS = [
   {
     to: '/how-it-works',
-    title: 'How It Works',
-    description:
-      'Step by step guides for listing your ride and booking one, from your first search to handing back the keys.',
-    points: ['List a ride in 5 steps', 'Book a ride in 5 steps', 'Check in & check out'],
+    title: 'Guides',
+    text: 'From search to the open road — 8 steps for guests and hosts.',
   },
   {
-    to: '/insurance#faq',
+    to: '#faq',
     title: 'FAQ',
-    description:
-      'Answers to the questions we hear most from hosts and guests — refunds, requirements and trip changes.',
-    points: ['Refunds & cancellations', 'Fuel, cleaning & mileage', 'Trip requirements'],
+    text: 'Quick answers on booking, fees, payouts and protection.',
   },
   {
     to: '/insurance',
     title: 'Insurance',
-    description:
-      'Coverage explained province by province so you know exactly how you and your vehicle are protected.',
-    points: ['Manitoba coverage', 'Saskatchewan coverage', 'Extra protection options'],
+    text: 'Udrive in Manitoba and Saskatchewan, and what to do if there’s damage.',
+  },
+] as const;
+
+const GUEST_GUIDES = [
+  { slug: 'how-booking-requests-work', title: 'How booking requests work' },
+  { slug: 'instant-book', title: 'Instant book' },
+  { slug: 'using-travel-credit', title: 'Using travel credit' },
+  { slug: 'cancelling-a-trip-and-refunds', title: 'Cancelling a trip and refunds' },
+  { slug: 'how-does-check-in-work', title: 'How does check-in work?' },
+  { slug: 'what-if-i-return-the-car-late', title: 'What if I return the car late?' },
+] as const;
+
+const HOST_GUIDES = [
+  { slug: 'when-do-hosts-get-paid', title: 'When do hosts get paid?' },
+  { slug: 'smart-pricing', title: 'Smart pricing' },
+  { slug: 'automatic-messages', title: 'Automatic messages' },
+  { slug: 'after-trip-charges', title: 'After-trip charges' },
+] as const;
+
+const FAQS = [
+  {
+    q: 'How long do hosts have to reply?',
+    a: 'Up to 8 hours, or until pickup if that’s sooner. You’re not charged until they accept.',
+  },
+  {
+    q: 'What’s the trip fee?',
+    a: 'Guests pay a 10% trip fee on the trip price after any discount. It’s refunded if the trip is cancelled under the cancellation policy. Hosts keep 75% of the daily rate; extras and delivery are paid to the host in full.',
+  },
+  {
+    q: 'When can I cancel for free?',
+    a: 'More than 24 hours before pickup. See the cancellation policy for late cancellations and host cancels.',
+  },
+  {
+    q: 'When do hosts get paid?',
+    a: 'The day after each trip ends, through Stripe. Banks usually show it within 2 business days. Weekly payouts on Mondays are available in Payout settings.',
+  },
+  {
+    q: 'How does check-in work?',
+    a: 'On your phone, in the app or the browser: guided photos, then the guest signs the rental agreement.',
+  },
+  {
+    q: 'What’s the minimum age?',
+    a: '18. Hosts can set a higher age on their listing.',
+  },
+  {
+    q: 'How does insurance work?',
+    a: 'Manitoba and Saskatchewan use Udrive. See Protection and insurance for deductibles and liability.',
+  },
+  {
+    q: 'How do taxes work for hosts?',
+    a: 'We send hosts and the CRA a yearly earnings summary. Add a SIN or business number (and GST/HST if registered) in Payout settings.',
   },
 ] as const;
 
 export default function LearnPage() {
-  const newsItems = useNewsFeed(3);
-
   return (
-    <div className="content-page">
+    <PageShell>
       <PageMeta
-        title="Learn | Rent Your Ride Guides, FAQ & Insurance"
-        description="Learn how Rent Your Ride works, browse frequently asked questions, and understand insurance coverage for hosts and guests."
+        title="Learn | Guides, FAQ and insurance"
+        description="Everything you need to know about booking, hosting, fees and protection on Rent Your Ride."
         canonical={`${SITE_ORIGIN}/learn`}
         jsonLd={breadcrumbLd([{ name: 'Learn', path: '/learn' }])}
       />
-      <SiteHeader />
-      <ContentPageHero crumb="Learn" />
-      <div className="content-page-body content-page-body--learn">
-        <header className="learn-intro">
-          <h1 className="content-page-title">Learn</h1>
-          <p className="learn-lead">
-            Discover more ways to travel{' '}
-            <TextDecorator title="the new way." width="100%" />
+      <div className="mkt">
+        <header className="mkt__hero">
+          <p className="mkt__eyebrow">Learn</p>
+          <h1 className="mkt__title">
+            Everything you need to <span className="mkt-mark">know</span>
+          </h1>
+          <p className="mkt__lead">
+            Guides for guests and hosts, common questions, and where to read the full Help articles.
           </p>
         </header>
 
-
-        <nav className="learn-grid" aria-label="Learn topics">
-          {TOPICS.map((topic) => (
-            <Link key={topic.to} to={topic.to} className="learn-card">
-              <h2 className="learn-card-title">{topic.title}</h2>
-              <p className="learn-card-copy">{topic.description}</p>
-              <ul className="learn-card-points">
-                {topic.points.map((point) => (
-                  <li key={point}>{point}</li>
-                ))}
-              </ul>
-              <span className="learn-card-cta">
-                Read more
-                <img src="/home/arrow.png" alt="" className="learn-card-arrow" />
-              </span>
+        <div className="mkt-topic-grid">
+          {CARDS.map((c) => (
+            <Link key={c.title} to={c.to} className="mkt-topic">
+              {c.title}
+              <span>{c.text}</span>
             </Link>
           ))}
-        </nav>
+        </div>
 
-        <section className="learn-section" aria-labelledby="learn-news">
-          <h2 className="learn-section-title" id="learn-news">
-            Follow Our <TextDecorator title="Journey" width="100%" />
-          </h2>
-          <p className="learn-section-lead">
-            Stay on the road to more experiences with Rent Your Ride&apos;s
-            company updates, platform updates, partnerships and press releases.
-          </p>
+        <div className="mkt-grid-2">
+          <section className="mkt-card">
+            <h2>Guides for guests</h2>
+            <ul className="mkt-article-list">
+              {GUEST_GUIDES.map((g) => (
+                <li key={g.slug}>
+                  <Link to={`/help/article/${g.slug}`}>{g.title}</Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section className="mkt-card">
+            <h2>Guides for hosts</h2>
+            <ul className="mkt-article-list">
+              {HOST_GUIDES.map((g) => (
+                <li key={g.slug}>
+                  <Link to={`/help/article/${g.slug}`}>{g.title}</Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
 
-          <ul className="news-list">
-            {newsItems.map((item) => (
-              <li key={item.id} className="news-item">
-                <NewsCard item={item} />
-              </li>
+        <section className="mkt-card" id="faq" aria-labelledby="learn-faq">
+          <h2 id="learn-faq">FAQ</h2>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {FAQS.map((f) => (
+              <div key={f.q}>
+                <b style={{ display: 'block', marginBottom: 4 }}>{f.q}</b>
+                <p style={{ margin: 0 }}>{f.a}</p>
+              </div>
             ))}
-          </ul>
-
-          <p className="learn-section-cta">
-            <Link className="news-view-all" to="/news">
-              View all articles
-              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path
-                  d="M4.5 11.5 11.5 4.5M5.75 4.5h5.75v5.75"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </Link>
-          </p>
-        </section>
-
-        <section className="learn-section" aria-labelledby="learn-social">
-          <h2 className="learn-section-title" id="learn-social">
-            Follow <TextDecorator title="along" width="100%" />
-          </h2>
-          <p className="learn-section-lead">
-            The latest posts from our community, straight from our feeds.
-          </p>
-          <SocialFeed />
-        </section>
-
-        <section className="learn-section" aria-labelledby="learn-app">
-          <h2 className="learn-section-title" id="learn-app">
-            Get the <TextDecorator title="app" width="100%" />
-          </h2>
-          <p className="learn-section-lead">
-            Book a ride, message your host and check in from anywhere.
-          </p>
-          <div className="download-store-buttons download-store-buttons--center">
-            <a
-              href={APP_STORE_URL}
-              className="store-link"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <AppStoreBadge className="store-badge" />
-            </a>
+          </div>
+          <div className="mkt__actions">
+            <Button href="/help">Visit the Help centre</Button>
           </div>
         </section>
-
-        <p className="learn-footnote">
-          Still need a hand? Our team is here 24/7 —{' '}
-          <Link className="terms-email-link" to="/contact">
-            get in touch
-          </Link>
-          .
-        </p>
       </div>
-    </div>
+    </PageShell>
   );
 }

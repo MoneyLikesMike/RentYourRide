@@ -165,7 +165,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     audience: 'host',
     question: 'How do I get paid?',
     answer: [
-      'Add your payout information while listing your first ride and we deposit your earnings directly into your account. It may take up to five business days after the trip has been completed.',
+      'Add your payout information while listing your first ride and we deposit your earnings directly into your account. Earnings typically settle within a few business days after the trip has been completed.',
     ],
     link: { label: 'Payment information', to: '/profile/payment-information' },
   },

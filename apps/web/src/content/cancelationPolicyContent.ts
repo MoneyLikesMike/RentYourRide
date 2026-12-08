@@ -1,24 +1,34 @@
 import type { ContentBlock } from '../pages/legalContentTypes';
 
 export const CANCELATION_POLICY_BLOCKS: ContentBlock[] = [
-  { type: 'updated', text: 'Last updated: July 28, 2026' },
+  { type: 'updated', text: 'Last updated: December 7, 2026' },
   {
     type: 'p',
-    text: 'Rent Your Ride has created a cancellation policy that allows users to have the flexibility of cancelling their trips with both hosts and guests in mind. A guest or host who wants to cancel their trip must notify the guest or host through the Rent Your Ride website or app. Sometimes Rent Your Ride may cancel a trip on the guest or host’s behalf. Rent Your Ride will notify the guest and host in the event this happens.',
+    text: 'Cancel through the Rent Your Ride app or website. Sometimes Rent Your Ride cancels on a guest’s or host’s behalf and notifies both sides.',
   },
-  { type: 'section', title: 'Guest Cancelation' },
+  { type: 'section', title: 'Guest cancellation' },
   {
     type: 'p',
-    text: 'Guests can cancel their trip at any time through our mobile app or website. The cancellation is effective immediately and is based on the local time in respect to the vehicle location. The refunded amount will depend on when the trip has been canceled in reference to the trip start time and the length of her trip.',
+    text: 'Guests can cancel any time. Timing uses the vehicle’s local time. The refund depends on when you cancel relative to pickup and how long the trip is.',
   },
-  { type: 'section', title: 'Free Cancelation' },
+  { type: 'section', title: 'Free cancellation' },
   {
     type: 'p',
-    text: 'Guests who cancel their trip more than 24 hours in advance will not have to pay a cancellation fee. A guest can receive free cancelation if they cancel a trip within one hour after booking a trip within a shorter time period of 24 hours or less from when the trip begins.',
+    text: 'More than 24 hours before pickup is free. If you booked a trip that starts within 24 hours, cancelling within 1 hour of booking is also free. Cancelling a request the host hasn’t answered yet is always free.',
   },
-  { type: 'section', title: 'Guest Cancelation Fees' },
+  { type: 'section', title: 'Late guest cancellation or no-show' },
   {
     type: 'p',
-    text: 'If a guest cancels a trip that is two days or longer in duration less than 24 hours before pickup (or does not show up), they are charged one day’s trip cost. If a guest cancels a trip that is one day in duration or less, they are charged 50% of the trip cost. The trip fee is refunded. If a delivery fee was applicable, half of the delivery fee is kept and half is refunded, regardless of the trip length. Everything else is refunded to the guest’s card. During an active trip there is no refund. Returning the car early doesn’t give a refund for the unused days. If the car breaks down and you can’t continue, message us. We’ll refund the unused days. Travel credit used on the booking is returned in full.',
+    text: 'Less than 24 hours before pickup (or not showing up): you pay one day on a trip of two days or more, or half the trip price on a shorter one, plus half of any delivery fee. Everything else, including the trip fee, is refunded to your card. During an active trip there is no refund for unused days if you return early. If the car breaks down and you can’t continue, message us — we’ll refund the unused days. Travel credit used on the booking comes back.',
+  },
+  { type: 'section', title: 'Extension holds' },
+  {
+    type: 'p',
+    text: 'When you request an extension, we place a hold for the extra time. If the host declines or doesn’t reply in time, the hold is released. If they accept, the extension is charged to the card on the trip.',
+  },
+  { type: 'section', title: 'Host cancellation' },
+  {
+    type: 'p',
+    text: 'If the host cancels, the guest gets a full refund. The host may pay a cancellation fee, and the listing may receive an automated review. Rent Your Ride will help the guest find another ride when we can.',
   },
 ];

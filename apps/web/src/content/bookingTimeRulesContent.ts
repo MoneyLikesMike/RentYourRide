@@ -1,44 +1,32 @@
 import type { ContentBlock } from '../pages/legalContentTypes';
 
 export const BOOKING_TIME_RULES_BLOCKS: ContentBlock[] = [
-  { type: 'updated', text: 'Last updated: August 28, 2026' },
+  { type: 'updated', text: 'Last updated: December 7, 2026' },
 
-  { type: 'section', title: 'Notice Times' },
+  { type: 'section', title: 'Notice times' },
   {
     type: 'p',
-    text: 'Hosts can choose how much advance notice guests must give when booking. Response windows and booking rules are outlined below.',
+    text: 'Hosts choose how much advance notice guests must give. Instant book is a separate setting from notice. Payment is taken when the host accepts (or immediately on instant book), not on the trip day.',
   },
   {
     type: 'table',
-    headers: ['Notice setting', 'Guest booking rule', 'Host response window'],
+    headers: ['Notice setting', 'Guest booking rule', 'Host response'],
     rows: [
-      [
-        'Instant Booking',
-        'Guests can book instantly with no notice.',
-        'No host approval required.',
-      ],
-      [
-        '12 hour notice',
-        'Guests must book at least 12 hours in advance.',
-        'Host has 8 hours to respond before the trip is automatically canceled.',
-      ],
-      [
-        '1 day notice',
-        'Guests must book at least 1 day in advance.',
-        'Host has 8 hours to respond before the trip is automatically canceled.',
-      ],
-      [
-        '2 day notice',
-        'Guests must book at least 2 days in advance.',
-        'Host has 8 hours to respond before the trip is automatically canceled.',
-      ],
+      ['Right away', 'Guests can book with no advance notice (subject to hours and turnover).', 'Host has up to 8 hours to reply, or until pickup if sooner.'],
+      ['30 minutes', 'Book at least 30 minutes ahead.', 'Host has up to 8 hours to reply, or until pickup if sooner.'],
+      ['1 hour', 'Book at least 1 hour ahead.', 'Host has up to 8 hours to reply, or until pickup if sooner.'],
+      ['3 hours', 'Book at least 3 hours ahead.', 'Host has up to 8 hours to reply, or until pickup if sooner.'],
+      ['12 hours', 'Book at least 12 hours ahead.', 'Host has up to 8 hours to reply, or until pickup if sooner.'],
+      ['1 day', 'Book at least 1 day ahead.', 'Host has up to 8 hours to reply, or until pickup if sooner.'],
+      ['2 days', 'Book at least 2 days ahead.', 'Host has up to 8 hours to reply, or until pickup if sooner.'],
+      ['Instant book', 'Confirmed immediately when available.', 'No host approval required; host already agreed to the rental terms.'],
     ],
   },
 
-  { type: 'section', title: 'Trip Extensions' },
+  { type: 'section', title: 'Trip extensions' },
   {
     type: 'p',
-    text: 'Guests must book a trip extension a maximum of 1 hour before the trip ends. Extensions can’t be sent after the trip ends. How long the host has to respond depends on when the extension was sent:',
+    text: 'Guests must request an extension at least 1 hour before the trip ends. Extensions can’t be sent after the trip ends. How long the host has to respond depends on when the extension was sent:',
   },
   {
     type: 'table',
@@ -50,47 +38,15 @@ export const BOOKING_TIME_RULES_BLOCKS: ContentBlock[] = [
     ],
   },
 
-  { type: 'section', title: 'Time Between Bookings' },
+  { type: 'section', title: 'Time between trips' },
   {
     type: 'p',
-    text: 'Hosts should have a 1 hour minimum gap between bookings so a car can be returned and prepared. If a guest returns a car at 5:00pm, another guest shouldn’t be able to book the vehicle with a start time earlier than 6:00pm.',
+    text: 'Hosts set the time between trips (default 1 hour) so a vehicle can be returned and prepared. Same-day turnover is allowed when the buffer fits.',
   },
 
   { type: 'section', title: 'Charges' },
   {
     type: 'p',
     text: 'A Rent Your Ride trip day is 24 hours. Trips are charged in whole days only: any time up to 24 hours counts as 1 day, and each additional 24-hour period (or part of one) counts as another full day. The same rule applies to trip extensions.',
-  },
-  {
-    type: 'table',
-    headers: ['Example', 'Duration', 'Charge'],
-    rows: [
-      [
-        'Day-rate vehicle at $100/day',
-        '18 hours',
-        '1 day ($100)',
-      ],
-      [
-        'Day-rate vehicle at $100/day',
-        '1 day + 12 hours',
-        '2 days ($200)',
-      ],
-      [
-        'Trip extension',
-        'A couple of hours',
-        '1 day ($100)',
-      ],
-      [
-        'Trip extension',
-        '1 day + 12 hours',
-        '2 days ($200)',
-      ],
-    ],
-  },
-
-  { type: 'section', title: 'Payment methods' },
-  {
-    type: 'p',
-    text: 'The cardholder name on your payment card must match the legal name on your verified driver\'s license. Bookings are blocked when the names do not match. Use the same name from your license when adding or editing a card.',
   },
 ];

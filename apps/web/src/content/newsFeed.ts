@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react';
 import { listArticles, type Article } from '../api/articles';
-import { NEWS_UPDATES, type NewsUpdate } from './newsUpdates';
+import {
+  NEWS_UPDATES,
+  isNewsCategory,
+  type NewsUpdate,
+} from './newsUpdates';
 
-export function articleToNewsUpdate(article: Article): NewsUpdate {
+export function articleToNewsUpdate(article: Article): NewsUpdate | null {
+  if (!isNewsCategory(article.category)) return null;
   const iso = article.publishedAt ?? article.createdAt;
   return {
     id: article.id,
@@ -13,22 +18,27 @@ export function articleToNewsUpdate(article: Article): NewsUpdate {
     image: article.coverImageUrl ?? undefined,
     author: article.author,
     href: `/news/${article.slug}`,
+    slug: article.slug,
   };
 }
 
 /**
- * Published articles from the API, falling back to the bundled list so the
- * section is never empty (first load, API down, nothing published yet).
+ * Published news from the API (help and other categories filtered out),
+ * falling back to the bundled list so the section is never empty.
  */
-export function useNewsFeed(limit = 6): NewsUpdate[] {
+export function useNewsFeed(limit = 24): NewsUpdate[] {
   const [items, setItems] = useState<NewsUpdate[]>(NEWS_UPDATES);
 
   useEffect(() => {
     let active = true;
-    listArticles(limit)
+    listArticles(Math.max(limit * 2, 40))
       .then((articles) => {
-        if (!active || articles.length === 0) return;
-        setItems(articles.map(articleToNewsUpdate));
+        if (!active) return;
+        const news = (Array.isArray(articles) ? articles : [])
+          .map(articleToNewsUpdate)
+          .filter((row): row is NewsUpdate => !!row);
+        if (news.length === 0) return;
+        setItems(news);
       })
       .catch(() => {
         /* keep the bundled fallback */

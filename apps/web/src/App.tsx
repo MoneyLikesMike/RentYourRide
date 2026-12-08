@@ -47,8 +47,14 @@ import AboutPage from './pages/AboutPage';
 import ContactPage from './pages/ContactPage';
 import DownloadPage from './pages/DownloadPage';
 import HowItWorksPage from './pages/HowItWorksPage';
+import HostLandingPage from './pages/HostLandingPage';
 import InsurancePage from './pages/InsurancePage';
 import LearnPage from './pages/LearnPage';
+import HelpHomePage from './pages/help/HelpHomePage';
+import HelpTopicPage from './pages/help/HelpTopicPage';
+import HelpArticlePage from './pages/help/HelpArticlePage';
+import HelpAccidentPage from './pages/help/HelpAccidentPage';
+import HelpMessagePage from './pages/help/HelpMessagePage';
 import ArticlePage from './pages/ArticlePage';
 import NewsPage from './pages/NewsPage';
 import StudioPage from './pages/StudioPage';
@@ -88,15 +94,18 @@ function AppRoutes() {
         <Route path="/contact" element={<ContactPage />} />
         <Route path="/download" element={<DownloadPage />} />
         <Route path="/how-it-works" element={<HowItWorksPage />} />
+        <Route path="/host" element={<HostLandingPage />} />
         <Route path="/learn" element={<LearnPage />} />
+        <Route path="/help" element={<HelpHomePage />} />
+        <Route path="/help/topic/:topic" element={<HelpTopicPage />} />
+        <Route path="/help/article/:slug" element={<HelpArticlePage />} />
+        <Route path="/help/accident" element={<HelpAccidentPage />} />
+        <Route path="/help/message" element={<HelpMessagePage />} />
         <Route path="/news" element={<NewsPage />} />
         <Route path="/news/:slug" element={<ArticlePage />} />
         <Route path="/studio" element={<StudioPage />} />
         <Route path="/insurance" element={<InsurancePage />} />
-        <Route
-          path="/faq"
-          element={<Navigate to="/insurance#faq" replace />}
-        />
+        <Route path="/faq" element={<Navigate to="/help" replace />} />
         <Route path="/terms-conditions" element={<TermsConditionsPage />} />
         <Route path="/find-your-car" element={<FindYourCarPage />} />
         <Route

@@ -10,7 +10,7 @@ export const HOST_GUIDELINE_SECTIONS: GuidelineSection[] = [
   { type: 'title', text: 'Rent Your Ride Host Guideline' },
   {
     type: 'body',
-    text: 'Rent Your Ride wants to create the best rental experience for both owner and renter. Here are some tips we have created to help improve your satisfaction on our platform.',
+    text: 'Rent Your Ride wants to create the best rental experience for both hosts and guests. Here are some tips we have created to help improve your satisfaction on our platform.',
   },
   { type: 'title', text: 'Tips' },
   {
@@ -94,8 +94,8 @@ export const HOST_GUIDELINE_SECTIONS: GuidelineSection[] = [
   },
   {
     type: 'bullet',
-    lead: 'Fill the tank.',
-    rest: ' Provide your guests with a full tank of gas so they can get where they need to go with no interruptions. They will return it with a full tank as well!',
+    lead: 'Match pickup fuel.',
+    rest: ' Provide the fuel or charge level shown on the listing so guests can get going. They return it at the same level unless they bought prepaid fuel.',
   },
   {
     type: 'bullet',
@@ -128,11 +128,11 @@ export const HOST_GUIDELINE_SECTIONS: GuidelineSection[] = [
   },
   {
     type: 'body',
-    text: '2. Have the appropriate Rental Acknowledgement paper work for the guest to sign before driving away.',
+    text: '2. Complete check-in together on your phone, in the app or the browser, before the guest drives away.',
   },
   {
     type: 'body',
-    text: '3. Walk around the vehicle with the guest to look over the condition and mark the rental acknowledgment form accordingly, be sure to do this once again when the car is dropped off.',
+    text: '3. Walk around the ride with the guest, take the check-in photos the app asks for, and do the same at return.',
   },
   {
     type: 'body',
@@ -152,7 +152,7 @@ export const GUEST_GUIDELINE_SECTIONS: GuidelineSection[] = [
   { type: 'title', text: 'Rent Your Ride Guest Guideline' },
   {
     type: 'body',
-    text: 'Rent Your Ride wants to create the best rental experience for both owner and renter. Here are some tips we have created to help improve your satisfaction on our platform.',
+    text: 'Rent Your Ride wants to create the best rental experience for both hosts and guests. Here are some tips we have created to help improve your satisfaction on our platform.',
   },
   { type: 'title', text: 'Tips' },
   {
@@ -187,7 +187,7 @@ export const GUEST_GUIDELINE_SECTIONS: GuidelineSection[] = [
   { type: 'title', text: 'Picking your ride' },
   {
     type: 'body',
-    text: 'We have provided you a place to rent a diverse selection of vehicles from owners. We have created a low cost, short term opportunity for you to drive your dream vehicle. Rent Your Ride provides a convenient method to charter a vehicle that suits your individual needs and style, and get you where you need to go. Experience Rent Your Ride by searching available listings under “Find Your Ride”. You are able to filter your search with the following:',
+    text: 'Search rides from hosts across Manitoba and Saskatchewan. Rent Your Ride is a convenient way to book a ride that suits your needs. Start under “Find your ride” and filter with:',
   },
   { type: 'item', text: '• Vehicle type' },
   { type: 'item', text: '• Colour' },
@@ -196,7 +196,7 @@ export const GUEST_GUIDELINE_SECTIONS: GuidelineSection[] = [
   { type: 'title', text: 'Booking your trip' },
   {
     type: 'body',
-    text: 'Rent Your Ride gives you the ability to instantly book a vehicle as long as its available. A notification will be sent to the owner via email and through the app on their dashboard. The host has up to eight hours to accept or reject your requests. If the owner accepts your request you will pre-pay for the trip. The payment will not be taken out until the day of the trip.',
+    text: 'Rides with instant book are confirmed immediately. Otherwise the host has up to eight hours to accept or decline (or until pickup if sooner). Payment is taken when the host accepts, or right away for instant book.',
   },
   {
     type: 'body',
@@ -237,7 +237,7 @@ export const GUEST_GUIDELINE_SECTIONS: GuidelineSection[] = [
   },
   {
     type: 'body',
-    text: '3. Walk around the vehicle with the host to look over the condition and mark the rental acknowledgment form accordingly, be sure to do this once again when the car is dropped off.',
+    text: '3. Walk around the ride with the host and take the check-in photos in the app or browser; repeat at return.',
   },
   {
     type: 'body',
@@ -262,8 +262,8 @@ export const GUEST_GUIDELINE_SECTIONS: GuidelineSection[] = [
   },
   {
     type: 'bullet',
-    lead: 'Reimbursement.',
-    rest: ' You may get a request for reimbursement for any damages or tickets that happened during the trip. Please be ready to file the necessary documentation to support your claims if you plan on disputing the reimbursement.',
+    lead: 'After-trip charges.',
+    rest: ' Your host may charge tickets, fuel, cleaning or other costs through after-trip charges. Ask for help within 48 hours of a charge if something looks wrong.',
   },
   {
     type: 'emphasis',
