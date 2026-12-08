@@ -4,6 +4,7 @@ import { emptyListRideDraft } from '../api/hostListings';
 import type { ListingDetail } from '../api/listings';
 import { rideName } from './rideName';
 import {
+  blockingWizardSteps,
   countWizardStepsDone,
   draftRideName,
   guidedPhotoCount,
@@ -105,5 +106,30 @@ describe('wizardSteps', () => {
     assert.equal(isListingStepTicked(listing, 4), true);
     assert.equal(isListingStepTicked(listing, 5), true);
     assert.equal(isListingStepTicked(listing, 6), true);
+  });
+
+  it('shared completeness: draftStep 8 without photos/payout is 6 of 8', () => {
+    const listing = {
+      title: '1993 Acura Legend',
+      draftStep: 8,
+      published: false,
+      vin: 'JH4KA7650PC000000',
+      vehicleType: 'Sedan',
+      pickupAddress: '123 Main St',
+      description: 'Nice ride',
+      pricePerDay: 58,
+      photos: [],
+      vehicleData: { year: 1993, make: 'ACURA', model: 'Legend', vin: 'JH4KA7650PC000000' },
+    } as ListingDetail;
+    assert.equal(countWizardStepsDone(listing, { payoutReady: false }), 6);
+    assert.deepEqual(
+      missingWizardSteps(listing, { payoutReady: false }).map((row) => row.label),
+      ['Photos and video', 'Get paid'],
+    );
+    assert.deepEqual(
+      blockingWizardSteps(listing).map((row) => row.label),
+      ['Photos and video'],
+    );
+    assert.equal(isListingStepTicked(listing, 8, { payoutReady: true }), true);
   });
 });

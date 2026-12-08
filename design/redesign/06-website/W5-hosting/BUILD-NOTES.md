@@ -140,3 +140,14 @@ Fedev-only. Claude rechecked preview as Dana after W5.6.
 3. **Vehicle type** — Stored `SEDAN` maps to **Sedan** (wizard TYPE_TILES), not Car. SUV stays SUV.
 
 **Deploy:** web → fedev; API preview DTO → bedev.
+
+## W5.8 — New-listing walk (Dec 8, 2026)
+
+Fedev-only. Claude walked a new listing as Dana (`c887c036` · 1993 Acura Legend).
+
+1. **Step 1 continue** — After the first create, navigate with the returned listing id to `/list-your-ride/:id/2` (don’t stay on `/list-your-ride` because `listingId` state hadn’t flushed).
+2. **N of 8** — One shared tick helper (`isListingStepTicked` / `countWizardStepsDone` / rail / Your rides / preview). Get paid only counts when payouts are ready, so Photos + Get paid unfinished → **6 of 8** everywhere.
+3. **Publish gate** — App rule: payouts can wait. `blockingWizardSteps` is steps 1–7 only (e.g. 6 photos). Get paid stays on the checklist as a reminder; it does not disable Publish.
+4. **bedev seed** — Six guided-slot placeholder photos on listing `c887c036-f36c-4cc0-af9a-410333433f83` only (no other listings).
+
+**Deploy:** web → fedev.

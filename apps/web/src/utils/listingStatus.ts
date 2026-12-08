@@ -84,7 +84,10 @@ export function rideLabel(listing: ListingDetail, { emptyLabel = 'New ride' } = 
   return rideName(listing, { emptyLabel });
 }
 
-/** Same rule as the wizard rail ticks. */
-export function draftStepsDone(listing: ListingDetail): number {
-  return countWizardStepsDone(listing);
+/** Same rule as the wizard rail ticks (pass payoutReady so Get paid matches). */
+export function draftStepsDone(
+  listing: ListingDetail,
+  opts: { payoutReady?: boolean } = {},
+): number {
+  return countWizardStepsDone(listing, opts);
 }

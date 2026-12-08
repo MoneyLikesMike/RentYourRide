@@ -74,15 +74,25 @@ export function isListingStepComplete(listing: ListingDetail, step: number): boo
   }
 }
 
-/** Tick when the step is actually complete — not merely earlier than the open step. */
+export type WizardTickOpts = {
+  /** Step 8 (Get paid) only ticks when payouts are ready — same as the live board. */
+  payoutReady?: boolean;
+};
+
+/**
+ * Tick when the step is actually complete — not merely earlier than the open step.
+ * Get paid ticks only when Stripe payouts are ready (or the ride is already listed).
+ */
 export function isWizardStepTicked(
   draft: ListRideDraft,
   step: number,
   draftStep: number | null | undefined,
   listed: boolean,
+  opts: WizardTickOpts = {},
 ): boolean {
   if (!isWizardStepComplete(draft, step)) return false;
   if (listed) return true;
+  if (step === 8) return opts.payoutReady === true;
   const progress = Math.min(8, Math.max(0, Number(draftStep) || 0));
   return step <= progress;
 }
@@ -90,18 +100,23 @@ export function isWizardStepTicked(
 export function isListingStepTicked(
   listing: ListingDetail,
   step: number,
+  opts: WizardTickOpts = {},
 ): boolean {
   if (!isListingStepComplete(listing, step)) return false;
   if (listing.published === true) return true;
+  if (step === 8) return opts.payoutReady === true;
   const progress = Math.min(8, Math.max(0, Number(listing.draftStep) || 0));
   return step <= progress;
 }
 
-/** Same count as rail ticks — content-complete steps within draft progress. */
-export function countWizardStepsDone(listing: ListingDetail): number {
+/** Same count as rail ticks — content-complete steps within draft progress (+ payout for step 8). */
+export function countWizardStepsDone(
+  listing: ListingDetail,
+  opts: WizardTickOpts = {},
+): number {
   let n = 0;
   for (let step = 1; step <= 8; step += 1) {
-    if (isListingStepTicked(listing, step)) n += 1;
+    if (isListingStepTicked(listing, step, opts)) n += 1;
   }
   return n;
 }
@@ -119,17 +134,36 @@ export const WIZARD_STEP_LABELS = [
 ] as const;
 
 /**
- * Unfinished steps for publish preview — exactly the rail / “N of 8” tick rule
- * (content-complete and within draftStep; listed rides count as all ticked).
+ * Checklist for preview: unfinished rail steps (incl. Get paid when payouts aren’t ready).
+ * Use {@link blockingWizardSteps} for the Publish gate — Get paid is reminder-only.
  */
-export function missingWizardSteps(listing: ListingDetail): Array<{ step: number; label: string }> {
+export function missingWizardSteps(
+  listing: ListingDetail,
+  opts: WizardTickOpts = {},
+): Array<{ step: number; label: string }> {
   const missing: Array<{ step: number; label: string }> = [];
   for (let step = 1; step <= 8; step += 1) {
-    if (!isListingStepTicked(listing, step)) {
+    if (!isListingStepTicked(listing, step, opts)) {
       missing.push({ step, label: WIZARD_STEP_LABELS[step - 1] });
     }
   }
   return missing;
+}
+
+/**
+ * Steps that must be finished before Publish (app rule: payouts can wait).
+ * Steps 1–7 only — Get paid never blocks.
+ */
+export function blockingWizardSteps(
+  listing: ListingDetail,
+): Array<{ step: number; label: string }> {
+  const blocking: Array<{ step: number; label: string }> = [];
+  for (let step = 1; step <= 7; step += 1) {
+    if (!isListingStepTicked(listing, step)) {
+      blocking.push({ step, label: WIZARD_STEP_LABELS[step - 1] });
+    }
+  }
+  return blocking;
 }
 
 /** Preview / wizard card name: host title as written, else tidied YMM. */

@@ -46,6 +46,7 @@ import {
 } from '../../utils/listingRating';
 import { listingStatus, rideLabel } from '../../utils/listingStatus';
 import {
+  blockingWizardSteps,
   formatListingVehicleType,
   missingWizardSteps,
 } from '../../utils/wizardSteps';
@@ -119,13 +120,15 @@ function Body() {
     hostStatus === 'listed' || hostStatus === 'snoozed' || hostStatus === 'unpublished';
   const missing = useMemo(() => {
     if (!listing || alreadyLive) return [];
-    const rows = missingWizardSteps(listing);
-    if (!payoutReady && !rows.some((row) => row.step === 8)) {
-      rows.push({ step: 8, label: 'Get paid' });
-    }
-    return rows;
+    // Shared rail rule (Get paid unfinished until payouts ready).
+    return missingWizardSteps(listing, { payoutReady });
   }, [listing, payoutReady, alreadyLive]);
-  const canPublish = !alreadyLive && missing.length === 0;
+  // App rule: payouts can wait — only steps 1–7 (e.g. 6 photos) block Publish.
+  const blocking = useMemo(() => {
+    if (!listing || alreadyLive) return [];
+    return blockingWizardSteps(listing);
+  }, [listing, alreadyLive]);
+  const canPublish = !alreadyLive && blocking.length === 0;
   const verifiedEnough = Boolean(
     user?.emailVerified && user?.phoneVerified && user?.licenseVerified,
   );
@@ -335,13 +338,20 @@ function Body() {
                   <Link to={`/hosting/rides/${encodeURIComponent(listingId)}`}>Manage a ride</Link>
                 </p>
               </div>
-            ) : !canPublish ? (
+            ) : missing.length ? (
               <div className="host-preview__missing">
-                <p className="acct-muted">Finish these before you publish:</p>
+                <p className="acct-muted">
+                  {blocking.length
+                    ? 'Finish these before you publish:'
+                    : 'Before you publish (Get paid can wait):'}
+                </p>
                 <ul>
                   {missing.map((item) => (
                     <li key={item.step}>
                       <Link to={editHref(listingId, item.step)}>{item.label}</Link>
+                      {item.step === 8 && blocking.length === 0 ? (
+                        <span className="acct-muted"> · reminder</span>
+                      ) : null}
                     </li>
                   ))}
                 </ul>

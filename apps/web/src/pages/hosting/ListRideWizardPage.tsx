@@ -233,8 +233,8 @@ export default function ListRideWizardPage() {
 
   const dirty = isDraftDirty(baseline, draft);
 
-  const goStep = (next: number) => {
-    const id = listingId || routeId;
+  const goStep = (next: number, knownId?: string | null) => {
+    const id = knownId || listingId || routeId;
     if (!id) {
       navigate('/list-your-ride');
       return;
@@ -347,7 +347,8 @@ export default function ListRideWizardPage() {
         if (id) navigate(`/hosting/rides/${encodeURIComponent(id)}/preview`);
         return;
       }
-      goStep(step + 1);
+      // Pass the just-created id — listingId state may not have flushed yet after step 1.
+      goStep(step + 1, id);
     } catch {
       /* saveError shown next to Save */
     }
@@ -448,7 +449,9 @@ export default function ListRideWizardPage() {
           <ol className="lyr-w5__steps">
             {STEPS.map((item, index) => {
               const n = index + 1;
-              const done = isWizardStepTicked(draft, n, savedDraftStep, isListed);
+              const done = isWizardStepTicked(draft, n, savedDraftStep, isListed, {
+                payoutReady,
+              });
               const current = n === step;
               return (
                 <li key={item.key}>
@@ -482,7 +485,9 @@ export default function ListRideWizardPage() {
                 <span
                   key={item.key}
                   className={
-                    isWizardStepTicked(draft, i + 1, savedDraftStep, isListed) || i + 1 === step
+                    isWizardStepTicked(draft, i + 1, savedDraftStep, isListed, {
+                      payoutReady,
+                    }) || i + 1 === step
                       ? 'is-done'
                       : ''
                   }

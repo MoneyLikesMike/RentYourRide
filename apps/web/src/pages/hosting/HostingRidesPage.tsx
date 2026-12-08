@@ -5,7 +5,9 @@ import { ApiError } from '../../api/http';
 import { listHostListings, publishHostListing } from '../../api/hostListings';
 import { listingPhotoUrl, type ListingDetail } from '../../api/listings';
 import {
+  isPayoutAccountReady,
   payoutRequirements,
+  payoutsAccountStatus,
   payoutsSummary,
   type PayoutRequirements,
   type PayoutsSummary,
@@ -102,17 +104,25 @@ function Body() {
   const [publishingId, setPublishingId] = useState('');
   const [requestCount, setRequestCount] = useState(0);
   const [upcomingCount, setUpcomingCount] = useState(0);
+  const [payoutReady, setPayoutReady] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [list, summary, needs, hostBookings] = await Promise.all([
+      const [list, summary, needs, hostBookings, status] = await Promise.all([
         listHostListings(),
         payoutsSummary().catch(() => null),
         payoutRequirements().catch(() => null),
         listBookings('host').catch(() => [] as BookingDto[]),
+        payoutsAccountStatus().catch(() => null),
       ]);
+      const ready =
+        isPayoutAccountReady(status) &&
+        !needs?.currentlyDue?.length &&
+        !needs?.pastDue?.length &&
+        !needs?.rows?.some((r) => r.status === 'needed');
+      setPayoutReady(ready);
       const withSuggest = await Promise.all(
         list.map(async (listing) => {
           const smart = listing.smartPricing;
@@ -191,7 +201,7 @@ function Body() {
   const openRide = (listing: ListingDetail) => {
     const status = listingStatus(listing);
     if (status === 'draft') {
-      const step = draftStepsDone(listing);
+      const step = draftStepsDone(listing, { payoutReady });
       navigate(`/list-your-ride/${listing.id}/${Math.max(1, step + 1)}`);
       return;
     }
@@ -301,7 +311,7 @@ function Body() {
         {sorted.map((listing) => {
           const status = listingStatus(listing);
           const photo = listingPhotoUrl(listing);
-          const done = draftStepsDone(listing);
+          const done = draftStepsDone(listing, { payoutReady });
           return (
             <li key={listing.id}>
               <button type="button" className="host-rides__card" onClick={() => openRide(listing)}>
