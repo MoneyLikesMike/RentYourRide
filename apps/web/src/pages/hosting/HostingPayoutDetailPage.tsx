@@ -195,6 +195,7 @@ function Body() {
                   <>
                     <div className="host-payout-detail__line">
                       <span>
+                        {trip.partLabel === 'Trip extension' ? 'Trip extension · ' : ''}
                         {formatCadMoney(daily)} × {days} day{days === 1 ? '' : 's'}
                       </span>
                       <span>{formatCadMoney(daily * days)}</span>

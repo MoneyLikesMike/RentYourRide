@@ -1360,3 +1360,131 @@
   font-family: 'Carter One', Nunito, sans-serif;
   font-size: 22px;
 }
+
+.lyr-w5__text-link {
+  border: 0;
+  background: transparent;
+  color: var(--teal, #3aafa9);
+  font: 800 14px Nunito, system-ui, sans-serif;
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+  text-decoration: none;
+}
+
+.lyr-w5__found {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--tinted, #def2f1);
+}
+
+.lyr-w5__map {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lyr-w5__map-frame {
+  width: 100%;
+  min-height: 200px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--fill, #eef8f8);
+}
+
+.lyr-w5__exit {
+  border: 0;
+  background: transparent;
+  color: var(--teal, #3aafa9);
+  font: 800 14px Nunito, system-ui, sans-serif;
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+}
+
+.lyr-w5__slot {
+  position: relative;
+}
+
+.lyr-w5__slot-hit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.lyr-w5__stencil {
+  width: 64%;
+  height: auto;
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.lyr-w5__slot.is-next {
+  border-color: var(--yellow, #fbaf5d);
+}
+
+.lyr-w5__slot.is-cover .lyr-w5__cover-tag,
+.lyr-w5__cover-tag {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--teal, #3aafa9);
+  color: #fff;
+  font: 800 11px Nunito, system-ui, sans-serif;
+}
+
+.lyr-w5__slot-actions {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  gap: 4px;
+}
+
+.lyr-w5__slot-actions button {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(23, 37, 42, 0.72);
+  color: #fff;
+  font: 800 12px Nunito, system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.lyr-w5__slot-actions button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.lyr-w5__suggest {
+  margin: 0;
+  font: 800 16px/1.35 Nunito, system-ui, sans-serif;
+  color: var(--text, #17252a);
+}
+
+.lyr-w5__readonly {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--fill, #eef8f8);
+  font: 600 13px Nunito, system-ui, sans-serif;
+  color: var(--text-secondary, #687175);
+}
+
+.lyr-w5__readonly b {
+  font: 800 15px Nunito, system-ui, sans-serif;
+  color: var(--text, #17252a);
+}

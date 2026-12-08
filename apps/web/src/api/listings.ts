@@ -6,6 +6,7 @@ export type ListingPhoto = {
   url?: string;
   type?: 'image' | 'video' | string;
   thumbnailUri?: string;
+  cover?: boolean;
 };
 
 export type ListingMediaItem = {
@@ -20,7 +21,7 @@ export type ListingSummary = {
   title: string;
   description?: string;
   vehicleType?: string;
-  photos?: ListingPhoto[];
+  photos?: Array<ListingPhoto | string>;
   pricePerDay: number;
   pickupAddress?: string;
   timeZone?: string;
@@ -94,6 +95,8 @@ export type ListingDetail = ListingSummary & {
     [key: string]: unknown;
   };
   blockedRanges?: Array<{ start: string; end: string }>;
+  checkInInstructions?: string | null;
+  checkOutInstructions?: string | null;
   /** Host rules for pickup and return (see utils/guestPickupTimes). */
   hours?: Record<string, unknown> | null;
   noticeMinutes?: number | null;
@@ -163,15 +166,31 @@ export async function getListing(id: string): Promise<ListingDetail> {
   });
 }
 
-/** Card/cover image: first photo, never a video URL (which breaks as an `<img>` source). */
+/** Card/cover image: cover still first (same as guest listing), never a video URL. */
 export function listingPhotoUrl(
-  listing: Pick<ListingSummary, 'photos'>,
+  listing: Pick<ListingSummary, 'photos'> & {
+    coverPhotoUri?: string | null;
+    photoUri?: string | null;
+  },
 ): string | null {
   const items = listingMediaItems(listing);
+  const cover = (listing.photos ?? []).find(
+    (p) => typeof p === 'object' && p && (p as ListingPhoto).cover === true,
+  );
+  const coverUrl =
+    cover && typeof cover === 'object'
+      ? cover.uri || cover.url || cover.thumbnailUri || null
+      : null;
   const image = items.find((m) => m.type === 'image');
-  const raw = image?.url || items.find((m) => m.thumbnailUrl)?.thumbnailUrl || null;
+  const raw =
+    (coverUrl && !isListingVideo(cover) ? coverUrl : null) ||
+    image?.url ||
+    items.find((m) => m.thumbnailUrl)?.thumbnailUrl ||
+    (typeof listing.coverPhotoUri === 'string' ? listing.coverPhotoUri : null) ||
+    (typeof listing.photoUri === 'string' ? listing.photoUri : null) ||
+    null;
   if (!raw) return null;
-  // Same media URL helper as trip/listing cards — relative uploads need the API origin.
+  // Same media URL helper as listing detail — relative uploads need the API origin.
   return resolveAvatarUrl(raw) || raw;
 }
 
@@ -189,12 +208,17 @@ export function listingMediaItems(
 ): ListingMediaItem[] {
   return (listing.photos ?? [])
     .map((p): ListingMediaItem | null => {
-      const url = p.uri || p.url || '';
+      // Host DTOs sometimes still have bare string URIs; public listings normalize them.
+      const url =
+        typeof p === 'string'
+          ? p
+          : p?.uri || p?.url || '';
       if (!url) return null;
       return {
         url,
         type: isListingVideo(p) ? ('video' as const) : ('image' as const),
-        thumbnailUrl: p.thumbnailUri || null,
+        thumbnailUrl:
+          typeof p === 'object' && p ? p.thumbnailUri || null : null,
       };
     })
     .filter((x): x is ListingMediaItem => x != null);

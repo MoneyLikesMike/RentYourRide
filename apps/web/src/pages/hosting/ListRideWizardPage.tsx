@@ -13,12 +13,18 @@ import {
 } from '../../api/hostListings';
 import { CAR_FEATURE_LABELS } from '../../api/listings';
 import { isPayoutAccountReady, payoutsAccountStatus } from '../../api/payouts';
+import { suggestSmartPrice, type SmartPriceSuggest } from '../../api/smartPrice';
+import { resolveAvatarUrl } from '../../api/users';
 import GetPaidGate from '../../components/GetPaidGate';
 import PlacesAutocomplete from '../../components/PlacesAutocomplete';
-import ProfileLayout from '../../components/ProfileLayout';
-import { Button, Note, Skeleton, TextField, Toggle } from '../../components/ui';
+import { Button, Note, PageShell, Skeleton, TextField, Toggle } from '../../components/ui';
 import { useAuth } from '../../auth/AuthContext';
+import { VEHICLE_COLOR_OPTIONS } from '../../data/vehicleColors';
 import { formatCadMoney } from '../../utils/formatMoney';
+import {
+  changedListingFields,
+  isDraftDirty,
+} from '../../utils/listRideDraft';
 import { isValidVin, normalizeVin } from '../../utils/vin';
 
 const STEPS = [
@@ -33,13 +39,18 @@ const STEPS = [
 ] as const;
 
 const PHOTO_SLOTS = [
-  'Front',
-  'Back',
-  'Driver side',
-  'Passenger side',
-  'Front interior',
-  'Back interior',
+  { label: 'Front', stencil: '/stencils/stencil-front.png' },
+  { label: 'Back', stencil: '/stencils/stencil-rear.png' },
+  { label: 'Driver side', stencil: '/stencils/stencil-driver-side.png' },
+  { label: 'Passenger side', stencil: '/stencils/stencil-passenger-side.png' },
+  { label: 'Front interior', stencil: '/stencils/stencil-front-seats.png' },
+  { label: 'Back interior', stencil: '/stencils/stencil-back-seats.svg' },
 ] as const;
+
+const TYPE_TILES = ['SUV', 'Sedan', 'Hatchback', 'Truck', 'Van', 'Coupe', 'Wagon', 'Convertible'];
+const ODOMETER = ['0-50K km', '50K-100K km', '100K-150K km', '150K-200K km', '200K+ km'];
+const TRANSMISSIONS = ['Automatic', 'Manual'];
+const FUELS = ['Gas', 'Hybrid', 'Electricity', 'Diesel', 'Plug-in Hybrid'];
 
 const NOTICE_OPTIONS = [
   { label: 'Right away', value: 0 },
@@ -63,7 +74,7 @@ const FEATURE_KEYS = Object.keys(CAR_FEATURE_LABELS);
 
 function photoPreview(item: File | string | null): string | null {
   if (!item) return null;
-  if (typeof item === 'string') return item;
+  if (typeof item === 'string') return resolveAvatarUrl(item) || item;
   return URL.createObjectURL(item);
 }
 
@@ -75,6 +86,16 @@ function hostDaily(price: number): number {
   return Math.round(price * 0.75 * 100) / 100;
 }
 
+function titleCaseVehicle(draft: ListRideDraft): string {
+  const parts = [draft.year, draft.make, draft.model].filter(Boolean).map(String);
+  if (!parts.length) return 'New ride';
+  return parts
+    .join(' ')
+    .split(/\s+/)
+    .map((w) => (/^\d+$/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()))
+    .join(' ');
+}
+
 export default function ListRideWizardPage() {
   const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
@@ -84,33 +105,48 @@ export default function ListRideWizardPage() {
   }>();
   const step = Math.min(8, Math.max(1, Number(stepParam) || 1));
   const [listingId, setListingId] = useState(routeId || '');
+  const [baseline, setBaseline] = useState<ListRideDraft | null>(null);
   const [draft, setDraft] = useState<ListRideDraft>(() => emptyListRideDraft());
   const [loading, setLoading] = useState(Boolean(routeId));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [vinBusy, setVinBusy] = useState(false);
+  const [vinFound, setVinFound] = useState(false);
   const [vinNote, setVinNote] = useState<string | null>(null);
+  const [showVinHelp, setShowVinHelp] = useState(false);
   const [payoutReady, setPayoutReady] = useState(false);
+  const [isListed, setIsListed] = useState(false);
+  const [smartSuggest, setSmartSuggest] = useState<SmartPriceSuggest | null>(null);
 
   const patch = useCallback((partial: Partial<ListRideDraft>) => {
     setDraft((prev) => ({ ...prev, ...partial }));
+    setError(null);
   }, []);
 
   useEffect(() => {
     if (!routeId) {
+      setBaseline(emptyListRideDraft());
+      setDraft(emptyListRideDraft());
       setLoading(false);
       return;
     }
     let cancelled = false;
     setLoading(true);
+    setError(null);
     getHostListing(routeId)
       .then((listing) => {
         if (cancelled) return;
+        const next = listingToDraft(listing);
         setListingId(listing.id);
-        setDraft(listingToDraft(listing));
+        setBaseline(next);
+        setDraft(next);
+        setIsListed(listing.published === true);
+        setVinFound(Boolean(next.vin && next.make));
       })
       .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Could not load draft');
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Could not load this ride');
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -126,37 +162,69 @@ export default function ListRideWizardPage() {
       .catch(() => setPayoutReady(false));
   }, []);
 
+  useEffect(() => {
+    if (step !== 4) return;
+    let cancelled = false;
+    suggestSmartPrice({
+      city: draft.city || undefined,
+      vehicleType: draft.vehicleType || undefined,
+      year: draft.year || undefined,
+      price: draft.pricePerDay || 59,
+    })
+      .then((row) => {
+        if (!cancelled) setSmartSuggest(row);
+      })
+      .catch(() => {
+        if (!cancelled) setSmartSuggest(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [step, draft.city, draft.vehicleType, draft.year, draft.pricePerDay]);
+
+  const dirty = isDraftDirty(baseline, draft);
+
   const goStep = (next: number) => {
     const id = listingId || routeId;
     if (!id) {
-      navigate(`/list-your-ride`);
+      navigate('/list-your-ride');
       return;
     }
     navigate(`/list-your-ride/${encodeURIComponent(id)}/${next}`);
   };
 
-  const persist = async (draftStep: number, bodyExtra: Record<string, unknown> = {}) => {
+  /** Never called on mount. Only from Continue / explicit save when dirty (or creating). */
+  const persistIfNeeded = async (draftStep: number): Promise<string | null> => {
+    if (listingId && baseline && !isDraftDirty(baseline, draft)) {
+      return listingId;
+    }
     setSaving(true);
     setError(null);
     try {
-      const body = {
-        ...draftToListingBody(draft, { includeAvailability: !listingId }),
-        draftStep,
-        ...bodyExtra,
-      };
       if (!listingId) {
-        const created = await createHostListing(body);
-        setListingId(created.id);
-        await syncHostListingMedia(created.id, draft).catch(() => undefined);
-        navigate(`/list-your-ride/${encodeURIComponent(created.id)}/${Math.min(8, draftStep + 1)}`, {
-          replace: true,
+        const created = await createHostListing({
+          ...(changedListingFields(emptyListRideDraft(), draft) || draftToListingBody(draft)),
+          draftStep,
+          applyHostingDefaults: true,
         });
+        setListingId(created.id);
+        const saved = listingToDraft(created);
+        setBaseline(saved);
+        setDraft(saved);
+        await syncHostListingMedia(created.id, draft).catch(() => undefined);
         return created.id;
       }
-      await patchHostListing(listingId, body);
-      if (draftStep === 2 || draft.photos.some((p) => p instanceof File) || draft.video instanceof File) {
+      const patchBody = changedListingFields(baseline || emptyListRideDraft(), draft, isListed ? undefined : draftStep);
+      if (!patchBody) return listingId;
+      // Never clear draftStep on a live listing.
+      if (isListed && 'draftStep' in patchBody) delete (patchBody as { draftStep?: number }).draftStep;
+      const updated = await patchHostListing(listingId, patchBody);
+      if (draft.photos.some((p) => p instanceof File) || draft.video instanceof File) {
         await syncHostListingMedia(listingId, draft).catch(() => undefined);
       }
+      const next = listingToDraft(updated);
+      setBaseline(next);
+      setDraft(next);
       return listingId;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save');
@@ -168,10 +236,10 @@ export default function ListRideWizardPage() {
 
   const continueNext = async () => {
     try {
-      const id = await persist(step);
-      if (!id) return;
+      const id = await persistIfNeeded(step);
+      if (!id && step < 8) return;
       if (step >= 8) {
-        navigate(`/hosting/rides/${encodeURIComponent(id)}`);
+        if (id) navigate(`/hosting/rides/${encodeURIComponent(id)}`);
         return;
       }
       goStep(step + 1);
@@ -180,10 +248,20 @@ export default function ListRideWizardPage() {
     }
   };
 
+  const saveAndExit = async () => {
+    try {
+      if (dirty || !listingId) await persistIfNeeded(step);
+      navigate('/hosting');
+    } catch {
+      /* stay */
+    }
+  };
+
   const lookUpVin = async () => {
     const vin = normalizeVin(draft.vin);
     if (!isValidVin(vin)) {
       setVinNote('Enter a valid 17-character VIN');
+      setVinFound(false);
       return;
     }
     setVinBusy(true);
@@ -191,6 +269,7 @@ export default function ListRideWizardPage() {
     try {
       const result = await decodeVin(vin);
       if (result.exists) {
+        setVinFound(false);
         setVinNote(result.message || 'That VIN is already listed.');
         return;
       }
@@ -201,20 +280,22 @@ export default function ListRideWizardPage() {
         model: String(vd.model || draft.model),
         year: String(vd.year || draft.year),
         vehicleType: String(vd.vehicleType || draft.vehicleType || 'SUV'),
-        transmission: String(vd.transmission || draft.transmission),
-        fuelType: String(vd.fuelType || draft.fuelType),
+        transmission: String(vd.transmission || draft.transmission || 'Automatic'),
+        fuelType: String(vd.fuelType || draft.fuelType || 'Gas'),
         trim: String(vd.trim || draft.trim),
         vehicleData: { ...(draft.vehicleData || {}), ...vd, vin },
       });
-      setVinNote('Found — details filled in below.');
+      setVinFound(true);
+      setVinNote(null);
     } catch (err) {
+      setVinFound(false);
       setVinNote(err instanceof Error ? err.message : 'Could not look up VIN');
     } finally {
       setVinBusy(false);
     }
   };
 
-  const previewName = [draft.year, draft.make, draft.model].filter(Boolean).join(' ') || 'Your ride';
+  const previewName = titleCaseVehicle(draft);
   const price = Number(draft.pricePerDay) || 0;
   const cover = useMemo(() => {
     const first = draft.photos.find(Boolean) || null;
@@ -225,28 +306,18 @@ export default function ListRideWizardPage() {
     return <Navigate to="/login" replace state={{ from: '/list-your-ride' }} />;
   }
 
-  if (loading) {
-    return (
-      <ProfileLayout title="List your ride">
-        {() => (
-          <div className="lyr-w5" aria-busy="true">
-            <Skeleton height={36} width="40%" />
-            <Skeleton height={280} />
-          </div>
-        )}
-      </ProfileLayout>
-    );
-  }
-
-  return (
-    <ProfileLayout title="List your ride">
-    {() => (
+  const body = loading ? (
+    <div className="lyr-w5" aria-busy="true">
+      <Skeleton height={36} width="40%" />
+      <Skeleton height={280} />
+    </div>
+  ) : (
     <div className="lyr-w5">
       <div className="lyr-w5__shell">
         <aside className="lyr-w5__rail" aria-label="List your ride steps">
-          <Link to="/hosting" className="lyr-w5__exit">
+          <button type="button" className="lyr-w5__exit" onClick={() => void saveAndExit()}>
             Save and exit
-          </Link>
+          </button>
           <p className="lyr-w5__saved">Saved as you go</p>
           <ol className="lyr-w5__steps">
             {STEPS.map((item, index) => {
@@ -276,11 +347,13 @@ export default function ListRideWizardPage() {
               <span>
                 Step {step} of 8 · {STEPS[step - 1].label}
               </span>
-              <Link to="/hosting">Save and exit</Link>
+              <button type="button" className="lyr-w5__exit" onClick={() => void saveAndExit()}>
+                Save and exit
+              </button>
             </div>
             <div className="lyr-w5__bars" aria-hidden>
-              {STEPS.map((_, i) => (
-                <span key={STEPS[i].key} className={i < step ? 'is-done' : ''} />
+              {STEPS.map((item, i) => (
+                <span key={item.key} className={i < step ? 'is-done' : ''} />
               ))}
             </div>
           </div>
@@ -288,7 +361,7 @@ export default function ListRideWizardPage() {
           <h1 className="acct-title lyr-w5__title">{STEPS[step - 1].label}</h1>
 
           {error ? (
-            <Note tone="error" title="Couldn’t save">
+            <Note tone="error" title="Couldn’t load or save">
               <p>{error}</p>
             </Note>
           ) : null}
@@ -300,41 +373,119 @@ export default function ListRideWizardPage() {
                 <TextField
                   label="VIN"
                   value={draft.vin}
-                  onChange={(e) => patch({ vin: normalizeVin(e.target.value) })}
+                  onChange={(e) => {
+                    setVinFound(false);
+                    patch({ vin: normalizeVin(e.target.value) });
+                  }}
                   maxLength={17}
                 />
                 <Button variant="secondary" loading={vinBusy} onClick={() => void lookUpVin()}>
                   Look up
                 </Button>
               </div>
+              <button type="button" className="lyr-w5__text-link" onClick={() => setShowVinHelp((v) => !v)}>
+                Where do I find my VIN?
+              </button>
+              {showVinHelp ? (
+                <p className="acct-muted">
+                  It’s on the driver’s door jamb, the windshield base, or your registration. 17 characters, no I, O or Q.
+                </p>
+              ) : null}
+              {vinFound ? (
+                <div className="lyr-w5__found">
+                  <b>Found</b>
+                  <span>
+                    {titleCaseVehicle(draft)}
+                    {draft.vehicleType ? ` · ${draft.vehicleType}` : ''}
+                  </span>
+                </div>
+              ) : null}
               {vinNote ? <p className="acct-muted">{vinNote}</p> : null}
+
+              <h3 className="lyr-w5__subhead">Type</h3>
+              <div className="lyr-w5__chips">
+                {TYPE_TILES.map((type) => (
+                  <button
+                    key={type}
+                    type="button"
+                    className={`lyr-w5__chip${draft.vehicleType === type ? ' is-on' : ''}`}
+                    onClick={() => patch({ vehicleType: type })}
+                  >
+                    {type}
+                  </button>
+                ))}
+              </div>
+
               <div className="lyr-w5__grid2">
                 <TextField label="Year" value={draft.year} onChange={(e) => patch({ year: e.target.value })} />
                 <TextField label="Make" value={draft.make} onChange={(e) => patch({ make: e.target.value })} />
                 <TextField label="Model" value={draft.model} onChange={(e) => patch({ model: e.target.value })} />
-                <TextField
-                  label="Type"
-                  value={draft.vehicleType}
-                  onChange={(e) => patch({ vehicleType: e.target.value })}
-                />
-                <TextField
-                  label="Transmission"
-                  value={draft.transmission}
-                  onChange={(e) => patch({ transmission: e.target.value })}
-                />
-                <TextField
-                  label="Fuel"
-                  value={draft.fuelType}
-                  onChange={(e) => patch({ fuelType: e.target.value })}
-                />
-                <TextField label="Colour" value={draft.color} onChange={(e) => patch({ color: e.target.value })} />
-                <TextField
-                  label="Licence plate"
-                  value={draft.licensePlate}
-                  onChange={(e) => patch({ licensePlate: e.target.value.toUpperCase() })}
-                />
+                <TextField label="Trim" value={draft.trim} onChange={(e) => patch({ trim: e.target.value })} />
               </div>
-              <p className="acct-muted">Licence plate is never shown to guests. It goes on the rental agreement.</p>
+
+              <h3 className="lyr-w5__subhead">Transmission</h3>
+              <div className="lyr-w5__chips">
+                {TRANSMISSIONS.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    className={`lyr-w5__chip${draft.transmission === item ? ' is-on' : ''}`}
+                    onClick={() => patch({ transmission: item })}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+
+              <h3 className="lyr-w5__subhead">Fuel</h3>
+              <div className="lyr-w5__chips">
+                {FUELS.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    className={`lyr-w5__chip${draft.fuelType === item ? ' is-on' : ''}`}
+                    onClick={() => patch({ fuelType: item })}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+
+              <h3 className="lyr-w5__subhead">Colour</h3>
+              <div className="lyr-w5__chips">
+                {VEHICLE_COLOR_OPTIONS.map((item) => (
+                  <button
+                    key={item.name}
+                    type="button"
+                    className={`lyr-w5__chip${draft.color === item.name ? ' is-on' : ''}`}
+                    onClick={() => patch({ color: item.name })}
+                  >
+                    {item.name}
+                  </button>
+                ))}
+              </div>
+
+              <h3 className="lyr-w5__subhead">Odometer</h3>
+              <div className="lyr-w5__chips">
+                {ODOMETER.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    className={`lyr-w5__chip${draft.odometer === item ? ' is-on' : ''}`}
+                    onClick={() => patch({ odometer: item })}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+
+              <TextField
+                label="Licence plate"
+                value={draft.licensePlate}
+                onChange={(e) => patch({ licensePlate: e.target.value.toUpperCase() })}
+                hint="Never shown to guests. It goes on the rental agreement."
+              />
+
               <label className="lyr-w5__check">
                 <input
                   type="checkbox"
@@ -343,6 +494,7 @@ export default function ListRideWizardPage() {
                 />
                 This ride has never had a salvage title
               </label>
+
               <label className="lyr-w5__field">
                 <span>Pickup address</span>
                 <PlacesAutocomplete
@@ -367,34 +519,95 @@ export default function ListRideWizardPage() {
                   placeholder="Address"
                 />
               </label>
+              {draft.latitude != null && draft.longitude != null ? (
+                <div className="lyr-w5__map">
+                  <iframe
+                    title="Pickup area"
+                    className="lyr-w5__map-frame"
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                    src={`https://maps.google.com/maps?q=${draft.latitude},${draft.longitude}&z=14&output=embed`}
+                  />
+                  <p className="acct-muted">Guests see an approximate area, not your exact pin.</p>
+                </div>
+              ) : (
+                <p className="acct-muted">Guests see an approximate area, not your exact pin.</p>
+              )}
             </section>
           ) : null}
 
           {step === 2 ? (
             <section className="lyr-w5__section">
-              <p className="acct-muted">Six guided photos — slot 1 is the cover. Then add more or a short muted video.</p>
+              <p className="acct-muted">Six guided photos — slot 1 is the Cover. Then add more or a short muted video.</p>
               <div className="lyr-w5__slots">
-                {PHOTO_SLOTS.map((label, index) => {
+                {PHOTO_SLOTS.map((slot, index) => {
                   const item = draft.photos[index] || null;
                   const src = photoPreview(item);
+                  const nextEmpty = draft.photos.findIndex((p, i) => i < 6 && !p);
+                  const isNext = !src && nextEmpty === index;
                   return (
-                    <label key={label} className="lyr-w5__slot">
-                      {src ? <img src={src} alt="" /> : <span>{label}</span>}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        hidden
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (!file) return;
-                          const next = [...draft.photos];
-                          while (next.length < 6) next.push(null);
-                          next[index] = file;
-                          patch({ photos: next });
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
+                    <div
+                      key={slot.label}
+                      className={`lyr-w5__slot${src ? ' is-filled' : ''}${isNext ? ' is-next' : ''}${index === 0 ? ' is-cover' : ''}`}
+                    >
+                      <label className="lyr-w5__slot-hit">
+                        {src ? (
+                          <img src={src} alt="" />
+                        ) : (
+                          <>
+                            <img src={slot.stencil} alt="" className="lyr-w5__stencil" />
+                            <span>{slot.label}</span>
+                          </>
+                        )}
+                        {index === 0 && src ? <em className="lyr-w5__cover-tag">Cover</em> : null}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          hidden
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const next = [...draft.photos];
+                            while (next.length < 6) next.push(null);
+                            next[index] = file;
+                            patch({ photos: next });
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      {src ? (
+                        <div className="lyr-w5__slot-actions">
+                          <button
+                            type="button"
+                            disabled={index === 0}
+                            onClick={() => {
+                              const next = [...draft.photos];
+                              while (next.length < 6) next.push(null);
+                              const swap = next[index - 1];
+                              next[index - 1] = next[index];
+                              next[index] = swap;
+                              patch({ photos: next });
+                            }}
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            disabled={index >= 5 || !draft.photos[index + 1]}
+                            onClick={() => {
+                              const next = [...draft.photos];
+                              while (next.length < 6) next.push(null);
+                              const swap = next[index + 1];
+                              next[index + 1] = next[index];
+                              next[index] = swap;
+                              patch({ photos: next });
+                            }}
+                          >
+                            ↓
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
                   );
                 })}
               </div>
@@ -420,8 +633,7 @@ export default function ListRideWizardPage() {
                   accept="video/*"
                   hidden
                   onChange={(e) => {
-                    const file = e.target.files?.[0] || null;
-                    patch({ video: file });
+                    patch({ video: e.target.files?.[0] || null });
                     e.target.value = '';
                   }}
                 />
@@ -489,7 +701,7 @@ export default function ListRideWizardPage() {
               <div className="lyr-w5__switch-row">
                 <div>
                   <b>Smart pricing</b>
-                  <p className="acct-muted">Keeps you competitive. You can change it any time.</p>
+                  <p className="acct-muted">Stays below the big rental agencies. You can change it any time.</p>
                 </div>
                 <Toggle
                   checked={draft.smartPricingOn}
@@ -497,12 +709,31 @@ export default function ListRideWizardPage() {
                   onChange={(checked) => patch({ smartPricingOn: checked })}
                 />
               </div>
+              {smartSuggest?.rangeLow != null && smartSuggest?.rangeHigh != null ? (
+                <p className="lyr-w5__suggest">
+                  Your price this week {formatCadMoney(smartSuggest.rangeLow)} –{' '}
+                  {formatCadMoney(smartSuggest.rangeHigh)}
+                </p>
+              ) : null}
               {!draft.smartPricingOn ? (
-                <TextField
-                  label="Daily price"
-                  value={draft.pricePerDay}
-                  onChange={(e) => patch({ pricePerDay: e.target.value.replace(/[^0-9.]/g, '') })}
-                />
+                <>
+                  <TextField
+                    label="Daily price"
+                    value={draft.pricePerDay}
+                    onChange={(e) => patch({ pricePerDay: e.target.value.replace(/[^0-9.]/g, '') })}
+                  />
+                  {smartSuggest?.suggestedDaily != null ? (
+                    <button
+                      type="button"
+                      className="lyr-w5__text-link"
+                      onClick={() =>
+                        patch({ pricePerDay: String(Math.round(Number(smartSuggest.suggestedDaily))) })
+                      }
+                    >
+                      Use suggested {formatCadMoney(smartSuggest.suggestedDaily)}
+                    </button>
+                  ) : null}
+                </>
               ) : (
                 <div className="lyr-w5__grid2">
                   <TextField
@@ -524,16 +755,31 @@ export default function ListRideWizardPage() {
               )}
               <h3 className="lyr-w5__subhead">Longer trips cost less</h3>
               <div className="lyr-w5__grid2">
-                <TextField
-                  label="Weekly · 7+ days"
-                  value={draft.weeklyDiscount}
-                  onChange={(e) => patch({ weeklyDiscount: e.target.value })}
-                />
-                <TextField
-                  label="Monthly · 30+ days"
-                  value={draft.monthlyDiscount}
-                  onChange={(e) => patch({ monthlyDiscount: e.target.value })}
-                />
+                {draft.smartPricingOn ? (
+                  <>
+                    <div className="lyr-w5__readonly">
+                      <span>Weekly · 7+ days</span>
+                      <b>Smart · {draft.weeklyDiscount || '12%'}</b>
+                    </div>
+                    <div className="lyr-w5__readonly">
+                      <span>Monthly · 30+ days</span>
+                      <b>Smart · {draft.monthlyDiscount || '30%'}</b>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <TextField
+                      label="Weekly · 7+ days"
+                      value={draft.weeklyDiscount}
+                      onChange={(e) => patch({ weeklyDiscount: e.target.value })}
+                    />
+                    <TextField
+                      label="Monthly · 30+ days"
+                      value={draft.monthlyDiscount}
+                      onChange={(e) => patch({ monthlyDiscount: e.target.value })}
+                    />
+                  </>
+                )}
               </div>
               <h3 className="lyr-w5__subhead">Kilometres</h3>
               <div className="lyr-w5__chips">
@@ -746,40 +992,52 @@ export default function ListRideWizardPage() {
 
           {step === 8 ? (
             <section className="lyr-w5__section">
+              {isListed ? (
+                <Note title="You’re live">
+                  <p>Guests can find this ride. Preview it any time from the card on the right.</p>
+                </Note>
+              ) : (
+                <Note title="Almost there">
+                  <p>
+                    Finish Get paid, then publish from Your rides. We save as you go — nothing goes live
+                    until you publish.
+                  </p>
+                </Note>
+              )}
               {payoutReady ? (
                 <Note title="Payouts ready">
                   <p>You’re set to get paid when trips end.</p>
                 </Note>
               ) : (
-                <GetPaidGate returnPath={listingId ? `/list-your-ride/${listingId}/8` : '/list-your-ride'} />
+                <GetPaidGate
+                  returnPath={listingId ? `/list-your-ride/${listingId}/8` : '/list-your-ride'}
+                />
               )}
+              {listingId ? (
+                <Button variant="secondary" href={`/find-your-car/${encodeURIComponent(listingId)}`}>
+                  Preview listing
+                </Button>
+              ) : null}
             </section>
           ) : null}
 
           <div className="lyr-w5__footer">
-            <Button
-              variant="secondary"
-              disabled={step <= 1 || saving}
-              onClick={() => goStep(step - 1)}
-            >
+            <Button variant="secondary" disabled={step <= 1 || saving} onClick={() => goStep(step - 1)}>
               Back
             </Button>
-            <Button loading={saving} onClick={() => void continueNext()}>
-              {step === 8 ? 'Done' : 'Continue'}
+            <Button
+              loading={saving}
+              disabled={loading}
+              onClick={() => void continueNext()}
+            >
+              {step === 8 ? 'Done' : dirty || !listingId ? 'Save and continue' : 'Continue'}
             </Button>
           </div>
         </main>
 
         <aside className="lyr-w5__preview" aria-label="Listing preview">
           <div className="lyr-w5__preview-card">
-            {cover ? (
-              <img src={cover} alt="" />
-            ) : listingId ? (
-              // fallback if only remote cover exists on listing
-              <div className="lyr-w5__preview-empty" />
-            ) : (
-              <div className="lyr-w5__preview-empty" />
-            )}
+            {cover ? <img src={cover} alt="" /> : <div className="lyr-w5__preview-empty" />}
             <b>{previewName}</b>
             <span className="acct-muted">
               {[draft.vehicleType, draft.transmission, draft.city || 'Your city']
@@ -787,11 +1045,18 @@ export default function ListRideWizardPage() {
                 .join(' · ')}
             </span>
             <b className="lyr-w5__preview-price">{formatCadMoney(price)} / day</b>
+            <Link to={listingId ? `/find-your-car/${encodeURIComponent(listingId)}` : '#'} className="lyr-w5__text-link">
+              Preview
+            </Link>
           </div>
         </aside>
       </div>
     </div>
-    )}
-    </ProfileLayout>
+  );
+
+  return (
+    <PageShell width="bleed" tabBar>
+      {body}
+    </PageShell>
   );
 }

@@ -878,22 +878,40 @@ export class PayoutsService {
     const feeCents = weekSlice
       ? Math.max(0, Math.round(dailyCents * spanDays) - weekSlice.amountCents)
       : earnings.serviceFeeCents;
+    // Partial trip transfer (common for extensions) — still show rate × days + fee.
+    const isExtension =
+      !weekSlice &&
+      !stored &&
+      part.afterCents === 0 &&
+      part.tripCents > 0 &&
+      part.tripCents !== earnings.hostNetCents;
+    const extensionDays = isExtension
+      ? Math.max(1, Math.round(part.tripCents / Math.max(1, dailyCents - Math.round(dailyCents * 0.25))))
+      : spanDays;
+    const extensionFee = isExtension
+      ? Math.max(0, Math.round(dailyCents * extensionDays) - part.tripCents)
+      : feeCents;
     return {
       id: stored ? `${booking.id}:${stored.n}` : booking.id,
       title,
       guest: guestFirstName(booking.guest, snapshot),
       partLabel: stored
         ? hostPayoutPartLabel(stored, listingTimeZone(snapshot))
-        : null,
+        : isExtension
+          ? 'Trip extension'
+          : null,
       start: weekSlice ? weekSlice.blockStart : start,
       end: weekSlice ? weekSlice.blockEnd : end,
-      days: spanDays,
+      days: isExtension ? extensionDays : spanDays,
       daily: dailyCents / 100,
-      fee: feeCents / 100,
-      extras: weekSlice ? 0 : earnings.extrasTotalCents / 100,
-      delivery: weekSlice ? 0 : earnings.deliveryFeeCents / 100,
+      fee: (isExtension ? extensionFee : feeCents) / 100,
+      extras: weekSlice || isExtension ? 0 : earnings.extrasTotalCents / 100,
+      delivery: weekSlice || isExtension ? 0 : earnings.deliveryFeeCents / 100,
       afterTrip: part.afterCents / 100,
-      breakdown: weekSlice ? true : (!stored && part.tripCents > 0 && part.tripCents === earnings.hostNetCents),
+      breakdown:
+        weekSlice || isExtension
+          ? true
+          : !stored && part.tripCents > 0 && part.tripCents === earnings.hostNetCents,
       earned: earnedCents / 100,
     };
   }

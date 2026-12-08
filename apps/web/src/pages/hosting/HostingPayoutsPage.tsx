@@ -79,16 +79,33 @@ function payoutSub(payout: {
   return 'Payout';
 }
 
-/** Bank payouts only — hide week-* / balance transfer rows from the list. */
+/** Bank payouts only — hide week-* / internal balance transfer rows. */
 function visiblePayouts(summary: PayoutsSummary | null) {
-  return (summary?.payouts || [])
-    .filter((row) => {
-      const id = String(row.id || '');
-      if (id.startsWith('week-')) return false;
-      if (String(row.status || '').toLowerCase() === 'balance') return false;
-      return true;
-    })
-    .slice(0, 6);
+  const rows = (summary?.payouts || []).filter((row) => {
+    const id = String(row.id || '');
+    if (id.startsWith('week-')) return false;
+    if (String(row.status || '').toLowerCase() === 'balance') return false;
+    return true;
+  });
+  const pending = Number(summary?.pendingAmount) || 0;
+  const hasOnTheWay = rows.some((row) => {
+    const s = String(row.status || '').toLowerCase();
+    return s === 'pending' || s === 'in_transit' || s === 'in_transit_to_bank';
+  });
+  // Money already leaving Stripe shows on the summary card — mirror it in Recent
+  // when Stripe hasn't listed an in-transit payout object yet.
+  if (pending > 0 && !hasOnTheWay) {
+    rows.unshift({
+      id: 'on-the-way',
+      amount: pending,
+      status: 'in_transit',
+      label: summary?.bank?.last4
+        ? `Ending ${summary.bank.last4}`
+        : 'On the way to your bank',
+      date: new Date().toISOString(),
+    });
+  }
+  return rows.slice(0, 6);
 }
 
 function Body() {
@@ -315,13 +332,14 @@ function Body() {
           <ListGroup>
             {recent.map((payout) => {
               const pill = payoutStatusPill(payout.status);
+              const synthetic = payout.id === 'on-the-way';
               return (
                 <ListRow
                   key={payout.id}
                   title={formatPayoutDay(payout)}
                   sub={payoutSub(payout)}
-                  href={`/hosting/payouts/${encodeURIComponent(payout.id)}`}
-                  chevron
+                  href={synthetic ? undefined : `/hosting/payouts/${encodeURIComponent(payout.id)}`}
+                  chevron={!synthetic}
                   right={
                     <span className="host-payouts__row-right">
                       <b>{formatCadMoney(Number(payout.amount) || 0)}</b>

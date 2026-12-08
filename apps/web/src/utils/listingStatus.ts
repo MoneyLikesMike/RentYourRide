@@ -58,13 +58,27 @@ export function listingPriceSummary(listing: ListingDetail, now = new Date()): s
   return `Smart price · $${range.min}–$${range.max} a day`;
 }
 
-export function rideLabel(listing: ListingDetail): string {
+function titleWord(word: string): string {
+  if (/^\d+$/.test(word)) return word;
+  return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+}
+
+/** Year Make Model title-cased. Drafts with no car yet → "New ride". */
+export function rideLabel(listing: ListingDetail, { emptyLabel = 'New ride' } = {}): string {
+  const title = String(listing.title || '').trim();
+  if (title && !/^my vehicle$/i.test(title) && !/^your ride$/i.test(title)) {
+    // Prefer vehicleData when title is just noisy ALLCAPS make/model.
+    const vd = listing.vehicleData || {};
+    const parts = [vd.year, vd.make, vd.model].filter(Boolean).map(String);
+    if (parts.length) {
+      return parts.join(' ').split(/\s+/).map(titleWord).join(' ');
+    }
+    return title.split(/\s+/).map(titleWord).join(' ');
+  }
   const vd = listing.vehicleData || {};
-  const year = String(vd.year || '').trim();
-  const make = String(vd.make || '').trim();
-  const model = String(vd.model || '').trim();
-  const fromVehicle = [year, make, model].filter(Boolean).join(' ');
-  return fromVehicle || listing.title || 'Your ride';
+  const parts = [vd.year, vd.make, vd.model].filter(Boolean).map(String);
+  if (!parts.length) return emptyLabel;
+  return parts.join(' ').split(/\s+/).map(titleWord).join(' ');
 }
 
 export function draftStepsDone(listing: ListingDetail): number {

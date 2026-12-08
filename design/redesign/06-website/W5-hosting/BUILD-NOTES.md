@@ -58,3 +58,20 @@ Fedev-only. Branch `web-redesign`. Claude walked as Dana; this pass fixes the hi
 7. **8-step wizard** — `/list-your-ride` now uses `ListRideWizardPage` (rail + preview + phone step header). Steps: Your ride, Photos, Describe, Price, Extras, Hours, How guests book, Get paid. Saves `draftStep` + hosting fields. Legacy 6-step kept at `/list-your-ride-legacy`.
 
 **Deploy:** web → fedev (`npm run web:deploy:testing`); API payout summary enrichment → bedev (`npm run api:deploy:dev`) so Dana’s guest labels resolve.
+
+## W5.2 — Claude live recheck fixes (Dec 8, 2026)
+
+Fedev-only. Branch `web-redesign`. After W5.1, Claude (as Dana) found photos still blank and the wizard appearing to save on open with wrong Price values.
+
+1. **URGENT — wizard never saves on open** — `ListRideWizardPage` only calls `persistIfNeeded` from Continue / Save and exit. Dirty check via `changedListingFields` / `isDraftDirty` (same rule as Automatic messages). `listingToDraft` null-safe for smartPricing min/max and hours; salvage checkbox starts **unticked** (`neverHadSalvageTitle === true` only). Unit tests: open each of 8 steps on an existing listing fingerprint → leave with no edits → patch body is null; null floor/ceiling stay empty.
+2. **Wizard layout** — `/list-your-ride` and `/list-your-ride/:id/:step` use `PageShell` (new site header), left step rail, Saved as you go / Save and exit, phone “Step N of 8”, live preview card. Not ProfileLayout.
+3. **Step 1** — VIN Found card + already-listed error, “Where do I find my VIN?”, type tiles, odometer chips, pickup Places + map iframe + approximate-area note; salvage unticked by default.
+4. **Ride photos** — Host `toDetailDto` now returns `orderPhotosForGuests(...)` (same as public listing). Web hosting cards still use `listingPhotoUrl` → `resolveAvatarUrl`. Needs **API deploy to bedev**.
+5. **Upcoming / Coming up** — Your rides count = today + on-the-road + week + later from `splitHostUpcoming` (skips past/cancelled/declined). Calendar Coming up = trips with `end >= today`.
+6. **Recent payouts** — If `pendingAmount` > 0 and Stripe has no in-transit row yet, inject an “On the way” row so $347-style payouts appear in Recent.
+7. **Payout detail extensions** — Partial trip transfers labelled **Trip extension** with rate × days + fee breakdown (`payouts.service`).
+8. **Names** — `rideLabel` title-cases Year Make Model; empty draft → “New ride” (not “Your ride”).
+9. **Calendar** — Removed stray drag tick “0”; guest name repeats at Monday week-start when a trip spans weeks.
+10. **Wizard continue** — Guided photo stencils + reorder, smart-price suggest on Price step, Finish notes + preview.
+
+**Deploy:** web → fedev (`npm run web:deploy:testing`); API host photos + payout extension labels → bedev (`npm run api:deploy:dev`).

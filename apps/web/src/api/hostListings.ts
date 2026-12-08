@@ -306,7 +306,7 @@ export function emptyListRideDraft(): ListRideDraft {
     odometer: '',
     licensePlate: '',
     licenseProvince: '',
-    neverHadSalvageTitle: true,
+    neverHadSalvageTitle: false,
     vehicleData: null,
     advanceNotice: '1 day',
     shortestTrip: '1 day',
@@ -470,11 +470,13 @@ export function listingToDraft(listing: ListingDetail): ListRideDraft {
   const media = listing.photos ?? [];
   const videoEntry = media.find((p) => isListingVideo(p));
   const videoUri = videoEntry
-    ? videoEntry.uri || videoEntry.url || null
+    ? typeof videoEntry === 'string'
+      ? videoEntry
+      : videoEntry.uri || videoEntry.url || null
     : null;
   const photoUrls = media
     .filter((p) => !isListingVideo(p))
-    .map((p) => p.uri || p.url || '')
+    .map((p) => (typeof p === 'string' ? p : p.uri || p.url || ''))
     .filter(Boolean);
   const photos: Array<File | string | null> = [
     null,
@@ -510,7 +512,7 @@ export function listingToDraft(listing: ListingDetail): ListRideDraft {
     odometer: str(vd.odometer),
     licensePlate: str(listing.licensePlate),
     licenseProvince: str(listing.licenseProvince),
-    neverHadSalvageTitle: vd.neverHadSalvageTitle !== false,
+    neverHadSalvageTitle: vd.neverHadSalvageTitle === true,
     vehicleData: { ...vd },
     advanceNotice: listing.instantBooking
       ? 'Instant booking'
@@ -532,8 +534,12 @@ export function listingToDraft(listing: ListingDetail): ListRideDraft {
     extrasFuelPrice: String(Number(fuel.price) || 80),
     extrasCleaningPrice: String(Number(cleaning.price) || 50),
     description: listing.description || '',
-    checkInInstructions: str(extras.checkInInstructions),
-    checkOutInstructions: str(extras.checkOutInstructions),
+    checkInInstructions: str(
+      listing.checkInInstructions ?? extras.checkInInstructions,
+    ),
+    checkOutInstructions: str(
+      listing.checkOutInstructions ?? extras.checkOutInstructions,
+    ),
     carFeatures: Array.isArray(listing.carFeatures)
       ? [...listing.carFeatures]
       : [],
@@ -542,31 +548,38 @@ export function listingToDraft(listing: ListingDetail): ListRideDraft {
     calendarData: apiRangesToCalendarData(listing.availability),
     smartPricingOn:
       listing.smartPricing === true ||
-      (typeof listing.smartPricing === 'object' &&
-        listing.smartPricing?.enabled === true),
+      (listing.smartPricing != null &&
+        typeof listing.smartPricing === 'object' &&
+        listing.smartPricing.enabled === true),
     smartFloor: String(
-      (typeof listing.smartPricing === 'object' && listing.smartPricing.minDaily) ||
-        '',
+      listing.smartPricing != null &&
+        typeof listing.smartPricing === 'object' &&
+        listing.smartPricing.minDaily != null
+        ? listing.smartPricing.minDaily
+        : '',
     ),
     smartCeiling: String(
-      (typeof listing.smartPricing === 'object' && listing.smartPricing.maxDaily) ||
-        '',
+      listing.smartPricing != null &&
+        typeof listing.smartPricing === 'object' &&
+        listing.smartPricing.maxDaily != null
+        ? listing.smartPricing.maxDaily
+        : '',
     ),
     noticeMinutes: Number(listing.noticeMinutes) || 30,
     turnoverMinutes:
       listing.turnoverMinutes == null ? 120 : Number(listing.turnoverMinutes),
     hoursMode:
-      listing.hours && typeof listing.hours === 'object' && listing.hours.mode === 'set'
+      listing.hours != null && typeof listing.hours === 'object' && listing.hours.mode === 'set'
         ? 'set'
-        : listing.hours && typeof listing.hours === 'object' && listing.hours.mode === 'by_day'
+        : listing.hours != null && typeof listing.hours === 'object' && listing.hours.mode === 'by_day'
           ? 'by_day'
           : 'always',
     hoursOpen: String(
-      (listing.hours && typeof listing.hours === 'object' && listing.hours.open) ||
+      (listing.hours != null && typeof listing.hours === 'object' && listing.hours.open) ||
         '09:00',
     ),
     hoursClose: String(
-      (listing.hours && typeof listing.hours === 'object' && listing.hours.close) ||
+      (listing.hours != null && typeof listing.hours === 'object' && listing.hours.close) ||
         '21:00',
     ),
     instantBooking: listing.instantBooking !== false,

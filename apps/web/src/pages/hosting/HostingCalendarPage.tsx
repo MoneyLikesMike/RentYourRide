@@ -143,7 +143,7 @@ function Body() {
     dates: new Set(),
     mode: null,
   });
-  const [dragTick, setDragTick] = useState(0);
+  const [dragDates, setDragDates] = useState<string[]>([]);
 
   const rideId = params.get('ride') || '';
 
@@ -199,9 +199,14 @@ function Body() {
   }, [loadCalendar]);
 
   const { trips, blocked } = useMemo(() => monthModel(days), [days]);
+  const todayKey = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+  const upcomingTrips = useMemo(
+    () => trips.filter((trip) => trip.end >= todayKey),
+    [trips, todayKey],
+  );
   const selectedDay = days.find((day) => day.date === selected) || null;
   const photo = active ? listingPhotoUrl(active) : null;
-  const name = active ? rideLabel(active) : 'Your ride';
+  const name = active ? rideLabel(active) : 'New ride';
 
   const grid = useMemo(() => {
     const [year, mon] = month.split('-').map(Number);
@@ -263,7 +268,7 @@ function Body() {
       dates: new Set([iso]),
       mode: day.status === 'blocked' ? 'remove' : 'add',
     };
-    setDragTick((n) => n + 1);
+    setDragDates([iso]);
   };
 
   const onPointerEnter = (iso: string) => {
@@ -271,14 +276,14 @@ function Body() {
     const day = days.find((item) => item.date === iso);
     if (!day || day.status === 'past' || day.status === 'booked' || (day.trips || []).length) return;
     dragRef.current.dates.add(iso);
-    setDragTick((n) => n + 1);
+    setDragDates([...dragRef.current.dates]);
   };
 
   const onPointerUp = () => {
     if (!dragRef.current.active) return;
     const { dates, mode } = dragRef.current;
     dragRef.current = { active: false, dates: new Set(), mode: null };
-    setDragTick((n) => n + 1);
+    setDragDates([]);
     const list = [...dates];
     if (mode === 'add') void applyBlock(list, []);
     else if (mode === 'remove') void applyBlock([], list);
@@ -383,7 +388,7 @@ function Body() {
             return <div key={cell.key} className="host-cal__cell host-cal__cell--empty" />;
           }
           const day = cell.data;
-          const dragHover = dragRef.current.dates.has(day.date);
+          const dragHover = dragDates.includes(day.date);
           const tripList = day.trips || [];
           const returning = tripList.find((t) => t.role === 'return' || t.end === day.date);
           const picking = tripList.find(
@@ -392,6 +397,8 @@ function Body() {
           const sameDay = Boolean(supportsTurnover && returning && picking);
           const firstTrip = tripList[0];
           const colorN = firstTrip ? tripColorIndex(trips, firstTrip.bookingId) % 2 : 0;
+          const [y, m, d] = day.date.split('-').map(Number);
+          const weekStart = new Date(y, m - 1, d).getDay() === 1; // Monday-first grid
           const classes = [
             'host-cal__cell',
             day.status === 'past' ? 'is-past' : '',
@@ -434,7 +441,7 @@ function Body() {
               ) : null}
               {firstTrip && day.status === 'booked' ? (
                 <span className="host-cal__bar">
-                  {firstTrip.role === 'pickup' || firstTrip.start === day.date
+                  {firstTrip.role === 'pickup' || firstTrip.start === day.date || weekStart
                     ? firstTrip.guestFirstName
                     : '\u00a0'}
                 </span>
@@ -443,10 +450,6 @@ function Body() {
           );
         })}
       </div>
-      {/* dragTick forces re-render while dragging */}
-      <span className="sr-only" aria-hidden>
-        {dragTick}
-      </span>
 
       <div className="host-cal__legend">
         {[
@@ -481,18 +484,18 @@ function Body() {
 
       <div className="host-cal__coming">
         <h2 className="host-payouts__section-title">Coming up</h2>
-        {trips.map((trip) => (
+        {upcomingTrips.map((trip) => (
           <div key={trip.bookingId} className="host-cal__coming-row">
-            <span>{tripComingUp(trip, trips, tz)}</span>
+            <span>{tripComingUp(trip, upcomingTrips, tz)}</span>
             <Link to={`/profile/trips/${encodeURIComponent(trip.bookingId)}?role=host`}>View</Link>
           </div>
         ))}
-        {blockedRuns(blocked).map((label) => (
+        {blockedRuns(blocked.filter((d) => d >= todayKey)).map((label) => (
           <p key={label} className="acct-muted">
             {label}
           </p>
         ))}
-        {!trips.length && !blocked.length ? (
+        {!upcomingTrips.length && !blocked.some((d) => d >= todayKey) ? (
           <p className="acct-muted">Nothing coming up.</p>
         ) : null}
       </div>

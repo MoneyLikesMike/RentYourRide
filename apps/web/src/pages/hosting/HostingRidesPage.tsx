@@ -126,14 +126,12 @@ function Body() {
       setBanner(payoutBanner(needs, summary));
       const buckets = splitHostUpcoming(hostBookings as never[], Date.now());
       setRequestCount(buckets.reply.length);
+      // Upcoming = still to come or in progress — not missed/past/inspect leftovers.
       setUpcomingCount(
         buckets.today.length +
           buckets.road.length +
           buckets.week.length +
-          buckets.later.length +
-          buckets.missed.length +
-          buckets.open.length +
-          buckets.inspect.length,
+          buckets.later.length,
       );
     } catch (err) {
       setError(
