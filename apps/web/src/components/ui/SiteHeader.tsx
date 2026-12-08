@@ -102,11 +102,17 @@ export default function SiteHeader({
               const href =
                 item.label === 'Host your ride' && authed ? '/hosting' : item.to;
               const active = item.match.some((m) => path === m || path.startsWith(`${m}/`));
+              /* Trips + Host: dark active pill. Explore keeps the light fill pill. */
+              const solidActive = active && item.label !== 'Explore';
               return (
                 <SmartLink
                   key={item.to}
                   href={href}
-                  className={cx('ui-header__link', active && 'ui-header__link--active')}
+                  className={cx(
+                    'ui-header__link',
+                    active && 'ui-header__link--active',
+                    solidActive && 'ui-header__link--solid',
+                  )}
                   aria-current={active ? 'page' : undefined}
                 >
                   {item.label}

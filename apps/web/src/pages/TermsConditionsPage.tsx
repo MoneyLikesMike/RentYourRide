@@ -390,7 +390,7 @@ export default function TermsConditionsPage() {
         jsonLd={breadcrumbLd([{ name: 'Terms and policies', path: '/terms-conditions' }])}
       />
       <div className="mkt mkt--policies">
-        <header className="mkt__hero">
+        <header className="mkt__intro">
           <p className="mkt__eyebrow">Legal</p>
           <h1 className="mkt__title">
             Terms and <span className="mkt-mark">policies</span>

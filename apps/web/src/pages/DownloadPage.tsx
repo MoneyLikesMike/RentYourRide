@@ -34,7 +34,7 @@ export default function DownloadPage() {
         jsonLd={breadcrumbLd([{ name: 'Get the app', path: '/download' }])}
       />
       <div className="mkt">
-        <header className="mkt__hero">
+        <header className="mkt__intro mkt__intro--tall">
           <p className="mkt__eyebrow">Get the app</p>
           <h1 className="mkt__title">
             Rent Your Ride, <span className="mkt-mark">in your pocket</span>.

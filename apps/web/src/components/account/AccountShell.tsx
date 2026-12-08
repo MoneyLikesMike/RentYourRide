@@ -79,7 +79,7 @@ export default function AccountShell({ title, children }: Props) {
   const isHub = path === '/profile';
 
   return (
-    <PageShell tabBar>
+    <PageShell tabBar pageBg={isHub ? 'page' : 'headerStrip'}>
       <PageMeta title={`${title} | Rent Your Ride`} noindex />
       <div className="acct-layout">
         <SideNav title="Account" label="Account" activePath={location.pathname} items={ACCOUNT_NAV} />

@@ -242,7 +242,7 @@ export default function PublicProfilePage() {
   const own = !!user?.id && user.id === id;
 
   return (
-    <PageShell tabBar={isAuthenticated}>
+    <PageShell tabBar={isAuthenticated} pageBg="headerStrip">
       <PageMeta title="Profile | Rent Your Ride" noindex />
       <div className="acct-public">
         {!id ? <Note tone="error">This profile isn’t available.</Note> : <PublicBody userId={id} own={own} />}

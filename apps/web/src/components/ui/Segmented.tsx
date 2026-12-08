@@ -7,12 +7,18 @@ type Props = {
   value: string;
   onChange: (value: string) => void;
   label: string;
+  /** Dark selected pill (Upcoming / Past on trip boards). */
+  tone?: 'default' | 'solid';
 };
 
 /** Capsule tabs (Active / Requests / History). `count` shows a small yellow badge. */
-export default function Segmented({ options, value, onChange, label }: Props) {
+export default function Segmented({ options, value, onChange, label, tone = 'default' }: Props) {
   return (
-    <div className="ui-segmented" role="radiogroup" aria-label={label}>
+    <div
+      className={tone === 'solid' ? 'ui-segmented ui-segmented--solid' : 'ui-segmented'}
+      role="radiogroup"
+      aria-label={label}
+    >
       {options.map((o) => (
         <button
           key={o.value}

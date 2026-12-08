@@ -41,7 +41,7 @@ export default function NewsPage() {
         jsonLd={breadcrumbLd([{ name: 'News', path: '/news' }])}
       />
       <div className="mkt">
-        <header className="mkt__hero">
+        <header className="mkt__intro">
           <p className="mkt__eyebrow">News</p>
           <h1 className="mkt__title">
             Follow our <span className="mkt-mark">journey</span>

@@ -62,7 +62,7 @@ export default function InsurancePage() {
         jsonLd={breadcrumbLd([{ name: 'Protection and insurance', path: '/insurance' }])}
       />
       <div className="mkt">
-        <header className="mkt__hero">
+        <header className="mkt__intro">
           <p className="mkt__eyebrow">Protection</p>
           <h1 className="mkt__title">
             You’re <span className="mkt-mark">covered</span> on every trip

@@ -11,7 +11,9 @@ import HostingShell from '../../components/hosting/HostingShell';
 import {
   Button,
   Dialog,
+  MessageIcon,
   Note,
+  PlusIcon,
   Skeleton,
   TextField,
   Toggle,
@@ -27,6 +29,23 @@ import {
 
 function insertToken(text: string, token: string, caret = text.length): string {
   return `${text.slice(0, caret)}${token}${text.slice(caret)}`;
+}
+
+function MessagePreview({ text }: { text: string }) {
+  const parts = text.split(/(\{[a-z]+\})/gi);
+  return (
+    <p className="host-auto__preview" aria-label="Message preview">
+      {parts.map((part, i) =>
+        /^\{[a-z]+\}$/i.test(part) ? (
+          <span key={`${part}-${i}`} className="host-auto__fill">
+            {part.replace(/[{}]/g, '')}
+          </span>
+        ) : (
+          <span key={`${i}-${part.slice(0, 8)}`}>{part}</span>
+        ),
+      )}
+    </p>
+  );
 }
 
 function Body() {
@@ -162,18 +181,24 @@ function Body() {
 
   return (
     <div className="acct-page host-auto">
-      <h1 className="acct-title">Automatic messages</h1>
-      <p className="acct-muted">
-        Sent from you, in each guest’s conversation, for every ride. The highlighted parts fill in for
-        each trip.
-      </p>
-
-      <div className="host-auto__tokens" aria-label="Fill-in tokens">
-        {AUTO_MESSAGE_TOKENS.map((token) => (
-          <span key={token} className="host-auto__token">
-            {token.replace(/[{}]/g, '')}
-          </span>
-        ))}
+      <div className="acct-head">
+        <div>
+          <h1 className="acct-title">Automatic messages</h1>
+          <p className="acct-muted">
+            Sent from you, in each guest’s conversation, for every ride. The highlighted parts fill in for
+            each trip.
+          </p>
+        </div>
+        <Button
+          icon={<PlusIcon size={18} />}
+          onClick={() => {
+            setDraftTitle('');
+            setDraftText('');
+            document.getElementById('host-auto-new')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+        >
+          New reply
+        </Button>
       </div>
 
       {error ? (
@@ -203,8 +228,9 @@ function Body() {
                   onChange={(checked) => updateKind(trigger.kind, { enabled: checked })}
                 />
               </div>
+              <MessagePreview text={row.text} />
               <label className="host-auto__label">
-                Message
+                Edit message
                 <textarea
                   className="host-auto__textarea"
                   rows={3}
@@ -212,7 +238,7 @@ function Body() {
                   onChange={(e) => updateKind(trigger.kind, { text: e.target.value })}
                 />
               </label>
-              <div className="host-auto__chips">
+              <div className="host-auto__chips" aria-label="Insert a fill-in">
                 {AUTO_MESSAGE_TOKENS.map((token) => (
                   <button
                     key={token}
@@ -239,42 +265,47 @@ function Body() {
         </Button>
       </div>
 
-      <h2 className="host-payouts__section-title" style={{ marginTop: 28 }}>
-        Saved replies
-      </h2>
-      <p className="acct-muted">Shortcuts you can send from a trip chat.</p>
+      <div className="acct-head" style={{ marginTop: 28 }}>
+        <div>
+          <h2 className="host-payouts__section-title">Saved replies</h2>
+          <p className="acct-muted">Shortcuts you can send from a trip chat.</p>
+        </div>
+      </div>
 
-      <div className="host-auto__list">
+      <div className="host-auto__replies">
         {replies.map((reply) => (
-          <section key={reply.id} className="host-auto__card">
-            <div className="host-auto__card-head">
+          <section key={reply.id} className="host-auto__reply">
+            <span className="host-auto__reply-icon" aria-hidden="true">
+              <MessageIcon size={20} />
+            </span>
+            <div className="host-auto__reply-body">
               <b className="host-auto__card-title">{reply.title}</b>
-              <div className="host-auto__reply-actions">
-                <Button
-                  variant="link"
-                  onClick={() => {
-                    setEdit(reply);
-                    setEditTitle(reply.title);
-                    setEditText(reply.text);
-                  }}
-                >
-                  Edit
-                </Button>
-                <Button
-                  variant="link"
-                  loading={busyReply === reply.id}
-                  onClick={() => void removeReply(reply.id)}
-                >
-                  Delete
-                </Button>
-              </div>
+              <p className="host-auto__reply-quote">{reply.text}</p>
             </div>
-            <p className="acct-muted">{reply.text}</p>
+            <div className="host-auto__reply-actions">
+              <Button
+                variant="link"
+                onClick={() => {
+                  setEdit(reply);
+                  setEditTitle(reply.title);
+                  setEditText(reply.text);
+                }}
+              >
+                Edit
+              </Button>
+              <Button
+                variant="link"
+                loading={busyReply === reply.id}
+                onClick={() => void removeReply(reply.id)}
+              >
+                Delete
+              </Button>
+            </div>
           </section>
         ))}
       </div>
 
-      <div className="host-auto__new">
+      <div className="host-auto__new" id="host-auto-new">
         <TextField label="Title" value={draftTitle} onChange={(e) => setDraftTitle(e.target.value)} />
         <label className="host-auto__label">
           Reply

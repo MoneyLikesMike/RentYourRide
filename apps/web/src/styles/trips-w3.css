@@ -597,6 +597,15 @@
 }
 
 /* Hero */
+.trip-hero--title {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  overflow: visible;
+}
+.trip-hero--title .trip-hero__copy {
+  padding: 4px 0 8px;
+}
 .trip-hero {
   display: flex;
   flex-direction: column;

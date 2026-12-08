@@ -81,7 +81,7 @@ export default function LearnPage() {
         jsonLd={breadcrumbLd([{ name: 'Learn', path: '/learn' }])}
       />
       <div className="mkt">
-        <header className="mkt__hero">
+        <header className="mkt__intro">
           <p className="mkt__eyebrow">Learn</p>
           <h1 className="mkt__title">
             Everything you need to <span className="mkt-mark">know</span>

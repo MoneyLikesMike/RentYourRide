@@ -1326,7 +1326,7 @@ export default function ListRideWizardPage() {
   );
 
   return (
-    <PageShell width="bleed" hideFooter>
+    <PageShell width="bleed" hideFooter pageBg="headerStrip">
       {body}
     </PageShell>
   );

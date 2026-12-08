@@ -192,3 +192,7 @@ Fedev first; production with the next change.
 2. **Footer Payouts** — Host column link goes to `/hosting/payouts` (was `/profile/trips/payouts`).
 
 **Deploy:** web → fedev; API title tidy → bedev with web.
+
+## Design fidelity (Dec 8, 2026)
+
+Cross-cutting board match for backgrounds, side menu, header tabs, trips segmented control, Your rides grid, auto messages, marketing intro bands, etc. See `../BUILD-NOTES.md` and `../DESIGN-FIDELITY.md`. **Fedev only** — Claude live board pass before production.

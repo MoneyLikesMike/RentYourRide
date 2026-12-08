@@ -35,7 +35,7 @@ export function TripLayout({ back = '/profile/trips', backLabel = 'Trips', main,
   aside?: ReactNode;
 }) {
   return (
-    <PageShell width="content">
+    <PageShell width="content" pageBg="headerStrip">
       <PageMeta title="Trip | Rent Your Ride" noindex />
       <div className="trip-page">
         <Link to={back} className="trip-page__back">
@@ -266,13 +266,25 @@ export function Lightbox({ title, photos, index, onIndex, captions }: {
   );
 }
 
-/** Photo hero with the ride's photo or an empty tile. */
-export function TripHero({ photo, alt, children }: { photo?: string | null; alt: string; children: ReactNode }) {
+/** Title block for a trip. Host trip boards omit the large car photo (`media={false}`). */
+export function TripHero({
+  photo,
+  alt,
+  children,
+  media = true,
+}: {
+  photo?: string | null;
+  alt: string;
+  children: ReactNode;
+  media?: boolean;
+}) {
   return (
-    <section className="trip-hero">
-      <div className="trip-hero__media">
-        {photo ? <img src={photo} alt={alt} /> : <span className="trip-photo--empty" aria-hidden />}
-      </div>
+    <section className={cx('trip-hero', !media && 'trip-hero--title')}>
+      {media ? (
+        <div className="trip-hero__media">
+          {photo ? <img src={photo} alt={alt} /> : <span className="trip-photo--empty" aria-hidden />}
+        </div>
+      ) : null}
       <div className="trip-hero__copy">{children}</div>
     </section>
   );

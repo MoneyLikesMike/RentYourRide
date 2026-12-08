@@ -21,7 +21,9 @@ import {
   ListRow,
   Note,
   Pill,
+  PlusIcon,
   Skeleton,
+  WarningIcon,
 } from '../../components/ui';
 import { formatCadMoney } from '../../utils/formatMoney';
 import {
@@ -257,17 +259,36 @@ function Body() {
 
   return (
     <div className="acct-page host-rides">
-      <h1 className="acct-title">Your rides</h1>
-      <p className="acct-muted">Earnings, payouts and the rides guests can book.</p>
+      <div className="acct-head">
+        <div>
+          <h1 className="acct-title">Your rides</h1>
+          <p className="acct-muted">Earnings, payouts and the rides guests can book.</p>
+        </div>
+        <Button href="/list-your-ride" icon={<PlusIcon size={18} />}>
+          List another ride
+        </Button>
+      </div>
 
       {banner ? (
-        <div className="host-rides__banner-row">
-          <Link to={banner.href} className="host-rides__banner">
-            {banner.text}
-          </Link>
-          {banner.finishSetup ? (
-            <Button href={banner.href}>Finish setup</Button>
-          ) : null}
+        <div className="host-rides__banner host-rides__banner--warn">
+          <span className="host-rides__banner-icon" aria-hidden="true">
+            <WarningIcon size={20} />
+          </span>
+          <span className="host-rides__banner-copy">
+            {banner.finishSetup ? <b>Finish payout setup. </b> : null}
+            {banner.text.replace(/^Finish payout setup\.?\s*/i, '')}
+            {banner.finishSetup ? (
+              <>
+                {' '}
+                <Link to={banner.href}>Finish setup</Link>
+              </>
+            ) : (
+              <>
+                {' '}
+                <Link to={banner.href}>Update bank account</Link>
+              </>
+            )}
+          </span>
         </div>
       ) : null}
 
@@ -294,56 +315,59 @@ function Body() {
         <Link to="/profile/trips?role=host&tab=upcoming" className="host-rides__stat-card">
           <div className="host-rides__earn-label">Upcoming trips</div>
           <div className="host-rides__earn-amount">{upcomingCount}</div>
-          <div className="host-rides__earn-meta">
-            {upcomingCount === 1 ? 'On the calendar' : 'On the calendar'}
-          </div>
+          <div className="host-rides__earn-meta">On the calendar</div>
         </Link>
       </div>
 
       <div className="host-rides__phone-nav acct-phone-only">
         <ListGroup>
           {HOSTING_NAV.filter((item) => item.to !== '/hosting').map((item) => (
-            <ListRow key={item.to} title={item.label} href={item.to} chevron />
+            <ListRow key={item.to} title={item.label} href={item.to} icon={item.icon} chevron />
           ))}
         </ListGroup>
       </div>
 
-      <ul className="host-rides__list">
+      <ul className="host-rides__grid">
         {sorted.map((listing) => {
           const status = listingStatus(listing);
           const photo = listingPhotoUrl(listing);
           const done = draftStepsDone(listing, { payoutReady });
           return (
             <li key={listing.id}>
-              <button type="button" className="host-rides__card" onClick={() => openRide(listing)}>
+              <button type="button" className="host-rides__tile" onClick={() => openRide(listing)}>
                 {photo ? (
-                  <img src={photo} alt="" className="host-rides__photo" />
+                  <img src={photo} alt="" className="host-rides__tile-photo" />
                 ) : (
-                  <div className="host-rides__photo host-rides__photo--empty" aria-hidden />
+                  <div className="host-rides__tile-photo host-rides__tile-photo--empty" aria-hidden />
                 )}
-                <div className="host-rides__copy">
-                  <div className="host-rides__name">{rideLabel(listing)}</div>
-                  <div className="host-rides__meta">{listingPriceSummary(listing)}</div>
-                  <div className="host-rides__chips">
+                <div className="host-rides__tile-body">
+                  <div className="host-rides__tile-top">
+                    <div className="host-rides__name">{rideLabel(listing)}</div>
                     <Pill tone={status === 'listed' ? 'mint' : status === 'draft' ? 'grey' : 'yellow'}>
                       {listingStatusLabel(listing)}
                     </Pill>
-                    {status === 'snoozed' && listing.snoozedUntil ? (
-                      <span className="host-rides__meta">
-                        Hidden from search until {snoozeLabel(listing.snoozedUntil)} · trips stay booked
-                      </span>
-                    ) : null}
-                    {status === 'draft' ? (
-                      <span className="host-rides__meta">
-                        {done >= 8
-                          ? 'Ready to publish'
-                          : `${done} of 8 steps done · Continue`}
-                      </span>
-                    ) : null}
                   </div>
+                  <div className="host-rides__meta">{listingPriceSummary(listing)}</div>
+                  {status === 'snoozed' && listing.snoozedUntil ? (
+                    <div className="host-rides__meta">
+                      Hidden from search until {snoozeLabel(listing.snoozedUntil)} · trips stay booked
+                    </div>
+                  ) : null}
+                  {status === 'draft' && done < 8 ? (
+                    <Button
+                      className="host-rides__continue"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        openRide(listing);
+                      }}
+                    >
+                      Continue
+                    </Button>
+                  ) : null}
                   {status === 'draft' && done >= 8 ? (
                     <Button
-                      variant="secondary"
+                      className="host-rides__continue"
                       loading={publishingId === listing.id}
                       onClick={(e) => void publish(listing, e)}
                     >
@@ -356,10 +380,6 @@ function Body() {
           );
         })}
       </ul>
-
-      <div className="acct-actions">
-        <Button href="/list-your-ride">List another ride</Button>
-      </div>
     </div>
   );
 }

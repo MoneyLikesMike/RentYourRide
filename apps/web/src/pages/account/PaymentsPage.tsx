@@ -14,7 +14,16 @@ import AccountShell, { useAccount } from '../../components/account/AccountShell'
 import { brandLabel, cardTitle, formatMoney, moneyAmount } from '../../components/account/format';
 import AddCardPanel from '../../components/AddCardPanel';
 import { trackEvent } from '../../utils/analytics';
-import { Button, Dialog, ListGroup, ListRow, Note, Pill, TextField, useToast } from '../../components/ui';
+import {
+  Button,
+  CardIcon,
+  Dialog,
+  Note,
+  Pill,
+  PlusIcon,
+  TextField,
+  useToast,
+} from '../../components/ui';
 
 type InUseBooking = { id?: string; label?: string };
 
@@ -155,9 +164,6 @@ function PaymentsBody() {
     <div className="acct-page">
       <div className="acct-head">
         <h1 className="acct-title">Payments</h1>
-        {!loading && sorted.length > 0 ? (
-          <Button onClick={() => setAddOpen(true)}>Add a card</Button>
-        ) : null}
       </div>
       {error ? <Note tone="error">{error}</Note> : null}
 
@@ -171,66 +177,108 @@ function PaymentsBody() {
             <Button onClick={() => setAddOpen(true)}>Add a card</Button>
           </div>
         ) : null}
-        <ul className="acct-cards">
-          {sorted.map((method) => (
-            <li key={method.id} className="acct-card">
-              <span className="acct-card__brand" aria-hidden="true">{brandLabel(method.brand).slice(0, 4)}</span>
-              <span>
-                <b>{cardTitle(method.brand, method.last4)}</b>
-                <span className="acct-muted">
-                  {formatCardExpiry(method.expMonth, method.expYear) ? `Expires ${formatCardExpiry(method.expMonth, method.expYear)}` : 'Saved card'}
-                </span>
-              </span>
-              {method.isDefault ? <Pill>Default</Pill> : <span />}
-              <div className="acct-card__menu">
-                <button
-                  type="button"
-                  className="acct-more"
-                  aria-label={`Card options for ${cardTitle(method.brand, method.last4)}`}
-                  aria-haspopup="menu"
-                  aria-expanded={menuId === method.id}
-                  onClick={() => setMenuId((id) => (id === method.id ? null : method.id))}
-                >
-                  ⋯
-                </button>
-                {menuId === method.id ? (
-                  <div className="acct-menu" role="menu">
-                    {!method.isDefault ? (
-                      <button type="button" role="menuitem" onClick={() => void makeDefault(method)}>Make this my default</button>
-                    ) : null}
+        {!loading && sorted.length > 0 ? (
+          <div className="acct-cards-panel">
+            <ul className="acct-cards">
+              {sorted.map((method) => (
+                <li key={method.id} className="acct-card">
+                  <span className="acct-card__brand" aria-hidden="true">
+                    {brandLabel(method.brand).slice(0, 4)}
+                  </span>
+                  <span>
+                    <b>{cardTitle(method.brand, method.last4)}</b>
+                    <span className="acct-muted">
+                      {formatCardExpiry(method.expMonth, method.expYear)
+                        ? `Expires ${formatCardExpiry(method.expMonth, method.expYear)}`
+                        : 'Saved card'}
+                    </span>
+                  </span>
+                  {method.isDefault ? <Pill>Default</Pill> : <span />}
+                  <div className="acct-card__menu">
                     <button
                       type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuId(null);
-                        setBillName(method.cardholderName || '');
-                        setBillPostal(method.postalCode || '');
-                        setBilling(method);
-                      }}
+                      className="acct-more"
+                      aria-label={`Card options for ${cardTitle(method.brand, method.last4)}`}
+                      aria-haspopup="menu"
+                      aria-expanded={menuId === method.id}
+                      onClick={() => setMenuId((id) => (id === method.id ? null : method.id))}
                     >
-                      Edit billing details
+                      ⋯
                     </button>
-                    <button type="button" role="menuitem" onClick={() => { setMenuId(null); setRemoveTarget(method); }}>
-                      Remove card
-                    </button>
+                    {menuId === method.id ? (
+                      <div className="acct-menu" role="menu">
+                        {!method.isDefault ? (
+                          <button type="button" role="menuitem" onClick={() => void makeDefault(method)}>
+                            Make this my default
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMenuId(null);
+                            setBillName(method.cardholderName || '');
+                            setBillPostal(method.postalCode || '');
+                            setBilling(method);
+                          }}
+                        >
+                          Edit billing details
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMenuId(null);
+                            setRemoveTarget(method);
+                          }}
+                        >
+                          Remove card
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
-                ) : null}
-              </div>
-            </li>
-          ))}
-        </ul>
+                </li>
+              ))}
+            </ul>
+            <button type="button" className="acct-card-add" onClick={() => setAddOpen(true)}>
+              <span className="acct-card-add__icon" aria-hidden="true">
+                <PlusIcon size={20} />
+              </span>
+              <span>Add a card</span>
+            </button>
+          </div>
+        ) : null}
         <p className="acct-muted">
           Your default card is used for new trips. Each trip keeps the card it was booked with, for any after-trip charges. The name on the card must match your licence.
         </p>
       </section>
 
-      <ListGroup>
-        <ListRow title="Travel credit" sub="Used automatically on your next trip" href="/profile/credit" right={<b>{formatMoney(credit)}</b>} chevron />
-        <ListRow title="Receipts" sub="Every trip’s receipt, in Trips" href="/profile/trips?tab=past" chevron />
-      </ListGroup>
-      <p className="acct-muted">
-        Getting paid as a host? Payouts are in <a href="/hosting/payouts">Your rides → Payouts</a>.
-      </p>
+      <div className="acct-pay-tiles">
+        <a href="/profile/credit" className="acct-pay-tile acct-pay-tile--credit">
+          <div className="acct-pay-tile__head">
+            <span className="acct-pay-tile__kicker">Travel credit</span>
+            <span className="acct-pay-tile__action">Manage</span>
+          </div>
+          <b className="acct-pay-tile__amount">{formatMoney(credit)}</b>
+          <span className="acct-muted">Used automatically on your next trip</span>
+        </a>
+        <a href="/profile/trips?tab=past" className="acct-pay-tile">
+          <div className="acct-pay-tile__head">
+            <span className="acct-pay-tile__kicker">Receipts</span>
+            <span className="acct-pay-tile__action">See all</span>
+          </div>
+          <b className="acct-pay-tile__title">Every trip, in one place</b>
+          <span className="acct-muted">Download a PDF for any trip</span>
+        </a>
+      </div>
+      <div className="acct-pay-note">
+        <span className="acct-pay-note__icon" aria-hidden="true">
+          <CardIcon size={20} />
+        </span>
+        <span>
+          Getting paid as a host? Payouts are in <a href="/hosting/payouts">Your rides → Payouts</a>.
+        </span>
+      </div>
       <p className="acct-muted">Cards are saved with Stripe. Rent Your Ride never sees or stores your full card number.</p>
 
       <Dialog open={addOpen} onClose={() => setAddOpen(false)} title="Add a card">

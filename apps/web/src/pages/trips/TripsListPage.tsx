@@ -4,10 +4,10 @@ import { acceptBooking, listBookings } from '../../api/bookings';
 import { listHostListings } from '../../api/hostListings';
 import type { ListingDetail } from '../../api/listings';
 import { useAuth } from '../../auth/AuthContext';
-import HeroCanvas from '../../components/home/HeroCanvas';
+import { HOSTING_NAV } from '../../components/hosting/nav';
 import { TripCardBig, TripRow } from '../../components/trips/TripCard';
 import PageMeta from '../../components/PageMeta';
-import { Button, ChipGroup, PageShell, Segmented, SideNav, Skeleton, StateScreen, useToast } from '../../components/ui';
+import { Button, ChipGroup, Illustration, PageShell, Segmented, SideNav, Skeleton, StateScreen, useToast } from '../../components/ui';
 import { cx } from '../../components/ui/cx';
 import { SearchIcon } from '../../components/ui/icons';
 import { rideName } from '../../utils/rideName';
@@ -105,9 +105,7 @@ function Fold({ title, detail, open, onToggle, children }: { title: string; deta
 function EmptyTrips({ hasPast }: { hasPast: boolean }) {
   return (
     <div className="tlist-empty">
-      <div className="tlist-empty__road">
-        <HeroCanvas top={0.35} carSize={48} speed={0.6} className="tlist-empty__canvas" />
-      </div>
+      <Illustration name="noRides" size={168} label={hasPast ? 'Nothing coming up' : 'No trips yet'} />
       <h2 className="tlist-empty__title">{hasPast ? 'Nothing coming up' : 'No trips yet'}</h2>
       <p className="tlist-empty__text">When you book a ride, your trip and check-in live here.</p>
       <Button href="/find-your-car" icon={<SearchIcon size={18} />}>
@@ -710,27 +708,34 @@ export default function TripsListPage() {
           />
         ) : null}
       </div>
-      <div className="tlist-tabs" role="tablist" aria-label="When">
-        {(['upcoming', 'past'] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            role="tab"
-            aria-selected={tab === t}
-            className={cx('tlist-tab', tab === t && 'is-on')}
-            onClick={() => setView({ tab: t })}
-          >
-            {t === 'upcoming' ? 'Upcoming' : 'Past'}
-            {loading ? null : <span> · {t === 'upcoming' ? upCount : pastCount}</span>}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        label="When"
+        tone="solid"
+        value={tab}
+        onChange={(v) => setView({ tab: v as 'upcoming' | 'past' })}
+        options={[
+          {
+            value: 'upcoming',
+            label: loading ? 'Upcoming' : `Upcoming · ${upCount}`,
+          },
+          {
+            value: 'past',
+            label: loading ? 'Past' : `Past · ${pastCount}`,
+          },
+        ]}
+      />
       <div role="tabpanel">{body}</div>
     </div>
   );
 
+  const hostingNav = HOSTING_NAV.map((item) =>
+    item.to.startsWith('/profile/trips')
+      ? { ...item, badge: hostUp.reply.length || undefined }
+      : item,
+  );
+
   return (
-    <PageShell tabBar>
+    <PageShell tabBar pageBg={effectiveRole === 'host' ? 'headerStrip' : 'white'}>
       <PageMeta title="Trips | Rent Your Ride" noindex />
       {effectiveRole === 'host' ? (
         <div className="tlist-hostlayout">
@@ -738,11 +743,7 @@ export default function TripsListPage() {
             title="Hosting"
             label="Hosting"
             activePath="/profile/trips"
-            items={[
-              { to: '/hosting', label: 'Your rides' },
-              { to: '/profile/trips', label: 'Requests and trips', badge: hostUp.reply.length || undefined },
-              { to: '/hosting/payouts', label: 'Payouts' },
-            ]}
+            items={hostingNav}
           />
           {content}
         </div>

@@ -18,7 +18,7 @@ export default function ContactPage() {
         jsonLd={breadcrumbLd([{ name: 'Contact', path: '/contact' }])}
       />
       <div className="mkt">
-        <header className="mkt__hero">
+        <header className="mkt__intro">
           <p className="mkt__eyebrow">Contact</p>
           <h1 className="mkt__title">
             We’re here to <span className="mkt-mark">help</span>.

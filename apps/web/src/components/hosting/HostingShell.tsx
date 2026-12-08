@@ -78,7 +78,7 @@ export default function HostingShell({ title, children }: Props) {
   const isHub = path === '/hosting';
 
   return (
-    <PageShell tabBar>
+    <PageShell tabBar pageBg="headerStrip">
       <PageMeta title={`${title} | Rent Your Ride`} noindex />
       <div className="acct-layout host-layout">
         <SideNav title="Hosting" label="Hosting" activePath={location.pathname} items={HOSTING_NAV} />

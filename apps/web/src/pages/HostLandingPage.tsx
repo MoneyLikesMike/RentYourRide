@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import PageMeta, { breadcrumbLd, SITE_ORIGIN } from '../components/PageMeta';
-import { Button, Chip, PageShell } from '../components/ui';
+import { Button, PageShell } from '../components/ui';
 import { suggestSmartPrice } from '../api/smartPrice';
 import { trackEvent } from '../utils/analytics';
 
@@ -72,122 +72,131 @@ export default function HostLandingPage() {
         jsonLd={breadcrumbLd([{ name: 'Host your ride', path: '/host' }])}
       />
       <div className="mkt">
-        <header className="mkt__hero">
-          <p className="mkt__eyebrow">For hosts</p>
-          <h1 className="mkt__title">
-            Let your ride <span className="mkt-mark">work for you</span>.
-          </h1>
-          <p className="mkt__lead">
-            List your ride in about 15 minutes. You set the price, the hours and who books. We handle
-            verification, payments and support.
-          </p>
-          <div className="mkt__chips">
-            <span className="mkt__chip">Every guest verified</span>
-            <span className="mkt__chip">Paid the day after each trip</span>
-            <span className="mkt__chip">Signed agreement on every trip</span>
-          </div>
-          <div className="mkt__actions">
-            <Button
-              href="/list-your-ride"
-              onClick={() => trackEvent('cta_click', { page: 'host', cta: 'list_ride' })}
-            >
-              List your ride
-            </Button>
-            <Button variant="secondary" href="/how-it-works">
-              How hosting works
-            </Button>
+        <header className="mkt__intro mkt__intro--host">
+          <div className="mkt-host-hero">
+            <div>
+              <p className="mkt__eyebrow">For hosts</p>
+              <h1 className="mkt__title">
+                Let your ride <span className="mkt-mark">work for you</span>.
+              </h1>
+              <p className="mkt__lead">
+                List your ride in about 15 minutes. You set the price, the hours and who books. We handle
+                verification, payments and support.
+              </p>
+              <div className="mkt__chips">
+                <span className="mkt__chip">Every guest verified</span>
+                <span className="mkt__chip">Paid the day after each trip</span>
+                <span className="mkt__chip">Signed agreement on every trip</span>
+              </div>
+              <div className="mkt__actions">
+                <Button
+                  href="/list-your-ride"
+                  onClick={() => trackEvent('cta_click', { page: 'host', cta: 'list_ride' })}
+                >
+                  List your ride
+                </Button>
+                <Button variant="secondary" href="/how-it-works">
+                  How hosting works
+                </Button>
+              </div>
+            </div>
+
+            <section className="mkt-card mkt-earn" id="earnings" aria-labelledby="earn-title">
+              <h2 id="earn-title">Earnings calculator</h2>
+              <p>
+                Hosts in {city} with {typeMeta.phrase} like yours earn about
+              </p>
+              <div className={`mkt-earn__amount${pulse ? ' is-pulse' : ''}`} aria-live="polite">
+                ${amount.toLocaleString('en-CA')}
+              </div>
+              <p>a month</p>
+
+              <div className="mkt-earn__row">
+                <span className="mkt-earn__label" id="days-label">
+                  Days booked a month
+                </span>
+                <div className="mkt-stepper" role="group" aria-labelledby="days-label">
+                  <button
+                    type="button"
+                    aria-label="Fewer days"
+                    onClick={() => setDays((d) => Math.max(1, d - 1))}
+                  >
+                    −
+                  </button>
+                  <output aria-live="polite">{days}</output>
+                  <button
+                    type="button"
+                    aria-label="More days"
+                    onClick={() => setDays((d) => Math.min(30, d + 1))}
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <div className="mkt-earn__row">
+                <label className="mkt-field">
+                  <span>Your ride</span>
+                  <select
+                    value={vehicleType}
+                    onChange={(e) => setVehicleType(e.target.value as (typeof TYPES)[number]['id'])}
+                  >
+                    {TYPES.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="mkt-field">
+                  <span>City</span>
+                  <select
+                    value={city}
+                    onChange={(e) => setCity(e.target.value as (typeof CITIES)[number])}
+                  >
+                    {CITIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <p>
+                Based on {usedFallback ? `a $${FALLBACK_DAILY} fallback daily price` : 'smart pricing'}{' '}
+                for {typeMeta.phrase} in {city}, after the 25% Rent Your Ride fee. Extras and delivery
+                are paid to you in full on top.
+              </p>
+              <div className="mkt__actions">
+                <Button
+                  href="/list-your-ride"
+                  onClick={() => trackEvent('cta_click', { page: 'host', cta: 'list_ride_calc' })}
+                >
+                  List your ride
+                </Button>
+              </div>
+            </section>
           </div>
         </header>
 
-        <section className="mkt-card mkt-earn" id="earnings" aria-labelledby="earn-title">
-          <h2 id="earn-title">Earnings calculator</h2>
-          <p>
-            Hosts in {city} with {typeMeta.phrase} like yours earn about
-          </p>
-          <div className={`mkt-earn__amount${pulse ? ' is-pulse' : ''}`} aria-live="polite">
-            ${amount.toLocaleString('en-CA')}
-          </div>
-          <p>a month</p>
-
-          <div className="mkt-earn__row">
-            <span className="mkt-earn__label" id="days-label">
-              Days booked a month
-            </span>
-            <div className="mkt-stepper" role="group" aria-labelledby="days-label">
-              <button
-                type="button"
-                aria-label="Fewer days"
-                onClick={() => setDays((d) => Math.max(1, d - 1))}
-              >
-                −
-              </button>
-              <output aria-live="polite">{days}</output>
-              <button
-                type="button"
-                aria-label="More days"
-                onClick={() => setDays((d) => Math.min(30, d + 1))}
-              >
-                +
-              </button>
-            </div>
-          </div>
-
-          <div className="mkt-earn__row">
-            <span className="mkt-earn__label">City</span>
-            <div className="mkt__chips">
-              {CITIES.map((c) => (
-                <Chip key={c} selected={c === city} onClick={() => setCity(c)}>
-                  {c}
-                </Chip>
-              ))}
-            </div>
-          </div>
-
-          <div className="mkt-earn__row">
-            <span className="mkt-earn__label">Vehicle type</span>
-            <div className="mkt__chips">
-              {TYPES.map((t) => (
-                <Chip
-                  key={t.id}
-                  selected={t.id === vehicleType}
-                  onClick={() => setVehicleType(t.id)}
-                >
-                  {t.label}
-                </Chip>
-              ))}
-            </div>
-          </div>
-
-          <p>
-            Based on {usedFallback ? `a $${FALLBACK_DAILY} fallback daily price` : 'smart pricing'}{' '}
-            for {typeMeta.phrase} in {city}, after the 25% Rent Your Ride fee. Extras and delivery
-            are paid to you in full on top.
-          </p>
-        </section>
-
-        <ol className="mkt-steps">
-          <li>
-            <span className="mkt-steps__n">1</span>
-            <div className="mkt-steps__body">
-              <b>List it in about 15 minutes</b>
-              <span>Scan the VIN, take 6 photos, set your price and hours.</span>
-            </div>
-          </li>
-          <li>
-            <span className="mkt-steps__n">2</span>
-            <div className="mkt-steps__body">
-              <b>You choose who books</b>
-              <span>Instant book, or approve each request. Every guest is verified.</span>
-            </div>
-          </li>
-          <li>
-            <span className="mkt-steps__n">3</span>
-            <div className="mkt-steps__body">
-              <b>Get paid after each trip</b>
-              <span>Straight to your bank, the day after the trip ends.</span>
-            </div>
-          </li>
-        </ol>
+        <div className="mkt-grid-3">
+          <article className="mkt-card mkt-value-card">
+            <span className="mkt-step-card__n" aria-hidden="true">01</span>
+            <h3>List it in about 15 minutes</h3>
+            <p>Scan the VIN, take 6 photos, set your price and hours.</p>
+          </article>
+          <article className="mkt-card mkt-value-card">
+            <span className="mkt-step-card__n" aria-hidden="true">02</span>
+            <h3>You choose who books</h3>
+            <p>Instant book, or approve each request. Every guest is verified.</p>
+          </article>
+          <article className="mkt-card mkt-value-card">
+            <span className="mkt-step-card__n" aria-hidden="true">03</span>
+            <h3>Get paid after each trip</h3>
+            <p>Straight to your bank, the day after the trip ends.</p>
+          </article>
+        </div>
 
         <section className="mkt-card">
           <h2>Protected on every trip</h2>

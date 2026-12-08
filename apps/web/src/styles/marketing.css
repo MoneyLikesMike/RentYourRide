@@ -7,6 +7,40 @@
   padding: 28px 0 64px;
 }
 
+/* Full-bleed teal intro band (DESIGN-FIDELITY §1C). */
+.mkt__intro {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 720px;
+  margin: -28px 0 0;
+  padding: 36px 0 48px;
+}
+.mkt__intro::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 100vw;
+  transform: translateX(-50%);
+  background: var(--ui-page);
+  z-index: -1;
+}
+.mkt__intro--tall {
+  padding: 48px 0 64px;
+  max-width: none;
+}
+.mkt__intro--host {
+  padding: 40px 0 56px;
+  max-width: none;
+}
+.mkt__intro--about {
+  padding: 40px 0 56px;
+  max-width: none;
+}
+
 .mkt__hero {
   display: flex;
   flex-direction: column;
@@ -275,13 +309,96 @@
 
 .mkt-grid-3 {
   display: grid;
+  grid-template-columns: 1fr;
   gap: 16px;
 }
 
 @media (min-width: 760px) {
   .mkt-grid-3 {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+
+.mkt-value-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.mkt-value-card__icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ui-info-tint);
+  color: var(--ui-deep-teal);
+}
+
+.mkt-about-photo {
+  min-height: 260px;
+  border-radius: var(--ui-radius-card);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--ui-teal) 35%, transparent), transparent),
+    var(--ui-info-tint);
+}
+
+.mkt-step-cards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+@media (min-width: 900px) {
+  .mkt-step-cards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.mkt-step-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px;
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-card);
+  min-width: 0;
+}
+
+.mkt-step-card__n {
+  font-family: var(--ui-font-display);
+  font-weight: 400;
+  font-size: 40px;
+  line-height: 1;
+  color: var(--ui-teal);
+}
+
+.mkt-step-card__icon {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  color: var(--ui-deep-teal);
+}
+
+.mkt-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.mkt-section-head h2 {
+  margin: 0;
+  font-family: var(--ui-font-display);
+  font-weight: 400;
+  font-size: 32px;
+  color: var(--ui-text);
 }
 
 .mkt-protect-grid {

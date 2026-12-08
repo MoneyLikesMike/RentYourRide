@@ -14,10 +14,14 @@ import {
   CheckIcon,
   ChevronIcon,
   HelpIcon,
+  KeyIcon,
   ListGroup,
   ListRow,
+  PhoneIcon,
   Pill,
+  ProfileIcon,
   StarIcon,
+  TripsIcon,
 } from '../../components/ui';
 
 function HubBody() {
@@ -79,14 +83,14 @@ function HubBody() {
           <h1 className="acct-hero__name">{me.firstName || 'Profile'}</h1>
           {meta ? <p className="acct-muted">{meta}</p> : null}
           <div className="acct-hero__links">
-            <Button href="/profile/personal-info" variant="secondary" size="sm">
-              Edit profile
-            </Button>
             <Button href="/profile/public" variant="ghost" size="sm">
               See your public profile
             </Button>
           </div>
         </div>
+        <Button href="/profile/personal-info" variant="secondary" className="acct-hero__edit">
+          Edit profile
+        </Button>
       </Card>
 
       {!me.licenseVerified ? (
@@ -94,11 +98,13 @@ function HubBody() {
           <span className="acct-licence__icon" aria-hidden="true">
             <CardIcon size={26} />
           </span>
-          <span>
+          <span className="acct-licence__copy">
             <b>Add your driver’s licence</b>
             <span>Needed before your first trip · 1 min</span>
           </span>
-          <ChevronIcon />
+          <span className="acct-licence__chev" aria-hidden="true">
+            <ChevronIcon />
+          </span>
         </Link>
       ) : null}
 
@@ -106,11 +112,12 @@ function HubBody() {
         <section>
           <h2 className="acct-kicker">Verified</h2>
           <ListGroup>
-            <ListRow title="Phone number" href="/profile/security" right={verified(!!me.phoneVerified)} />
-            <ListRow title="Email" href="/profile/security" right={verified(!!me.emailVerified)} />
+            <ListRow title="Phone number" href="/profile/security" icon={<PhoneIcon size={20} />} right={verified(!!me.phoneVerified)} />
+            <ListRow title="Email" href="/profile/security" icon={<ProfileIcon size={20} />} right={verified(!!me.emailVerified)} />
             <ListRow
               title="Driver’s licence"
               href={me.licenseVerified ? '/profile/security' : '/verify-licence'}
+              icon={<KeyIcon size={20} />}
               right={verified(!!me.licenseVerified)}
             />
           </ListGroup>
@@ -119,7 +126,7 @@ function HubBody() {
           <h2 className="acct-kicker">Activity</h2>
           <ListGroup>
             <ListRow title="Reviews" icon={<StarIcon size={18} />} right={<span className="acct-count">{reviews ?? '—'}</span>} />
-            <ListRow title="Trips" icon={<CardIcon size={18} />} right={<span className="acct-count">{trips ?? '—'}</span>} />
+            <ListRow title="Trips" icon={<TripsIcon size={18} />} right={<span className="acct-count">{trips ?? '—'}</span>} />
             <ListRow title="Invite friends" sub="Give $25, get $25" href="/profile/invite" chevron />
           </ListGroup>
         </section>
