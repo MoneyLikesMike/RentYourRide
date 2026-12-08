@@ -12,12 +12,25 @@ import {
   type ListRideDraft,
 } from '../../api/hostListings';
 import { CAR_FEATURE_LABELS } from '../../api/listings';
-import { isPayoutAccountReady, payoutsAccountStatus } from '../../api/payouts';
+import {
+  isPayoutAccountReady,
+  payoutRequirements,
+  payoutsAccountStatus,
+  type PayoutRequirements,
+} from '../../api/payouts';
 import { suggestSmartPrice, type SmartPriceSuggest } from '../../api/smartPrice';
-import { resolveAvatarUrl } from '../../api/users';
+import { getMe, resolveAvatarUrl } from '../../api/users';
 import GetPaidGate from '../../components/GetPaidGate';
 import PlacesAutocomplete from '../../components/PlacesAutocomplete';
-import { Button, Note, PageShell, Skeleton, TextField, Toggle } from '../../components/ui';
+import {
+  Button,
+  Dialog,
+  Note,
+  PageShell,
+  Skeleton,
+  TextField,
+  Toggle,
+} from '../../components/ui';
 import { useAuth } from '../../auth/AuthContext';
 import { VEHICLE_COLOR_OPTIONS } from '../../data/vehicleColors';
 import { formatCadMoney } from '../../utils/formatMoney';
@@ -26,6 +39,12 @@ import {
   isDraftDirty,
 } from '../../utils/listRideDraft';
 import { isValidVin, normalizeVin } from '../../utils/vin';
+import {
+  guidedPhotoCount,
+  isWizardStepComplete,
+  isWizardStepTicked,
+  titleCaseType,
+} from '../../utils/wizardSteps';
 
 const STEPS = [
   { key: 'ride', label: 'Your ride' },
@@ -97,7 +116,7 @@ function titleCaseVehicle(draft: ListRideDraft): string {
 }
 
 export default function ListRideWizardPage() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user, applyMeUser, refreshProfile } = useAuth();
   const navigate = useNavigate();
   const { listingId: routeId, step: stepParam } = useParams<{
     listingId?: string;
@@ -109,30 +128,56 @@ export default function ListRideWizardPage() {
   const [draft, setDraft] = useState<ListRideDraft>(() => emptyListRideDraft());
   const [loading, setLoading] = useState(Boolean(routeId));
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [vinBusy, setVinBusy] = useState(false);
   const [vinFound, setVinFound] = useState(false);
   const [vinNote, setVinNote] = useState<string | null>(null);
   const [showVinHelp, setShowVinHelp] = useState(false);
   const [payoutReady, setPayoutReady] = useState(false);
+  const [payoutNeeds, setPayoutNeeds] = useState<PayoutRequirements | null>(null);
   const [isListed, setIsListed] = useState(false);
+  const [savedDraftStep, setSavedDraftStep] = useState<number | null>(null);
   const [smartSuggest, setSmartSuggest] = useState<SmartPriceSuggest | null>(null);
+  const [howItWorksOpen, setHowItWorksOpen] = useState(false);
+  const [hasProfilePhoto, setHasProfilePhoto] = useState(Boolean(user?.avatarUrl?.trim()));
+  const [miniMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  });
 
   const patch = useCallback((partial: Partial<ListRideDraft>) => {
     setDraft((prev) => ({ ...prev, ...partial }));
-    setError(null);
+    setSaveError(null);
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    getMe()
+      .then((me) => {
+        if (cancelled) return;
+        applyMeUser(me);
+        setHasProfilePhoto(Boolean(me.avatarUrl?.trim()));
+      })
+      .catch(() => {
+        if (!cancelled) setHasProfilePhoto(Boolean(user?.avatarUrl?.trim()));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [applyMeUser, user?.avatarUrl]);
 
   useEffect(() => {
     if (!routeId) {
       setBaseline(emptyListRideDraft());
       setDraft(emptyListRideDraft());
+      setSavedDraftStep(null);
       setLoading(false);
       return;
     }
     let cancelled = false;
     setLoading(true);
-    setError(null);
+    setLoadError(null);
     getHostListing(routeId)
       .then((listing) => {
         if (cancelled) return;
@@ -141,11 +186,14 @@ export default function ListRideWizardPage() {
         setBaseline(next);
         setDraft(next);
         setIsListed(listing.published === true);
+        setSavedDraftStep(
+          listing.draftStep == null ? null : Math.min(8, Math.max(0, Number(listing.draftStep) || 0)),
+        );
         setVinFound(Boolean(next.vin && next.make));
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Could not load this ride');
+          setLoadError(err instanceof Error ? err.message : 'Could not load this ride');
         }
       })
       .finally(() => {
@@ -160,6 +208,9 @@ export default function ListRideWizardPage() {
     payoutsAccountStatus()
       .then((status) => setPayoutReady(isPayoutAccountReady(status)))
       .catch(() => setPayoutReady(false));
+    payoutRequirements()
+      .then((rows) => setPayoutNeeds(rows))
+      .catch(() => setPayoutNeeds(null));
   }, []);
 
   useEffect(() => {
@@ -195,11 +246,16 @@ export default function ListRideWizardPage() {
 
   /** Never called on mount. Only from Continue / explicit save when dirty (or creating). */
   const persistIfNeeded = async (draftStep: number): Promise<string | null> => {
+    if (!hasProfilePhoto) {
+      setSaveError('Add a profile photo before you can list a vehicle. Guests need to see who they are booking with.');
+      throw new Error('PROFILE_PHOTO_REQUIRED');
+    }
     if (listingId && baseline && !isDraftDirty(baseline, draft)) {
+      if (!isListed) setSavedDraftStep(draftStep);
       return listingId;
     }
     setSaving(true);
-    setError(null);
+    setSaveError(null);
     try {
       if (!listingId) {
         const created = await createHostListing({
@@ -211,11 +267,15 @@ export default function ListRideWizardPage() {
         const saved = listingToDraft(created);
         setBaseline(saved);
         setDraft(saved);
+        setSavedDraftStep(draftStep);
         await syncHostListingMedia(created.id, draft).catch(() => undefined);
         return created.id;
       }
       const patchBody = changedListingFields(baseline || emptyListRideDraft(), draft, isListed ? undefined : draftStep);
-      if (!patchBody) return listingId;
+      if (!patchBody) {
+        if (!isListed) setSavedDraftStep(draftStep);
+        return listingId;
+      }
       // Never clear draftStep on a live listing.
       if (isListed && 'draftStep' in patchBody) delete (patchBody as { draftStep?: number }).draftStep;
       const updated = await patchHostListing(listingId, patchBody);
@@ -225,9 +285,14 @@ export default function ListRideWizardPage() {
       const next = listingToDraft(updated);
       setBaseline(next);
       setDraft(next);
+      if (!isListed) {
+        setSavedDraftStep(
+          updated.draftStep == null ? draftStep : Math.min(8, Math.max(0, Number(updated.draftStep) || draftStep)),
+        );
+      }
       return listingId;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save');
+      setSaveError(err instanceof Error ? err.message : 'Could not save');
       throw err;
     } finally {
       setSaving(false);
@@ -235,16 +300,27 @@ export default function ListRideWizardPage() {
   };
 
   const continueNext = async () => {
+    if (step === 2 && guidedPhotoCount(draft) < 6) {
+      setSaveError('Add all 6 guided photos to continue.');
+      return;
+    }
+    if (!isWizardStepComplete(draft, step) && step < 8) {
+      if (step === 1) setSaveError('Add the VIN, ride details and pickup address to continue.');
+      else if (step === 3) setSaveError('Add a description to continue.');
+      else if (step === 4) setSaveError('Set a daily price to continue.');
+      else setSaveError('Finish this step before continuing.');
+      return;
+    }
     try {
       const id = await persistIfNeeded(step);
       if (!id && step < 8) return;
       if (step >= 8) {
-        if (id) navigate(`/hosting/rides/${encodeURIComponent(id)}`);
+        if (id) navigate(`/hosting/rides/${encodeURIComponent(id)}/preview`);
         return;
       }
       goStep(step + 1);
     } catch {
-      /* error shown */
+      /* saveError shown next to Save */
     }
   };
 
@@ -296,11 +372,30 @@ export default function ListRideWizardPage() {
   };
 
   const previewName = titleCaseVehicle(draft);
+  const previewType = titleCaseType(draft.vehicleType);
   const price = Number(draft.pricePerDay) || 0;
   const cover = useMemo(() => {
     const first = draft.photos.find(Boolean) || null;
     return photoPreview(first);
   }, [draft.photos]);
+  const previewPath = listingId
+    ? `/hosting/rides/${encodeURIComponent(listingId)}/preview`
+    : '';
+  const profileReturn = listingId
+    ? `/list-your-ride/${encodeURIComponent(listingId)}/${step}`
+    : '/list-your-ride';
+  const payoutSetupNeeded =
+    !payoutReady ||
+    Boolean(payoutNeeds?.currentlyDue?.length) ||
+    Boolean(payoutNeeds?.pastDue?.length) ||
+    Boolean(payoutNeeds?.payoutsPaused) ||
+    Boolean(payoutNeeds?.rows?.some((row) => row.status === 'needed'));
+  const miniDays = useMemo(() => {
+    const [y, m] = miniMonth.split('-').map(Number);
+    const count = new Date(y, m, 0).getDate();
+    const startPad = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+    return { y, m, count, startPad };
+  }, [miniMonth]);
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace state={{ from: '/list-your-ride' }} />;
@@ -322,7 +417,7 @@ export default function ListRideWizardPage() {
           <ol className="lyr-w5__steps">
             {STEPS.map((item, index) => {
               const n = index + 1;
-              const done = n < step;
+              const done = isWizardStepTicked(draft, n, savedDraftStep, isListed);
               const current = n === step;
               return (
                 <li key={item.key}>
@@ -342,7 +437,7 @@ export default function ListRideWizardPage() {
         </aside>
 
         <main className="lyr-w5__main">
-          <div className="lyr-w5__phone-head acct-phone-only">
+          <div className="lyr-w5__phone-head">
             <div className="lyr-w5__phone-top">
               <span>
                 Step {step} of 8 · {STEPS[step - 1].label}
@@ -353,21 +448,38 @@ export default function ListRideWizardPage() {
             </div>
             <div className="lyr-w5__bars" aria-hidden>
               {STEPS.map((item, i) => (
-                <span key={item.key} className={i < step ? 'is-done' : ''} />
+                <span
+                  key={item.key}
+                  className={
+                    isWizardStepTicked(draft, i + 1, savedDraftStep, isListed) || i + 1 === step
+                      ? 'is-done'
+                      : ''
+                  }
+                />
               ))}
             </div>
           </div>
 
           <h1 className="acct-title lyr-w5__title">{STEPS[step - 1].label}</h1>
 
-          {error ? (
-            <Note tone="error" title="Couldn’t load or save">
-              <p>{error}</p>
+          {loadError ? (
+            <Note tone="error" title="Couldn’t load this ride">
+              <p>{loadError}</p>
             </Note>
           ) : null}
 
           {step === 1 ? (
             <section className="lyr-w5__section">
+              {!hasProfilePhoto ? (
+                <Note title="Add a profile photo first">
+                  <p>Guests want to see who they’re booking with.</p>
+                  <Button
+                    href={`/profile/personal-info?return=${encodeURIComponent(profileReturn)}`}
+                  >
+                    Add profile photo
+                  </Button>
+                </Note>
+              ) : null}
               <p className="acct-muted">Look up the VIN, then confirm the details and pickup spot.</p>
               <div className="lyr-w5__row">
                 <TextField
@@ -709,12 +821,18 @@ export default function ListRideWizardPage() {
                   onChange={(checked) => patch({ smartPricingOn: checked })}
                 />
               </div>
+              {draft.smartPricingOn ? (
+                <p className="lyr-w5__suggest-meta">Smart · {draft.smartBelowPct || 10}%</p>
+              ) : null}
               {smartSuggest?.rangeLow != null && smartSuggest?.rangeHigh != null ? (
                 <p className="lyr-w5__suggest">
                   Your price this week {formatCadMoney(smartSuggest.rangeLow)} –{' '}
                   {formatCadMoney(smartSuggest.rangeHigh)}
                 </p>
               ) : null}
+              <button type="button" className="lyr-w5__text-link" onClick={() => setHowItWorksOpen(true)}>
+                How it works
+              </button>
               {!draft.smartPricingOn ? (
                 <>
                   <TextField
@@ -722,6 +840,14 @@ export default function ListRideWizardPage() {
                     value={draft.pricePerDay}
                     onChange={(e) => patch({ pricePerDay: e.target.value.replace(/[^0-9.]/g, '') })}
                   />
+                  <p className="acct-muted">
+                    {smartSuggest?.rydComparable?.low != null && smartSuggest?.rydComparable?.high != null
+                      ? `Similar ${titleCaseType(draft.vehicleType || 'rides').toLowerCase() || 'rides'} near you: $${Math.round(Number(smartSuggest.rydComparable.low))} – $${Math.round(Number(smartSuggest.rydComparable.high))}.`
+                      : smartSuggest?.message ||
+                        (draft.vehicleType
+                          ? `Similar ${titleCaseType(draft.vehicleType).toLowerCase()}s load in a moment.`
+                          : 'Similar rides load in a moment.')}
+                  </p>
                   {smartSuggest?.suggestedDaily != null ? (
                     <button
                       type="button"
@@ -954,11 +1080,29 @@ export default function ListRideWizardPage() {
                   onChange={(e) => patch({ longestTrip: e.target.value })}
                 />
               </div>
+              <div className="lyr-w5__mini-cal" aria-hidden>
+                <div className="lyr-w5__mini-cal-head">
+                  {new Date(miniDays.y, miniDays.m - 1, 1).toLocaleString('en-CA', {
+                    month: 'long',
+                    year: 'numeric',
+                  })}
+                </div>
+                <div className="lyr-w5__mini-cal-grid">
+                  {Array.from({ length: miniDays.startPad }, (_, i) => (
+                    <span key={`pad-${i}`} />
+                  ))}
+                  {Array.from({ length: miniDays.count }, (_, i) => (
+                    <span key={i + 1}>{i + 1}</span>
+                  ))}
+                </div>
+              </div>
               {listingId ? (
                 <Button variant="secondary" href={`/hosting/calendar?ride=${encodeURIComponent(listingId)}`}>
                   Open calendar
                 </Button>
-              ) : null}
+              ) : (
+                <p className="acct-muted">Save this step to open the full calendar.</p>
+              )}
             </section>
           ) : null}
 
@@ -999,22 +1143,44 @@ export default function ListRideWizardPage() {
               ) : (
                 <Note title="Almost there">
                   <p>
-                    Finish Get paid, then publish from Your rides. We save as you go — nothing goes live
-                    until you publish.
+                    Next: Preview → Publish → Verify → You’re live. Nothing goes live until you publish.
                   </p>
                 </Note>
               )}
-              {payoutReady ? (
+              {payoutSetupNeeded ? (
+                <Note title="Finish payout setup">
+                  <p>
+                    Stripe still needs a few details before it can send your earnings
+                    {payoutNeeds?.pendingAmount
+                      ? ` (${formatCadMoney(Number(payoutNeeds.pendingAmount))})`
+                      : ''}
+                    .
+                  </p>
+                  <Button
+                    href={`/hosting/payouts/setup?return=${encodeURIComponent(
+                      listingId ? `/list-your-ride/${listingId}/8` : '/list-your-ride',
+                    )}`}
+                  >
+                    Finish setup
+                  </Button>
+                  <GetPaidGate
+                    returnPath={listingId ? `/list-your-ride/${listingId}/8` : '/list-your-ride'}
+                    onComplete={() => {
+                      void refreshProfile();
+                      setPayoutReady(true);
+                      payoutRequirements()
+                        .then((rows) => setPayoutNeeds(rows))
+                        .catch(() => setPayoutNeeds(null));
+                    }}
+                  />
+                </Note>
+              ) : (
                 <Note title="Payouts ready">
                   <p>You’re set to get paid when trips end.</p>
                 </Note>
-              ) : (
-                <GetPaidGate
-                  returnPath={listingId ? `/list-your-ride/${listingId}/8` : '/list-your-ride'}
-                />
               )}
               {listingId ? (
-                <Button variant="secondary" href={`/find-your-car/${encodeURIComponent(listingId)}`}>
+                <Button variant="secondary" href={previewPath}>
                   Preview listing
                 </Button>
               ) : null}
@@ -1022,16 +1188,27 @@ export default function ListRideWizardPage() {
           ) : null}
 
           <div className="lyr-w5__footer">
-            <Button variant="secondary" disabled={step <= 1 || saving} onClick={() => goStep(step - 1)}>
-              Back
-            </Button>
-            <Button
-              loading={saving}
-              disabled={loading}
-              onClick={() => void continueNext()}
-            >
-              {step === 8 ? 'Done' : dirty || !listingId ? 'Save and continue' : 'Continue'}
-            </Button>
+            {saveError ? (
+              <Note tone="error" title="Couldn’t save">
+                <p>{saveError}</p>
+              </Note>
+            ) : null}
+            <div className="lyr-w5__footer-row">
+              <Button variant="secondary" disabled={step <= 1 || saving} onClick={() => goStep(step - 1)}>
+                Back
+              </Button>
+              <Button
+                loading={saving}
+                disabled={loading}
+                onClick={() => void continueNext()}
+              >
+                {step === 8
+                  ? 'Preview'
+                  : dirty || !listingId
+                    ? 'Save and continue'
+                    : 'Continue'}
+              </Button>
+            </div>
           </div>
         </main>
 
@@ -1040,22 +1217,75 @@ export default function ListRideWizardPage() {
             {cover ? <img src={cover} alt="" /> : <div className="lyr-w5__preview-empty" />}
             <b>{previewName}</b>
             <span className="acct-muted">
-              {[draft.vehicleType, draft.transmission, draft.city || 'Your city']
+              {[previewType, draft.transmission, draft.city || 'Your city']
                 .filter(Boolean)
                 .join(' · ')}
             </span>
             <b className="lyr-w5__preview-price">{formatCadMoney(price)} / day</b>
-            <Link to={listingId ? `/find-your-car/${encodeURIComponent(listingId)}` : '#'} className="lyr-w5__text-link">
-              Preview
-            </Link>
+            {listingId ? (
+              <Link to={previewPath} className="lyr-w5__text-link">
+                Preview
+              </Link>
+            ) : (
+              <span className="acct-muted">Preview after the first save</span>
+            )}
           </div>
         </aside>
       </div>
+
+      <Dialog
+        open={howItWorksOpen}
+        onClose={() => setHowItWorksOpen(false)}
+        title="How smart pricing works"
+        variant="wide"
+      >
+        <div className="lyr-w5__how">
+          <p className="acct-muted">Always a better deal than the rental counter.</p>
+          <ul>
+            <li>
+              <b>We check the rental agencies</b>
+              <span>Every morning we look at what a similar ride costs that day.</span>
+            </li>
+            <li>
+              <b>We price you below them</b>
+              <span>Your price stays {draft.smartBelowPct || 10}% under that rate when we have nearby prices.</span>
+            </li>
+            <li>
+              <b>We follow demand</b>
+              <span>Weekdays stay put. Fridays, weekends and holiday weekends go up a little.</span>
+            </li>
+            <li>
+              <b>Your limits always win</b>
+              <span>Never below and never above are the last word.</span>
+            </li>
+          </ul>
+          <h3 className="lyr-w5__subhead">How much below the agencies?</h3>
+          <div className="lyr-w5__chips">
+            {([5, 10, 15] as const).map((pct) => (
+              <button
+                key={pct}
+                type="button"
+                className={`lyr-w5__chip${draft.smartBelowPct === pct ? ' is-on' : ''}`}
+                onClick={() => patch({ smartBelowPct: pct })}
+              >
+                {pct}%
+              </button>
+            ))}
+          </div>
+          {smartSuggest?.rangeLow != null && smartSuggest?.rangeHigh != null ? (
+            <p className="lyr-w5__suggest">
+              Your price this week {formatCadMoney(smartSuggest.rangeLow)} –{' '}
+              {formatCadMoney(smartSuggest.rangeHigh)}
+            </p>
+          ) : null}
+          <Button onClick={() => setHowItWorksOpen(false)}>Done</Button>
+        </div>
+      </Dialog>
     </div>
   );
 
   return (
-    <PageShell width="bleed" tabBar>
+    <PageShell width="bleed" hideFooter>
       {body}
     </PageShell>
   );

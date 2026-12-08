@@ -326,7 +326,7 @@ function Body() {
         </div>
         <div className="host-manage__stat host-manage__stat--preview">
           <b>Preview your listing</b>
-          <Button variant="secondary" href={`/find-your-car/${listingId}?preview=1`}>
+          <Button variant="secondary" href={`/hosting/rides/${listingId}/preview`}>
             Open preview
           </Button>
         </div>

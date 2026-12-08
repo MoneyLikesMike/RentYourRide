@@ -50,7 +50,26 @@ export function listingWeekPriceRange(
   return null;
 }
 
-export function listingPriceSummary(listing: ListingDetail, now = new Date()): string {
+export function listingPriceSummary(
+  listing: ListingDetail & { suggestLow?: number; suggestHigh?: number },
+  now = new Date(),
+): string {
+  const suggestLow = Number(listing.suggestLow);
+  const suggestHigh = Number(listing.suggestHigh);
+  const smart = listing.smartPricing;
+  const smartOn = smart === true || (typeof smart === 'object' && smart?.enabled === true);
+  if (
+    smartOn &&
+    Number.isFinite(suggestLow) &&
+    suggestLow > 0 &&
+    Number.isFinite(suggestHigh) &&
+    suggestHigh > 0
+  ) {
+    const lo = Math.round(suggestLow);
+    const hi = Math.round(suggestHigh);
+    if (lo === hi) return `Smart price · $${lo} a day`;
+    return `Smart price · $${lo}–$${hi} a day`;
+  }
   const range = listingWeekPriceRange(listing, now);
   if (!range) return 'Set a price';
   if (!range.smart) return `$${range.min} a day`;

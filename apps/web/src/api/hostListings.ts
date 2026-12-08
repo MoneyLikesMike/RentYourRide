@@ -276,6 +276,7 @@ export type ListRideDraft = {
   calendarData: ListRideCalendarData | null;
   /** W5 wizard fields (app Host* screens). */
   smartPricingOn: boolean;
+  smartBelowPct: 5 | 10 | 15;
   smartFloor: string;
   smartCeiling: string;
   noticeMinutes: number;
@@ -332,6 +333,7 @@ export function emptyListRideDraft(): ListRideDraft {
     video: null,
     calendarData: null,
     smartPricingOn: true,
+    smartBelowPct: 10,
     smartFloor: '',
     smartCeiling: '',
     noticeMinutes: 30,
@@ -416,6 +418,7 @@ export function draftToListingBody(
           },
     smartPricing: {
       enabled: draft.smartPricingOn,
+      belowPct: draft.smartBelowPct || 10,
       minDaily: draft.smartFloor ? Number(draft.smartFloor) : null,
       maxDaily: draft.smartCeiling ? Number(draft.smartCeiling) : null,
     },
@@ -519,7 +522,11 @@ export function listingToDraft(listing: ListingDetail): ListRideDraft {
       : str(extras.advanceNotice, '1 day'),
     shortestTrip: str(extras.shortestTrip, '1 day'),
     longestTrip: str(extras.longestTrip, '2 weeks'),
-    dailyKm: listing.dailyKm || '200 km',
+    dailyKm: (() => {
+      const raw = String(listing.dailyKm || '200 km');
+      const match = raw.match(/(\d+)\s*km/i);
+      return match ? `${match[1]} km` : raw || '200 km';
+    })(),
     pricePerDay: String(Math.round(Number(listing.pricePerDay) || 65)),
     weeklyDiscount: listing.weeklyDiscount || '10%',
     monthlyDiscount: listing.monthlyDiscount || '20%',
@@ -551,6 +558,13 @@ export function listingToDraft(listing: ListingDetail): ListRideDraft {
       (listing.smartPricing != null &&
         typeof listing.smartPricing === 'object' &&
         listing.smartPricing.enabled === true),
+    smartBelowPct: (() => {
+      const pct =
+        listing.smartPricing != null &&
+        typeof listing.smartPricing === 'object' &&
+        Number(listing.smartPricing.belowPct);
+      return pct === 5 || pct === 15 ? pct : 10;
+    })(),
     smartFloor: String(
       listing.smartPricing != null &&
         typeof listing.smartPricing === 'object' &&
@@ -565,7 +579,8 @@ export function listingToDraft(listing: ListingDetail): ListRideDraft {
         ? listing.smartPricing.maxDaily
         : '',
     ),
-    noticeMinutes: Number(listing.noticeMinutes) || 30,
+    noticeMinutes:
+      listing.noticeMinutes == null ? 30 : Number(listing.noticeMinutes),
     turnoverMinutes:
       listing.turnoverMinutes == null ? 120 : Number(listing.turnoverMinutes),
     hoursMode:

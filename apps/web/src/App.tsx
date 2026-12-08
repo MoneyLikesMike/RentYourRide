@@ -69,6 +69,7 @@ import HostingPayoutBankPage from './pages/hosting/HostingPayoutBankPage';
 import HostingPayoutDetailPage from './pages/hosting/HostingPayoutDetailPage';
 import HostingMessagesPage from './pages/hosting/HostingMessagesPage';
 import HostingManageRidePage from './pages/hosting/HostingManageRidePage';
+import HostingPreviewPage from './pages/hosting/HostingPreviewPage';
 import { MessagingUnreadProvider } from './auth/MessagingUnreadContext';
 import { NotificationsUnreadProvider } from './auth/NotificationsUnreadContext';
 import FavouritesPage from './pages/account/FavouritesPage';
@@ -210,6 +211,7 @@ function AppRoutes() {
         <Route path="/hosting/payouts/:payoutId" element={<HostingPayoutDetailPage />} />
         <Route path="/hosting/messages" element={<HostingMessagesPage />} />
         <Route path="/hosting/rides/:listingId" element={<HostingManageRidePage />} />
+        <Route path="/hosting/rides/:listingId/preview" element={<HostingPreviewPage />} />
         <Route path="/list-your-ride" element={<ListRideWizardPage />} />
         <Route path="/list-your-ride/:listingId/:step" element={<ListRideWizardPage />} />
         <Route path="/list-your-ride-legacy" element={<ListYourRidePage />} />

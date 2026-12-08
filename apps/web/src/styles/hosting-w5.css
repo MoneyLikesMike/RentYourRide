@@ -1013,7 +1013,16 @@
 .lyr-w5 {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 8px 0 48px;
+  padding: 8px 16px 120px;
+}
+
+@media (min-width: 1200px) {
+  .lyr-w5 {
+    padding: 8px 24px 48px;
+  }
+  .lyr-w5__phone-head {
+    display: none;
+  }
 }
 
 .lyr-w5__shell {
@@ -1022,7 +1031,7 @@
   gap: 24px;
 }
 
-@media (min-width: 1100px) {
+@media (min-width: 1200px) {
   .lyr-w5__shell {
     grid-template-columns: 220px minmax(0, 1fr) 280px;
     align-items: start;
@@ -1033,7 +1042,7 @@
   display: none;
 }
 
-@media (min-width: 1100px) {
+@media (min-width: 1200px) {
   .lyr-w5__rail {
     display: flex;
     flex-direction: column;
@@ -1320,8 +1329,8 @@
 
 .lyr-w5__footer {
   display: flex;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
+  gap: 10px;
   margin-top: 24px;
 }
 
@@ -1329,7 +1338,7 @@
   display: none;
 }
 
-@media (min-width: 1100px) {
+@media (min-width: 1200px) {
   .lyr-w5__preview {
     display: block;
     position: sticky;
@@ -1487,4 +1496,164 @@
 .lyr-w5__readonly b {
   font: 800 15px Nunito, system-ui, sans-serif;
   color: var(--text, #17252a);
+}
+
+
+.lyr-w5__footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  padding: 12px 0 calc(12px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(180deg, transparent, var(--bg, #fff) 28%);
+}
+
+.lyr-w5__footer-row {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.lyr-w5__suggest-meta {
+  margin: 0;
+  font: 800 14px Nunito, system-ui, sans-serif;
+  color: var(--deep-teal, #2b7a78);
+}
+
+.lyr-w5__mini-cal {
+  border-radius: 16px;
+  background: var(--fill, #eef8f8);
+  padding: 12px;
+}
+
+.lyr-w5__mini-cal-head {
+  font: 800 14px Nunito, system-ui, sans-serif;
+  margin-bottom: 8px;
+}
+
+.lyr-w5__mini-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  font: 700 12px Nunito, system-ui, sans-serif;
+  color: var(--text-secondary, #687175);
+  text-align: center;
+}
+
+.lyr-w5__mini-cal-grid span {
+  padding: 6px 0;
+}
+
+.lyr-w5__how {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lyr-w5__how ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lyr-w5__how li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lyr-w5__how li span {
+  color: var(--text-secondary, #687175);
+  font: 600 14px/1.4 Nunito, system-ui, sans-serif;
+}
+
+.host-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 40px;
+}
+
+.host-preview__gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+.host-preview__gallery img,
+.host-preview__hero {
+  width: 100%;
+  aspect-ratio: 4/3;
+  object-fit: cover;
+  border-radius: 16px;
+  background: var(--fill, #eef8f8);
+}
+
+.host-preview__block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.host-preview__block-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.host-preview__block-head a {
+  color: var(--teal, #3aafa9);
+  font: 800 14px Nunito, system-ui, sans-serif;
+  text-decoration: none;
+}
+
+.host-preview__price {
+  font: 800 28px/1 Carter One, Georgia, serif;
+}
+
+.host-preview__footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 0;
+  background: var(--bg, #fff);
+  border-top: 1px solid var(--separator, #dfe7e7);
+}
+
+.host-preview__footer > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.host-preview__verify {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.host-preview__verify li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--fill, #eef8f8);
+}
+
+.host-preview__chips,
+.host-preview__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }

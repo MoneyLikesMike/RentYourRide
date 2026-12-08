@@ -10,6 +10,7 @@ import {
   type PayoutRequirements,
   type PayoutsSummary,
 } from '../../api/payouts';
+import { suggestSmartPrice } from '../../api/smartPrice';
 import HostingShell from '../../components/hosting/HostingShell';
 import { HOSTING_NAV } from '../../components/hosting/nav';
 import {
@@ -112,7 +113,31 @@ function Body() {
         payoutRequirements().catch(() => null),
         listBookings('host').catch(() => [] as BookingDto[]),
       ]);
-      setRides(list);
+      const withSuggest = await Promise.all(
+        list.map(async (listing) => {
+          const smart = listing.smartPricing;
+          const smartOn =
+            smart === true || (typeof smart === 'object' && smart?.enabled === true);
+          if (!smartOn) return listing;
+          try {
+            const suggest = await suggestSmartPrice({
+              city: listing.city,
+              vehicleType: listing.vehicleType,
+              year: listing.vehicleData?.year,
+              price: listing.pricePerDay || 59,
+            });
+            if (suggest.rangeLow == null || suggest.rangeHigh == null) return listing;
+            return {
+              ...listing,
+              suggestLow: Number(suggest.rangeLow),
+              suggestHigh: Number(suggest.rangeHigh),
+            } as ListingDetail & { suggestLow: number; suggestHigh: number };
+          } catch {
+            return listing;
+          }
+        }),
+      );
+      setRides(withSuggest);
       const now = new Date();
       const year = now.getFullYear();
       const month = now.getMonth() + 1;

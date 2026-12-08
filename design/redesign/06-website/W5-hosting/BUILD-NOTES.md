@@ -75,3 +75,21 @@ Fedev-only. Branch `web-redesign`. After W5.1, Claude (as Dana) found photos sti
 10. **Wizard continue** — Guided photo stencils + reorder, smart-price suggest on Price step, Finish notes + preview.
 
 **Deploy:** web → fedev (`npm run web:deploy:testing`); API host photos + payout extension labels → bedev (`npm run api:deploy:dev`).
+
+## W5.3 — Wizard live-walk fixes (Dec 8, 2026)
+
+Fedev-only. Claude walked the 8-step wizard as Dana.
+
+1. **Profile photo gate** — Check avatar when the wizard opens. Missing photo shows a Step 1 card with link to `/profile/personal-info?return=…` (returns after upload). Save errors render next to Back/Continue, not only at the top.
+2. **Responsive** — Desktop rail/preview from **1200px**. Below that: phone step header + page margins. Wizard uses `PageShell` without the bottom tab bar; footer is sticky so Back/Continue stay clear.
+3. **Step rail ticks** — Tick only when the step is content-complete and within `draftStep` (photos need 6 guided). Same rule as “N of 8 steps done”.
+4. **Photos Continue** — Requires all 6 guided photos before advancing.
+5. **Get paid** — Uses real payout/requirements state. Unfinished setup shows Finish setup (not “Payouts ready”). Step 8 Continue → Preview.
+6. **Host preview** — `/hosting/rides/:id/preview` via `GET /v1/host/listings/:id/preview`: yellow “Preview · what guests see”, Edit links, no check-in/out, price + Publish → Verify → You’re live.
+7. **Price** — “Smart · 10%”, km chip from listing (`200 km/day` → `200 km`), How it works dialog, Similar… line when smart is off. Your rides smart range uses the same suggest `rangeLow`/`rangeHigh`.
+8. **Hours** — Read-only mini month calendar above Open calendar. Defaults stay 30 min notice / 2 h turnover for new drafts.
+9. **Preview card** — Year Make Model (or listing name), title-cased type (Sedan).
+
+**W5.2 confirm (still on fedev):** hosting photos via `orderPhotosForGuests`, Upcoming = in-progress/future only, on-the-way row in Recent payouts, extension payout labels.
+
+**Deploy:** web → fedev; no API change required for W5.3 (preview endpoint already on bedev).
