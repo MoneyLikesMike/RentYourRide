@@ -36,10 +36,11 @@ describe('wizardSteps', () => {
     assert.equal(isWizardStepTicked(draft, 2, 4, false), true);
   });
 
-  it('keeps SUV all caps and uses app type labels', () => {
+  it('keeps SUV all caps and maps SEDAN to Sedan', () => {
     assert.equal(formatListingVehicleType('SUV'), 'SUV');
     assert.equal(formatListingVehicleType('suv'), 'SUV');
-    assert.equal(formatListingVehicleType('SEDAN'), 'Car');
+    assert.equal(formatListingVehicleType('SEDAN'), 'Sedan');
+    assert.equal(formatListingVehicleType('Sedan'), 'Sedan');
   });
 
   it('keeps host-typed titles and only tidies VIN make/model', () => {

@@ -111,6 +111,8 @@ export type ListingDetail = ListingSummary & {
   } | null;
   /** Wizard progress 0–8; null/undefined once published. */
   draftStep?: number | null;
+  /** Host preview only — completed trips on this ride (gates title “New”). */
+  listingTrips?: number;
   snoozedUntil?: string | null;
   smartPricing?: boolean | { enabled?: boolean; belowPct?: number; minDaily?: number; maxDaily?: number };
   dailyPrices?: Record<string, number>;

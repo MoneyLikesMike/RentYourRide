@@ -400,17 +400,20 @@ export class ListingsService {
     };
   }
 
-  /** Host preview: guest-facing layout + this listing’s own trips/rating + wizard progress. */
+  /**
+   * Host preview: public layout (host-card totals) + listingTrips for the title “New”
+   * gate + wizard progress fields.
+   */
   async toHostPreviewDto(listing: ListingEntity) {
-    const [detail, trust] = await Promise.all([
+    const [detail, listingOnly] = await Promise.all([
       this.toPublicDetailDto(listing),
       this.listingTrust(listing.id),
     ]);
     return {
       ...detail,
-      hostTrips: trust.trips,
-      guestReviews: trust.reviews,
-      hostRating: honestHostRating(trust.reviews),
+      // Host card + title ★/trips when this ride has trips: same hostTrust as public.
+      // listingTrips only gates the title “New” pill (0 completed on this ride).
+      listingTrips: listingOnly.trips,
       draftStep: listing.draftStep ?? null,
       published: listing.published,
       active: listing.active,

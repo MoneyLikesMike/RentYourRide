@@ -130,3 +130,13 @@ Fedev-only. Claude rechecked preview as Dana after W5.5.
 4. **Vehicle type** — App labels via `formatListingVehicleType` (SUV stays SUV, not “Suv”).
 
 **Deploy:** web → fedev; API `toHostPreviewDto` / `listingTrust` → bedev.
+
+## W5.7 — Preview host card / trip count / Sedan (Dec 8, 2026)
+
+Fedev-only. Claude rechecked preview as Dana after W5.6.
+
+1. **Host card** — Uses host totals (`hostTrust`), same as the public listing host card (★ + trips + Joined). Title “New” still gates on `listingTrips` (this ride’s completed bookings only).
+2. **Title ★ / trips** — When this ride has trips, show the same hostTrust count as `/find-your-car/:id` (e.g. Section 3 QA Ride · 12 trips). Preview no longer overwrites `hostTrips` with the listing-only count.
+3. **Vehicle type** — Stored `SEDAN` maps to **Sedan** (wizard TYPE_TILES), not Car. SUV stays SUV.
+
+**Deploy:** web → fedev; API preview DTO → bedev.

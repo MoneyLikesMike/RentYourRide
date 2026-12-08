@@ -260,10 +260,12 @@ function Body() {
       : DEFAULT_KM_OVERAGE_FEE;
   const bio = sanitizeHostBioForDisplay(listing.hostBio);
   const rating = getListingDisplayRating(listing);
-  const trips = getListingTripCount(listing);
+  const hostTrips = getListingTripCount(listing);
   const hasReviews = listingHasGuestReviews(listing);
-  // This listing’s own trips only (preview API) — New when 0 completed trips.
-  const showListingRating = trips > 0 && hasReviews && rating != null;
+  // Title “New” when this ride has 0 completed trips; ★/trip count otherwise
+  // matches the public listing page (hostTrust on hostTrips / guestReviews).
+  const listingTrips = Math.max(0, Math.floor(Number(listing.listingTrips) || 0));
+  const showListingRating = listingTrips > 0 && hasReviews && rating != null;
   const features = (listing.carFeatures ?? []).map((key) => ({
     key,
     label: CAR_FEATURE_LABELS[key] || key,
@@ -359,7 +361,14 @@ function Body() {
             <div className="ld-host__text">
               <p className="ld-host__name">Hosted by {listing.hostName || 'a local host'}</p>
               <p className="ld-host__meta">
-                {trips > 0 ? `${trips} ${trips === 1 ? 'trip' : 'trips'}` : 'New to Rent Your Ride'}
+                {hasReviews && rating != null ? (
+                  <>
+                    <StarIcon size={12} /> {rating.toFixed(1)} ·{' '}
+                  </>
+                ) : null}
+                {hostTrips > 0
+                  ? `${hostTrips} ${hostTrips === 1 ? 'trip' : 'trips'}`
+                  : 'New to Rent Your Ride'}
                 {listing.hostJoinedYear != null ? ` · Joined ${listing.hostJoinedYear}` : ''}
               </p>
             </div>

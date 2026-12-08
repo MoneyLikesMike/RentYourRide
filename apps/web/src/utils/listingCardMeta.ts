@@ -69,7 +69,7 @@ export function formatListingVehicleType(listing: ListingForCard): string | null
   const map: Record<string, string> = {
     CARS: 'Car',
     CAR: 'Car',
-    SEDAN: 'Car',
+    SEDAN: 'Sedan',
     SUVS: 'SUV',
     SUV: 'SUV',
     PICKUP: 'Truck',
@@ -94,6 +94,7 @@ export function formatListingVehicleType(listing: ListingForCard): string | null
   if (map[upper]) return map[upper];
   if (/pickup|truck/i.test(upper)) return 'Truck';
   if (/\bsuv\b/i.test(upper)) return 'SUV';
+  if (/sedan/i.test(upper)) return 'Sedan';
   if (/van|bus/i.test(upper)) return 'Van';
   if (/motorhome|rv/i.test(upper)) return 'RV';
   if (/moped|motor/i.test(upper)) return 'Moped';

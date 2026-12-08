@@ -146,8 +146,8 @@ export function draftRideName(
 }
 
 /**
- * App type labels (SUV stays SUV — never “Suv”).
- * Same map as `formatListingVehicleType` in utils/listingCardMeta.js.
+ * Wizard / preview type labels. Matches TYPE_TILES (Sedan, SUV, …).
+ * Stored values like "SEDAN" → "Sedan"; SUV stays all caps.
  */
 export function formatListingVehicleType(value: string | null | undefined): string {
   const raw = String(value || '').trim();
@@ -156,7 +156,7 @@ export function formatListingVehicleType(value: string | null | undefined): stri
   const map: Record<string, string> = {
     CARS: 'Car',
     CAR: 'Car',
-    SEDAN: 'Car',
+    SEDAN: 'Sedan',
     SUVS: 'SUV',
     SUV: 'SUV',
     PICKUP: 'Truck',
@@ -181,6 +181,7 @@ export function formatListingVehicleType(value: string | null | undefined): stri
   if (map[upper]) return map[upper];
   if (/pickup|truck/i.test(upper)) return 'Truck';
   if (/\bsuv\b/i.test(upper)) return 'SUV';
+  if (/sedan/i.test(upper)) return 'Sedan';
   if (/van|bus/i.test(upper)) return 'Van';
   if (/motorhome|rv/i.test(upper)) return 'RV';
   if (/moped|motor/i.test(upper)) return 'Moped';
