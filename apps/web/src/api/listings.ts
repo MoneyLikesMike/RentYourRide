@@ -28,6 +28,9 @@ export type ListingSummary = {
   hostName?: string;
   hostTrips?: number;
   hostRating?: number;
+  /** Listing-scoped completed trips when search/detail returns them. */
+  listingTrips?: number;
+  hostTrustRating?: number;
   instantBooking?: boolean;
   latitude?: number;
   longitude?: number;

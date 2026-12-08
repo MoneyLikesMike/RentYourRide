@@ -262,9 +262,29 @@ export class ListingsService {
     return trips;
   }
 
+  /**
+   * Search / map cards: listing-scoped ★ / trips / reviews (match detail page).
+   * hostTrips stay host-wide for the home “New hosts” strip.
+   */
   async toPublicCards(rows: ListingEntity[]): Promise<PublicListingDto[]> {
-    const trust = await this.hostTrustByHost(rows.map((row) => row.hostUserId));
-    return rows.map((row) => this.withCompletedTrips(toPublicListingDto(row), trust.get(row.hostUserId)));
+    const [hostTrust, listingTrust] = await Promise.all([
+      this.hostTrustByHost(rows.map((row) => row.hostUserId)),
+      this.listingTrustByIds(rows.map((row) => row.id)),
+    ]);
+    return rows.map((row) => {
+      const dto = toPublicListingDto(row);
+      const host = hostTrust.get(row.hostUserId);
+      const listing = listingTrust.get(row.id) || { trips: 0, reviews: [] };
+      const listingReviews = this.presentReviews(listing.reviews);
+      return {
+        ...dto,
+        hostTrips: host?.trips ?? 0,
+        hostTrustRating: host ? honestHostRating(host.reviews) : 0,
+        listingTrips: listing.trips,
+        guestReviews: listingReviews,
+        hostRating: honestHostRating(listingReviews),
+      };
+    });
   }
 
   /**
@@ -301,20 +321,6 @@ export class ListingsService {
       });
     }
     return out;
-  }
-
-  private withCompletedTrips(
-    dto: PublicListingDto,
-    trust: { trips: number; reviews: unknown[] } | undefined,
-  ): PublicListingDto {
-    if (!trust) return dto;
-    const reviews = this.presentReviews(trust.reviews.length ? trust.reviews : dto.guestReviews);
-    return {
-      ...dto,
-      hostTrips: trust.trips,
-      guestReviews: reviews,
-      hostRating: honestHostRating(reviews),
-    };
   }
 
   private presentReviews(reviews: unknown[] | null | undefined): unknown[] {
@@ -401,7 +407,6 @@ export class ListingsService {
 
   /**
    * Public listing detail: title + reviews are listing-scoped; Hosted by uses host totals.
-   * Search cards still use hostTrust via withCompletedTrips (New hosts strip).
    */
   async toPublicDetailDto(listing: ListingEntity) {
     const [hostTrustMap, listingTrustMap, blockedRanges] = await Promise.all([

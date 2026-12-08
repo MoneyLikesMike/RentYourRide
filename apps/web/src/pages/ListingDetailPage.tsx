@@ -313,9 +313,10 @@ export default function ListingDetailPage() {
     const canonical = `${SITE_ORIGIN}/find-your-car/${listingId}`;
     const where = listing.city?.trim();
     const price = money(listing.pricePerDay);
-    const title = [`Rent a ${listing.title}`, where ? `in ${where}` : '', '| Rent Your Ride'].filter(Boolean).join(' ');
+    const displayName = rideName(listing);
+    const title = [`Rent a ${displayName}`, where ? `in ${where}` : '', '| Rent Your Ride'].filter(Boolean).join(' ');
     const description = [
-      `Rent this ${listing.title}`,
+      `Rent this ${displayName}`,
       where ? `in ${where}` : '',
       `from ${price}/day on Rent Your Ride.`,
       featureSummary ? `Features include ${featureSummary}.` : '',
@@ -327,7 +328,7 @@ export default function ListingDetailPage() {
     const jsonLd: Record<string, unknown> = {
       '@context': 'https://schema.org',
       '@type': 'Product',
-      name: listing.title,
+      name: displayName,
       description: listing.description || description,
       url: canonical,
       ...(media.length
@@ -375,7 +376,7 @@ export default function ListingDetailPage() {
           itemListElement: [
             { name: 'Home', item: `${SITE_ORIGIN}/` },
             { name: 'Find Your Ride', item: `${SITE_ORIGIN}/find-your-car` },
-            { name: listing.title, item: canonical },
+            { name: displayName, item: canonical },
           ].map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: c.item })),
         },
       ],
@@ -647,8 +648,9 @@ export default function ListingDetailPage() {
                   <div>
                     <p className="ld-newhost__title">No reviews yet</p>
                     <p className="ld-newhost__text">
-                      {listing.hostName || 'This host'} is new to Rent Your Ride. Every host is verified, and every trip
-                      has a signed agreement and check-in photos.
+                      {hostIsNew
+                        ? `${listing.hostName || 'This host'} is new to Rent Your Ride. Every host is verified, and every trip has a signed agreement and check-in photos.`
+                        : 'This ride has no reviews yet. Every host is verified, and every trip has a signed agreement and check-in photos.'}
                     </p>
                   </div>
                 </div>

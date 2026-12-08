@@ -321,7 +321,7 @@ export default function FindYourCarPage() {
         linkState={itemState()}
         imageUrl={listingPhotoUrl(l)}
         title={rideName(l)}
-        sub={isNew ? 'New host' : formatListingTrustLine(l)}
+        sub={isNew ? 'New' : formatListingTrustLine(l)}
         meta={meta}
         price={`$${Math.round(Number(l.pricePerDay) || 0)}`}
         priceSuffix="/day"

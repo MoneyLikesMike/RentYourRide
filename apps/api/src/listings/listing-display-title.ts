@@ -1,12 +1,59 @@
-function titleWord(word: string) {
-  if (/^\d+$/.test(word)) return word;
-  return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+/** Makes / trim codes that stay upper case (same rule as web `tidyName`). */
+const KEEP_UPPER = new Set([
+  'GMC',
+  'BMW',
+  'BYD',
+  'MG',
+  'RAM',
+  'AMC',
+  'FCA',
+  'VW',
+  'CV',
+  'SUV',
+  'XL',
+  'LT',
+  'LX',
+  'EX',
+  'SE',
+  'SL',
+  'SV',
+  'GT',
+  'TLX',
+  'MDX',
+  'RDX',
+  'ILX',
+]);
+
+function tidyWord(word: string): string {
+  if (!word) return word;
+  const bare = word.replace(/[()]/g, '');
+  // Mixed case ("Grand", "F-150", "iPace") is already how the host meant it.
+  if (bare !== bare.toUpperCase()) return word;
+  if (/\d/.test(bare)) return word;
+  if (KEEP_UPPER.has(bare)) return word;
+  // Short all-caps words (FE → Fe); trim codes in KEEP_UPPER stay upper (XL).
+  if (bare.length <= 2) return bare.charAt(0) + bare.slice(1).toLowerCase();
+  const lower = word.toLowerCase();
+  const first = lower.search(/[a-z]/);
+  return first < 0
+    ? word
+    : lower.slice(0, first) + lower.charAt(first).toUpperCase() + lower.slice(first + 1);
+}
+
+/** "2015 DODGE Grand Caravan" / "SANTA FE XL" → keep XL, tidy make. */
+export function tidyDisplayName(text: string): string {
+  return text
+    .trim()
+    .split(/\s+/)
+    .map((w) => w.split('-').map(tidyWord).join('-'))
+    .join(' ');
 }
 
 function ymmFromVehicle(vehicleData: unknown): string {
-  const vehicle = vehicleData && typeof vehicleData === 'object'
-    ? (vehicleData as Record<string, unknown>)
-    : {};
+  const vehicle =
+    vehicleData && typeof vehicleData === 'object'
+      ? (vehicleData as Record<string, unknown>)
+      : {};
   return [vehicle.year, vehicle.make, vehicle.model]
     .map((part) => String(part || '').trim())
     .filter(Boolean)
@@ -22,10 +69,10 @@ export function listingDisplayTitle(
   const ymm = ymmFromVehicle(vehicleData);
   if (raw && !/^my vehicle$/i.test(raw)) {
     if (ymm && raw.toLowerCase() === ymm.toLowerCase()) {
-      return ymm.split(/\s+/).map(titleWord).join(' ');
+      return tidyDisplayName(ymm);
     }
     return raw;
   }
   if (!ymm) return 'Your ride';
-  return ymm.split(/\s+/).map(titleWord).join(' ');
+  return tidyDisplayName(ymm);
 }

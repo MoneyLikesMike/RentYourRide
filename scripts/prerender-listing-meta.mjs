@@ -63,10 +63,48 @@ function money(n) {
   }).format(Number(n) || 0);
 }
 
+/** Same trim-safe tidy as web rideName / API listingDisplayTitle (XL stays XL). */
+const KEEP_UPPER = new Set([
+  'GMC', 'BMW', 'BYD', 'MG', 'RAM', 'AMC', 'FCA', 'VW', 'CV', 'SUV',
+  'XL', 'LT', 'LX', 'EX', 'SE', 'SL', 'SV', 'GT', 'TLX', 'MDX', 'RDX', 'ILX',
+]);
+
+function tidyWord(word) {
+  if (!word) return word;
+  const bare = word.replace(/[()]/g, '');
+  if (bare !== bare.toUpperCase()) return word;
+  if (/\d/.test(bare)) return word;
+  if (KEEP_UPPER.has(bare)) return word;
+  if (bare.length <= 2) return bare.charAt(0) + bare.slice(1).toLowerCase();
+  const lower = word.toLowerCase();
+  const first = lower.search(/[a-z]/);
+  return first < 0
+    ? word
+    : lower.slice(0, first) + lower.charAt(first).toUpperCase() + lower.slice(first + 1);
+}
+
+function tidyName(text) {
+  return String(text || '')
+    .trim()
+    .split(/\s+/)
+    .map((w) => w.split('-').map(tidyWord).join('-'))
+    .join(' ');
+}
+
 function vehicleName(listing) {
+  const title = String(listing.title || '').trim();
   const vd = listing.vehicleData || {};
-  const parts = [vd.year, vd.make, vd.model].map((p) => String(p ?? '').trim()).filter(Boolean);
-  return parts.length >= 2 ? parts.join(' ') : String(listing.title || 'Car').trim();
+  const ymm = [vd.year, vd.make, vd.model]
+    .map((p) => String(p ?? '').trim())
+    .filter(Boolean)
+    .join(' ');
+  // Host-typed titles stay as written; VIN year/make/model titles get tidy casing.
+  if (title && !/^my vehicle$/i.test(title) && !/^your ride$/i.test(title)) {
+    if (ymm && title.toLowerCase() === ymm.toLowerCase()) return tidyName(ymm);
+    return title;
+  }
+  if (ymm) return tidyName(ymm);
+  return title || 'Car';
 }
 
 function coverImage(listing) {

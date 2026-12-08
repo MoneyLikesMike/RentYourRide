@@ -170,7 +170,11 @@ Fedev-first, then production with W5.
 1. **Get paid rail tick** — Wizard `payoutReady` matches Your rides / preview: Stripe account ready **and** no open requirements (`currentlyDue` / `pastDue` / needed rows / paused). Dana’s unfinished payouts no longer tick Get paid on the Acura rail.
 2. **W2 listing type** — Public listing facts use `formatListingVehicleType` (SUV stays SUV, SEDAN → Sedan), same as preview.
 
-**Deploy:** web → fedev (no API change). Then production API + web with the rest of W5.
+5. **Search cards** — `/find-your-car` list (and map card subline) use listing-scoped trips/rating from search (`listingTrips` + listing `guestReviews`/`hostRating`). Match detail (“1 trip”, not host “5 trips”; **New** when this ride has none). `hostTrips` stays host-wide for the home New hosts strip.
+6. **Page & prerender title** — VIN titles tidy like the heading (make only; **XL** stays XL). `PageMeta` and prerender use the same tidy rule — “2019 Hyundai Santa Fe XL”, not “Santa Fe Xl”.
+7. **No reviews copy** — “[Host] is new to Rent Your Ride” only when the host has 0 completed trips; otherwise “This ride has no reviews yet.”
+
+**Deploy:** web → fedev; API search listing trust + title tidy → bedev with web. Production only on Michael’s OK.
 
 ## Production cutover (W5, Dec 8, 2026)
 

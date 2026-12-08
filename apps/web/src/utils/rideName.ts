@@ -32,7 +32,9 @@ function tidyWord(word: string): string {
   // Mixed case ("Grand", "F-150", "iPace") is already how the host meant it.
   if (bare !== bare.toUpperCase()) return word;
   if (/\d/.test(bare)) return word;
-  if (bare.length <= 2 || KEEP_UPPER.has(bare)) return word;
+  if (KEEP_UPPER.has(bare)) return word;
+  // Short all-caps words (FE → Fe); trim codes in KEEP_UPPER stay upper (XL).
+  if (bare.length <= 2) return bare.charAt(0) + bare.slice(1).toLowerCase();
   const lower = word.toLowerCase();
   const first = lower.search(/[a-z]/);
   return first < 0

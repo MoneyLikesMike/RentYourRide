@@ -55,6 +55,7 @@ type ListingForCard = ListingSummary & {
   carFeatures?: string[];
   vehicleData?: Record<string, unknown>;
   guestReviews?: unknown[];
+  listingTrips?: number;
   driveType?: string;
   seats?: number | string;
   weeklyDiscount?: string;
@@ -147,14 +148,22 @@ export function formatListingSpecsLine(listing: ListingForCard): string {
     .join(' · ');
 }
 
+/** True when this ride has no completed trips (prefer listingTrips when present). */
 export function isNewHostListing(listing: ListingForCard): boolean {
+  if (listing.listingTrips != null) {
+    const n = Number(listing.listingTrips);
+    return !(Number.isFinite(n) && n > 0);
+  }
   const trips = Number(listing.hostTrips ?? 0);
   return !(Number.isFinite(trips) && trips > 0);
 }
 
+/** Card subline: listing-scoped ★ / trips when API sends listingTrips. */
 export function formatListingTrustLine(listing: ListingForCard): string | null {
   if (isNewHostListing(listing)) return null;
-  const trips = Math.floor(Number(listing.hostTrips) || 0);
+  const trips = Math.floor(
+    Number(listing.listingTrips != null ? listing.listingTrips : listing.hostTrips) || 0,
+  );
   const tripsLabel = trips === 1 ? '1 trip' : `${trips} trips`;
   const reviews = Array.isArray(listing.guestReviews) ? listing.guestReviews : [];
   if (reviews.length === 0) return tripsLabel;
