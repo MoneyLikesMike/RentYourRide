@@ -20,7 +20,6 @@ import {
 } from '../../api/payouts';
 import { suggestSmartPrice, type SmartPriceSuggest } from '../../api/smartPrice';
 import { getMe, resolveAvatarUrl } from '../../api/users';
-import GetPaidGate from '../../components/GetPaidGate';
 import PlacesAutocomplete from '../../components/PlacesAutocomplete';
 import {
   Button,
@@ -40,6 +39,7 @@ import {
 } from '../../utils/listRideDraft';
 import { isValidVin, normalizeVin } from '../../utils/vin';
 import {
+  draftRideName,
   guidedPhotoCount,
   isWizardStepComplete,
   isWizardStepTicked,
@@ -105,18 +105,8 @@ function hostDaily(price: number): number {
   return Math.round(price * 0.75 * 100) / 100;
 }
 
-function titleCaseVehicle(draft: ListRideDraft): string {
-  const parts = [draft.year, draft.make, draft.model].filter(Boolean).map(String);
-  if (!parts.length) return 'New ride';
-  return parts
-    .join(' ')
-    .split(/\s+/)
-    .map((w) => (/^\d+$/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()))
-    .join(' ');
-}
-
 export default function ListRideWizardPage() {
-  const { isAuthenticated, user, applyMeUser, refreshProfile } = useAuth();
+  const { isAuthenticated, user, applyMeUser } = useAuth();
   const navigate = useNavigate();
   const { listingId: routeId, step: stepParam } = useParams<{
     listingId?: string;
@@ -138,9 +128,12 @@ export default function ListRideWizardPage() {
   const [payoutNeeds, setPayoutNeeds] = useState<PayoutRequirements | null>(null);
   const [isListed, setIsListed] = useState(false);
   const [savedDraftStep, setSavedDraftStep] = useState<number | null>(null);
+  const [listingTitle, setListingTitle] = useState('');
+  const [hasPayoutAccount, setHasPayoutAccount] = useState(false);
   const [smartSuggest, setSmartSuggest] = useState<SmartPriceSuggest | null>(null);
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
   const [hasProfilePhoto, setHasProfilePhoto] = useState(Boolean(user?.avatarUrl?.trim()));
+  const [saveErrorTitle, setSaveErrorTitle] = useState('Couldn’t save');
   const [miniMonth] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -186,6 +179,7 @@ export default function ListRideWizardPage() {
         setBaseline(next);
         setDraft(next);
         setIsListed(listing.published === true);
+        setListingTitle(String(listing.title || '').trim());
         setSavedDraftStep(
           listing.draftStep == null ? null : Math.min(8, Math.max(0, Number(listing.draftStep) || 0)),
         );
@@ -206,8 +200,14 @@ export default function ListRideWizardPage() {
 
   useEffect(() => {
     payoutsAccountStatus()
-      .then((status) => setPayoutReady(isPayoutAccountReady(status)))
-      .catch(() => setPayoutReady(false));
+      .then((status) => {
+        setHasPayoutAccount(Boolean(status?.hasAccount));
+        setPayoutReady(isPayoutAccountReady(status));
+      })
+      .catch(() => {
+        setHasPayoutAccount(false);
+        setPayoutReady(false);
+      });
     payoutRequirements()
       .then((rows) => setPayoutNeeds(rows))
       .catch(() => setPayoutNeeds(null));
@@ -247,7 +247,8 @@ export default function ListRideWizardPage() {
   /** Never called on mount. Only from Continue / explicit save when dirty (or creating). */
   const persistIfNeeded = async (draftStep: number): Promise<string | null> => {
     if (!hasProfilePhoto) {
-      setSaveError('Add a profile photo before you can list a vehicle. Guests need to see who they are booking with.');
+      setSaveErrorTitle('Add a profile photo');
+      setSaveError('Guests need to see who they are booking with.');
       throw new Error('PROFILE_PHOTO_REQUIRED');
     }
     if (listingId && baseline && !isDraftDirty(baseline, draft)) {
@@ -301,16 +302,19 @@ export default function ListRideWizardPage() {
 
   const continueNext = async () => {
     if (step === 2 && guidedPhotoCount(draft) < 6) {
-      setSaveError('Add all 6 guided photos to continue.');
+      setSaveErrorTitle('Add all 6 guided photos');
+      setSaveError('Take or upload Front, Back, Driver side, Passenger side, Front interior and Back interior.');
       return;
     }
     if (!isWizardStepComplete(draft, step) && step < 8) {
+      setSaveErrorTitle('Finish this step');
       if (step === 1) setSaveError('Add the VIN, ride details and pickup address to continue.');
       else if (step === 3) setSaveError('Add a description to continue.');
       else if (step === 4) setSaveError('Set a daily price to continue.');
       else setSaveError('Finish this step before continuing.');
       return;
     }
+    setSaveErrorTitle('Couldn’t save');
     try {
       const id = await persistIfNeeded(step);
       if (!id && step < 8) return;
@@ -371,7 +375,7 @@ export default function ListRideWizardPage() {
     }
   };
 
-  const previewName = titleCaseVehicle(draft);
+  const previewName = draftRideName({ ...draft, title: listingTitle });
   const previewType = titleCaseType(draft.vehicleType);
   const price = Number(draft.pricePerDay) || 0;
   const cover = useMemo(() => {
@@ -384,12 +388,14 @@ export default function ListRideWizardPage() {
   const profileReturn = listingId
     ? `/list-your-ride/${encodeURIComponent(listingId)}/${step}`
     : '/list-your-ride';
-  const payoutSetupNeeded =
-    !payoutReady ||
+  const payoutNeedsInfo =
     Boolean(payoutNeeds?.currentlyDue?.length) ||
     Boolean(payoutNeeds?.pastDue?.length) ||
     Boolean(payoutNeeds?.payoutsPaused) ||
     Boolean(payoutNeeds?.rows?.some((row) => row.status === 'needed'));
+  const payoutSetupPath = `/hosting/payouts/setup?return=${encodeURIComponent(
+    listingId ? `/list-your-ride/${listingId}/8` : '/list-your-ride',
+  )}`;
   const miniDays = useMemo(() => {
     const [y, m] = miniMonth.split('-').map(Number);
     const count = new Date(y, m, 0).getDate();
@@ -507,8 +513,8 @@ export default function ListRideWizardPage() {
                 <div className="lyr-w5__found">
                   <b>Found</b>
                   <span>
-                    {titleCaseVehicle(draft)}
-                    {draft.vehicleType ? ` · ${draft.vehicleType}` : ''}
+                    {draftRideName({ ...draft, title: listingTitle })}
+                    {draft.vehicleType ? ` · ${titleCaseType(draft.vehicleType)}` : ''}
                   </span>
                 </div>
               ) : null}
@@ -821,9 +827,6 @@ export default function ListRideWizardPage() {
                   onChange={(checked) => patch({ smartPricingOn: checked })}
                 />
               </div>
-              {draft.smartPricingOn ? (
-                <p className="lyr-w5__suggest-meta">Smart · {draft.smartBelowPct || 10}%</p>
-              ) : null}
               {smartSuggest?.rangeLow != null && smartSuggest?.rangeHigh != null ? (
                 <p className="lyr-w5__suggest">
                   Your price this week {formatCadMoney(smartSuggest.rangeLow)} –{' '}
@@ -885,11 +888,11 @@ export default function ListRideWizardPage() {
                   <>
                     <div className="lyr-w5__readonly">
                       <span>Weekly · 7+ days</span>
-                      <b>Smart · {draft.weeklyDiscount || '12%'}</b>
+                      <b>Smart · 10%</b>
                     </div>
                     <div className="lyr-w5__readonly">
                       <span>Monthly · 30+ days</span>
-                      <b>Smart · {draft.monthlyDiscount || '30%'}</b>
+                      <b>Smart · 25%</b>
                     </div>
                   </>
                 ) : (
@@ -1147,7 +1150,12 @@ export default function ListRideWizardPage() {
                   </p>
                 </Note>
               )}
-              {payoutSetupNeeded ? (
+              {!hasPayoutAccount ? (
+                <Note title="Set up payouts">
+                  <p>Add your details and bank so we can pay you after each trip.</p>
+                  <Button href={payoutSetupPath}>Continue to Get paid</Button>
+                </Note>
+              ) : payoutNeedsInfo || !payoutReady ? (
                 <Note title="Finish payout setup">
                   <p>
                     Stripe still needs a few details before it can send your earnings
@@ -1156,23 +1164,7 @@ export default function ListRideWizardPage() {
                       : ''}
                     .
                   </p>
-                  <Button
-                    href={`/hosting/payouts/setup?return=${encodeURIComponent(
-                      listingId ? `/list-your-ride/${listingId}/8` : '/list-your-ride',
-                    )}`}
-                  >
-                    Finish setup
-                  </Button>
-                  <GetPaidGate
-                    returnPath={listingId ? `/list-your-ride/${listingId}/8` : '/list-your-ride'}
-                    onComplete={() => {
-                      void refreshProfile();
-                      setPayoutReady(true);
-                      payoutRequirements()
-                        .then((rows) => setPayoutNeeds(rows))
-                        .catch(() => setPayoutNeeds(null));
-                    }}
-                  />
+                  <Button href={payoutSetupPath}>Finish setup</Button>
                 </Note>
               ) : (
                 <Note title="Payouts ready">
@@ -1189,7 +1181,7 @@ export default function ListRideWizardPage() {
 
           <div className="lyr-w5__footer">
             {saveError ? (
-              <Note tone="error" title="Couldn’t save">
+              <Note tone="error" title={saveErrorTitle}>
                 <p>{saveError}</p>
               </Note>
             ) : null}
@@ -1259,19 +1251,22 @@ export default function ListRideWizardPage() {
               <span>Never below and never above are the last word.</span>
             </li>
           </ul>
-          <h3 className="lyr-w5__subhead">How much below the agencies?</h3>
-          <div className="lyr-w5__chips">
-            {([5, 10, 15] as const).map((pct) => (
-              <button
-                key={pct}
-                type="button"
-                className={`lyr-w5__chip${draft.smartBelowPct === pct ? ' is-on' : ''}`}
-                onClick={() => patch({ smartBelowPct: pct })}
-              >
-                {pct}%
-              </button>
-            ))}
-          </div>
+            <h3 className="lyr-w5__subhead">How much below the agencies?</h3>
+            <p className="acct-muted">
+              {draft.smartBelowPct || 10}% below the agencies (you can change it here).
+            </p>
+            <div className="lyr-w5__chips">
+              {([5, 10, 15] as const).map((pct) => (
+                <button
+                  key={pct}
+                  type="button"
+                  className={`lyr-w5__chip${draft.smartBelowPct === pct ? ' is-on' : ''}`}
+                  onClick={() => patch({ smartBelowPct: pct })}
+                >
+                  {pct}%
+                </button>
+              ))}
+            </div>
           {smartSuggest?.rangeLow != null && smartSuggest?.rangeHigh != null ? (
             <p className="lyr-w5__suggest">
               Your price this week {formatCadMoney(smartSuggest.rangeLow)} –{' '}

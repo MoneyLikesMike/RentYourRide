@@ -1657,3 +1657,40 @@
   flex-wrap: wrap;
   gap: 10px;
 }
+
+.host-preview__price-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--surface, #feffff);
+  box-shadow: 0 1px 2px rgba(23, 37, 42, 0.06), 0 14px 36px rgba(23, 37, 42, 0.08);
+  position: sticky;
+  top: 96px;
+}
+
+.host-preview__missing ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.host-preview__missing a {
+  color: var(--teal, #3aafa9);
+  font: 800 14px Nunito, system-ui, sans-serif;
+  text-decoration: none;
+}
+
+.host-preview__extras {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font: 600 14px Nunito, system-ui, sans-serif;
+}

@@ -93,3 +93,17 @@ Fedev-only. Claude walked the 8-step wizard as Dana.
 **W5.2 confirm (still on fedev):** hosting photos via `orderPhotosForGuests`, Upcoming = in-progress/future only, on-the-way row in Recent payouts, extension payout labels.
 
 **Deploy:** web → fedev; no API change required for W5.3 (preview endpoint already on bedev).
+
+## W5.4 — Wizard recheck fixes (Dec 8, 2026)
+
+Fedev-only. Claude rechecked the wizard as Dana after W5.3.
+
+1. **Get paid (step 8)** — Removed the legacy `GetPaidGate` “Ready to start earning?” block. Wizard only shows WebPayoutStates: no account → Continue to Get paid (`/hosting/payouts/setup`); needs info → Finish setup; ready → Payouts ready. No `POST /connect/onboarding-link` from the wizard.
+2. **Host preview** — `/hosting/rides/:id/preview` renders the W2 listing layout (gallery, facts, features, km/extras, discounts, host card, map). Yellow pill + Edit links. No check-in/out instructions. Publish disabled until every step is complete, with linked missing items (“Add 6 photos”, “Finish Get paid”, …).
+3. **Names** — Host-typed titles stay as written. Only VIN year/make/model are tidied (ACURA → Acura). Same `rideName` / `rideLabel` on wizard preview, Your rides, Manage, calendar, preview. “New ride” only when empty.
+4. **Steps done** — Your rides “N of 8” uses `countWizardStepsDone` (same content + draftStep tick rule as the rail).
+5. **Price** — Weekly/monthly read-only “Smart · 10%” / “Smart · 25%”. Below-agency % lives in How it works only.
+6. **Recent payouts** — Synthetic on-the-way row uses guest names + trip count when available (not “Ending 6789”).
+7. **Photos Continue** — Error title “Add all 6 guided photos” (not “Couldn’t save”).
+
+**Deploy:** web → fedev.

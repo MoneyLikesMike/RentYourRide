@@ -95,12 +95,26 @@ function visiblePayouts(summary: PayoutsSummary | null) {
   // Money already leaving Stripe shows on the summary card — mirror it in Recent
   // when Stripe hasn't listed an in-transit payout object yet.
   if (pending > 0 && !hasOnTheWay) {
+    // Prefer guest names from week/balance rows that mirror the pending balance.
+    const guestPool = [
+      ...new Set(
+        (summary?.payouts || [])
+          .flatMap((row) => row.guests || [])
+          .map((name) => String(name || '').trim())
+          .filter(Boolean),
+      ),
+    ];
+    const tripCount = guestPool.length || Number(summary?.pendingTrips) || 0;
     rows.unshift({
       id: 'on-the-way',
       amount: pending,
       status: 'in_transit',
-      label: summary?.bank?.last4
-        ? `Ending ${summary.bank.last4}`
+      guests: guestPool,
+      tripCount,
+      label: guestPool.length
+        ? `${guestPool.join(', ')} · ${tripCount || guestPool.length} trip${
+            (tripCount || guestPool.length) === 1 ? '' : 's'
+          }`
         : 'On the way to your bank',
       date: new Date().toISOString(),
     });

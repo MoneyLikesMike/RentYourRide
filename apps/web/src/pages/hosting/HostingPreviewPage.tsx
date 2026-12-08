@@ -5,27 +5,61 @@ import {
   publishHostListing,
 } from '../../api/hostListings';
 import {
+  CAR_FEATURE_ICONS,
   CAR_FEATURE_LABELS,
   listingMediaItems,
   listingPhotoUrl,
   type ListingDetail,
 } from '../../api/listings';
-import { useAuth } from '../../auth/AuthContext';
-import HostingShell from '../../components/hosting/HostingShell';
 import {
+  isPayoutAccountReady,
+  payoutRequirements,
+  payoutsAccountStatus,
+} from '../../api/payouts';
+import { useAuth } from '../../auth/AuthContext';
+import { isGoogleMapsConfigured } from '../../components/googleMaps';
+import HostingShell from '../../components/hosting/HostingShell';
+import ListingGallery from '../../components/listing/ListingGallery';
+import ListingLocationMap from '../../components/ListingLocationMap';
+import {
+  Avatar,
+  BoltIcon,
   Button,
+  GaugeIcon,
   Note,
   Pill,
+  PinIcon,
+  ShieldCheckIcon,
   Skeleton,
+  StarIcon,
+  TagIcon,
 } from '../../components/ui';
 import { formatCadMoney } from '../../utils/formatMoney';
+import { formatDailyKm } from '../../utils/dailyKm';
+import { sanitizeHostBioForDisplay } from '../../utils/hostBioDisplay';
+import {
+  formatListingTripLabel,
+  getListingDisplayRating,
+  getListingTripCount,
+  listingHasGuestReviews,
+} from '../../utils/listingRating';
 import { rideLabel } from '../../utils/listingStatus';
-import { titleCaseType } from '../../utils/wizardSteps';
+import { missingWizardSteps, titleCaseType } from '../../utils/wizardSteps';
 
 type Phase = 'preview' | 'verify' | 'live';
 
 function editHref(id: string, step: number) {
   return `/list-your-ride/${encodeURIComponent(id)}/${step}`;
+}
+
+function titleCase(s: string): string {
+  const t = s.replace(/[_-]+/g, ' ').trim().toLowerCase();
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : '';
+}
+
+function percent(v?: string): number {
+  const n = parseFloat(String(v ?? '').replace(/[^\d.]/g, ''));
+  return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 function Body() {
@@ -40,14 +74,25 @@ function Body() {
     params.get('live') === '1' ? 'live' : 'preview',
   );
   const [publishing, setPublishing] = useState(false);
+  const [payoutReady, setPayoutReady] = useState(false);
 
   const load = useCallback(async () => {
     if (!listingId) return;
     setLoading(true);
     setError(null);
     try {
-      const row = await previewHostListing(listingId);
+      const [row, status, needs] = await Promise.all([
+        previewHostListing(listingId),
+        payoutsAccountStatus().catch(() => null),
+        payoutRequirements().catch(() => null),
+      ]);
       setListing(row);
+      const ready =
+        isPayoutAccountReady(status) &&
+        !needs?.currentlyDue?.length &&
+        !needs?.pastDue?.length &&
+        !needs?.rows?.some((r) => r.status === 'needed');
+      setPayoutReady(ready);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load preview');
       setListing(null);
@@ -64,16 +109,21 @@ function Body() {
   const cover = listing ? listingPhotoUrl(listing) : null;
   const name = listing ? rideLabel(listing) : 'New ride';
   const price = Number(listing?.pricePerDay) || 0;
-  const features = (listing?.carFeatures || [])
-    .map((key) => CAR_FEATURE_LABELS[key] || key)
-    .slice(0, 8);
-
+  const missing = useMemo(() => {
+    if (!listing) return [];
+    const rows = missingWizardSteps(listing);
+    if (!payoutReady && !rows.some((row) => row.step === 8)) {
+      rows.push({ step: 8, label: 'Finish Get paid' });
+    }
+    return rows;
+  }, [listing, payoutReady]);
+  const canPublish = missing.length === 0;
   const verifiedEnough = Boolean(
     user?.emailVerified && user?.phoneVerified && user?.licenseVerified,
   );
 
   const onPublish = async () => {
-    if (!listingId) return;
+    if (!listingId || !canPublish) return;
     setError(null);
     if (!verifiedEnough) {
       setPhase('verify');
@@ -113,7 +163,9 @@ function Body() {
     return (
       <div className="host-preview host-preview--live">
         <Pill tone="mint">You’re live</Pill>
-        <h1 className="acct-title">Your {name} is now showing to guests{listing.city ? ` in ${listing.city}` : ''}</h1>
+        <h1 className="acct-title">
+          Your {name} is now showing to guests{listing.city ? ` in ${listing.city}` : ''}
+        </h1>
         <div className="host-preview__chips">
           {listing.instantBooking ? <Pill tone="mint">Instant book on</Pill> : null}
           {listing.smartPricing === true ||
@@ -153,22 +205,20 @@ function Body() {
           <li>
             <span>Email</span>
             <b>{user?.emailVerified ? 'Verified' : 'Needed'}</b>
-            {!user?.emailVerified ? (
-              <Link to="/profile/security">Verify email</Link>
-            ) : null}
+            {!user?.emailVerified ? <Link to="/profile/security">Verify email</Link> : null}
           </li>
           <li>
             <span>Phone</span>
             <b>{user?.phoneVerified ? 'Verified' : 'Needed'}</b>
-            {!user?.phoneVerified ? (
-              <Link to="/verify-phone">Add phone</Link>
-            ) : null}
+            {!user?.phoneVerified ? <Link to="/verify-phone">Add phone</Link> : null}
           </li>
           <li>
             <span>Driver’s licence</span>
             <b>{user?.licenseVerified ? 'Verified' : 'Needed'}</b>
             {!user?.licenseVerified ? (
-              <Link to={`/verify-licence?return=${encodeURIComponent(`/hosting/rides/${listingId}/preview`)}`}>
+              <Link
+                to={`/verify-licence?return=${encodeURIComponent(`/hosting/rides/${listingId}/preview`)}`}
+              >
                 Verify on phone
               </Link>
             ) : null}
@@ -179,11 +229,7 @@ function Body() {
           <Button variant="secondary" onClick={() => setPhase('preview')}>
             Back to preview
           </Button>
-          <Button
-            loading={publishing}
-            disabled={!verifiedEnough}
-            onClick={() => void onPublish()}
-          >
+          <Button loading={publishing} disabled={!verifiedEnough} onClick={() => void onPublish()}>
             Publish
           </Button>
         </div>
@@ -191,8 +237,31 @@ function Body() {
     );
   }
 
+  const vd = listing.vehicleData ?? {};
+  const transmission = titleCase(String(vd.transmission ?? vd.transmissionType ?? ''));
+  const seats = vd.seats ? `${vd.seats} seats` : '';
+  const facts = [titleCaseType(listing.vehicleType), transmission, seats].filter(Boolean);
+  const weekly = percent(listing.weeklyDiscount);
+  const monthly = percent(listing.monthlyDiscount);
+  const kmRaw = formatDailyKm(listing.dailyKm);
+  const overage = listing.extras?.kmOverageFee;
+  const bio = sanitizeHostBioForDisplay(listing.hostBio);
+  const rating = getListingDisplayRating(listing);
+  const trips = getListingTripCount(listing);
+  const hasReviews = listingHasGuestReviews(listing);
+  const features = (listing.carFeatures ?? []).map((key) => ({
+    key,
+    label: CAR_FEATURE_LABELS[key] || key,
+    icon: CAR_FEATURE_ICONS[key] || null,
+  }));
+  const extras = listing.extras || {};
+  const hasMap =
+    isGoogleMapsConfigured() &&
+    typeof listing.latitude === 'number' &&
+    typeof listing.longitude === 'number';
+
   return (
-    <div className="host-preview">
+    <div className="host-preview ld">
       <Pill tone="yellow">Preview · what guests see</Pill>
       {error ? (
         <Note tone="error" title="Couldn’t publish">
@@ -200,51 +269,200 @@ function Body() {
         </Note>
       ) : null}
 
-      <div className="host-preview__gallery">
-        {(media.length ? media : cover ? [{ url: cover, type: 'image' as const }] : []).map((item) =>
-          item.type === 'image' ? (
-            <img key={item.url} src={item.url} alt="" />
-          ) : null,
-        )}
-      </div>
-
-      <div className="host-preview__block">
-        <div className="host-preview__block-head">
-          <h1 className="acct-title">{name}</h1>
-          <Link to={editHref(listingId, 1)}>Edit</Link>
+      <header className="ld-head">
+        <div className="ld-head__text">
+          <div className="host-preview__block-head">
+            <h1 className="ld-title">{name}</h1>
+            <Link to={editHref(listingId, 1)}>Edit</Link>
+          </div>
+          <p className="ld-sub">
+            {hasReviews && rating != null ? (
+              <span className="ld-sub__rating">
+                <StarIcon size={14} /> <strong>{rating.toFixed(1)}</strong>
+              </span>
+            ) : (
+              <Pill tone="yellow">New host</Pill>
+            )}
+            <span>· {formatListingTripLabel(listing)}</span>
+            {facts.length ? <span>· {facts.join(' · ')}</span> : null}
+          </p>
         </div>
-        <p className="acct-muted">
-          {[titleCaseType(listing.vehicleType), listing.city].filter(Boolean).join(' · ')}
-        </p>
-      </div>
+      </header>
 
-      <div className="host-preview__block">
-        <div className="host-preview__block-head">
-          <h2>About this ride</h2>
-          <Link to={editHref(listingId, 3)}>Edit</Link>
-        </div>
-        <p>{listing.description || 'Add a description so guests know why this ride is special.'}</p>
-        {features.length ? (
-          <p className="acct-muted">{features.join(' · ')}</p>
-        ) : null}
+      <div className="host-preview__block-head">
+        <span className="acct-muted">Photos</span>
+        <Link to={editHref(listingId, 2)}>Edit</Link>
       </div>
+      <ListingGallery media={media} title={name} />
 
-      <div className="host-preview__block">
-        <div className="host-preview__block-head">
-          <h2>Price</h2>
-          <Link to={editHref(listingId, 4)}>Edit</Link>
+      <div className="ld-cols">
+        <div className="ld-side">
+          <div className="host-preview__price-card">
+            <div className="host-preview__block-head">
+              <span className="acct-muted">Price</span>
+              <Link to={editHref(listingId, 4)}>Edit</Link>
+            </div>
+            <b className="host-preview__price">{formatCadMoney(price)} / day</b>
+            {!canPublish ? (
+              <div className="host-preview__missing">
+                <p className="acct-muted">Finish these before you publish:</p>
+                <ul>
+                  {missing.map((item) => (
+                    <li key={item.step}>
+                      <Link to={editHref(listingId, item.step)}>{item.label}</Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            <Button loading={publishing} disabled={!canPublish} onClick={() => void onPublish()}>
+              Publish
+            </Button>
+          </div>
         </div>
-        <b className="host-preview__price">{formatCadMoney(price)} / day</b>
-      </div>
 
-      <div className="host-preview__footer">
-        <div>
-          <span className="acct-muted">Guests see</span>
-          <b>{formatCadMoney(Math.round(price * 1.1 * 100) / 100)} / day</b>
+        <div className="ld-main">
+          <section className="ld-host" aria-label="Your host">
+            <Avatar url={listing.hostPhotoUri} name={listing.hostName || 'Host'} size={52} />
+            <div className="ld-host__text">
+              <p className="ld-host__name">Hosted by {listing.hostName || 'a local host'}</p>
+              <p className="ld-host__meta">
+                {trips > 0 ? `${trips} ${trips === 1 ? 'trip' : 'trips'}` : 'New to Rent Your Ride'}
+                {listing.hostJoinedYear != null ? ` · Joined ${listing.hostJoinedYear}` : ''}
+              </p>
+            </div>
+          </section>
+          {bio ? (
+            <div className="ld-bio">
+              <p className="is-open">{bio}</p>
+            </div>
+          ) : null}
+
+          <ul className="ld-perks">
+            {listing.instantBooking ? (
+              <li>
+                <span className="ld-perks__icon">
+                  <BoltIcon size={20} />
+                </span>
+                <div>
+                  <div className="host-preview__block-head">
+                    <p className="ld-perks__title">Instant book</p>
+                    <Link to={editHref(listingId, 7)}>Edit</Link>
+                  </div>
+                  <p className="ld-perks__text">
+                    Your trip is confirmed the moment you book. No waiting for the host to accept.
+                  </p>
+                </div>
+              </li>
+            ) : null}
+            {weekly || monthly ? (
+              <li>
+                <span className="ld-perks__icon">
+                  <TagIcon size={20} />
+                </span>
+                <div>
+                  <div className="host-preview__block-head">
+                    <p className="ld-perks__title">Longer trips cost less</p>
+                    <Link to={editHref(listingId, 4)}>Edit</Link>
+                  </div>
+                  <p className="ld-perks__text">
+                    {[weekly ? `${weekly}% off trips of 7+ days` : '', monthly ? `${monthly}% off 30+ days` : '']
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                </div>
+              </li>
+            ) : null}
+            <li>
+              <span className="ld-perks__icon">
+                <GaugeIcon size={20} />
+              </span>
+              <div>
+                <div className="host-preview__block-head">
+                  <p className="ld-perks__title">{kmRaw ? `${kmRaw} included` : 'Kilometres included'}</p>
+                  <Link to={editHref(listingId, 4)}>Edit</Link>
+                </div>
+                <p className="ld-perks__text">
+                  {typeof overage === 'number'
+                    ? `Then ${formatCadMoney(overage)} for each extra km`
+                    : 'Ask your host about extra kilometres.'}
+                </p>
+              </div>
+            </li>
+          </ul>
+
+          {features.length ? (
+            <section className="ld-section">
+              <div className="host-preview__block-head">
+                <h2 className="ld-h2">Car features</h2>
+                <Link to={editHref(listingId, 3)}>Edit</Link>
+              </div>
+              <ul className="ld-features">
+                {features.map((f) => (
+                  <li key={f.key} className="ld-feature">
+                    {f.icon ? <img src={f.icon} alt="" /> : null}
+                    <span>{f.label}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          <section className="ld-section">
+            <div className="host-preview__block-head">
+              <h2 className="ld-h2">About this ride</h2>
+              <Link to={editHref(listingId, 3)}>Edit</Link>
+            </div>
+            <p className="ld-text">
+              {listing.description || 'Add a description so guests know why this ride is special.'}
+            </p>
+          </section>
+
+          {(extras.fuel?.enabled || extras.cleaning?.enabled || extras.unlimitedKm?.enabled || listing.deliveryEnabled) ? (
+            <section className="ld-section">
+              <div className="host-preview__block-head">
+                <h2 className="ld-h2">Extras and delivery</h2>
+                <Link to={editHref(listingId, 5)}>Edit</Link>
+              </div>
+              <ul className="host-preview__extras">
+                {listing.deliveryEnabled ? (
+                  <li>Delivery · {formatCadMoney(Number(listing.deliveryPrice) || 0)}</li>
+                ) : null}
+                {extras.fuel?.enabled ? (
+                  <li>Prepaid fuel · {formatCadMoney(Number(extras.fuel.price) || 0)}</li>
+                ) : null}
+                {extras.unlimitedKm?.enabled ? (
+                  <li>Unlimited kilometres · {formatCadMoney(Number(extras.unlimitedKm.price) || 0)}</li>
+                ) : null}
+                {extras.cleaning?.enabled ? (
+                  <li>Prepaid cleaning · {formatCadMoney(Number(extras.cleaning.price) || 0)}</li>
+                ) : null}
+              </ul>
+            </section>
+          ) : null}
+
+          <section className="ld-section">
+            <div className="host-preview__block-head">
+              <h2 className="ld-h2">Pickup &amp; drop-off</h2>
+              <Link to={editHref(listingId, 1)}>Edit</Link>
+            </div>
+            {hasMap ? (
+              <div className="ld-map">
+                <ListingLocationMap
+                  latitude={listing.latitude as number}
+                  longitude={listing.longitude as number}
+                />
+              </div>
+            ) : null}
+            <p className="ld-where">
+              <PinIcon size={16} /> {listing.city || 'Pickup area shared after booking'}
+            </p>
+            <p className="ld-hint">You’ll get the exact address once your booking is confirmed.</p>
+            <p className="ld-hint ld-hint--safe">
+              <ShieldCheckIcon size={16} /> Every trip has a signed agreement and check-in photos.
+            </p>
+          </section>
         </div>
-        <Button loading={publishing} onClick={() => void onPublish()}>
-          Publish
-        </Button>
       </div>
     </div>
   );

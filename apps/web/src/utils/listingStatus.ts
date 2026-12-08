@@ -1,4 +1,6 @@
 import type { ListingDetail } from '../api/listings';
+import { rideName } from './rideName';
+import { countWizardStepsDone } from './wizardSteps';
 
 export type HostListingStatus = 'draft' | 'listed' | 'snoozed' | 'unpublished';
 
@@ -77,29 +79,12 @@ export function listingPriceSummary(
   return `Smart price · $${range.min}–$${range.max} a day`;
 }
 
-function titleWord(word: string): string {
-  if (/^\d+$/.test(word)) return word;
-  return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
-}
-
-/** Year Make Model title-cased. Drafts with no car yet → "New ride". */
+/** Host title as written, else tidied Year Make Model, else "New ride". */
 export function rideLabel(listing: ListingDetail, { emptyLabel = 'New ride' } = {}): string {
-  const title = String(listing.title || '').trim();
-  if (title && !/^my vehicle$/i.test(title) && !/^your ride$/i.test(title)) {
-    // Prefer vehicleData when title is just noisy ALLCAPS make/model.
-    const vd = listing.vehicleData || {};
-    const parts = [vd.year, vd.make, vd.model].filter(Boolean).map(String);
-    if (parts.length) {
-      return parts.join(' ').split(/\s+/).map(titleWord).join(' ');
-    }
-    return title.split(/\s+/).map(titleWord).join(' ');
-  }
-  const vd = listing.vehicleData || {};
-  const parts = [vd.year, vd.make, vd.model].filter(Boolean).map(String);
-  if (!parts.length) return emptyLabel;
-  return parts.join(' ').split(/\s+/).map(titleWord).join(' ');
+  return rideName(listing, { emptyLabel });
 }
 
+/** Same rule as the wizard rail ticks. */
 export function draftStepsDone(listing: ListingDetail): number {
-  return Math.min(8, Math.max(0, Number(listing.draftStep) || 0));
+  return countWizardStepsDone(listing);
 }

@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { emptyListRideDraft } from '../api/hostListings';
+import type { ListingDetail } from '../api/listings';
+import { rideName } from './rideName';
 import {
+  countWizardStepsDone,
+  draftRideName,
   guidedPhotoCount,
+  isListingStepTicked,
   isWizardStepComplete,
   isWizardStepTicked,
   normalizeDailyKmChip,
@@ -32,5 +37,38 @@ describe('wizardSteps', () => {
 
   it('title-cases vehicle type', () => {
     assert.equal(titleCaseType('SEDAN'), 'Sedan');
+  });
+
+  it('keeps host-typed titles and only tidies VIN make/model', () => {
+    assert.equal(
+      rideName({ title: 'Walk hours check', vehicleData: { year: 2018, make: 'ACURA', model: 'TLX' } }),
+      'Walk hours check',
+    );
+    assert.equal(
+      rideName({ title: 'Section 3 QA Ride', vehicleData: {} }),
+      'Section 3 QA Ride',
+    );
+    assert.equal(
+      rideName({ title: 'My vehicle', vehicleData: { year: 2018, make: 'ACURA', model: 'TLX' } }),
+      '2018 Acura TLX',
+    );
+    assert.equal(draftRideName({ year: '', make: '', model: '', title: '' }), 'New ride');
+  });
+
+  it('counts done steps with the same tick rule', () => {
+    const listing = {
+      title: 'Walk hours check',
+      draftStep: 6,
+      published: false,
+      vin: '1HGCM82633A004352',
+      vehicleType: 'Sedan',
+      pickupAddress: '123 Main St',
+      description: 'Nice ride',
+      pricePerDay: 58,
+      photos: [],
+      vehicleData: { year: 2003, make: 'HONDA', model: 'Accord', vin: '1HGCM82633A004352' },
+    } as ListingDetail;
+    assert.equal(isListingStepTicked(listing, 2), false);
+    assert.equal(countWizardStepsDone(listing) < 6, true);
   });
 });

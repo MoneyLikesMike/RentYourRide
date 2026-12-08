@@ -1,7 +1,7 @@
 import type { ListingSummary } from '../api/listings';
 
 /** Makes that are really acronyms and stay upper case. */
-const KEEP_UPPER = new Set(['GMC', 'BMW', 'BYD', 'MG', 'RAM', 'AMC', 'FCA', 'VW', 'CV', 'SUV', 'XL', 'LT', 'LX', 'EX', 'SE', 'SL', 'SV', 'GT']);
+const KEEP_UPPER = new Set(['GMC', 'BMW', 'BYD', 'MG', 'RAM', 'AMC', 'FCA', 'VW', 'CV', 'SUV', 'XL', 'LT', 'LX', 'EX', 'SE', 'SL', 'SV', 'GT', 'TLX', 'MDX', 'RDX', 'ILX']);
 
 function tidyWord(word: string): string {
   if (!word) return word;
@@ -30,15 +30,25 @@ export function tidyName(text: string): string {
 }
 
 /**
- * Ride name for cards: "year make model" with normal capitalisation. Falls back to the listing
- * title (tidied) when the vehicle details are missing, e.g. "Section 3 QA Ride".
+ * Host-typed titles win as written ("Section 3 QA Ride", "Walk hours check").
+ * Only tidy VIN year/make/model when there's no real title yet.
+ * Empty draft → "New ride".
  */
-export function rideName(listing: Pick<ListingSummary, 'title' | 'vehicleData'>): string {
+export function rideName(
+  listing: Pick<ListingSummary, 'title' | 'vehicleData'>,
+  { emptyLabel = 'New ride' } = {},
+): string {
+  const raw = String(listing.title || '').trim();
+  if (raw && !/^my vehicle$/i.test(raw) && !/^your ride$/i.test(raw)) {
+    return raw;
+  }
   const vd = listing.vehicleData ?? {};
   const str = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');
   const year = str(vd.year);
   const make = str(vd.make);
   const model = str(vd.model);
-  if (make && model) return tidyName([year, make, model].filter(Boolean).join(' '));
-  return tidyName(listing.title || 'Ride');
+  if (make || model || year) {
+    return tidyName([year, make, model].filter(Boolean).join(' '));
+  }
+  return emptyLabel;
 }

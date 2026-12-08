@@ -115,6 +115,7 @@ export type PayoutsSummary = {
   hasAccount?: boolean;
   paidThisYear?: number;
   waitingAmount?: number;
+  pendingTrips?: number;
   months?: Array<{ key: string; label: string; amount: number }>;
   payouts?: Array<{
     id: string;
