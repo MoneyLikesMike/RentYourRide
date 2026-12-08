@@ -80,19 +80,21 @@ export type WizardTickOpts = {
 };
 
 /**
- * Tick when the step is actually complete — not merely earlier than the open step.
- * Get paid ticks only when Stripe payouts are ready (or the ride is already listed).
+ * Tick from what’s actually complete.
+ * - Listed / snoozed / unpublished (draftStep cleared): content-complete steps tick.
+ * - Draft: content-complete and within draftStep.
+ * - Get paid: only when payouts are ready (same as the live board).
  */
 export function isWizardStepTicked(
   draft: ListRideDraft,
   step: number,
   draftStep: number | null | undefined,
   listed: boolean,
-  opts: WizardTickOpts = {},
+  opts: WizardTickOpts & { setupComplete?: boolean } = {},
 ): boolean {
   if (!isWizardStepComplete(draft, step)) return false;
-  if (listed) return true;
   if (step === 8) return opts.payoutReady === true;
+  if (listed || opts.setupComplete) return true;
   const progress = Math.min(8, Math.max(0, Number(draftStep) || 0));
   return step <= progress;
 }
@@ -103,8 +105,9 @@ export function isListingStepTicked(
   opts: WizardTickOpts = {},
 ): boolean {
   if (!isListingStepComplete(listing, step)) return false;
-  if (listing.published === true) return true;
   if (step === 8) return opts.payoutReady === true;
+  // Published, or unpublished after publish (draftStep cleared) — tick finished content.
+  if (listing.published === true || listing.draftStep == null) return true;
   const progress = Math.min(8, Math.max(0, Number(listing.draftStep) || 0));
   return step <= progress;
 }

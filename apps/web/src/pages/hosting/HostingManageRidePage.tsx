@@ -13,6 +13,7 @@ import {
   listingPhotoUrl,
   type ListingDetail,
 } from '../../api/listings';
+import { suggestSmartPrice } from '../../api/smartPrice';
 import HostingShell from '../../components/hosting/HostingShell';
 import {
   Button,
@@ -28,6 +29,8 @@ import {
   listingStatus,
   rideLabel,
 } from '../../utils/listingStatus';
+
+type ManageListing = ListingDetail & { suggestLow?: number; suggestHigh?: number };
 
 function plusDays(days: number): string {
   const date = new Date();
@@ -103,9 +106,11 @@ function extrasSummary(listing: ListingDetail): string {
 
 function hoursSummary(listing: ListingDetail): string {
   const hours = listing.hours;
+  const mode = hours && typeof hours === 'object' ? String(hours.mode || '') : '';
   const open24 =
     !hours ||
-    hours.mode === 'always' ||
+    mode === 'always' ||
+    mode === '24h' ||
     hours.open24 === true ||
     (typeof hours === 'object' && Object.keys(hours).length === 0);
   const notice = Number(listing.noticeMinutes);
@@ -123,13 +128,13 @@ function hoursSummary(listing: ListingDetail): string {
 function ratingLabel(listing: ListingDetail): { value: string; sub?: string } {
   const reviews = Array.isArray(listing.guestReviews) ? listing.guestReviews : [];
   const rating = Number(listing.hostRating);
+  const trips = Math.max(0, Math.floor(Number(listing.listingTrips) || 0));
   if (reviews.length && Number.isFinite(rating) && rating > 0) {
     return {
       value: `★ ${rating.toFixed(1)}`,
       sub: `${reviews.length} review${reviews.length === 1 ? '' : 's'}`,
     };
   }
-  const trips = Number(listing.hostTrips) || 0;
   if (trips > 0) return { value: `${trips} trip${trips === 1 ? '' : 's'}` };
   return { value: 'New' };
 }
@@ -137,7 +142,7 @@ function ratingLabel(listing: ListingDetail): { value: string; sub?: string } {
 function Body() {
   const { listingId = '' } = useParams<{ listingId: string }>();
   const navigate = useNavigate();
-  const [listing, setListing] = useState<ListingDetail | null>(null);
+  const [listing, setListing] = useState<ManageListing | null>(null);
   const [bookedDays, setBookedDays] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -154,7 +159,29 @@ function Body() {
         getHostListing(listingId),
         listBookings('host').catch(() => [] as BookingDto[]),
       ]);
-      setListing(row);
+      let next: ManageListing = row;
+      const smart = row.smartPricing;
+      const smartOn = smart === true || (typeof smart === 'object' && smart?.enabled === true);
+      if (smartOn) {
+        try {
+          const suggest = await suggestSmartPrice({
+            city: row.city,
+            vehicleType: row.vehicleType,
+            year: row.vehicleData?.year,
+            price: row.pricePerDay || 59,
+          });
+          if (suggest.rangeLow != null && suggest.rangeHigh != null) {
+            next = {
+              ...row,
+              suggestLow: Number(suggest.rangeLow),
+              suggestHigh: Number(suggest.rangeHigh),
+            };
+          }
+        } catch {
+          /* keep week range fallback */
+        }
+      }
+      setListing(next);
       setBookedDays(daysBookedThisMonth(bookings, listingId));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load this ride');

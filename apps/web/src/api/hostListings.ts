@@ -413,12 +413,25 @@ export function draftToListingBody(
     maxTripDays,
     hours:
       draft.hoursMode === 'always'
-        ? { mode: 'always' }
-        : {
-            mode: draft.hoursMode,
-            open: draft.hoursOpen,
-            close: draft.hoursClose,
-          },
+        ? { mode: '24h' }
+        : draft.hoursMode === 'by_day'
+          ? {
+              mode: 'byDay',
+              byDay: {
+                mon: { from: draft.hoursOpen, until: draft.hoursClose },
+                tue: { from: draft.hoursOpen, until: draft.hoursClose },
+                wed: { from: draft.hoursOpen, until: draft.hoursClose },
+                thu: { from: draft.hoursOpen, until: draft.hoursClose },
+                fri: { from: draft.hoursOpen, until: draft.hoursClose },
+                sat: { from: draft.hoursOpen, until: draft.hoursClose },
+                sun: { from: draft.hoursOpen, until: draft.hoursClose },
+              },
+            }
+          : {
+              mode: 'same',
+              pickup: { from: draft.hoursOpen, until: draft.hoursClose },
+              return: { from: draft.hoursOpen, until: draft.hoursClose },
+            },
     smartPricing: {
       enabled: draft.smartPricingOn,
       belowPct: draft.smartBelowPct || 10,
@@ -588,20 +601,24 @@ export function listingToDraft(listing: ListingDetail): ListRideDraft {
       listing.noticeMinutes == null ? 30 : Number(listing.noticeMinutes),
     turnoverMinutes:
       listing.turnoverMinutes == null ? 120 : Number(listing.turnoverMinutes),
-    hoursMode:
-      listing.hours != null && typeof listing.hours === 'object' && listing.hours.mode === 'set'
-        ? 'set'
-        : listing.hours != null && typeof listing.hours === 'object' && listing.hours.mode === 'by_day'
-          ? 'by_day'
-          : 'always',
-    hoursOpen: String(
-      (listing.hours != null && typeof listing.hours === 'object' && listing.hours.open) ||
-        '09:00',
-    ),
-    hoursClose: String(
-      (listing.hours != null && typeof listing.hours === 'object' && listing.hours.close) ||
-        '21:00',
-    ),
+    hoursMode: (() => {
+      const mode = listing.hours != null && typeof listing.hours === 'object'
+        ? String(listing.hours.mode || '')
+        : '';
+      if (mode === 'same' || mode === 'set') return 'set';
+      if (mode === 'byDay' || mode === 'by_day') return 'by_day';
+      return 'always';
+    })(),
+    hoursOpen: (() => {
+      const h = listing.hours != null && typeof listing.hours === 'object' ? listing.hours : null;
+      const pickup = h && typeof h.pickup === 'object' && h.pickup ? (h.pickup as Record<string, unknown>) : null;
+      return String(pickup?.from || h?.open || '09:00');
+    })(),
+    hoursClose: (() => {
+      const h = listing.hours != null && typeof listing.hours === 'object' ? listing.hours : null;
+      const pickup = h && typeof h.pickup === 'object' && h.pickup ? (h.pickup as Record<string, unknown>) : null;
+      return String(pickup?.until || h?.close || '21:00');
+    })(),
     instantBooking: listing.instantBooking !== false,
     deliveryRadiusKm: Number(listing.deliveryRadiusKm) || 10,
   };

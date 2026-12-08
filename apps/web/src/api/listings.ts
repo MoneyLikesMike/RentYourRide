@@ -76,8 +76,12 @@ export type ListingDetail = ListingSummary & {
   extras: ListingExtras;
   availability?: Array<{ start: string; end: string }>;
   hostName: string;
+  /** Host-wide completed trips (Hosted by card). */
   hostTrips: number;
+  /** Listing-scoped average when guestReviews are for this ride. */
   hostRating: number;
+  /** Host-wide average for the Hosted by card when provided. */
+  hostTrustRating?: number;
   guestReviews: GuestListingReview[];
   hostPhotoUri?: string;
   hostUserId?: string;

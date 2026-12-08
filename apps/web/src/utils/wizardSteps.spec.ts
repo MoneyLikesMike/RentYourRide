@@ -132,4 +132,33 @@ describe('wizardSteps', () => {
     );
     assert.equal(isListingStepTicked(listing, 8, { payoutReady: true }), true);
   });
+
+  it('unpublished after publish (draftStep null) ticks finished content, not only Get paid', () => {
+    const listing = {
+      title: '1993 Acura Legend',
+      draftStep: null,
+      published: false,
+      vin: 'JH4KA7650PC000000',
+      vehicleType: 'Sedan',
+      pickupAddress: '123 Main St',
+      description: 'Nice ride',
+      pricePerDay: 58,
+      photos: ['a', 'b', 'c', 'd', 'e', 'f'],
+      vehicleData: { year: 1993, make: 'ACURA', model: 'Legend', vin: 'JH4KA7650PC000000' },
+    } as ListingDetail;
+    assert.equal(isListingStepTicked(listing, 1), true);
+    assert.equal(isListingStepTicked(listing, 2), true);
+    assert.equal(isListingStepTicked(listing, 6), true);
+    assert.equal(isListingStepTicked(listing, 8, { payoutReady: false }), false);
+    assert.equal(isListingStepTicked(listing, 8, { payoutReady: true }), true);
+    const draft = emptyListRideDraft();
+    draft.vin = 'JH4KA7650PC000000';
+    draft.year = '1993';
+    draft.make = 'Acura';
+    draft.model = 'Legend';
+    draft.vehicleType = 'Sedan';
+    draft.pickupAddress = '123 Main St';
+    assert.equal(isWizardStepTicked(draft, 1, null, false, { setupComplete: true }), true);
+    assert.equal(isWizardStepTicked(draft, 1, null, false, { setupComplete: false }), false);
+  });
 });

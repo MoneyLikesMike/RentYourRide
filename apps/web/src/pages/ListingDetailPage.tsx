@@ -44,6 +44,8 @@ import { sanitizeHostBioForDisplay } from '../utils/hostBioDisplay';
 import { listingToBlockedCalendarData, tripOverlapsBlocked } from '../utils/listingAvailability';
 import {
   formatListingTripLabel,
+  getHostDisplayRating,
+  getHostTripCount,
   getListingDisplayRating,
   getListingTripCount,
   listingHasGuestReviews,
@@ -419,9 +421,13 @@ export default function ListingDetailPage() {
     );
   }
 
-  const rating = getListingDisplayRating(listing);
-  const trips = getListingTripCount(listing);
-  const hasReviews = listingHasGuestReviews(listing);
+  const listingRating = getListingDisplayRating(listing);
+  const listingTrips = getListingTripCount(listing);
+  const hasListingReviews = listingHasGuestReviews(listing);
+  const hostRating = getHostDisplayRating(listing);
+  const hostTrips = getHostTripCount(listing);
+  const hostIsNew = hostTrips === 0;
+  const rideIsNew = listingTrips === 0 && !hasListingReviews;
   const vd = listing.vehicleData ?? {};
   const transmission = titleCase(String(vd.transmission ?? vd.transmissionType ?? ''));
   const seats = vd.seats ? `${vd.seats} seats` : '';
@@ -462,14 +468,18 @@ export default function ListingDetailPage() {
             ) : null}
             <h1 className="ld-title">{name}</h1>
             <p className="ld-sub">
-              {hasReviews && rating != null ? (
-                <span className="ld-sub__rating">
-                  <StarIcon size={14} /> <strong>{rating.toFixed(1)}</strong>
-                </span>
+              {rideIsNew ? (
+                <Pill tone="yellow">New</Pill>
+              ) : hasListingReviews && listingRating != null ? (
+                <>
+                  <span className="ld-sub__rating">
+                    <StarIcon size={14} /> <strong>{listingRating.toFixed(1)}</strong>
+                  </span>
+                  <span>· {formatListingTripLabel(listing)}</span>
+                </>
               ) : (
-                <Pill tone="yellow">New host</Pill>
+                <span>{formatListingTripLabel(listing)}</span>
               )}
-              <span>· {formatListingTripLabel(listing)}</span>
               {facts.length ? <span>· {facts.join(' · ')}</span> : null}
             </p>
           </div>
@@ -527,12 +537,14 @@ export default function ListingDetailPage() {
                   <p className="ld-host__name">Hosted by {listing.hostName || 'a local host'}</p>
                 )}
                 <p className="ld-host__meta">
-                  {hasReviews && rating != null ? (
+                  {!hostIsNew && hostRating != null ? (
                     <>
-                      <StarIcon size={12} /> {rating.toFixed(1)} ·{' '}
+                      <StarIcon size={12} /> {hostRating.toFixed(1)} ·{' '}
                     </>
                   ) : null}
-                  {trips > 0 ? `${trips} ${trips === 1 ? 'trip' : 'trips'}` : 'New to Rent Your Ride'}
+                  {hostIsNew
+                    ? 'New to Rent Your Ride'
+                    : `${hostTrips} ${hostTrips === 1 ? 'trip' : 'trips'}`}
                   {listing.hostJoinedYear != null ? ` · Joined ${listing.hostJoinedYear}` : ''}
                 </p>
               </div>

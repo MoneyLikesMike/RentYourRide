@@ -336,48 +336,16 @@ export class ListingsService {
     });
   }
 
-  /** Host list uses the same trip count and reviews as search. */
-  async hostCards(rows: ListingEntity[]) {
-    const trust = await this.hostTrustByHost(rows.map((row) => row.hostUserId));
-    return rows.map((row) => {
-      const dto = row.toHostDto();
-      const known = trust.get(row.hostUserId);
-      if (!known) return dto;
-      const reviews = this.presentReviews(known.reviews);
-      return {
-        ...dto,
-        hostTrips: known.trips,
-        guestReviews: reviews,
-        hostRating: honestHostRating(reviews),
-      };
-    });
-  }
-
-  async toPublicDetailDto(listing: ListingEntity) {
-    const trust = await this.hostTrustByHost([listing.hostUserId]);
-    const dto = this.withCompletedTrips(toPublicListingDto(listing), trust.get(listing.hostUserId));
-    const blockedRanges = await this.getBlockedRanges(listing.id, listing);
-    return {
-      ...dto,
-      blockedRanges,
-      // Mobile booking calendar historically expected calendarData.blockedRanges.
-      calendarData: {
-        blockedRanges: blockedRanges.map((r) => ({
-          start: Date.parse(r.start),
-          end: Date.parse(r.end),
-        })),
-      },
-    };
-  }
-
-  /**
-   * Completed trips + guest reviews for one listing (not the host’s other rides).
-   * Used by host preview so a new draft reads New while an established listing
-   * keeps its own ★ and trip count.
-   */
-  async listingTrust(listingId: string): Promise<{ trips: number; reviews: unknown[] }> {
+  /** Batch listing-scoped trips/reviews (title line + Manage stats). */
+  private async listingTrustByIds(
+    listingIds: string[],
+  ): Promise<Map<string, { trips: number; reviews: unknown[] }>> {
+    const unique = [...new Set(listingIds.filter(Boolean))];
+    const out = new Map<string, { trips: number; reviews: unknown[] }>();
+    if (!unique.length) return out;
     const raw = (await this.bookings.query(
-      `SELECT COUNT(*) FILTER (WHERE b.status = 'completed')::int AS trips,
+      `SELECT b.listing_id::text AS listing_id,
+              COUNT(*) FILTER (WHERE b.status = 'completed')::int AS trips,
               jsonb_agg(jsonb_build_object(
                 'rating', b.lifecycle->'guestReview'->>'rating',
                 'publicText', COALESCE(b.lifecycle->'guestReview'->>'text', b.lifecycle->'guestReview'->>'publicText', ''),
@@ -390,30 +358,88 @@ export class ListingsService {
               ) AS reviews
        FROM bookings b
        LEFT JOIN users g ON g.id = b.guest_user_id
-       WHERE b.listing_id = $1`,
-      [listingId],
-    )) as Array<{ trips: number; reviews: unknown[] | null }>;
-    const row = raw[0];
-    return {
-      trips: Number(row?.trips) || 0,
-      reviews: this.presentReviews(Array.isArray(row?.reviews) ? row.reviews.filter(Boolean) : []),
-    };
+       WHERE b.listing_id = ANY($1::uuid[])
+       GROUP BY b.listing_id`,
+      [unique],
+    )) as Array<{ listing_id: string; trips: number; reviews: unknown[] | null }>;
+    for (const row of raw) {
+      out.set(row.listing_id, {
+        trips: Number(row.trips) || 0,
+        reviews: this.presentReviews(Array.isArray(row.reviews) ? row.reviews.filter(Boolean) : []),
+      });
+    }
+    for (const id of unique) {
+      if (!out.has(id)) out.set(id, { trips: 0, reviews: [] });
+    }
+    return out;
   }
 
   /**
-   * Host preview: public layout (host-card totals) + listingTrips for the title “New”
-   * gate + wizard progress fields.
+   * Host list: listing-scoped reviews/rating for Manage stats; hostTrips stay host-wide
+   * for any host-level UI. listingTrips is this ride’s completed trips.
    */
-  async toHostPreviewDto(listing: ListingEntity) {
-    const [detail, listingOnly] = await Promise.all([
-      this.toPublicDetailDto(listing),
-      this.listingTrust(listing.id),
+  async hostCards(rows: ListingEntity[]) {
+    const [hostTrust, listingTrust] = await Promise.all([
+      this.hostTrustByHost(rows.map((row) => row.hostUserId)),
+      this.listingTrustByIds(rows.map((row) => row.id)),
     ]);
+    return rows.map((row) => {
+      const dto = row.toHostDto();
+      const host = hostTrust.get(row.hostUserId);
+      const listing = listingTrust.get(row.id) || { trips: 0, reviews: [] };
+      const listingReviews = listing.reviews;
+      return {
+        ...dto,
+        hostTrips: host?.trips ?? 0,
+        hostTrustRating: host ? honestHostRating(host.reviews) : 0,
+        listingTrips: listing.trips,
+        guestReviews: listingReviews,
+        hostRating: honestHostRating(listingReviews),
+      };
+    });
+  }
+
+  /**
+   * Public listing detail: title + reviews are listing-scoped; Hosted by uses host totals.
+   * Search cards still use hostTrust via withCompletedTrips (New hosts strip).
+   */
+  async toPublicDetailDto(listing: ListingEntity) {
+    const [hostTrustMap, listingTrustMap, blockedRanges] = await Promise.all([
+      this.hostTrustByHost([listing.hostUserId]),
+      this.listingTrustByIds([listing.id]),
+      this.getBlockedRanges(listing.id, listing),
+    ]);
+    const host = hostTrustMap.get(listing.hostUserId);
+    const listingOnly = listingTrustMap.get(listing.id) || { trips: 0, reviews: [] };
+    const base = toPublicListingDto(listing);
+    return {
+      ...base,
+      guestReviews: listingOnly.reviews,
+      hostRating: honestHostRating(listingOnly.reviews),
+      listingTrips: listingOnly.trips,
+      hostTrips: host?.trips ?? 0,
+      hostTrustRating: host ? honestHostRating(host.reviews) : 0,
+      blockedRanges,
+      calendarData: {
+        blockedRanges: blockedRanges.map((r) => ({
+          start: Date.parse(r.start),
+          end: Date.parse(r.end),
+        })),
+      },
+    };
+  }
+
+  /** Completed trips + guest reviews for one listing. */
+  async listingTrust(listingId: string): Promise<{ trips: number; reviews: unknown[] }> {
+    const map = await this.listingTrustByIds([listingId]);
+    return map.get(listingId) || { trips: 0, reviews: [] };
+  }
+
+  /** Host preview: public detail + wizard fields + smartPricing for You’re live chips. */
+  async toHostPreviewDto(listing: ListingEntity) {
+    const detail = await this.toPublicDetailDto(listing);
     return {
       ...detail,
-      // Host card + title ★/trips when this ride has trips: same hostTrust as public.
-      // listingTrips only gates the title “New” pill (0 completed on this ride).
-      listingTrips: listingOnly.trips,
       draftStep: listing.draftStep ?? null,
       published: listing.published,
       active: listing.active,
@@ -422,7 +448,8 @@ export class ListingsService {
         ? new Date(listing.snoozedUntil).toISOString()
         : null,
       status: listingStatus(listing),
-      // Keep exact pickup for wizard step checks; map still uses approximate coords.
+      smartPricing: listing.smartPricing ?? null,
+      dailyPrices: listing.dailyPrices ?? null,
       pickupAddress: listing.pickupAddress,
     };
   }

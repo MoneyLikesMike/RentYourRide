@@ -125,6 +125,8 @@ export default function ListRideWizardPage() {
   const [payoutReady, setPayoutReady] = useState(false);
   const [payoutNeeds, setPayoutNeeds] = useState<PayoutRequirements | null>(null);
   const [isListed, setIsListed] = useState(false);
+  /** Listed or unpublished-after-publish — rail ticks from content, not draftStep. */
+  const [setupComplete, setSetupComplete] = useState(false);
   const [savedDraftStep, setSavedDraftStep] = useState<number | null>(null);
   const [listingTitle, setListingTitle] = useState('');
   const [hasPayoutAccount, setHasPayoutAccount] = useState(false);
@@ -163,6 +165,8 @@ export default function ListRideWizardPage() {
       setBaseline(emptyListRideDraft());
       setDraft(emptyListRideDraft());
       setSavedDraftStep(null);
+      setSetupComplete(false);
+      setIsListed(false);
       setLoading(false);
       return;
     }
@@ -177,6 +181,8 @@ export default function ListRideWizardPage() {
         setBaseline(next);
         setDraft(next);
         setIsListed(listing.published === true);
+        // Unpublished (draftStep cleared after publish) still ticks finished content.
+        setSetupComplete(listing.published === true || listing.draftStep == null);
         setListingTitle(String(listing.title || '').trim());
         setSavedDraftStep(
           listing.draftStep == null ? null : Math.min(8, Math.max(0, Number(listing.draftStep) || 0)),
@@ -451,6 +457,7 @@ export default function ListRideWizardPage() {
               const n = index + 1;
               const done = isWizardStepTicked(draft, n, savedDraftStep, isListed, {
                 payoutReady,
+                setupComplete,
               });
               const current = n === step;
               return (
@@ -487,6 +494,7 @@ export default function ListRideWizardPage() {
                   className={
                     isWizardStepTicked(draft, i + 1, savedDraftStep, isListed, {
                       payoutReady,
+                      setupComplete,
                     }) || i + 1 === step
                       ? 'is-done'
                       : ''

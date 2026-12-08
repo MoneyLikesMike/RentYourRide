@@ -151,3 +151,14 @@ Fedev-only. Claude walked a new listing as Dana (`c887c036` · 1993 Acura Legend
 4. **bedev seed** — Six guided-slot placeholder photos on listing `c887c036-f36c-4cc0-af9a-410333433f83` only (no other listings).
 
 **Deploy:** web → fedev.
+
+## W5.9 — Publish walk / listing trust (Dec 8, 2026)
+
+Fedev-only. Claude walked publish on listing `c887c036` (1993 Acura Legend; unpublished again).
+
+1. **Listing-level trust** — Public `/find-your-car/:id`, host preview, and Manage a ride stats use this ride’s completed trips + guest reviews (`listingTrustByIds`). Brand-new rides show **New** (not host ★ / trips from Section 3 QA Ride). Host totals stay on the **Hosted by** card (`hostTrips` + `hostTrustRating`). Search cards stay host-wide. **App + production today:** same host-wide trust on detail (no `listingTrips`); do not deploy this to prod until asked.
+2. **You’re live chips** — Preview live phase shows **Smart pricing on** when enabled (preview DTO includes `smartPricing`).
+3. **Manage summaries** — Hours treats `hours.mode === '24h'` as Open 24 hours (API shape). Price uses the same smart suggest range as the wizard / Your rides (`suggestLow`/`suggestHigh`), not the week’s `dailyPrices`.
+4. **Step rail** — After unpublish (`draftStep` null), ticks come from the shared completeness helper for draft / unpublished / snoozed / listed — not “only Get paid”.
+
+**Deploy:** web → fedev; API listing trust + preview `smartPricing` → bedev with web.

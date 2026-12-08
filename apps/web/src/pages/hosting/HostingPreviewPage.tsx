@@ -40,6 +40,8 @@ import { formatDailyKm } from '../../utils/dailyKm';
 import { sanitizeHostBioForDisplay } from '../../utils/hostBioDisplay';
 import {
   formatListingTripLabel,
+  getHostDisplayRating,
+  getHostTripCount,
   getListingDisplayRating,
   getListingTripCount,
   listingHasGuestReviews,
@@ -262,13 +264,14 @@ function Body() {
       ? overageParsed
       : DEFAULT_KM_OVERAGE_FEE;
   const bio = sanitizeHostBioForDisplay(listing.hostBio);
-  const rating = getListingDisplayRating(listing);
-  const hostTrips = getListingTripCount(listing);
-  const hasReviews = listingHasGuestReviews(listing);
-  // Title “New” when this ride has 0 completed trips; ★/trip count otherwise
-  // matches the public listing page (hostTrust on hostTrips / guestReviews).
-  const listingTrips = Math.max(0, Math.floor(Number(listing.listingTrips) || 0));
-  const showListingRating = listingTrips > 0 && hasReviews && rating != null;
+  const listingRating = getListingDisplayRating(listing);
+  const hostRating = getHostDisplayRating(listing);
+  const hostTrips = getHostTripCount(listing);
+  const hasListingReviews = listingHasGuestReviews(listing);
+  const listingTrips = getListingTripCount(listing);
+  const rideIsNew = listingTrips === 0 && !hasListingReviews;
+  const hostIsNew = hostTrips === 0;
+  const showListingRating = !rideIsNew && hasListingReviews && listingRating != null;
   const features = (listing.carFeatures ?? []).map((key) => ({
     key,
     label: CAR_FEATURE_LABELS[key] || key,
@@ -296,15 +299,17 @@ function Body() {
             <Link to={editHref(listingId, 1)}>Edit</Link>
           </div>
           <p className="ld-sub">
-            {showListingRating ? (
+            {rideIsNew ? (
+              <Pill tone="yellow">New</Pill>
+            ) : showListingRating ? (
               <>
                 <span className="ld-sub__rating">
-                  <StarIcon size={14} /> <strong>{rating!.toFixed(1)}</strong>
+                  <StarIcon size={14} /> <strong>{listingRating!.toFixed(1)}</strong>
                 </span>
                 <span>· {formatListingTripLabel(listing)}</span>
               </>
             ) : (
-              <Pill tone="yellow">New</Pill>
+              <span>{formatListingTripLabel(listing)}</span>
             )}
             {facts.length ? <span>· {facts.join(' · ')}</span> : null}
           </p>
@@ -371,14 +376,14 @@ function Body() {
             <div className="ld-host__text">
               <p className="ld-host__name">Hosted by {listing.hostName || 'a local host'}</p>
               <p className="ld-host__meta">
-                {hasReviews && rating != null ? (
+                {!hostIsNew && hostRating != null ? (
                   <>
-                    <StarIcon size={12} /> {rating.toFixed(1)} ·{' '}
+                    <StarIcon size={12} /> {hostRating.toFixed(1)} ·{' '}
                   </>
                 ) : null}
-                {hostTrips > 0
-                  ? `${hostTrips} ${hostTrips === 1 ? 'trip' : 'trips'}`
-                  : 'New to Rent Your Ride'}
+                {hostIsNew
+                  ? 'New to Rent Your Ride'
+                  : `${hostTrips} ${hostTrips === 1 ? 'trip' : 'trips'}`}
                 {listing.hostJoinedYear != null ? ` · Joined ${listing.hostJoinedYear}` : ''}
               </p>
             </div>

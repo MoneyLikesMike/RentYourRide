@@ -3,9 +3,23 @@ import type { GuestListingReview, ListingSummary } from '../api/listings';
 type ListingForRating = Pick<ListingSummary, 'hostTrips' | 'hostRating'> & {
   guestReviews?: GuestListingReview[] | unknown[] | null;
   trips?: number;
+  /** When set (public detail / host cards), prefer over host-wide trips for this ride. */
+  listingTrips?: number;
+  hostTrustRating?: number;
 };
 
+/** Completed trips for this ride when listingTrips is present; else host-wide (search cards). */
 export function getListingTripCount(listing: ListingForRating): number {
+  if (listing.listingTrips != null) {
+    const n = Number(listing.listingTrips);
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  }
+  const trips = Number(listing.hostTrips ?? listing.trips ?? 0);
+  return Number.isFinite(trips) && trips > 0 ? Math.floor(trips) : 0;
+}
+
+/** Host-wide completed trips for the Hosted by card. */
+export function getHostTripCount(listing: ListingForRating): number {
   const trips = Number(listing.hostTrips ?? listing.trips ?? 0);
   return Number.isFinite(trips) && trips > 0 ? Math.floor(trips) : 0;
 }
@@ -35,13 +49,22 @@ export function getListingDisplayRating(
   return Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10;
 }
 
+/** Host-wide average for Hosted by when hostTrustRating is present. */
+export function getHostDisplayRating(listing: ListingForRating): number | null {
+  const trust = Number(listing.hostTrustRating);
+  if (Number.isFinite(trust) && trust > 0) return Math.round(trust * 10) / 10;
+  // Search cards still send host-scoped reviews on hostRating.
+  if (listing.listingTrips == null) return getListingDisplayRating(listing);
+  return null;
+}
+
 export function isNewHostListing(listing: ListingForRating): boolean {
-  return getListingTripCount(listing) === 0;
+  return getHostTripCount(listing) === 0;
 }
 
 /** Card / detail copy when there are no reviews yet. */
 export function formatNoReviewsLabel(listing: ListingForRating): string {
-  if (isNewHostListing(listing)) return 'New · No reviews yet';
+  if (getListingTripCount(listing) === 0) return 'New · No reviews yet';
   return 'No reviews yet';
 }
 
