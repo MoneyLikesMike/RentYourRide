@@ -112,3 +112,48 @@ Remaining differences:
 1. Deploy the API (commits `6f55e47`, `51d4e9d`) to production. The web checkout sends `supportsAuthentication: true`; if the API is not deployed first, cards that ask for bank verification fail exactly as today, nothing else breaks.
 2. Deploy the web build from `web-redesign`.
 3. After the API deploy, make one real booking with a card that asks for bank verification, then cancel it. (Stripe test cards don't work against the live API, so this check can't be done earlier.)
+
+## W2.1: QA fixes (QA-W1-W2.md)
+
+Code is on `web-redesign` (commit `8e8ad3e`). Deployed to fedev only; production untouched.
+
+**High**
+
+- **H1 Crisp.** The welcome card no longer opens on load (`keepLauncherOnly` in `CrispChat.tsx`). The launcher hides while any dialog, drawer or sheet is open (`ryr-overlay-open` on `<html>`, set by a MutationObserver). On phone widths (under 768px) it hides on listing, find and checkout pages, which have sticky bottom bars (`useCrispAvoidBottomBar`). Not verified in a browser: Crisp did not load in the headless Chrome used for these checks, so the launcher was not seen. Check on a real phone and desktop. If the welcome card still opens, turn off the page-load auto-open setting in the Crisp dashboard.
+- **H2 Where field.** Escape, or focus leaving the search form, restores the last picked place (`committed` / `onRestore` in `WhereField` and `SearchBar`). Moving to dates or Search keeps typed text. Submitting typed text with no pick uses the top suggestion; with no suggestions, the field is focused and the bar says "Pick a place from the list." Free text is never searched on its own. Checked on fedev: "Bran" then Enter lands on Brandon, MB. After picking a suggestion, typing and pressing Escape restores "Brandon, MB, Canada".
+- **H3 Place bias.** Every Where field now biases suggestions to a 900 km circle centred on 52.0, -101.0 (`PRAIRIE_BIAS` in `search/resolvePrediction.ts`). The API still forces `country:ca`. Checked against the bedev proxy: "Bran" with the bias returns Brandon, MB first; without it, Brantford, ON comes first.
+- **H4 Results map.** After each result or filter change, the map fits all pins with 64px padding. Zoom is capped at 13 after a fit, so rides on one street stay at neighbourhood scale. The "skip fit" flag set by "Search as I move the map" now clears after 10 seconds if the results don't change. The street-level zoom was not reproduced on fedev; the cap is in place either way.
+
+**Medium**
+
+- **M1** `.hm-cam` is fixed at `#2C4148` to `#0E1A1E` in both themes (a photo-like backdrop, so not a theme token).
+- **M2** "Best value this week" subtitle is a `<p>` outside the `<h2>` (`hm-strip__titles`).
+- **M3** Rent card has a stronger bottom gradient, `rgba(14,26,30,.75)` at the bottom to 0 at 55%.
+- **M4** Listing map fills its box. The shared pickup-area block's top margin and negative bleed are removed inside `.ld-map`; no blank band.
+
+**Low**
+
+- **L1** Review marquee: the second copy sits in an `aria-hidden` wrapper.
+- **L2** `/dev/results/:kind` adds `host-declined` and `request-expired` (alias `expired`).
+- **L3** Km row reads "200 km/day" on checkout and listing (`utils/dailyKm.ts`). Stored values like "200 km" or "200 km a day" are normalised.
+- **L4** Not changed. Guest-facing copy already says "Trip fee" on listing, checkout, home and trip detail. The 10% appears in the help centre and the Protection and insurance page. The Fees and charges link goes to the Terms, which use "Service Fees" and "Guest Fees" and give no percentage. Renaming it in the Terms is a legal wording decision; left for you.
+
+No API changes. No bedev data changes in this pass.
+
+**Screenshots** (`build-png/`, fedev, 1440 and 390, light and dark where listed): `home`, `search-results`, `search-where-popover` (now with "Bran" typed, so the list is open), `listing-mack`, `checkout-week`, `dev-results-host-declined`, `dev-results-request-expired`.
+
+**Keyboard pass (fedev, desktop 1440)**
+
+- Search results: Tab order is logo, nav, Where, Start, End, Search, filter chips, Filters, then each ride card followed by its Save button. Every stop shows a focus ring. Where draws its own teal ring, so its CSS outline is `none`; this is intended.
+- Listing: Tab order is Back to rides, Share, Save, five photo buttons, Read more, Keyboard shortcuts, then the Google Map (map region, camera controls, Open in Google Maps, Keyboard shortcuts again, Terms, Report a map error), and only then Choose your dates and Continue. Finding: about 20 stops come before the booking controls. Not fixed here. Options: move the price card earlier in the DOM on desktop, or take the map out of tab order (the camera controls would stay reachable).
+- Not in this pass: checkout (covered in the earlier keyboard pass), and screen-reader listening (still not tested). Apple and Google sign-in and the host reply time remain open items.
+
+## W2.1b: follow-up from the keyboard pass
+
+Code on `web-redesign`: `7a48312` (listing booking card, Terms), `d098dfb` (checkout button name). Deployed to fedev only.
+
+- **Listing tab order.** The price card now comes before the main column in the DOM. It stays in the right column on desktop (grid placement) and below the content on phone (flex order), so the visual layout is unchanged. Tab order on desktop: back, Share, Save, five photos, then "Choose your dates" and "Continue" (stops 15 and 16, down from 23 and 24). The map and its Google controls now come after booking. Phone tab order also reaches the price card before the description; that is intended.
+- **Checkout Change button.** Named "Change payment method (Visa ending 4242)" so it isn't a bare "Change" in the list. Checkout tab order checked: back, message, Change, Terms, cancellation policy, Privacy Policy, Request to book, support links, footer. The message field's label is associated with its textarea (checked by label, not visually).
+- **Terms, section 5 (legal review needed).** The Guest Fee is now stated as the trip fee, 10% of the total trip price, shown at checkout as "Trip fee". Service Fees are stated as shown on host payouts as "Service fee". Defined terms are unchanged. This is copy only and needs a legal read before production.
+
+Screenshots: `listing-mack` refreshed at 1440 and 390, light and dark (after the DOM change; layout matches the earlier capture).

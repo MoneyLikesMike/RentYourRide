@@ -39,6 +39,8 @@ PINPOINT_SENDER=$(echo "$SECRET" | jq -r '.AWS_PINPOINT_SENDER_ADDRESS // empty'
 ADMIN_EMAIL=$(echo "$SECRET" | jq -r '.ADMIN_EMAIL // empty')
 MAILERLITE_API_TOKEN=$(echo "$SECRET" | jq -r '.MAILERLITE_API_TOKEN // .MAILERLITE_API_KEY // empty')
 MAILERLITE_GROUP_ID=$(echo "$SECRET" | jq -r '.MAILERLITE_GROUP_ID // empty')
+MIN_IOS_BUILD="${MIN_IOS_BUILD:-$(echo "$SECRET" | jq -r '.MIN_IOS_BUILD // empty')}"
+MIN_ANDROID_BUILD="${MIN_ANDROID_BUILD:-$(echo "$SECRET" | jq -r '.MIN_ANDROID_BUILD // empty')}"
 cat > /tmp/nest-api.env <<ENV
 DATABASE_URL=${DB_URL}
 DATABASE_SSL=1
@@ -119,6 +121,12 @@ fi
 if [ -n "$MAILERLITE_GROUP_ID" ] && [ "$MAILERLITE_GROUP_ID" != "null" ]; then
   echo "MAILERLITE_GROUP_ID=${MAILERLITE_GROUP_ID}" >> /tmp/nest-api.env
 fi
+for key in MIN_IOS_BUILD MIN_ANDROID_BUILD; do
+  val="${!key}"
+  if [ -n "$val" ] && [ "$val" != "null" ]; then
+    echo "${key}=${val}" >> /tmp/nest-api.env
+  fi
+done
 echo "ADMIN_BASE_URL=https://admindev.rentyourride.ca" >> /tmp/nest-api.env
 echo "PUBLIC_WEB_ORIGIN=https://fedev.rentyourride.ca" >> /tmp/nest-api.env
 chmod 600 /tmp/nest-api.env

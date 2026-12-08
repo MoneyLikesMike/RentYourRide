@@ -61,6 +61,8 @@ import {
   reviewCandidate,
   splitGuestUpcoming,
   splitHostUpcoming,
+  hostCheckInChip,
+  hostTodayKind,
   tripEndYear,
   tripPhoto,
   guestReviewRating,
@@ -580,6 +582,17 @@ function HostUpcoming({ groups, now, onOpen }) {
   };
   return (
     <>
+      {block('Ready to inspect', groups.inspect || [], (booking) => (
+        <TripLine
+          key={booking.id}
+          leading="initial"
+          booking={booking}
+          title={`${personName(booking, 'guest')} · ${modelName(booking)}`}
+          detail={formatTripRangeShort(booking.bookingDates, booking.listingSnapshot)}
+          chip={{ label: 'Returned · inspect', tone: 'yellow' }}
+          onPress={() => onOpen(booking)}
+        />
+      ))}
       {block('Pickup passed', groups.missed || [], (booking) => (
         <TripLine
           key={booking.id}
@@ -620,8 +633,10 @@ function HostUpcoming({ groups, now, onOpen }) {
       {groups.today.length ? (
         <Section title="Today" count={todayHeading(now)}>
           {groups.today.map((booking) => {
-        const pickup = isPickupToday(booking, now);
+        const pickup = hostTodayKind(booking) === 'pickup';
         const time = pickup ? booking.bookingDates?.startTime : booking.bookingDates?.endTime;
+        const checkIn = hostCheckInChip(booking, now);
+        const label = checkIn || (pickup ? null : "Inspect when it's back");
         return (
           <TripLine
             key={booking.id}
@@ -629,10 +644,7 @@ function HostUpcoming({ groups, now, onOpen }) {
             booking={booking}
             title={pickup ? `Pickup at ${time || '10:00 AM'}` : `Return at ${time || 'the return time'}`}
             detail={`${personName(booking, 'guest')} · ${displayTitle(booking)}`}
-            chip={{
-              label: pickup ? 'Check in with guest' : "Inspect when it's back",
-              tone: 'mint',
-            }}
+            chip={label ? { label, tone: 'mint' } : null}
             onPress={() => onOpen(booking)}
           />
         );
@@ -645,6 +657,7 @@ function HostUpcoming({ groups, now, onOpen }) {
           ? booking.hostPayoutParts.find((part) => part?.transferId && part.kind === 'week')
           : null;
         const extension = booking.status === 'extension_pending';
+        const checkIn = hostCheckInChip(booking, now);
         const note = extension
           ? 'Extension requested'
           : paidWeek
@@ -657,7 +670,11 @@ function HostUpcoming({ groups, now, onOpen }) {
             booking={booking}
             title={`${personName(booking, 'guest')} has your ${modelName(booking)}`}
             detail={note}
-            chip={extension ? { label: 'Extension requested', tone: 'warn' } : paidWeek ? { label: `Week ${paidWeek.week} paid`, tone: 'mint' } : null}
+            chip={extension
+              ? { label: 'Extension requested', tone: 'warn' }
+              : checkIn
+                ? { label: checkIn, tone: 'mint' }
+                : paidWeek ? { label: `Week ${paidWeek.week} paid`, tone: 'mint' } : null}
             onPress={() => onOpen(booking)}
           />
         );

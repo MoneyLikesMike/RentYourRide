@@ -18,6 +18,13 @@ import { displayTitle, formatReplyLeft, isClosedNoShow, isPastTrip, modelName, o
 import { backFromTrip } from '../utils/tripNavigation';
 import ClosedTrip from '../components/trips/ClosedTrip';
 import { formatAddressLine, samePlace } from '../utils/formatAddress';
+import {
+  canFinishHostCheckIn,
+  hostPhotosBlockedReason,
+  hostReturnLocked,
+  hostReturnPhotosSaved,
+  hostSkippedCheckIn,
+} from '../utils/hostTripPhotos';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -123,9 +130,7 @@ function chipFor(booking) {
     const startMs = Number(booking?.bookingDates?.start);
     if (startMs && startMs < Date.now()) return 'Pickup passed';
   }
-  if (['active', 'extended', 'extension_declined'].includes(booking?.status) && !(booking?.hostCheckInPhotos || []).length && !booking?.hostCheckedInAt) {
-    return 'Check-in not finished';
-  }
+  if (canFinishHostCheckIn(booking)) return 'Check-in not finished';
   if (booking?.status === 'checkin_pending') return 'Check-in';
   if (['active', 'extended', 'extension_pending', 'extension_declined'].includes(booking?.status)) return 'In progress';
   const start = tripWallDate(booking?.bookingDates, 'start', booking?.listingSnapshot);
@@ -226,8 +231,26 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
   const { bookingId, preview, part } = route.params || {};
   const loaded = useTripBooking(bookingId);
   const [closedOverride, setClosedOverride] = useState(null);
+  const [latest, setLatest] = useState(null);
+  const [opening, setOpening] = useState('');
   const [markingNoShow, setMarkingNoShow] = useState(false);
-  const booking = closedOverride || (preview ? previewBooking(loaded) : loaded);
+  const booking = closedOverride || (preview ? previewBooking(loaded) : (latest?.id === loaded?.id ? latest : null) || loaded);
+
+  // Coming back from the camera or the inspection reuses this screen, so reload the trip on focus.
+  useEffect(() => {
+    if (preview || !bookingId) return undefined;
+    let live = true;
+    const unsubscribe = navigation.addListener('focus', () => {
+      bookingsApi.getBooking(bookingId).then((row) => {
+        if (live && row?.id) setLatest(row);
+      }).catch(() => {});
+    });
+    return () => {
+      live = false;
+      unsubscribe();
+    };
+  }, [navigation, bookingId, preview]);
+
   const { acceptGuestBooking, declineGuestBooking, respondExtension, refreshBookingsFromApi } = useGuestBookings();
   const guest = personName(booking, 'guest');
   const ride = modelName(booking) || displayTitle(booking);
@@ -285,6 +308,31 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
   const canStartCheckIn = waitingOnGuest && beforeEnd;
   const pickupClock = booking.bookingDates?.startTime || 'the pickup time';
   const noShowPay = hostNoShowEarnings(booking).payout;
+  const openCamera = async (flow) => {
+    if (opening) return;
+    if (preview) {
+      navigation.navigate('PhotoShootScreen', { bookingId: booking.id, flow });
+      return;
+    }
+    setOpening(flow);
+    try {
+      const fresh = await bookingsApi.getBooking(booking.id);
+      if (fresh?.id) setLatest(fresh);
+      const blocked = hostPhotosBlockedReason(fresh || booking, flow);
+      if (blocked) {
+        Alert.alert(flow === 'hostCheckout' ? 'Return photos' : 'Check-in', blocked);
+        refreshBookingsFromApi().catch(() => {});
+        return;
+      }
+      navigation.navigate('PhotoShootScreen', { bookingId: booking.id, flow });
+    } catch (err) {
+      Alert.alert('Could not open the camera', err?.message || 'Check your connection and try again.');
+    } finally {
+      setOpening('');
+    }
+  };
+  const returnPhotosDone = hostReturnPhotosSaved(booking) || hostReturnLocked(booking);
+  const skippedCheckIn = hostSkippedCheckIn(booking);
   const markNoShow = () => {
     Alert.alert(
       'Mark as a no-show?',
@@ -374,7 +422,11 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
             <Text style={[styles.section, { color: colors.text }]}>Handover</Text>
             <Row icon="key-outline" kicker="Pickup" title={handoverMoment(booking, 'start').title} note={handoverMoment(booking, 'start').note} detail={formatAddressLine(booking.pickupAddress) || 'At your pickup spot'} />
             <Row icon="location-outline" kicker="Return" title={handoverMoment(booking, 'end').title} note={handoverMoment(booking, 'end').note} detail={!booking.dropoffAddress || samePlace(booking.dropoffAddress, booking.pickupAddress) ? 'Same spot' : (formatAddressLine(booking.dropoffAddress) || 'Same spot')} />
-            {tripStarted(booking.status) || isPastTrip(booking) || overdue ? null : pickupPassed ? (
+            {skippedCheckIn ? (
+              <View style={[styles.note, { backgroundColor: colors.fill }]}>
+                <Text style={[styles.noteText, { color: colors.text }]}>{`You didn’t do check-in — ${guest}’s photos are the record.`}</Text>
+              </View>
+            ) : tripStarted(booking.status) || isPastTrip(booking) || overdue ? null : pickupPassed ? (
               <View style={[styles.note, { backgroundColor: colors.fill }]}>
                 <Text style={[styles.noteText, { color: colors.text }]}>
                   {noShowReady
@@ -462,11 +514,17 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
             <Link icon="alert-circle-outline" title="Report an issue" detail="Damage, fuel, cleaning or a late return" onPress={() => navigation.navigate('HostReportIssueScreen', { bookingId: booking.id })} />
           </View>
 
-          {booking.status === 'checkout_pending' ? (
+          {booking.status === 'checkout_pending' && returnPhotosDone ? (
             <Button label="Inspect the return" onPress={() => navigation.navigate('HostReturnInspectionScreen', { bookingId: booking.id })} />
           ) : null}
+          {booking.status === 'checkout_pending' && !returnPhotosDone ? (
+            <>
+              <Button label="Take return photos" loading={opening === 'hostCheckout'} onPress={() => openCamera('hostCheckout')} />
+              <Button label="Skip photos and inspect" variant="secondary" onPress={() => navigation.navigate('HostReturnInspectionScreen', { bookingId: booking.id })} />
+            </>
+          ) : null}
           {canStartCheckIn ? (
-            <Button label="Start check-in" onPress={() => navigation.navigate('HostCheckInScreen', { bookingId: booking.id })} />
+            <Button label="Start check-in" loading={opening === 'hostCheckIn'} onPress={() => openCamera('hostCheckIn')} />
           ) : null}
           {noShowReady ? (
             <Button
@@ -475,8 +533,8 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
               onPress={markNoShow}
             />
           ) : null}
-          {!pending && !extension && !overdue && !(booking.hostCheckInPhotos || []).length && ['active', 'extended', 'extension_declined'].includes(booking.status) ? (
-            <Button label="Finish check-in" onPress={() => navigation.navigate('HostCheckInScreen', { bookingId: booking.id })} />
+          {!overdue && canFinishHostCheckIn(booking) ? (
+            <Button label="Finish check-in" loading={opening === 'hostCheckIn'} onPress={() => openCamera('hostCheckIn')} />
           ) : null}
           {pending ? <Button label="Accept" onPress={async () => { await acceptGuestBooking(booking.id); backFromTrip(navigation); }} /> : null}
           {pending ? <Button label="Decline" variant="danger" onPress={() => Alert.alert('Decline request', 'Turn down this booking request?', [

@@ -3,29 +3,24 @@ import { formatZoneWhen } from './guestPickupTimes';
 import { rideLabel } from './rideLabel';
 import { listingCoverUri } from './listingPhotos';
 import { formatTripRangeShort, rideTimeZone, tripWallDate } from './tripLocalDate';
+import { COMING, HAPPENING, dayNumber, isClosedNoShow, isPastTrip, isSameWall, todayWall, tripEndMs, tripStartMs } from './tripBuckets';
 
-const PAST = new Set(['completed', 'cancelled', 'declined']);
-const HAPPENING = new Set([
-  'active',
-  'extended',
-  'extension_pending',
-  'extension_declined',
-  'checkout_pending',
-]);
-const COMING = new Set(['confirmed', 'checkin_pending']);
+export {
+  hostCheckInChip,
+  hostTodayKind,
+  isClosedNoShow,
+  isPastTrip,
+  isSameWall,
+  splitHostUpcoming,
+  todayWall,
+  tripEndMs,
+  tripStartMs,
+} from './tripBuckets';
+
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const REPLY_MS = 8 * 60 * 60 * 1000;
-
-export function isClosedNoShow(booking) {
-  return String(booking?.status || '').toLowerCase() === 'no_show' && Number(booking?.noShow?.chargedAt) > 0;
-}
-
-export function isPastTrip(booking) {
-  if (isClosedNoShow(booking)) return true;
-  return PAST.has(String(booking?.status || '').toLowerCase());
-}
 
 export function tripPhoto(booking) {
   const photos = booking?.listingSnapshot?.photos || booking?.listingSnapshot?.images || [];
@@ -57,40 +52,9 @@ export function personName(booking, which) {
   return name.split(' ')[0];
 }
 
-export function tripStartMs(booking) {
-  const n = Number(booking?.bookingDates?.start);
-  return Number.isFinite(n) ? n : 0;
-}
-
-export function tripEndMs(booking) {
-  const n = Number(booking?.bookingDates?.end);
-  return Number.isFinite(n) ? n : 0;
-}
-
 function wallKey(wall) {
   if (!wall) return '';
   return `${wall.y}-${String(wall.m).padStart(2, '0')}-${String(wall.d).padStart(2, '0')}`;
-}
-
-export function todayWall(now, booking) {
-  const tz = rideTimeZone(booking?.bookingDates, booking?.listingSnapshot);
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: tz,
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-  }).formatToParts(new Date(now));
-  const get = (type) => Number(parts.find((part) => part.type === type)?.value);
-  return { y: get('year'), m: get('month'), d: get('day') };
-}
-
-export function isSameWall(a, b) {
-  return !!a && !!b && a.y === b.y && a.m === b.m && a.d === b.d;
-}
-
-function dayNumber(wall) {
-  if (!wall) return 0;
-  return Date.UTC(wall.y, wall.m - 1, wall.d) / 86400000;
 }
 
 export function replyRemainingMs(booking, now) {
@@ -286,71 +250,6 @@ export function splitGuestUpcoming(bookings, now) {
   waiting.sort(byStart);
   coming.sort(byStart);
   return { happening, waiting, coming, count: happening.length + waiting.length + coming.length };
-}
-
-export function splitHostUpcoming(bookings, now) {
-  const reply = [];
-  const missed = [];
-  const today = [];
-  const road = [];
-  const week = [];
-  const later = [];
-  const open = [];
-  for (const booking of bookings) {
-    if (isPastTrip(booking)) continue;
-    if (booking.status === 'pending_host') {
-      reply.push(booking);
-      continue;
-    }
-    const start = tripWallDate(booking?.bookingDates, 'start', booking?.listingSnapshot);
-    const end = tripWallDate(booking?.bookingDates, 'end', booking?.listingSnapshot);
-    const todayWallDate = todayWall(now, booking);
-    const startMs = tripStartMs(booking);
-    const endMs = tripEndMs(booking);
-    const waitingToStart = booking.status === 'confirmed' || booking.status === 'checkin_pending';
-    if (waitingToStart && ((startMs && startMs < now) || (start && dayNumber(start) < dayNumber(todayWallDate)))) {
-      missed.push(booking);
-      continue;
-    }
-    if (HAPPENING.has(booking.status) && endMs && now > endMs) {
-      open.push(booking);
-      continue;
-    }
-    const onToday = isSameWall(start, todayWallDate) || isSameWall(end, todayWallDate);
-    if (onToday) {
-      today.push(booking);
-      continue;
-    }
-    if (HAPPENING.has(booking.status)) {
-      road.push(booking);
-      continue;
-    }
-    if (end && dayNumber(end) < dayNumber(todayWallDate)) {
-      open.push(booking);
-      continue;
-    }
-    const days = dayNumber(start) - dayNumber(todayWallDate);
-    if (days >= 0 && days <= 7) week.push(booking);
-    else later.push(booking);
-  }
-  const byStart = (a, b) => tripStartMs(a) - tripStartMs(b);
-  reply.sort(byStart);
-  missed.sort(byStart);
-  today.sort(byStart);
-  road.sort(byStart);
-  week.sort(byStart);
-  later.sort(byStart);
-  open.sort(byStart);
-  return {
-    reply,
-    missed,
-    today,
-    road,
-    week,
-    later,
-    open,
-    count: reply.length + missed.length + today.length + road.length + week.length + later.length + open.length,
-  };
 }
 
 function monthOf(booking) {

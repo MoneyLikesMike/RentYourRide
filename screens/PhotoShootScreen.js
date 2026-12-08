@@ -130,10 +130,6 @@ const PhotoShootScreen = ({ navigation, route }) => {
             navigation.navigate('GuestConditionPhotoReviewScreen', { bookingId, photos: next });
           } else if (flow === FLOW_GUEST_CHECKOUT) {
             navigation.navigate('GuestConditionPhotoReviewScreen', { bookingId, photos: next, checkoutFlow: true });
-          } else if (flow === FLOW_HOST_CHECK_IN) {
-            navigation.navigate('HostConditionPhotoReviewScreen', { bookingId, photos: next });
-          } else if (flow === FLOW_HOST_CHECKOUT) {
-            navigation.navigate('HostConditionPhotoReviewScreen', { bookingId, photos: next, checkoutFlow: true });
           } else {
             navigation.navigate('PhotoManagementScreen', { photos: next });
           }

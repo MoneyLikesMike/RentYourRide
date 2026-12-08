@@ -51,28 +51,20 @@ import ActiveRentalsScreen from '../screens/ActiveRentalsScreen';
 import GuestBookingDetailsScreen from '../screens/GuestBookingDetailsScreen';
 import GuestCheckInScreen from '../screens/GuestCheckInScreen';
 import GuestCheckoutScreen from '../screens/GuestCheckoutScreen';
-import HostCheckoutScreen from '../screens/HostCheckoutScreen';
-import CheckInGuidelinesScreen from '../screens/CheckInGuidelinesScreen';
 import GuestRentalAgreementScreen from '../screens/GuestRentalAgreementScreen';
 import TripStartedScreen from '../screens/TripStartedScreen';
 import GuestRentalAgreementSignScreen from '../screens/GuestRentalAgreementSignScreen';
 import GuestCheckoutTripCompleteScreen from '../screens/GuestCheckoutTripCompleteScreen';
-import HostCheckoutTripCompleteScreen from '../screens/HostCheckoutTripCompleteScreen';
 import GuestHostReviewScreen from '../screens/GuestHostReviewScreen';
 import LegacyReviewSentScreen from '../screens/ReviewSentScreen';
 import HostGuestReviewScreen from '../screens/HostGuestReviewScreen';
 import GuestCheckInReminderScreen from '../screens/GuestCheckInReminderScreen';
-import HostCheckInScreen from '../screens/HostCheckInScreen';
-import HostRentalAgreementScreen from '../screens/HostRentalAgreementScreen';
-import HostRentalAgreementSignScreen from '../screens/HostRentalAgreementSignScreen';
-import HostCheckInReminderScreen from '../screens/HostCheckInReminderScreen';
 import GuestVehicleConditionPhotosScreen from '../screens/GuestVehicleConditionPhotosScreen';
-import HostVehicleConditionPhotosScreen from '../screens/HostVehicleConditionPhotosScreen';
-import HostConditionPhotoReviewScreen from '../screens/HostConditionPhotoReviewScreen';
 import GuestConditionPhotoReviewScreen from '../screens/GuestConditionPhotoReviewScreen';
 import PhotoShootScreen from '../screens/PhotoShootScreen';
 import HostBookingDetailsScreen from '../screens/HostBookingDetailsScreen';
 import HostReturnInspectionScreen from '../screens/HostReturnInspectionScreen';
+import TripPhotosCompareScreen from '../screens/TripPhotosCompareScreen';
 import HostTripClosedScreen from '../screens/HostTripClosedScreen';
 import HostReportIssueScreen from '../screens/HostReportIssueScreen';
 import ReportSentScreen from '../screens/ReportSentScreen';
@@ -203,27 +195,19 @@ function RentalManagerStack() {
       <RentalManagerStackNav.Screen name="MessageSentScreen" component={MessageSentScreen} />
       <RentalManagerStackNav.Screen name="GuestCheckInScreen" component={GuestCheckInScreen} />
       <RentalManagerStackNav.Screen name="GuestCheckoutScreen" component={GuestCheckoutScreen} />
-      <RentalManagerStackNav.Screen name="HostCheckoutScreen" component={HostCheckoutScreen} />
-      <RentalManagerStackNav.Screen name="CheckInGuidelinesScreen" component={CheckInGuidelinesScreen} />
       <RentalManagerStackNav.Screen name="GuestRentalAgreementScreen" component={GuestRentalAgreementScreen} />
       <RentalManagerStackNav.Screen name="TripStartedScreen" component={TripStartedScreen} options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
       <RentalManagerStackNav.Screen name="GuestRentalAgreementSignScreen" component={GuestRentalAgreementSignScreen} />
       <RentalManagerStackNav.Screen name="GuestCheckoutTripCompleteScreen" component={GuestCheckoutTripCompleteScreen} />
-      <RentalManagerStackNav.Screen name="HostCheckoutTripCompleteScreen" component={HostCheckoutTripCompleteScreen} />
       <RentalManagerStackNav.Screen name="GuestHostReviewScreen" component={GuestHostReviewScreen} />
       <RentalManagerStackNav.Screen name="HostGuestReviewScreen" component={HostGuestReviewScreen} />
       <RentalManagerStackNav.Screen name="GuestCheckInReminderScreen" component={GuestCheckInReminderScreen} />
-      <RentalManagerStackNav.Screen name="HostCheckInScreen" component={HostCheckInScreen} />
-      <RentalManagerStackNav.Screen name="HostRentalAgreementScreen" component={HostRentalAgreementScreen} />
-      <RentalManagerStackNav.Screen name="HostRentalAgreementSignScreen" component={HostRentalAgreementSignScreen} />
-      <RentalManagerStackNav.Screen name="HostCheckInReminderScreen" component={HostCheckInReminderScreen} />
       <RentalManagerStackNav.Screen name="GuestVehicleConditionPhotosScreen" component={GuestVehicleConditionPhotosScreen} />
-      <RentalManagerStackNav.Screen name="HostVehicleConditionPhotosScreen" component={HostVehicleConditionPhotosScreen} />
       <RentalManagerStackNav.Screen name="PhotoShootScreen" component={PhotoShootScreen} />
       <RentalManagerStackNav.Screen name="GuestConditionPhotoReviewScreen" component={GuestConditionPhotoReviewScreen} />
-      <RentalManagerStackNav.Screen name="HostConditionPhotoReviewScreen" component={HostConditionPhotoReviewScreen} />
       <RentalManagerStackNav.Screen name="HostBookingDetailsScreen" component={HostBookingDetailsScreen} />
       <RentalManagerStackNav.Screen name="HostReturnInspectionScreen" component={HostReturnInspectionScreen} />
+      <RentalManagerStackNav.Screen name="TripPhotosCompareScreen" component={TripPhotosCompareScreen} />
       <RentalManagerStackNav.Screen name="HostTripClosedScreen" component={HostTripClosedScreen} />
       <RentalManagerStackNav.Screen name="HostReportIssueScreen" component={HostReportIssueScreen} />
       <RentalManagerStackNav.Screen name="ReportSentScreen" component={ReportSentScreen} />

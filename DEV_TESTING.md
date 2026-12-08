@@ -163,25 +163,17 @@ All designed screens in the mobile app (`screens/`). Route names match React Nav
 | Guest booking details | `GuestBookingDetailsScreen.js` | Guest |
 | Host booking details | `HostBookingDetailsScreen.js` | Host |
 | Guest check-in | `GuestCheckInScreen.js` | Guest |
-| Host check-in | `HostCheckInScreen.js` | Host |
 | Guest check-in reminder | `GuestCheckInReminderScreen.js` | Guest |
-| Host check-in reminder | `HostCheckInReminderScreen.js` | Host |
-| Check-in guidelines | `CheckInGuidelinesScreen.js` | |
 | Guest rental agreement | `GuestRentalAgreementScreen.js` | Guest |
 | Guest rental agreement sign | `GuestRentalAgreementSignScreen.js` | Guest |
-| Host rental agreement | `HostRentalAgreementScreen.js` | Host |
-| Host rental agreement sign | `HostRentalAgreementSignScreen.js` | Host |
 | Rental agreements list | `RentalAgreementsScreen.js` | |
 | Completed rental agreement | `CompletedRentalAgreementScreen.js` | |
 | Guest checkout | `GuestCheckoutScreen.js` | Guest |
-| Host checkout | `HostCheckoutScreen.js` | Host |
 | Guest checkout trip complete | `GuestCheckoutTripCompleteScreen.js` | Guest |
-| Host checkout trip complete | `HostCheckoutTripCompleteScreen.js` | Host |
 | Guest vehicle condition photos | `GuestVehicleConditionPhotosScreen.js` | Guest |
-| Host vehicle condition photos | `HostVehicleConditionPhotosScreen.js` | Host |
 | Guest condition photo review | `GuestConditionPhotoReviewScreen.js` | Guest |
-| Host condition photo review | `HostConditionPhotoReviewScreen.js` | Host |
 | Photo shoot | `PhotoShootScreen.js` | Shared (also in List Ride flow) |
+| Compare check-in and return photos | `TripPhotosCompareScreen.js` | Host |
 | Guest review host | `GuestHostReviewScreen.js` | Guest |
 | Host review guest | `HostGuestReviewScreen.js` | Host |
 | Rental history | `RentalHistoryScreen.js` | |
