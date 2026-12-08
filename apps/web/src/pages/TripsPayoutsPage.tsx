@@ -19,6 +19,7 @@ function PayoutsBody() {
   const [loading, setLoading] = useState(true);
   const [showEmpty, setShowEmpty] = useState(forceEmpty);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
+  const [isExpress, setIsExpress] = useState(false);
   const [summary, setSummary] = useState<PayoutsSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -34,6 +35,7 @@ function PayoutsBody() {
           payoutsAccountStatus().catch(() => null),
         ]);
         const stripeReady = isPayoutAccountReady(status);
+        const express = !!status?.express;
         if (!stripeReady) {
           try {
             sessionStorage.removeItem('ryr_payout_setup_complete');
@@ -49,11 +51,18 @@ function PayoutsBody() {
         }
         const hasHub = listings.length > 0 || stripeReady || local;
         if (!cancelled) {
+          setIsExpress(express);
           if (forceEmpty || !hasHub) {
             setShowEmpty(true);
             return;
           }
           setShowEmpty(false);
+          // New hosts (no Connect account) always use the Custom setup form —
+          // never POST /connect/onboarding-link (that used to create Express).
+          if (!status?.hasAccount && !stripeReady && !local) {
+            setNeedsOnboarding(true);
+            return;
+          }
           if (!isPayoutAccountReady(status) && !local) {
             setNeedsOnboarding(true);
             return;
@@ -80,7 +89,8 @@ function PayoutsBody() {
     };
   }, [forceEmpty]);
 
-  const openConnect = async () => {
+  /** Express only — hosted account update. New hosts use GetPaidGate / setup form. */
+  const openExpressUpdate = async () => {
     setBusy(true);
     setError(null);
     try {
@@ -89,13 +99,22 @@ function PayoutsBody() {
         returnUrl: `${origin}/profile/trips/payouts?payout=return`,
         refreshUrl: `${origin}/profile/trips/payouts?payout=refresh`,
       });
-      try {
-        sessionStorage.setItem('ryr_payout_setup_complete', '1');
-      } catch {
-        /* ignore */
-      }
       window.location.assign(url);
     } catch (err) {
+      const raw =
+        err instanceof ApiError && err.body && typeof err.body === 'object'
+          ? (err.body as { code?: string; message?: unknown })
+          : null;
+      const nested =
+        raw?.message && typeof raw.message === 'object'
+          ? (raw.message as { code?: string })
+          : null;
+      const code = raw?.code || nested?.code;
+      if (code === 'USE_PAYOUT_SETUP_FORM' || (err instanceof ApiError && err.status === 409)) {
+        setNeedsOnboarding(true);
+        setBusy(false);
+        return;
+      }
       setError(
         err instanceof ApiError
           ? err.message
@@ -186,16 +205,18 @@ function PayoutsBody() {
         after check-in completes.
       </p>
 
-      <div className="trips-detail-actions">
-        <button
-          type="button"
-          className="trips-btn trips-btn--primary"
-          disabled={busy}
-          onClick={() => void openConnect()}
-        >
-          {busy ? 'Opening…' : 'Manage payout method'}
-        </button>
-      </div>
+      {isExpress ? (
+        <div className="trips-detail-actions">
+          <button
+            type="button"
+            className="trips-btn trips-btn--primary"
+            disabled={busy}
+            onClick={() => void openExpressUpdate()}
+          >
+            {busy ? 'Opening…' : 'Manage payout method'}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }
