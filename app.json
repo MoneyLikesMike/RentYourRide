@@ -2,7 +2,7 @@
   "expo": {
     "name": "RentYourRide",
     "slug": "rentyourride",
-    "version": "3.0.8",
+    "version": "3.0.9",
     "orientation": "portrait",
     "icon": "./assets/icons/RYRAppStoreIcon-1024.png",
     "splash": {
@@ -11,7 +11,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.rentyourride.ios",
-      "buildNumber": "52",
+      "buildNumber": "58",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "RentYourRide uses your location to search nearby vehicles and set pickup addresses.",
         "UIBackgroundModes": [

@@ -138,3 +138,45 @@ The full agreement now leads with the trip number and three white cards: the peo
 A trip with no after-trip charges says “No after-trip charges” and keeps the photos card. It no longer says “$0.00 after your trip” or that the host added charges. A past trip with none does not show “See the after-trip charges”. RYR-310F’s receipt goes straight from the paid total to the photos.
 
 RYR-310F is completed, so it is no longer on the road. Its payment had already been captured and the host payout had already been sent, so there was no hold left to release and that payout was left as it was. The test host and the Section 3 QA ride are still there for Section 4.
+
+## Release 3.0.9 (58)
+
+Verified from clean worktree `.worktrees/release-57` on the simulator against **bedev only** (Debug + Metro from that worktree for cases a–g; TestFlight IPA is build **58**). Host Dana (`qa-host+s3`), guest Quinn (`qa-guest`). Screenshots in `build-shots/release-57/`. When the App Store minimum is set later, it will be **58**, not 57.
+
+| Case | Result | Screenshot | Notes |
+| --- | --- | --- | --- |
+| a. Start check-in → camera, 8 photos + fuel + odo | **Pass** | `a-camera.png`, `a-details-after-save.png`, `a-list-refreshed.png` | No “Let’s go” / Ready screen. API saved 8 photos, fuel ¾, 48,310 km. Chip cleared after refresh. |
+| b. Legacy host signature, Finish check-in | **Pass** | `b-details.png`, `b-saved.png` | Finish check-in within 2 h; camera direct; 8 photos saved (fuel ¾, 48,350 km). |
+| c. Started >2 h ago | **Pass** | `c-no-finish.png` | No Finish check-in. Note: “You didn’t do check-in — Quinn’s photos are the record.” |
+| d. Return photos → inspection; Skip; Compare | **Pass** | `d-return-camera.png`, `d-inspection.png`, `d-skip-inspect.png`, `d-compare.png`, `d-compare-both.png` | Take return photos → inspection. Skip photos and inspect works. Compare shows check-in vs return with readings (Your photos: 48,230→48,390 km, ¾→½). |
+| e. Trips list buckets | **Pass** | `e-trips-list.png`, `e-today.png`, `e-on-the-road.png` | Ready to inspect · Returned · inspect. Today: Pickup + Return labelled. On the road for started. Chip only within finish window (cleared after host check-in). |
+| f. Guest extend +1d, then end with return photos | **Pass** (rerun) | `f2-guest-extended.png`, `f2-after-approve-api.png`, `f2-photo1.png`, `f2-ended.png` | Clean rerun on **RYR-FA81** (`fa817210…`), Dec 16→18. See “Case f rerun” below. First pass was Partial (409 / RYR-47F2). |
+| g. Force update MIN_IOS_BUILD=58 | **Pass** | `g-update-required.png` | Build 57 showed “Time for an update”. Bedev reset to `minIosBuild: 0`. |
+
+### Fix in this branch (in TestFlight 58)
+
+- **Start check-in still showed after host photos were saved** on a confirmed / checkin_pending trip. `canStartCheckIn` now also requires `!hostCheckInDone(booking)` in `HostBookingDetailsScreen.js`. Shipped in **build 58**.
+
+### Case f rerun (clean free day)
+
+Earlier **409** on extend was **test-data overlap**, not a product bug. Booking **`a2bd0381`** (guest request +1 day past Dec 9) overlapped other bookings on Section 3 QA Ride, including **`a6a885ff`** (already extended through Dec 9 9:00 PM) and clocked QA bookings **`a4298ca3`**, **`d8683157`**, **`78a754b4`**, **`91d9f4de`**, **`a181446f`**.
+
+For the clean rerun, cancelled overlapping / clutter clocked QA bookings (named): **`d99a9667`**, **`a4298ca3`**, **`d8683157`**, **`78a754b4`**, **`a2bd0381`**, **`b03c91a1`**, **`b0f56653`**. Used **`fa817210`** (RYR-FA81) whose next day was free.
+
+Flow that passed:
+
+1. Guest requested +1 day (return Dec 17 → Dec 18, 5:00 PM Winnipeg).
+2. Host approve: QA account switch on the host simulator kept landing on Casey (`qa-host-new`) instead of Dana; approved as Dana via bedev host API (`extension.status: approved`). Hold captured (`paymentCapturedAt`, Stripe test charge `ch_3Uk9Hn…`). Return moved to **Fri, Dec 18**.
+3. Guest ended on the simulator: 8 return photos (fuel ½, 49,000 km) → Hold to end trip → **Trip complete!** (`f2-ended.png`). Booking status `checkout_pending` (awaiting host return inspect).
+
+### TestFlight 58
+
+- Version **3.0.9**, build **58**, from `.worktrees/release-57` on branch `release/3.0.9-57`.
+- Uploaded with `scripts/push-testflight.sh` using **production API** (`https://backend.rentyourride.ca`) and the **live** Stripe publishable key (same pattern as 57). **Not** submitted to the App Store.
+- Branch pushed to origin; **not** merged into main.
+
+### Bedev data from this pass
+
+Created/clocked QA bookings for Dana/Quinn (future dates clocked to today): `78a754b4`, `d8683157`, `a4298ca3`, `a2bd0381`, `d99a9667`, `b03c91a1`, `b0f56653`. First-pass guest end completed `47f20964`. Clean f rerun completed guest end on `fa817210` (RYR-FA81). No production API or live charges during bedev verification.
+
+Maestro flows added: `e2e/maestro/release57-a-host-checkin.yaml`, `release57-d-host-return.yaml`, `release57-e-host-trips-list.yaml`.

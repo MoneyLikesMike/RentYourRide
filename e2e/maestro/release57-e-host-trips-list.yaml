@@ -1,0 +1,23 @@
+# Release 57 — Host e: Today / On the road / Ready to inspect buckets
+appId: com.rentyourride.ios
+---
+- tapOn: "Trips"
+- extendedWaitUntil:
+    visible: "Host"
+    timeout: 20000
+- tapOn: "Host"
+- extendedWaitUntil:
+    visible: "Ready to inspect"
+    timeout: 20000
+- assertVisible: "Returned · inspect"
+- scrollUntilVisible:
+    element: "Today"
+    direction: DOWN
+    timeout: 45000
+    visibilityPercentage: 40
+- assertVisible: "Pickup at|Return at"
+- scrollUntilVisible:
+    element: "On the road"
+    direction: DOWN
+    timeout: 30000
+    visibilityPercentage: 40
