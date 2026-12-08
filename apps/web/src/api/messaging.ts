@@ -65,6 +65,7 @@ export type ChatMessage = {
   offPlatform?: boolean;
 };
 
+/** Flat row the search UI renders. API returns a nested hit; we normalize. */
 export type MessageSearchHit = {
   conversationId: string;
   messageId: string;
@@ -79,6 +80,76 @@ export type MessageSearchHit = {
   imageUrl?: string | null;
   placeLabel?: string | null;
 };
+
+/** Nest `GET /v1/messaging/search` payload (same shape the app uses). */
+type ApiMessageSearchHit = {
+  conversationId: string;
+  bookingId?: string | null;
+  counterpart?: { fullName?: string; firstName?: string; lastName?: string };
+  message?: {
+    id?: string;
+    type?: string;
+    text?: string;
+    createdAt?: number;
+    metadata?: Record<string, unknown> | null;
+  };
+  highlight?: string;
+  // Flat fields if a future API version already returns them
+  messageId?: string;
+  createdAt?: number;
+  type?: string;
+  text?: string;
+  counterpartName?: string;
+  carLabel?: string;
+  dateRangeLabel?: string;
+  imageUrl?: string | null;
+  placeLabel?: string | null;
+  archived?: boolean;
+};
+
+function normalizeSearchHit(raw: ApiMessageSearchHit): MessageSearchHit | null {
+  const message = raw.message;
+  const messageId = raw.messageId || message?.id;
+  const conversationId = raw.conversationId;
+  if (!conversationId || !messageId) return null;
+  const meta = message?.metadata || null;
+  let imageUrl: string | null = raw.imageUrl ?? null;
+  let placeLabel: string | null = raw.placeLabel ?? null;
+  const type = raw.type || message?.type || 'text';
+  if (!imageUrl && type === 'image' && meta) {
+    for (const key of ['imageUrl', 'url', 'uri', 'photoUrl']) {
+      const v = meta[key];
+      if (typeof v === 'string' && v) {
+        imageUrl = v;
+        break;
+      }
+    }
+  }
+  if (!placeLabel && type === 'location') {
+    const label = meta && typeof meta.label === 'string' ? meta.label : null;
+    const address = meta && typeof meta.address === 'string' ? meta.address : null;
+    placeLabel = label || address || message?.text || 'Shared location';
+  }
+  const counterpartName =
+    raw.counterpartName ||
+    raw.counterpart?.fullName ||
+    [raw.counterpart?.firstName, raw.counterpart?.lastName].filter(Boolean).join(' ').trim() ||
+    undefined;
+  return {
+    conversationId,
+    messageId,
+    createdAt: raw.createdAt ?? message?.createdAt ?? 0,
+    type,
+    text: raw.text ?? message?.text ?? '',
+    highlight: raw.highlight,
+    archived: raw.archived,
+    counterpartName,
+    carLabel: raw.carLabel,
+    dateRangeLabel: raw.dateRangeLabel,
+    imageUrl,
+    placeLabel,
+  };
+}
 
 export type SavedReply = {
   id: string;
@@ -225,7 +296,14 @@ export async function searchMessages(opts: {
   qs.set('q', opts.q);
   qs.set('type', opts.type || 'everything');
   if (opts.take) qs.set('take', String(opts.take));
-  return apiFetch(`v1/messaging/search?${qs.toString()}`, { method: 'GET' });
+  const res = await apiFetch<{ results?: ApiMessageSearchHit[] }>(
+    `v1/messaging/search?${qs.toString()}`,
+    { method: 'GET' },
+  );
+  const results = (res.results || [])
+    .map(normalizeSearchHit)
+    .filter((row): row is MessageSearchHit => !!row);
+  return { results };
 }
 
 export async function getHostMessagingSettings(): Promise<HostMessagingSettings> {

@@ -10,13 +10,19 @@ import { LAST_METHOD_KEY, useSocialSignIn } from '../components/auth/useSocialSi
 import PageMeta from '../components/PageMeta';
 import { Button, Note, TextField, useToast } from '../components/ui';
 
+/** Only ever send people back to a page on this site. */
+function safeInternalPath(path: string | null | undefined): string | null {
+  return path && path.startsWith('/') && !path.startsWith('//') ? path : null;
+}
+
 export default function LoginPage() {
   const { isAuthenticated, signIn } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
   const loginReturn = (location.state as AuthLocationState | null) ?? {};
-  const from = loginReturn.from ?? '/';
+  const nextParam = safeInternalPath(new URLSearchParams(location.search).get('next'));
+  const from = safeInternalPath(loginReturn.from) ?? nextParam ?? '/';
   const returnState = loginReturn.checkout ?? loginReturn.listingDetail;
   const background = loginReturn.backgroundLocation;
 

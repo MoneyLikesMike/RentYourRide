@@ -8,6 +8,27 @@
   min-height: 70vh;
 }
 
+.msg-page.is-desktop {
+  gap: 16px;
+  padding-bottom: 0;
+  /* Panes eat the viewport; footer sits below the Messages block. */
+  min-height: calc(100vh - 88px);
+}
+
+.msg-page.is-desktop .msg-layout {
+  flex: 1;
+  min-height: 0;
+}
+
+.msg-page.is-phone-thread {
+  gap: 0;
+  padding: 0;
+  min-height: 100dvh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+
 .msg-page__head {
   display: flex;
   align-items: baseline;
@@ -56,9 +77,16 @@
 }
 
 @media (min-width: 1024px) {
-  .msg-layout__list,
-  .msg-layout__thread {
-    height: min(880px, calc(100vh - 220px));
+  .msg-page.is-desktop .msg-layout__list,
+  .msg-page.is-desktop .msg-layout__thread {
+    height: auto;
+    min-height: 0;
+    flex: 1;
+  }
+
+  .msg-page.is-desktop .msg-layout {
+    height: calc(100vh - 168px);
+    max-height: calc(100vh - 168px);
   }
 }
 
@@ -211,12 +239,14 @@
 
 .msg-row__ride {
   display: flex;
+  flex: 1;
   min-width: 0;
   align-items: baseline;
   overflow: hidden;
 }
 
 .msg-row__car {
+  flex: 1 1 auto;
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -225,12 +255,32 @@
 
 .msg-row__dot,
 .msg-row__dates {
-  flex-shrink: 0;
+  flex: 0 0 auto;
   white-space: nowrap;
 }
 
 .msg-row__meta .msg-pill {
-  flex-shrink: 0;
+  flex: 0 0 auto;
+}
+
+.msg-inbox__filters {
+  min-width: 0;
+}
+
+.msg-inbox__filters .ui-chips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.msg-inbox__filters .ui-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.msg-inbox__filters .ui-chip {
+  flex: 0 0 auto;
 }
 
 .msg-row__preview {
@@ -512,13 +562,18 @@
   object-fit: cover;
 }
 
-.msg-bubble--loc {
+.msg-bubble--loc,
+.msg-bubble-row.is-mine .msg-bubble--loc,
+.msg-bubble--loc.is-mine {
   padding: 0;
   overflow: hidden;
   width: min(300px, 85vw);
-  background: var(--ui-surface);
+  /* Never inherit the teal text bubble — keep card readable in both panes. */
+  background: var(--ui-surface) !important;
+  color: var(--ui-text) !important;
   box-shadow: var(--ui-shadow-card);
   border-radius: 22px;
+  border: 1px solid var(--ui-sep);
 }
 
 .msg-loc__map {
@@ -527,6 +582,14 @@
   display: grid;
   place-items: center;
   color: var(--ui-primary);
+  overflow: hidden;
+}
+
+.msg-loc__static {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .msg-loc__body {
@@ -535,10 +598,12 @@
   flex-direction: column;
   gap: 2px;
   color: var(--ui-text);
+  background: var(--ui-surface);
 }
 
 .msg-loc__body b {
   font: 800 14px var(--ui-font);
+  color: var(--ui-text);
 }
 
 .msg-loc__body span {
@@ -546,10 +611,14 @@
   color: var(--ui-text-2);
 }
 
-.msg-loc__body a {
+.msg-loc__body a,
+.msg-loc__maps {
   font: 800 13px var(--ui-font);
-  color: var(--ui-link);
-  margin-top: 4px;
+  color: var(--ui-link) !important;
+  margin-top: 6px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  align-self: flex-start;
 }
 
 .msg-bubble__meta {
@@ -767,6 +836,48 @@
     border-radius: 0;
     box-shadow: none;
     background: transparent;
+  }
+
+  .msg-layout.is-phone-thread,
+  .msg-layout.is-phone-thread .msg-layout__thread {
+    min-height: 100dvh;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--ui-bg);
+  }
+
+  .msg-layout.is-phone-thread .msg-thread {
+    height: 100%;
+    background: var(--ui-bg);
+  }
+
+  .msg-layout.is-phone-thread .msg-thread__header {
+    padding: 10px 12px calc(10px + env(safe-area-inset-top, 0px));
+    gap: 10px;
+    align-items: center;
+  }
+
+  .msg-layout.is-phone-thread .msg-thread__sub {
+    display: none;
+  }
+
+  .msg-layout.is-phone-thread .msg-thread__name {
+    font: 800 16px/1.2 var(--ui-font);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .msg-layout.is-phone-thread .msg-thread__who {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .msg-layout.is-phone-thread .msg-composer-wrap {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   }
 
   .msg-layout:not(.has-thread) .msg-layout__list {

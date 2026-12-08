@@ -929,11 +929,14 @@ export class MessagingService {
     if (q.length < 2) {
       return { results: [] };
     }
+    // Use entity property paths (createdAt / guestUserId). Raw DB names in
+    // orderBy break TypeORM getMany ("Cannot read properties of undefined
+    // (reading 'databaseName')") and 500 the search route on bedev.
     const qb = this.msgRepo
       .createQueryBuilder('m')
-      .innerJoin(ConversationEntity, 'c', 'c.id = m.conversation_id')
-      .where('(c.guest_user_id = :uid OR c.host_user_id = :uid)', { uid: userId })
-      .orderBy('m.created_at', 'DESC')
+      .innerJoin('m.conversation', 'c')
+      .where('(c.guestUserId = :uid OR c.hostUserId = :uid)', { uid: userId })
+      .orderBy('m.createdAt', 'DESC')
       .take(take);
 
     if (opts.type === 'photos') {

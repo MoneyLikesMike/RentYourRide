@@ -194,6 +194,22 @@ export function mapsUrl(lat: number, lng: number): string {
   return `https://www.google.com/maps?q=${lat},${lng}`;
 }
 
+/** Static Maps thumbnail when the browser key allows it; null otherwise. */
+export function staticMapUrl(lat: number, lng: number, width = 600, height = 220): string | null {
+  const key = import.meta.env.VITE_GOOGLE_MAPS_API_KEY?.trim();
+  if (!key) return null;
+  const qs = new URLSearchParams({
+    center: `${lat},${lng}`,
+    zoom: '15',
+    size: `${width}x${height}`,
+    scale: '2',
+    maptype: 'roadmap',
+    markers: `color:0x3AAFA9|${lat},${lng}`,
+    key,
+  });
+  return `https://maps.googleapis.com/maps/api/staticmap?${qs.toString()}`;
+}
+
 export function messageImageUrl(msg: ChatMessage): string | null {
   if (msg.type !== 'image') return null;
   const meta = msg.metadata;

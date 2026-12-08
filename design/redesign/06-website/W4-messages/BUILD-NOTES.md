@@ -115,3 +115,38 @@ Fixes on `web-redesign`, redeployed to **fedev only** (Dec 7). No production dep
 | `build-png/w41-07-phone-thread-dana-light.png` | Phone thread light |
 | `build-png/w41-08-phone-inbox-dana-light.png` | Phone inbox: header messages icon hidden, tab 99+ |
 | `build-png/w41-09-location-card-dana-light.png` | Location card in thread |
+
+## W4.2
+
+Fixes on `web-redesign`, redeployed to **fedev only** (Dec 7–8). Nest search fix also shipped to **bedev only**. No production deploy.
+
+### Root cause — message search
+
+`GET /v1/messaging/search` was deployed and authenticated, but **500’d** on bedev: TypeORM `orderBy('m.created_at')` (raw DB name) blew up in `getMany` (`Cannot read properties of undefined (reading 'databaseName')`). The web treated any failure as empty results, so words looked like “No messages match” while local name/car search still worked.
+
+**Fix:** `orderBy('m.createdAt')` + `innerJoin('m.conversation', 'c')` with entity property paths in `messaging.service.ts` (bedev). Web normalizes the nested API hit shape, and shows **“Couldn't search. Try again.”** on error instead of the empty copy.
+
+### UI / layout
+
+1. **Phone thread (< 768):** full-screen chat — no site header/footer/page title; compact header (back, avatar, name, Trip, ⋯); trip card; messages scroll in their pane and open at the newest; composer pinned above the safe area.
+2. **Desktop:** two panes fill the viewport height; footer sits below the Messages block. Composer focus and quick/saved reply taps use `preventScroll` / scroll restoration so the page doesn’t jump.
+3. **Location / pickup card:** always a surface card (never teal text bubble), readable light/dark; visible underlined **Open in Maps**; Static Maps image when `VITE_GOOGLE_MAPS_API_KEY` allows it.
+4. **Phone inbox:** car name flexes and truncates before the pill; ` · ` with spaces; filter chips stay on one row and scroll sideways.
+5. **Archived:** empty copy **“No archived conversations”**. Archived row still appears at the bottom when `archivedCount > 0`.
+6. **Login `?next=`:** `/login?next=/messages` (and signed-out redirects that set `next`) return to that path after sign-in.
+
+### Bedev test data (bedev only)
+
+| What | Detail |
+|---|---|
+| Quinn → Dana request | Booking `5db670e5-aeae-4af5-a58c-03e1fa7ddd0b`, conversation `88060207-9879-4e0a-afa3-4cee2ecf92f3`, listing Section 3 QA Ride — status `pending_host` with ~8h `reply_deadline` so Dana’s inbox shows **Needs a reply**. (Stripe 3DS blocked API create; inserted on bedev DB.) |
+| Dana saved replies | Host-settings: **Lockbox code**, **Running late is fine**. |
+| Archive check | Archived a conversation (row appeared / archived list had 1), unarchived it, then left one Done trip archived so the inbox **Archived** row stays visible for live QA. |
+
+### Backend changes
+
+- `apps/api` messaging search query (property-path `orderBy` / join) — **bedev only**.
+
+### Ship at cutover
+
+Same as W4 / W4.1 (message deep links in email/SMS/push; W5 saved-reply manage UI).

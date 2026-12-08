@@ -65,6 +65,7 @@ import {
   messageImageUrl,
   pillTone,
   REPORT_REASONS,
+  staticMapUrl,
   THREAD_POLL_MS,
   tripCardStatusLine,
   withDaySeparators,
@@ -118,10 +119,19 @@ export default function ThreadView({
   const [locError, setLocError] = useState<string | null>(null);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const photoRef = useRef<HTMLInputElement | null>(null);
   const cameraRef = useRef<HTMLInputElement | null>(null);
   const stickBottom = useRef(true);
   const openedTracked = useRef<string | null>(null);
+
+  const fillComposer = (text: string, source: 'quick' | 'saved') => {
+    setDraft(text);
+    setUsedQuick(source === 'quick');
+    setUsedSaved(source === 'saved');
+    // Keep the page from jumping when the box is focused after a chip tap.
+    requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
+  };
 
   const currentUserId = user?.id;
   const status = conversation?.bookingSnapshot?.status;
@@ -274,9 +284,12 @@ export default function ThreadView({
     if (!highlightId) return;
     const t = window.setTimeout(() => {
       const node = document.getElementById(`msg-${highlightId}`);
-      if (node) {
+      const scroller = scrollRef.current;
+      if (node && scroller) {
         stickBottom.current = false;
-        node.scrollIntoView({ block: 'center' });
+        const top =
+          node.offsetTop - scroller.clientHeight / 2 + node.clientHeight / 2;
+        scroller.scrollTop = Math.max(0, top);
         node.classList.add('is-highlight');
         window.setTimeout(() => node.classList.remove('is-highlight'), 1800);
       }
@@ -661,12 +674,21 @@ export default function ThreadView({
               ) : loc ? (
                 <div className={`msg-bubble msg-bubble--loc${mine ? ' is-mine' : ''}`}>
                   <div className="msg-loc__map" aria-hidden>
-                    <LocateIcon size={28} />
+                    {staticMapUrl(loc.lat, loc.lng) ? (
+                      <img
+                        className="msg-loc__static"
+                        src={staticMapUrl(loc.lat, loc.lng) || undefined}
+                        alt=""
+                      />
+                    ) : (
+                      <LocateIcon size={28} />
+                    )}
                   </div>
                   <div className="msg-loc__body">
                     <b>{loc.label}</b>
                     {loc.address ? <span>{loc.address}</span> : null}
                     <a
+                      className="msg-loc__maps"
                       href={mapsUrl(loc.lat, loc.lng)}
                       target="_blank"
                       rel="noreferrer"
@@ -722,14 +744,7 @@ export default function ThreadView({
           {quickReplies.length ? (
             <div className="msg-quick" role="group" aria-label="Quick replies">
               {quickReplies.map((r) => (
-                <Chip
-                  key={r}
-                  onClick={() => {
-                    setDraft(r);
-                    setUsedQuick(true);
-                    setUsedSaved(false);
-                  }}
-                >
+                <Chip key={r} onClick={() => fillComposer(r, 'quick')}>
                   {r}
                 </Chip>
               ))}
@@ -739,14 +754,7 @@ export default function ThreadView({
           {conversation?.role === 'host' && savedReplies.length ? (
             <div className="msg-saved" role="group" aria-label="Saved replies">
               {savedReplies.slice(0, 8).map((r) => (
-                <Chip
-                  key={r.id}
-                  onClick={() => {
-                    setDraft(r.text);
-                    setUsedSaved(true);
-                    setUsedQuick(false);
-                  }}
-                >
+                <Chip key={r.id} onClick={() => fillComposer(r.text, 'saved')}>
                   {r.title}
                 </Chip>
               ))}
@@ -775,10 +783,19 @@ export default function ThreadView({
               <PlusIcon size={20} />
             </button>
             <textarea
+              ref={composerRef}
               className="msg-composer__input"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={onComposerKey}
+              onFocus={(e) => {
+                // Chromium scrolls the document to focused fields; keep Messages still.
+                const y = window.scrollY;
+                requestAnimationFrame(() => {
+                  if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
+                });
+                void e;
+              }}
               placeholder={`Message ${shortName}`}
               rows={1}
               maxLength={2000}

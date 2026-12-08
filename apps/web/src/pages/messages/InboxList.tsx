@@ -69,12 +69,14 @@ export default function InboxList({
             <span>Search people, cars or words</span>
             <SearchIcon size={18} />
           </Link>
-          <ChipGroup
-            label="Filter conversations"
-            options={filterOptions}
-            value={filter}
-            onChange={(v) => onFilter(v as InboxFilter)}
-          />
+          <div className="msg-inbox__filters">
+            <ChipGroup
+              label="Filter conversations"
+              options={filterOptions}
+              value={filter}
+              onChange={(v) => onFilter(v as InboxFilter)}
+            />
+          </div>
         </>
       )}
 
@@ -82,7 +84,9 @@ export default function InboxList({
         {loading && conversations.length === 0 ? (
           <p className="msg-muted">Loading conversations…</p>
         ) : conversations.length === 0 ? (
-          filter !== 'all' && !archived ? (
+          archived ? (
+            <StateScreen title="No archived conversations" text="Trips older than 3 months show up here." />
+          ) : filter !== 'all' ? (
             <StateScreen
               title="Nothing here"
               text="No conversations match this filter."
@@ -149,7 +153,11 @@ export default function InboxList({
                           {car || dates ? (
                             <span className="msg-row__ride">
                               {car ? <span className="msg-row__car">{car}</span> : null}
-                              {car && dates ? <span className="msg-row__dot"> · </span> : null}
+                              {car && dates ? (
+                                <span className="msg-row__dot" aria-hidden>
+                                  {' · '}
+                                </span>
+                              ) : null}
                               {dates ? <span className="msg-row__dates">{dates}</span> : null}
                             </span>
                           ) : null}

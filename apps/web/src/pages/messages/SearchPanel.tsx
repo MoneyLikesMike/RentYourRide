@@ -68,6 +68,7 @@ export default function SearchPanel({ onClose, embedded, conversations = [] }: P
   const [type, setType] = useState<SearchType>(parseType(params.get('type')));
   const [results, setResults] = useState<MessageSearchHit[]>([]);
   const [loading, setLoading] = useState(false);
+  const [searchError, setSearchError] = useState(false);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -97,10 +98,12 @@ export default function SearchPanel({ onClose, embedded, conversations = [] }: P
     if (trimmed.length < 2) {
       setResults([]);
       setLoading(false);
+      setSearchError(false);
       return;
     }
     let cancelled = false;
     setLoading(true);
+    setSearchError(false);
     const t = window.setTimeout(() => {
       void (async () => {
         try {
@@ -108,12 +111,16 @@ export default function SearchPanel({ onClose, embedded, conversations = [] }: P
           if (cancelled) return;
           const rows = res.results || [];
           setResults(rows);
+          setSearchError(false);
           trackEvent('messages_search', {
             type,
             result_count: rows.length,
           });
         } catch {
-          if (!cancelled) setResults([]);
+          if (!cancelled) {
+            setResults([]);
+            setSearchError(true);
+          }
         } finally {
           if (!cancelled) setLoading(false);
         }
@@ -144,6 +151,7 @@ export default function SearchPanel({ onClose, embedded, conversations = [] }: P
 
   const empty =
     !loading &&
+    !searchError &&
     q.trim().length >= 2 &&
     results.length === 0 &&
     conversationHits.length === 0;
@@ -189,6 +197,9 @@ export default function SearchPanel({ onClose, embedded, conversations = [] }: P
 
       <div className="msg-search__results" role="list">
         {loading ? <p className="msg-muted">Searching…</p> : null}
+        {!loading && searchError ? (
+          <p className="msg-muted">Couldn&apos;t search. Try again.</p>
+        ) : null}
         {empty ? <p className="msg-muted">No messages match “{q.trim()}”</p> : null}
 
         {conversationHits.length ? (

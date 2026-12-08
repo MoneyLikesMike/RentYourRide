@@ -152,11 +152,12 @@ export default function MessagesPage({ mode = 'inbox' }: { mode?: 'inbox' | 'sea
   }
 
   if (!isAuthenticated) {
+    const next = `${location.pathname}${location.search}`;
     return (
       <Navigate
-        to="/login"
+        to={`/login?next=${encodeURIComponent(next)}`}
         replace
-        state={{ backgroundLocation: location, from: location.pathname + location.search }}
+        state={{ backgroundLocation: location, from: next }}
       />
     );
   }
@@ -179,17 +180,29 @@ export default function MessagesPage({ mode = 'inbox' }: { mode?: 'inbox' | 'sea
     navigate(`/messages${inboxQuery({ filter, archived })}`);
   };
 
+  const phoneThread = isPhone && !!conversationId && !searching;
+
   return (
-    <PageShell width="content" tabBar={!hideTabBar} tinted>
+    <PageShell
+      width={phoneThread ? 'bleed' : 'content'}
+      tabBar={!hideTabBar}
+      tinted={!phoneThread}
+      hideFooter={phoneThread}
+      hideHeader={phoneThread}
+    >
       <PageMeta title="Messages | Rent Your Ride" noindex />
-      <div className="msg-page">
-        <header className="msg-page__head">
-          <h1 className="msg-page__title">Messages</h1>
-          <p className="msg-page__sub">Live updates, read receipts and photos, same as the app.</p>
-        </header>
+      <div
+        className={`msg-page${conversationId ? ' has-thread' : ''}${phoneThread ? ' is-phone-thread' : ''}${isDesktop ? ' is-desktop' : ''}`}
+      >
+        {phoneThread ? null : (
+          <header className="msg-page__head">
+            <h1 className="msg-page__title">Messages</h1>
+            <p className="msg-page__sub">Live updates, read receipts and photos, same as the app.</p>
+          </header>
+        )}
 
         <div
-          className={`msg-layout${conversationId ? ' has-thread' : ''}${searching ? ' is-searching' : ''}`}
+          className={`msg-layout${conversationId ? ' has-thread' : ''}${searching ? ' is-searching' : ''}${phoneThread ? ' is-phone-thread' : ''}`}
         >
           {showListPane ? (
             <aside className="msg-layout__list">
