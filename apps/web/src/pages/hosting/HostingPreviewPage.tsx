@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
+  DEFAULT_KM_OVERAGE_FEE,
   previewHostListing,
   publishHostListing,
 } from '../../api/hostListings';
@@ -43,8 +44,11 @@ import {
   getListingTripCount,
   listingHasGuestReviews,
 } from '../../utils/listingRating';
-import { rideLabel } from '../../utils/listingStatus';
-import { missingWizardSteps, titleCaseType } from '../../utils/wizardSteps';
+import { listingStatus, rideLabel } from '../../utils/listingStatus';
+import {
+  formatListingVehicleType,
+  missingWizardSteps,
+} from '../../utils/wizardSteps';
 
 type Phase = 'preview' | 'verify' | 'live';
 
@@ -109,15 +113,19 @@ function Body() {
   const cover = listing ? listingPhotoUrl(listing) : null;
   const name = listing ? rideLabel(listing) : 'New ride';
   const price = Number(listing?.pricePerDay) || 0;
+  const hostStatus = listing ? listingStatus(listing) : 'draft';
+  /** Listed / snoozed / unpublished-complete — no publish checklist. */
+  const alreadyLive =
+    hostStatus === 'listed' || hostStatus === 'snoozed' || hostStatus === 'unpublished';
   const missing = useMemo(() => {
-    if (!listing) return [];
+    if (!listing || alreadyLive) return [];
     const rows = missingWizardSteps(listing);
     if (!payoutReady && !rows.some((row) => row.step === 8)) {
-      rows.push({ step: 8, label: 'Finish Get paid' });
+      rows.push({ step: 8, label: 'Get paid' });
     }
     return rows;
-  }, [listing, payoutReady]);
-  const canPublish = missing.length === 0;
+  }, [listing, payoutReady, alreadyLive]);
+  const canPublish = !alreadyLive && missing.length === 0;
   const verifiedEnough = Boolean(
     user?.emailVerified && user?.phoneVerified && user?.licenseVerified,
   );
@@ -240,21 +248,22 @@ function Body() {
   const vd = listing.vehicleData ?? {};
   const transmission = titleCase(String(vd.transmission ?? vd.transmissionType ?? ''));
   const seats = vd.seats ? `${vd.seats} seats` : '';
-  const facts = [titleCaseType(listing.vehicleType), transmission, seats].filter(Boolean);
+  const facts = [formatListingVehicleType(listing.vehicleType), transmission, seats].filter(Boolean);
   const weekly = percent(listing.weeklyDiscount);
   const monthly = percent(listing.monthlyDiscount);
   const kmRaw = formatDailyKm(listing.dailyKm);
   const overageRaw = listing.extras?.kmOverageFee as number | string | null | undefined;
-  const overage = Number(overageRaw);
-  const hasOverage =
-    overageRaw != null && String(overageRaw).trim() !== '' && Number.isFinite(overage) && overage >= 0;
+  const overageParsed = Number(overageRaw);
+  const overage =
+    overageRaw != null && String(overageRaw).trim() !== '' && Number.isFinite(overageParsed) && overageParsed >= 0
+      ? overageParsed
+      : DEFAULT_KM_OVERAGE_FEE;
   const bio = sanitizeHostBioForDisplay(listing.hostBio);
   const rating = getListingDisplayRating(listing);
   const trips = getListingTripCount(listing);
   const hasReviews = listingHasGuestReviews(listing);
-  // Draft / never-live ride → New under the title (not the host’s ★ and trip totals from other rides).
-  const showListingRating =
-    listing.published === true && hasReviews && rating != null;
+  // This listing’s own trips only (preview API) — New when 0 completed trips.
+  const showListingRating = trips > 0 && hasReviews && rating != null;
   const features = (listing.carFeatures ?? []).map((key) => ({
     key,
     label: CAR_FEATURE_LABELS[key] || key,
@@ -311,7 +320,20 @@ function Body() {
               <Link to={editHref(listingId, 4)}>Edit</Link>
             </div>
             <b className="host-preview__price">{formatCadMoney(price)} / day</b>
-            {!canPublish ? (
+            {alreadyLive ? (
+              <div className="host-preview__missing">
+                <p className="acct-muted">
+                  {hostStatus === 'listed'
+                    ? `Listed · showing to guests${listing.city ? ` in ${listing.city}` : ''}`
+                    : hostStatus === 'snoozed'
+                      ? `Snoozed${listing.city ? ` · ${listing.city}` : ''}`
+                      : `Unpublished${listing.city ? ` · ${listing.city}` : ''}`}
+                </p>
+                <p>
+                  <Link to={`/hosting/rides/${encodeURIComponent(listingId)}`}>Manage a ride</Link>
+                </p>
+              </div>
+            ) : !canPublish ? (
               <div className="host-preview__missing">
                 <p className="acct-muted">Finish these before you publish:</p>
                 <ul>
@@ -323,9 +345,11 @@ function Body() {
                 </ul>
               </div>
             ) : null}
-            <Button loading={publishing} disabled={!canPublish} onClick={() => void onPublish()}>
-              Publish
-            </Button>
+            {alreadyLive ? null : (
+              <Button loading={publishing} disabled={!canPublish} onClick={() => void onPublish()}>
+                Publish
+              </Button>
+            )}
           </div>
         </div>
 
@@ -391,9 +415,7 @@ function Body() {
                   <Link to={editHref(listingId, 4)}>Edit</Link>
                 </div>
                 <p className="ld-perks__text">
-                  {hasOverage
-                    ? `Then ${formatCadMoney(overage)} for each extra km`
-                    : 'Ask your host about extra kilometres.'}
+                  {`Then ${formatCadMoney(overage)} for each extra km`}
                 </p>
               </div>
             </li>

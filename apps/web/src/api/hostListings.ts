@@ -288,6 +288,9 @@ export type ListRideDraft = {
   deliveryRadiusKm: number;
 };
 
+/** Default shown on Price step and listing km copy when extras.kmOverageFee is unset. */
+export const DEFAULT_KM_OVERAGE_FEE = 0.25;
+
 export function emptyListRideDraft(): ListRideDraft {
   return {
     pickupAddress: '',
@@ -316,7 +319,7 @@ export function emptyListRideDraft(): ListRideDraft {
     pricePerDay: '65',
     weeklyDiscount: '10%',
     monthlyDiscount: '20%',
-    kmOverageFee: 0.25,
+    kmOverageFee: DEFAULT_KM_OVERAGE_FEE,
     deliveryEnabled: false,
     deliveryPrice: '50',
     extrasUnlimitedKmOn: false,
@@ -530,8 +533,10 @@ export function listingToDraft(listing: ListingDetail): ListRideDraft {
     pricePerDay: String(Math.round(Number(listing.pricePerDay) || 65)),
     weeklyDiscount: listing.weeklyDiscount || '10%',
     monthlyDiscount: listing.monthlyDiscount || '20%',
-    kmOverageFee:
-      typeof extras.kmOverageFee === 'number' ? extras.kmOverageFee : 0.25,
+    kmOverageFee: (() => {
+      const n = Number(extras.kmOverageFee);
+      return Number.isFinite(n) && n >= 0 ? n : DEFAULT_KM_OVERAGE_FEE;
+    })(),
     deliveryEnabled: deliveryPrice > 0,
     deliveryPrice: String(deliveryPrice || 50),
     extrasUnlimitedKmOn: Boolean(unlimitedKm.enabled),

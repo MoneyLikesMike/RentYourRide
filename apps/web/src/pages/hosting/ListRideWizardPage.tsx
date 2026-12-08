@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import {
   createHostListing,
   decodeVin,
+  DEFAULT_KM_OVERAGE_FEE,
   draftToListingBody,
   emptyListRideDraft,
   getHostListing,
@@ -33,17 +34,14 @@ import {
 import { useAuth } from '../../auth/AuthContext';
 import { VEHICLE_COLOR_OPTIONS } from '../../data/vehicleColors';
 import { formatCadMoney } from '../../utils/formatMoney';
-import {
-  changedListingFields,
-  isDraftDirty,
-} from '../../utils/listRideDraft';
+import { changedListingFields, isDraftDirty } from '../../utils/listRideDraft';
 import { isValidVin, normalizeVin } from '../../utils/vin';
 import {
   draftRideName,
+  formatListingVehicleType,
   guidedPhotoCount,
   isWizardStepComplete,
   isWizardStepTicked,
-  titleCaseType,
 } from '../../utils/wizardSteps';
 
 const STEPS = [
@@ -252,7 +250,16 @@ export default function ListRideWizardPage() {
       throw new Error('PROFILE_PHOTO_REQUIRED');
     }
     if (listingId && baseline && !isDraftDirty(baseline, draft)) {
-      if (!isListed) setSavedDraftStep(draftStep);
+      if (!isListed) {
+        setSavedDraftStep(draftStep);
+        // Persist draft progress + default km fee even when the host didn’t edit.
+        const progressPatch: Record<string, unknown> = { draftStep };
+        if (draftStep === 4) {
+          progressPatch.extras = { kmOverageFee: Number(draft.kmOverageFee) || DEFAULT_KM_OVERAGE_FEE };
+          progressPatch.dailyKm = draft.dailyKm || '200 km';
+        }
+        await patchHostListing(listingId, progressPatch as never).catch(() => undefined);
+      }
       return listingId;
     }
     setSaving(true);
@@ -272,7 +279,25 @@ export default function ListRideWizardPage() {
         await syncHostListingMedia(created.id, draft).catch(() => undefined);
         return created.id;
       }
-      const patchBody = changedListingFields(baseline || emptyListRideDraft(), draft, isListed ? undefined : draftStep);
+      let patchBody = changedListingFields(
+        baseline || emptyListRideDraft(),
+        draft,
+        isListed ? undefined : draftStep,
+      );
+      // Price step always writes km overage (UI default 0.25) so preview matches.
+      if (draftStep === 4) {
+        const full = draftToListingBody(draft);
+        patchBody = {
+          ...(patchBody || {}),
+          ...(isListed ? {} : { draftStep }),
+          dailyKm: full.dailyKm,
+          extras: {
+            ...((patchBody?.extras as Record<string, unknown> | undefined) || {}),
+            ...(full.extras || {}),
+            kmOverageFee: Number(draft.kmOverageFee) || DEFAULT_KM_OVERAGE_FEE,
+          },
+        };
+      }
       if (!patchBody) {
         if (!isListed) setSavedDraftStep(draftStep);
         return listingId;
@@ -376,7 +401,7 @@ export default function ListRideWizardPage() {
   };
 
   const previewName = draftRideName({ ...draft, title: listingTitle });
-  const previewType = titleCaseType(draft.vehicleType);
+  const previewType = formatListingVehicleType(draft.vehicleType);
   const price = Number(draft.pricePerDay) || 0;
   const cover = useMemo(() => {
     const first = draft.photos.find(Boolean) || null;
@@ -514,7 +539,7 @@ export default function ListRideWizardPage() {
                   <b>Found</b>
                   <span>
                     {draftRideName({ ...draft, title: listingTitle })}
-                    {draft.vehicleType ? ` · ${titleCaseType(draft.vehicleType)}` : ''}
+                    {draft.vehicleType ? ` · ${formatListingVehicleType(draft.vehicleType)}` : ''}
                   </span>
                 </div>
               ) : null}
@@ -845,10 +870,10 @@ export default function ListRideWizardPage() {
                   />
                   <p className="acct-muted">
                     {smartSuggest?.rydComparable?.low != null && smartSuggest?.rydComparable?.high != null
-                      ? `Similar ${titleCaseType(draft.vehicleType || 'rides').toLowerCase() || 'rides'} near you: $${Math.round(Number(smartSuggest.rydComparable.low))} – $${Math.round(Number(smartSuggest.rydComparable.high))}.`
+                      ? `Similar ${formatListingVehicleType(draft.vehicleType || 'rides').toLowerCase() || 'rides'} near you: $${Math.round(Number(smartSuggest.rydComparable.low))} – $${Math.round(Number(smartSuggest.rydComparable.high))}.`
                       : smartSuggest?.message ||
                         (draft.vehicleType
-                          ? `Similar ${titleCaseType(draft.vehicleType).toLowerCase()}s load in a moment.`
+                          ? `Similar ${formatListingVehicleType(draft.vehicleType).toLowerCase()}s load in a moment.`
                           : 'Similar rides load in a moment.')}
                   </p>
                   {smartSuggest?.suggestedDaily != null ? (

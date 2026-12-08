@@ -11,7 +11,8 @@ import {
   isWizardStepComplete,
   isWizardStepTicked,
   normalizeDailyKmChip,
-  titleCaseType,
+  formatListingVehicleType,
+  missingWizardSteps,
 } from './wizardSteps';
 
 describe('wizardSteps', () => {
@@ -35,8 +36,10 @@ describe('wizardSteps', () => {
     assert.equal(isWizardStepTicked(draft, 2, 4, false), true);
   });
 
-  it('title-cases vehicle type', () => {
-    assert.equal(titleCaseType('SEDAN'), 'Sedan');
+  it('keeps SUV all caps and uses app type labels', () => {
+    assert.equal(formatListingVehicleType('SUV'), 'SUV');
+    assert.equal(formatListingVehicleType('suv'), 'SUV');
+    assert.equal(formatListingVehicleType('SEDAN'), 'Car');
   });
 
   it('keeps host-typed titles and only tidies VIN make/model', () => {
@@ -74,5 +77,32 @@ describe('wizardSteps', () => {
     } as ListingDetail;
     assert.equal(isListingStepTicked(listing, 2), false);
     assert.equal(countWizardStepsDone(listing) < 6, true);
+  });
+
+  it('missing steps match rail ticks (Walk hours style)', () => {
+    const listing = {
+      title: 'Walk hours check',
+      draftStep: 6,
+      published: false,
+      vin: '',
+      vehicleType: 'Sedan',
+      pickupAddress: '',
+      description: 'Nice ride',
+      pricePerDay: 58,
+      photos: [],
+      vehicleData: { year: 2003, make: 'HONDA', model: 'Accord' },
+      extras: {},
+    } as ListingDetail;
+    const missing = missingWizardSteps(listing).map((row) => row.label);
+    assert.deepEqual(missing, [
+      'Your ride',
+      'Photos and video',
+      'How guests book',
+      'Get paid',
+    ]);
+    assert.equal(isListingStepTicked(listing, 3), true);
+    assert.equal(isListingStepTicked(listing, 4), true);
+    assert.equal(isListingStepTicked(listing, 5), true);
+    assert.equal(isListingStepTicked(listing, 6), true);
   });
 });

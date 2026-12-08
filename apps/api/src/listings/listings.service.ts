@@ -38,6 +38,7 @@ import {
 } from '../bookings/listing-availability';
 import { honestHostRating } from '../common/listing-rating';
 import { toPublicListingDto, PublicListingDto } from './public-listing.dto';
+import { listingStatus } from './listing-status';
 import { PayoutsService } from '../payouts/payouts.service';
 
 type HostListingWrite = Partial<ListingEntity> & { applyHostingDefaults?: boolean };
@@ -366,6 +367,60 @@ export class ListingsService {
           end: Date.parse(r.end),
         })),
       },
+    };
+  }
+
+  /**
+   * Completed trips + guest reviews for one listing (not the host’s other rides).
+   * Used by host preview so a new draft reads New while an established listing
+   * keeps its own ★ and trip count.
+   */
+  async listingTrust(listingId: string): Promise<{ trips: number; reviews: unknown[] }> {
+    const raw = (await this.bookings.query(
+      `SELECT COUNT(*) FILTER (WHERE b.status = 'completed')::int AS trips,
+              jsonb_agg(jsonb_build_object(
+                'rating', b.lifecycle->'guestReview'->>'rating',
+                'publicText', COALESCE(b.lifecycle->'guestReview'->>'text', b.lifecycle->'guestReview'->>'publicText', ''),
+                'guestName', COALESCE(NULLIF(g.first_name, ''), 'Guest'),
+                'guestUserId', g.id::text,
+                'bookingId', b.id::text
+              )) FILTER (
+                WHERE jsonb_typeof(b.lifecycle->'guestReview') = 'object'
+                  AND (b.lifecycle->'guestReview'->>'rating') IS NOT NULL
+              ) AS reviews
+       FROM bookings b
+       LEFT JOIN users g ON g.id = b.guest_user_id
+       WHERE b.listing_id = $1`,
+      [listingId],
+    )) as Array<{ trips: number; reviews: unknown[] | null }>;
+    const row = raw[0];
+    return {
+      trips: Number(row?.trips) || 0,
+      reviews: this.presentReviews(Array.isArray(row?.reviews) ? row.reviews.filter(Boolean) : []),
+    };
+  }
+
+  /** Host preview: guest-facing layout + this listing’s own trips/rating + wizard progress. */
+  async toHostPreviewDto(listing: ListingEntity) {
+    const [detail, trust] = await Promise.all([
+      this.toPublicDetailDto(listing),
+      this.listingTrust(listing.id),
+    ]);
+    return {
+      ...detail,
+      hostTrips: trust.trips,
+      guestReviews: trust.reviews,
+      hostRating: honestHostRating(trust.reviews),
+      draftStep: listing.draftStep ?? null,
+      published: listing.published,
+      active: listing.active,
+      vin: listing.vin ?? undefined,
+      snoozedUntil: listing.snoozedUntil
+        ? new Date(listing.snoozedUntil).toISOString()
+        : null,
+      status: listingStatus(listing),
+      // Keep exact pickup for wizard step checks; map still uses approximate coords.
+      pickupAddress: listing.pickupAddress,
     };
   }
 

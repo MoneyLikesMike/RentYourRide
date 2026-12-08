@@ -106,25 +106,27 @@ export function countWizardStepsDone(listing: ListingDetail): number {
   return n;
 }
 
+/** Same labels as the wizard rail / “N of 8”. */
+export const WIZARD_STEP_LABELS = [
+  'Your ride',
+  'Photos and video',
+  'Describe it',
+  'Price',
+  'Extras and delivery',
+  'Hours and availability',
+  'How guests book',
+  'Get paid',
+] as const;
+
 /**
- * Unfinished steps for publish preview — same as rail ticks (content + draftStep),
- * so “How guests book” shows when draftStep hasn’t reached it yet.
+ * Unfinished steps for publish preview — exactly the rail / “N of 8” tick rule
+ * (content-complete and within draftStep; listed rides count as all ticked).
  */
 export function missingWizardSteps(listing: ListingDetail): Array<{ step: number; label: string }> {
-  const labels = [
-    'Add your ride details',
-    'Add 6 photos',
-    'Add a description',
-    'Set a price',
-    'Review extras and delivery',
-    'Set hours and availability',
-    'Choose how guests book',
-    'Finish Get paid',
-  ];
   const missing: Array<{ step: number; label: string }> = [];
   for (let step = 1; step <= 8; step += 1) {
     if (!isListingStepTicked(listing, step)) {
-      missing.push({ step, label: labels[step - 1] });
+      missing.push({ step, label: WIZARD_STEP_LABELS[step - 1] });
     }
   }
   return missing;
@@ -143,8 +145,54 @@ export function draftRideName(
   );
 }
 
-export function titleCaseType(value: string | null | undefined): string {
+/**
+ * App type labels (SUV stays SUV — never “Suv”).
+ * Same map as `formatListingVehicleType` in utils/listingCardMeta.js.
+ */
+export function formatListingVehicleType(value: string | null | undefined): string {
   const raw = String(value || '').trim();
   if (!raw) return '';
-  return raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
+  const upper = raw.toUpperCase().replace(/\s+/g, ' ');
+  const map: Record<string, string> = {
+    CARS: 'Car',
+    CAR: 'Car',
+    SEDAN: 'Car',
+    SUVS: 'SUV',
+    SUV: 'SUV',
+    PICKUP: 'Truck',
+    '4DR PICKUP': 'Truck',
+    '2DR PICKUP': 'Truck',
+    'PICKUP TRUCK': 'Truck',
+    VAN: 'Van',
+    'COMMERCIAL TRUCK': 'Truck',
+    TRUCK: 'Truck',
+    MOTORHOME: 'RV',
+    RV: 'RV',
+    'MOPEDS AND MOTORCYCLES': 'Moped',
+    MOTORCYCLE: 'Moped',
+    MOPED: 'Moped',
+    BUSES: 'Van',
+    BUS: 'Van',
+    HATCHBACK: 'Hatchback',
+    COUPE: 'Coupe',
+    WAGON: 'Wagon',
+    CONVERTIBLE: 'Convertible',
+  };
+  if (map[upper]) return map[upper];
+  if (/pickup|truck/i.test(upper)) return 'Truck';
+  if (/\bsuv\b/i.test(upper)) return 'SUV';
+  if (/van|bus/i.test(upper)) return 'Van';
+  if (/motorhome|rv/i.test(upper)) return 'RV';
+  if (/moped|motor/i.test(upper)) return 'Moped';
+  return raw
+    .toLowerCase()
+    .split(/[\s\n]+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
+/** @deprecated Use formatListingVehicleType — kept for call sites mid-rename. */
+export function titleCaseType(value: string | null | undefined): string {
+  return formatListingVehicleType(value);
 }

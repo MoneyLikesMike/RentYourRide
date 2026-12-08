@@ -119,3 +119,14 @@ Fedev-only. Claude rechecked preview as Dana after W5.4.
 5. **Names** — Titles the app made from the VIN (`2003 HONDA Accord`) still get tidy Year Make Model; only host-typed titles stay as written (`rideName` + API `listingDisplayTitle`).
 
 **Deploy:** web → fedev; API approximate-location + listing-display-title → bedev with web deploy if API ships together.
+
+## W5.6 — Preview checklist / rating / km / type (Dec 8, 2026)
+
+Fedev-only. Claude rechecked preview as Dana after W5.5.
+
+1. **Finish these before you publish** — Uses the exact rail / “N of 8” tick rule (`isListingStepTicked`) with rail labels. Walk hours check lists Your ride, Photos and video, How guests book, Get paid when Describe/Price/Extras/Hours are ticked. Preview API now returns `draftStep` / `published` / `vin` / exact pickup for that check. Listed / Snoozed / Unpublished-complete rides: no checklist, no Publish — status line (“Listed · showing to guests in Winnipeg”) + Manage a ride.
+2. **Preview rating** — Listing-scoped trips/reviews from bookings for that ride only (`listingTrust`). ★ and trip count for Section 3 QA Ride; **New** when that listing has 0 completed trips. Never host totals from other rides.
+3. **Extra-km fee** — Preview defaults to $0.25 when `extras.kmOverageFee` is unset (same as Price step). Price step Continue always persists `kmOverageFee` (and `dailyKm`) so the draft and preview agree.
+4. **Vehicle type** — App labels via `formatListingVehicleType` (SUV stays SUV, not “Suv”).
+
+**Deploy:** web → fedev; API `toHostPreviewDto` / `listingTrust` → bedev.

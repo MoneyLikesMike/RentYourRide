@@ -61,38 +61,52 @@ type ListingForCard = ListingSummary & {
   monthlyDiscount?: string;
 };
 
-function formatVehicleType(listing: ListingForCard): string | null {
+/** App type labels — SUV stays SUV (same as utils/listingCardMeta.js). */
+export function formatListingVehicleType(listing: ListingForCard): string | null {
   const raw = String(listing.vehicleType || '').trim();
   if (!raw) return null;
   const upper = raw.toUpperCase().replace(/\s+/g, ' ');
   const map: Record<string, string> = {
     CARS: 'Car',
     CAR: 'Car',
-    SEDAN: 'Sedan',
+    SEDAN: 'Car',
     SUVS: 'SUV',
     SUV: 'SUV',
-    PICKUP: 'Pickup',
-    '4DR PICKUP': 'Pickup',
-    '2DR PICKUP': 'Pickup',
-    'PICKUP TRUCK': 'Pickup',
+    PICKUP: 'Truck',
+    '4DR PICKUP': 'Truck',
+    '2DR PICKUP': 'Truck',
+    'PICKUP TRUCK': 'Truck',
     VAN: 'Van',
     'COMMERCIAL TRUCK': 'Truck',
     TRUCK: 'Truck',
-    MOTORHOME: 'Motorhome',
-    'MOPEDS AND MOTORCYCLES': 'Motorcycle',
-    MOTORCYCLE: 'Motorcycle',
-    BUSES: 'Bus',
-    BUS: 'Bus',
+    MOTORHOME: 'RV',
+    RV: 'RV',
+    'MOPEDS AND MOTORCYCLES': 'Moped',
+    MOTORCYCLE: 'Moped',
+    MOPED: 'Moped',
+    BUSES: 'Van',
+    BUS: 'Van',
+    HATCHBACK: 'Hatchback',
+    COUPE: 'Coupe',
+    WAGON: 'Wagon',
+    CONVERTIBLE: 'Convertible',
   };
   if (map[upper]) return map[upper];
-  if (/pickup/i.test(upper)) return 'Pickup';
+  if (/pickup|truck/i.test(upper)) return 'Truck';
   if (/\bsuv\b/i.test(upper)) return 'SUV';
+  if (/van|bus/i.test(upper)) return 'Van';
+  if (/motorhome|rv/i.test(upper)) return 'RV';
+  if (/moped|motor/i.test(upper)) return 'Moped';
   return raw
     .toLowerCase()
     .split(/[\s\n]+/)
     .filter(Boolean)
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(' ');
+}
+
+function formatVehicleType(listing: ListingForCard): string | null {
+  return formatListingVehicleType(listing);
 }
 
 function driveLabel(listing: ListingForCard): string | null {
