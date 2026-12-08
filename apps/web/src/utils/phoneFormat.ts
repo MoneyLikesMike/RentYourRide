@@ -55,16 +55,21 @@ export function isLikelyValidPhone(value: string, callingCode = '1'): boolean {
   return full.length >= 8 && full.length <= 15;
 }
 
-/** Friendly display for E.164, e.g. +1 480 902-4999 */
+/** Friendly display for E.164, e.g. (204) 555-0142 for North America. */
 export function formatPhoneForDisplay(
   e164: string,
   countryCode = 'CA',
 ): string {
   const digits = digitsOnly(e164);
   if (!digits) return '';
-  if ((countryCode === 'CA' || countryCode === 'US') && digits.length >= 11) {
+  if (
+    (countryCode === 'CA' ||
+      countryCode === 'US' ||
+      (digits.length === 11 && digits.startsWith('1'))) &&
+    digits.length >= 10
+  ) {
     const n = digits.slice(-10);
-    return `+1 ${n.slice(0, 3)} ${n.slice(3, 6)}-${n.slice(6)}`;
+    if (n.length === 10) return `(${n.slice(0, 3)}) ${n.slice(3, 6)}-${n.slice(6)}`;
   }
   if (String(e164).trim().startsWith('+')) return `+${digits}`;
   return `+${digits}`;

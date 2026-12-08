@@ -65,7 +65,7 @@ export default function ConfirmEmailPage() {
           <div style={{ flexBasis: '100%' }}>
             {error ? <Note tone="error">{error}</Note> : null}
           </div>
-          <Button variant="link" onClick={() => navigate('/profile/contact-information')}>
+          <Button variant="link" onClick={() => navigate('/profile/security')}>
             Wrong address? Change it
           </Button>
         </>

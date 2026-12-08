@@ -523,7 +523,12 @@ export function GuestReviewDialog({ booking, onClose, onChanged }: ActionProps) 
 
   return (
     <Shell title="Review your host" onClose={onClose}>
-      <PersonCard name={host} role={`${displayTitle(booking)} · ${tripRange(booking)}`} photo={booking.listingSnapshot?.hostPhotoUri as string | undefined} />
+      <PersonCard
+        name={host}
+        role={`${displayTitle(booking)} · ${tripRange(booking)}`}
+        photo={booking.listingSnapshot?.hostPhotoUri as string | undefined}
+        href={booking.hostUserId ? `/u/${encodeURIComponent(booking.hostUserId)}` : undefined}
+      />
       <h2 className="trip-dialog__title">How was your trip?</h2>
       <Stars value={rating} onChange={setRating} words={GUEST_WORDS} />
       <div className="trip-chips" role="group" aria-label="Compliments">
@@ -840,7 +845,12 @@ export function HostExtensionDialog({ booking, onClose, onChanged }: ActionProps
 
   return (
     <Shell title="Extension request" onClose={onClose} wide>
-      <PersonCard name={booking.guestName ? String(booking.guestName) : 'Guest'} role="Guest" photo={booking.guestPhotoUri as string | undefined} />
+      <PersonCard
+        name={booking.guestName ? String(booking.guestName) : 'Guest'}
+        role="Guest"
+        photo={booking.guestPhotoUri as string | undefined}
+        href={booking.guestUserId ? `/u/${encodeURIComponent(booking.guestUserId)}` : undefined}
+      />
       {ext.guestMessage ? <p className="trip-quote">“{String(ext.guestMessage)}”</p> : null}
       <h2 className="trip-dialog__title">New return time</h2>
       {pending ? null : <p className="trip-note">This request is no longer waiting for you.</p>}
@@ -1040,7 +1050,12 @@ export function HostReviewDialog({ booking, onClose, onChanged }: ActionProps) {
 
   return (
     <Shell title="Review the guest" onClose={onClose}>
-      <PersonCard name={guest} role={`${modelName(booking) || displayTitle(booking)} · ${tripRange(booking)}`} photo={booking.guestPhotoUri as string | undefined} />
+      <PersonCard
+        name={guest}
+        role={`${modelName(booking) || displayTitle(booking)} · ${tripRange(booking)}`}
+        photo={booking.guestPhotoUri as string | undefined}
+        href={booking.guestUserId ? `/u/${encodeURIComponent(booking.guestUserId)}` : undefined}
+      />
       <h2 className="trip-dialog__title">{`How was ${guest} as a guest?`}</h2>
       <Stars value={rating} onChange={setRating} words={HOST_WORDS} />
       <div className="trip-chips" role="group" aria-label="What stood out?">

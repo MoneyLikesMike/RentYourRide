@@ -397,6 +397,16 @@ export async function uploadConditionPhoto(
   );
 }
 
+export async function updateBookingPaymentMethod(
+  bookingId: string,
+  paymentMethodId: string,
+): Promise<BookingDto> {
+  return apiFetch<BookingDto>(
+    `v1/bookings/${encodeURIComponent(bookingId)}/payment-method`,
+    { method: 'PATCH', json: { paymentMethodId } },
+  );
+}
+
 export async function respondExtension(
   id: string,
   approved: boolean,

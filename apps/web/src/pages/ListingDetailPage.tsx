@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   CAR_FEATURE_ICONS,
   CAR_FEATURE_LABELS,
@@ -94,12 +94,26 @@ function Stars({ value }: { value: number }) {
 }
 
 function ReviewCard({ r }: { r: GuestListingReview }) {
+  const profileHref = r.guestUserId ? `/u/${encodeURIComponent(r.guestUserId)}` : null;
+  const name = r.guestName || 'Guest';
   return (
     <li className="ld-review">
       <div className="ld-review__head">
-        <Avatar url={r.guestPhotoUri} name={r.guestName} size={36} />
+        {profileHref ? (
+          <Link to={profileHref} className="ld-host__link" aria-label={`${name}’s profile`}>
+            <Avatar url={r.guestPhotoUri} name={name} size={36} />
+          </Link>
+        ) : (
+          <Avatar url={r.guestPhotoUri} name={name} size={36} />
+        )}
         <div>
-          <p className="ld-review__name">{r.guestName || 'Guest'}</p>
+          {profileHref ? (
+            <Link to={profileHref} className="ld-review__name">
+              {name}
+            </Link>
+          ) : (
+            <p className="ld-review__name">{name}</p>
+          )}
           <p className="ld-review__date">{reviewDate(r.submittedAt)}</p>
         </div>
       </div>
@@ -497,9 +511,21 @@ export default function ListingDetailPage() {
           </div>
           <div className="ld-main">
             <section className="ld-host" aria-label="Your host">
-              <Avatar url={listing.hostPhotoUri} name={listing.hostName || 'Host'} size={52} />
+              {listing.hostUserId ? (
+                <Link to={`/u/${encodeURIComponent(listing.hostUserId)}`} className="ld-host__link">
+                  <Avatar url={listing.hostPhotoUri} name={listing.hostName || 'Host'} size={52} />
+                </Link>
+              ) : (
+                <Avatar url={listing.hostPhotoUri} name={listing.hostName || 'Host'} size={52} />
+              )}
               <div className="ld-host__text">
-                <p className="ld-host__name">Hosted by {listing.hostName || 'a local host'}</p>
+                {listing.hostUserId ? (
+                  <Link to={`/u/${encodeURIComponent(listing.hostUserId)}`} className="ld-host__name">
+                    Hosted by {listing.hostName || 'a local host'}
+                  </Link>
+                ) : (
+                  <p className="ld-host__name">Hosted by {listing.hostName || 'a local host'}</p>
+                )}
                 <p className="ld-host__meta">
                   {hasReviews && rating != null ? (
                     <>

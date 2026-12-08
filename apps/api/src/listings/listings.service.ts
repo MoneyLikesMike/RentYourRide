@@ -281,6 +281,7 @@ export class ListingsService {
                 'rating', b.lifecycle->'guestReview'->>'rating',
                 'publicText', COALESCE(b.lifecycle->'guestReview'->>'text', b.lifecycle->'guestReview'->>'publicText', ''),
                 'guestName', COALESCE(NULLIF(g.first_name, ''), 'Guest'),
+                'guestUserId', g.id::text,
                 'bookingId', b.id::text
               )) FILTER (
                 WHERE jsonb_typeof(b.lifecycle->'guestReview') = 'object'
@@ -322,7 +323,15 @@ export class ListingsService {
       const rating = Number(row.rating);
       const text = String(row.publicText || row.text || '').trim();
       const name = String(row.guestName || row.reviewerName || 'Guest').trim().split(/\s+/)[0] || 'Guest';
-      return { ...row, rating: Number.isFinite(rating) ? rating : 0, publicText: text, text, guestName: name };
+      const guestUserId = String(row.guestUserId || '').trim() || undefined;
+      return {
+        ...row,
+        rating: Number.isFinite(rating) ? rating : 0,
+        publicText: text,
+        text,
+        guestName: name,
+        guestUserId,
+      };
     });
   }
 

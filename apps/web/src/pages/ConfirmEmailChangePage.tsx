@@ -8,11 +8,9 @@ import { Button } from '../components/ui';
 
 type Status = 'ready' | 'working' | 'success' | 'error';
 
-const APP_SCHEME = 'com.rentyourride.ios://confirm-email-change';
-
 /**
  * Email-change confirmation from the inbox link.
- * Confirm applies the new email (same as the app) and tries to hand off to the iOS app first.
+ * Confirm applies the new email, then stays on the website.
  */
 export default function ConfirmEmailChangePage() {
   const navigate = useNavigate();
@@ -27,20 +25,7 @@ export default function ConfirmEmailChangePage() {
   );
 
   useEffect(() => {
-    if (!token) {
-      setStatus('error');
-      return;
-    }
-    // Prefer opening the installed app when possible (TestFlight / App Store).
-    const appUrl = `${APP_SCHEME}?token=${encodeURIComponent(token)}`;
-    const t = window.setTimeout(() => {
-      try {
-        window.location.href = appUrl;
-      } catch {
-        /* stay on web */
-      }
-    }, 400);
-    return () => window.clearTimeout(t);
+    if (!token) setStatus('error');
   }, [token]);
 
   const onConfirm = useCallback(async () => {
@@ -67,7 +52,7 @@ export default function ConfirmEmailChangePage() {
         title="Email updated"
         text={newEmail ? `We’ll use ${newEmail} from now on.` : 'We’ll use your new email from now on.'}
         actions={
-          <Button onClick={() => navigate(isAuthenticated ? '/profile/contact-information' : '/login', { replace: true })}>
+          <Button onClick={() => navigate(isAuthenticated ? '/profile/security' : '/login', { replace: true })}>
             Done
           </Button>
         }
@@ -82,7 +67,7 @@ export default function ConfirmEmailChangePage() {
         title="That link expired"
         text="Links only work for a short time."
         actions={
-          <Button onClick={() => navigate(isAuthenticated ? '/profile/contact-information' : '/login')}>
+          <Button onClick={() => navigate(isAuthenticated ? '/profile/security' : '/login')}>
             Send a new link
           </Button>
         }

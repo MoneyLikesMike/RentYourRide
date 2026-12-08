@@ -23,6 +23,7 @@ export function useNow(ms = 30000): number {
 }
 import { Link } from 'react-router-dom';
 import { resolveAvatarUrl } from '../../api/users';
+import PageMeta from '../PageMeta';
 import { BackIcon, Button, ChevronIcon, Dialog, PageShell } from '../ui';
 import { cx } from '../ui/cx';
 
@@ -35,6 +36,7 @@ export function TripLayout({ back = '/profile/trips', backLabel = 'Trips', main,
 }) {
   return (
     <PageShell width="content">
+      <PageMeta title="Trip | Rent Your Ride" noindex />
       <div className="trip-page">
         <Link to={back} className="trip-page__back">
           <BackIcon size={16} /> {backLabel}
@@ -163,16 +165,18 @@ export function LinkRow({ icon, title, detail, href, onClick, state }: {
   );
 }
 
-export function PersonCard({ name, role, meta, photo, action }: {
+export function PersonCard({ name, role, meta, photo, action, href }: {
   name: string;
   role: string;
   meta?: string;
   photo?: string | null;
   action?: ReactNode;
+  /** Public profile, when we have the other person’s id. */
+  href?: string;
 }) {
   const src = resolveAvatarUrl(photo || null);
-  return (
-    <div className="trip-person">
+  const identity = (
+    <>
       {src ? (
         <img className="trip-person__avatar" src={src} alt="" />
       ) : (
@@ -184,6 +188,17 @@ export function PersonCard({ name, role, meta, photo, action }: {
         <span className="trip-person__name">{name}</span>
         <span className="trip-person__meta">{[role, meta].filter(Boolean).join(' · ')}</span>
       </span>
+    </>
+  );
+  return (
+    <div className="trip-person">
+      {href ? (
+        <Link to={href} className="trip-person__link">
+          {identity}
+        </Link>
+      ) : (
+        identity
+      )}
       {action}
     </div>
   );

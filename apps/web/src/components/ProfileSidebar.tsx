@@ -80,7 +80,7 @@ export default function ProfileSidebar({
                 />
               ) : (
                 <NavLink
-                  to="/profile/contact-information"
+                  to="/profile/security"
                   className="profile-sidebar-action"
                 >
                   Verify
@@ -97,7 +97,7 @@ export default function ProfileSidebar({
                 />
               ) : (
                 <NavLink
-                  to="/profile/contact-information"
+                  to="/profile/security"
                   className="profile-sidebar-action"
                 >
                   Verify
@@ -114,7 +114,7 @@ export default function ProfileSidebar({
                 />
               ) : (
                 <NavLink
-                  to="/profile/contact-information"
+                  to="/profile/security"
                   className="profile-sidebar-action"
                 >
                   Verify
@@ -164,7 +164,7 @@ export default function ProfileSidebar({
                 <Link
                   className="profile-sidebar-licence-link"
                   to="/verify-licence"
-                  state={{ from: '/profile/contact-information' }}
+                  state={{ from: '/profile/security' }}
                 >
                   Add your driver’s licence
                 </Link>
@@ -172,39 +172,40 @@ export default function ProfileSidebar({
             </div>
           ) : null}
 
-          <span className="profile-sidebar-section">Profile</span>
+          <span className="profile-sidebar-section">Account</span>
           <ul>
             <li>
-              <NavLink to="/profile/overview">Profile overview</NavLink>
-            </li>
-            <li>
-              <NavLink to="/profile/edit">Edit profile</NavLink>
-            </li>
-          </ul>
-
-          <span className="profile-sidebar-section">Account settings</span>
-          <ul>
-            <li>
-              <NavLink to="/profile/contact-information">
-                Contact information
+              <NavLink to="/profile" end>
+                Profile
               </NavLink>
+            </li>
+            <li>
+              <NavLink to="/profile/personal-info">Personal info</NavLink>
+            </li>
+            <li>
+              <NavLink to="/profile/security">Login and security</NavLink>
+            </li>
+            <li>
+              <NavLink to="/profile/payments">Payments</NavLink>
+            </li>
+            <li>
+              <NavLink to="/profile/credit">Travel credit</NavLink>
             </li>
             <li>
               <NavLink to="/profile/notifications">Notifications</NavLink>
             </li>
             <li>
-              <NavLink to="/profile/payment-information">
-                Payment information
-              </NavLink>
+              <NavLink to="/profile/favourites">Favourites</NavLink>
             </li>
             <li>
-              <NavLink to="/profile/referrals-credits">
-                Referrals &amp; Credits
-              </NavLink>
+              <NavLink to="/profile/invite">Invite friends</NavLink>
+            </li>
+            <li>
+              <NavLink to="/help">Help</NavLink>
             </li>
           </ul>
 
-          <span className="profile-sidebar-section">Listing</span>
+          <span className="profile-sidebar-section">Hosting</span>
           <ul>
             <li>
               <NavLink to="/profile/trips">Trips</NavLink>
@@ -213,10 +214,10 @@ export default function ProfileSidebar({
               <NavLink to="/profile/your-rides">Your rides</NavLink>
             </li>
             <li>
-              <NavLink to="/profile/favourites">Favourites</NavLink>
+              <NavLink to="/profile/list-your-ride">List your ride</NavLink>
             </li>
             <li>
-              <NavLink to="/profile/list-your-ride">+ List your ride</NavLink>
+              <NavLink to="/profile/trips/payouts">Payouts</NavLink>
             </li>
           </ul>
         </nav>

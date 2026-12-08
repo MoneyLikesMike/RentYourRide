@@ -167,7 +167,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     answer: [
       'Add your payout information while listing your first ride and we deposit your earnings directly into your account. Earnings typically settle within a few business days after the trip has been completed.',
     ],
-    link: { label: 'Payment information', to: '/profile/payment-information' },
+    link: { label: 'Payments', to: '/profile/payments' },
   },
   {
     id: 'when-charged',
@@ -288,7 +288,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     answer: [
       'Verification keeps the community safe. We confirm your driver’s license before you can book or list a vehicle so hosts know who is driving and guests know they are renting from a verified member.',
     ],
-    link: { label: 'Contact information', to: '/profile/contact-information' },
+    link: { label: 'Login and security', to: '/profile/security' },
   },
   {
     id: 'account-changes',
@@ -296,9 +296,9 @@ export const HELP_ARTICLES: HelpArticle[] = [
     audience: 'both',
     question: 'How do I update or delete my account?',
     answer: [
-      'You can change your details any time from your profile. To delete your account, go to Profile → Delete account in the app, or Contact information on the website. For security, you must sign in again (password, Apple, or Google) before deletion starts. You cannot delete an account while you have an active or upcoming trip or an outstanding balance. Your account is deactivated immediately. You have 30 days to cancel by signing back in. After 30 days, your personal information is permanently removed. Guest and Host profiles are deleted together. Past trip records for the other guest or host may remain without your personal details.',
+      'You can change your details any time from your profile. To delete your account, go to Profile → Delete account in the app, or Login and security on the website. For security, you must sign in again (password, Apple, or Google) before deletion starts. You cannot delete an account while you have an active or upcoming trip or an outstanding balance. Your account is deactivated immediately. You have 30 days to cancel by signing back in. After 30 days, your personal information is permanently removed. Guest and Host profiles are deleted together. Past trip records for the other guest or host may remain without your personal details.',
     ],
-    link: { label: 'Contact information', to: '/profile/contact-information' },
+    link: { label: 'Login and security', to: '/profile/security' },
   },
 ];
 

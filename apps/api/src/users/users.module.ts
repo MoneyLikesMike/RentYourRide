@@ -10,6 +10,7 @@ import { EmailVerificationTokenEntity } from '../entities/email-verification-tok
 import { CreditLedgerEntity } from '../entities/credit-ledger.entity';
 import { UsersService } from './users.service';
 import { UsersController } from './users.controller';
+import { UsersPublicController } from './users-public.controller';
 import { AccountDeletionScheduler } from './account-deletion.scheduler';
 import { GoogleAuthService } from '../auth/google-auth.service';
 import { AppleAuthService } from '../auth/apple-auth.service';
@@ -33,7 +34,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
     forwardRef(() => NotificationsModule),
     MailerliteModule,
   ],
-  controllers: [UsersController],
+  controllers: [UsersController, UsersPublicController],
   providers: [
     UsersService,
     AccountDeletionScheduler,

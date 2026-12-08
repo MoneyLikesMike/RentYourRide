@@ -52,6 +52,7 @@ export type GuestListingReview = {
   rating: number;
   publicText: string;
   guestName: string;
+  guestUserId?: string | null;
   guestPhotoUri?: string | null;
   submittedAt?: number;
 };

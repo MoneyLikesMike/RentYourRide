@@ -44,7 +44,7 @@ export default function DiditCallbackPage() {
   const queryStatus = statusFromQuery(params.get('status'));
   const returnPath =
     sessionStorage.getItem(DIDIT_RETURN_PATH_KEY) ||
-    '/profile/contact-information';
+    '/profile/security';
 
   useEffect(() => {
     let cancelled = false;

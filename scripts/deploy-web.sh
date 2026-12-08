@@ -125,6 +125,14 @@ else
   node "$ROOT/scripts/prerender-marketing-meta.mjs" "$ROOT/apps/web/dist" "$API" "$SITE_ORIGIN"
 fi
 
+# Static assets live under public/profile/*.png. Without an index.html, nginx
+# treats /profile/ as a directory listing and returns 403 (same class of bug as
+# /find-your-car/ before its search index shell). The SPA hub is /profile.
+if [[ -d "$ROOT/apps/web/dist/profile" && -f "$ROOT/apps/web/dist/index.html" ]]; then
+  echo "==> Writing profile/index.html so /profile/ serves the SPA"
+  cp "$ROOT/apps/web/dist/index.html" "$ROOT/apps/web/dist/profile/index.html"
+fi
+
 # Wix 301 map ships with the dist for nginx to include at cutover.
 if [[ -f "$ROOT/apps/web/public/wix-redirects.map" ]]; then
   cp "$ROOT/apps/web/public/wix-redirects.map" "$ROOT/apps/web/dist/wix-redirects.map"

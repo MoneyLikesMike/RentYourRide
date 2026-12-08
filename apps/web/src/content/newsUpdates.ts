@@ -74,7 +74,7 @@ export const NEWS_UPDATES: NewsUpdate[] = [
     summary:
       'Invite a friend. They get $25 off their first trip, and you get $25 when they complete it. Welcome credit is for new accounts.',
     image: '/home/everyday-rides.png',
-    href: '/profile/referrals-credits',
+    href: '/profile/invite',
   },
   {
     id: 'payouts-next-day',

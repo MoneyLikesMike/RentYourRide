@@ -14,7 +14,7 @@ export type ReferralSummary = {
     userId: string;
     name: string;
     appliedAt: string | null;
-    status: 'pending' | 'earned';
+    status: 'pending' | 'earned' | 'invited';
   }>;
   ledger?: Array<{
     id: string;

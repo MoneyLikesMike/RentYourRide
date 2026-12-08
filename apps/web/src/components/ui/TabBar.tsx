@@ -25,14 +25,14 @@ const TABS: { key: TabKey; label: string; to: string; Icon: typeof ExploreIcon; 
   { key: 'explore', label: 'Explore', to: '/find-your-car', Icon: ExploreIcon, auth: false },
   { key: 'trips', label: 'Trips', to: '/profile/trips', Icon: TripsIcon, auth: true },
   { key: 'messages', label: 'Messages', to: '/messages', Icon: MessagesIcon, auth: true },
-  { key: 'profile', label: 'Profile', to: '/profile/overview', Icon: ProfileIcon, auth: true },
+  { key: 'profile', label: 'Profile', to: '/profile', Icon: ProfileIcon, auth: true },
 ];
 
 function keyFromPath(path: string): TabKey | undefined {
   if (path.startsWith('/find-your-car') || path === '/') return 'explore';
   if (path.startsWith('/profile/trips')) return 'trips';
   if (path.startsWith('/messages')) return 'messages';
-  if (path.startsWith('/profile')) return 'profile';
+  if (path.startsWith('/profile') || path.startsWith('/notifications') || path.startsWith('/u/')) return 'profile';
   return undefined;
 }
 

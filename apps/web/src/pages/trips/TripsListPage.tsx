@@ -6,6 +6,7 @@ import type { ListingDetail } from '../../api/listings';
 import { useAuth } from '../../auth/AuthContext';
 import HeroCanvas from '../../components/home/HeroCanvas';
 import { TripCardBig, TripRow } from '../../components/trips/TripCard';
+import PageMeta from '../../components/PageMeta';
 import { Button, ChipGroup, PageShell, Segmented, SideNav, Skeleton, StateScreen, useToast } from '../../components/ui';
 import { cx } from '../../components/ui/cx';
 import { SearchIcon } from '../../components/ui/icons';
@@ -730,6 +731,7 @@ export default function TripsListPage() {
 
   return (
     <PageShell tabBar>
+      <PageMeta title="Trips | Rent Your Ride" noindex />
       {effectiveRole === 'host' ? (
         <div className="tlist-hostlayout">
           <SideNav

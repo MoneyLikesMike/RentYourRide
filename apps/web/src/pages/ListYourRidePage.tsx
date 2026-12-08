@@ -2369,7 +2369,7 @@ export default function ListYourRidePage() {
               </p>
               <Link
                 className="get-paid-verify-link"
-                to="/profile/contact-information"
+                to="/profile/security"
               >
                 Verify now
               </Link>

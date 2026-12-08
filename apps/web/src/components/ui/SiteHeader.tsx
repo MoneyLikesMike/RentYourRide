@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { withAuthBackground } from '../../auth/authModal';
 import { useMessagingUnread } from '../../auth/MessagingUnreadContext';
+import LogoutDialog from '../account/LogoutDialog';
+import HeaderBell from '../HeaderBell';
 import Avatar from './Avatar';
 import Button from './Button';
 import IconButton from './IconButton';
 import Logo from './Logo';
 import SmartLink from './SmartLink';
-import { BellIcon, MessagesIcon } from './icons';
+import { MessagesIcon } from './icons';
 import { cx } from './cx';
 
 type Props = {
@@ -36,12 +38,13 @@ const NAV = [
 ] as const;
 
 const MENU = [
-  { label: 'Profile', to: '/profile/overview' },
+  { label: 'Profile', to: '/profile' },
   { label: 'Trips', to: '/profile/trips' },
   { label: 'Your rides', to: '/profile/your-rides' },
   { label: 'Favourites', to: '/profile/favourites' },
-  { label: 'Payment information', to: '/profile/payment-information' },
-  { label: 'Referrals and credits', to: '/profile/referrals-credits' },
+  { label: 'Payments', to: '/profile/payments' },
+  { label: 'Travel credit', to: '/profile/credit' },
+  { label: 'Invite friends', to: '/profile/invite' },
 ] as const;
 
 /** Floating glass capsule. Signed out: Log in + Sign up. Signed in: bell, messages, avatar menu. */
@@ -54,10 +57,10 @@ export default function SiteHeader({
   static: isStatic,
 }: Props) {
   const location = useLocation();
-  const navigate = useNavigate();
-  const { isAuthenticated, user, signOut } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const { unreadTotal } = useMessagingUnread();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [logoutOpen, setLogoutOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   const authed = signedIn ?? isAuthenticated;
@@ -108,17 +111,11 @@ export default function SiteHeader({
           <div className="ui-header__actions">
             {authed ? (
               <>
-                {notificationsUnread !== undefined ? (
-                  <IconButton
-                    plain
-                    label="Notifications"
-                    href="/profile/notifications"
-                    badge={!!notificationsUnread}
-                    className="ui-header__icon"
-                  >
-                    <BellIcon />
-                  </IconButton>
-                ) : null}
+                <HeaderBell
+                  previewUnread={
+                    notificationsUnread === undefined ? undefined : notificationsUnread
+                  }
+                />
                 <IconButton
                   plain
                   label={unread > 0 ? `Messages, ${unread} unread` : 'Messages'}
@@ -162,8 +159,7 @@ export default function SiteHeader({
                         className="ui-header__item ui-header__item--out"
                         onClick={() => {
                           setMenuOpen(false);
-                          signOut();
-                          navigate('/');
+                          setLogoutOpen(true);
                         }}
                       >
                         Log out
@@ -185,6 +181,7 @@ export default function SiteHeader({
           </div>
         </div>
       </div>
+      <LogoutDialog open={logoutOpen} onClose={() => setLogoutOpen(false)} />
     </header>
   );
 }

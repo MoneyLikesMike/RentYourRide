@@ -13,11 +13,11 @@ export type NotificationData = { type?: string; bookingId?: string | null; role?
 
 export function tripLinkFor(data: NotificationData): string | null {
   const type = normalizeType(data?.type);
-  if (type === 'credit_earned') return '/profile/referrals-credits';
+  if (type === 'credit_earned') return '/profile/invite';
   if (['payout_sent', 'payout_arrived', 'payout_failed', 'payout_requirement', 'payout_setup'].includes(type)) {
     return '/profile/trips/payouts';
   }
-  if (type === 'payment_fallback_used' || type === 'payment_method_removed') return '/profile/payment-information';
+  if (type === 'payment_fallback_used' || type === 'payment_method_removed') return '/profile/payments';
   if (type === 'listing_unsnoozed' && data.listingId) return `/profile/edit-ride/${encodeURIComponent(String(data.listingId))}`;
   if (type === 'request_expired') return '/profile/trips?role=host&tab=upcoming';
 
