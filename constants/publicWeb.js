@@ -4,8 +4,8 @@
  */
 export const PUBLIC_WEB_ORIGIN = 'https://www.rentyourride.ca';
 
-/** Display / share hostname for invite links (matches design). */
-export const REFERRAL_LINK_HOST = 'rentyourride.ca';
+/** Display / share hostname for invite links (www until apex leaves Wix). */
+export const REFERRAL_LINK_HOST = 'www.rentyourride.ca';
 
 export function publicWebUrl(path = '') {
   if (!path) return PUBLIC_WEB_ORIGIN;

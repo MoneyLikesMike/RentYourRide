@@ -37,6 +37,64 @@ describe('charge rules', () => {
     assert.equal(quote.items.some((item) => item.type === 'fuel'), false);
   });
 
+  it('POST selection ignores late, km and fuel when they do not apply', () => {
+    // On-time return, under the km allowance, fuel level matches, prepaid fuel bought.
+    // Submit still asks for late / extra_km / fuel — server must drop them (same path as
+    // bookings.service submitAfterTripCharges → quoteCharges(facts, items)).
+    const due = Date.parse('2026-12-06T16:00:00Z');
+    const facts: ChargeFacts = {
+      ...exampleFacts(),
+      returnDueMs: due,
+      guestEndedAt: due,
+      pickupKm: 1000,
+      returnKm: 1100,
+      includedKm: 400,
+      pickupFuel: 'F',
+      returnFuel: 'F',
+      prepaidFuelBought: true,
+    };
+    const quote = quoteCharges(facts, [
+      { type: 'late' },
+      { type: 'extra_km' },
+      { type: 'fuel', amountCents: 5000, photoUris: ['r.jpg'] },
+      { type: 'cleaning', photoUris: ['c.jpg'] },
+    ]);
+    assert.deepEqual(
+      quote.items.map((item) => item.type),
+      ['cleaning'],
+    );
+    assert.equal(quote.items.some((item) => item.type === 'late'), false);
+    assert.equal(quote.items.some((item) => item.type === 'extra_km'), false);
+    assert.equal(quote.items.some((item) => item.type === 'fuel'), false);
+    assert.equal(quote.hostCents, 16000);
+  });
+
+  it('does not charge fuel when the tank level matches and a prepaid price is set', () => {
+    const facts = exampleFacts();
+    facts.prepaidFuelBought = false;
+    facts.pickupFuel = 'F';
+    facts.returnFuel = 'F';
+    facts.guestEndedAt = facts.returnDueMs;
+    facts.pickupKm = 0;
+    facts.returnKm = 0;
+    facts.includedKm = 100;
+    const quote = quoteCharges(facts, [{ type: 'fuel', amountCents: 5000, photoUris: ['r.jpg'] }]);
+    assert.equal(quote.items.some((item) => item.type === 'fuel'), false);
+    assert.equal(quote.hostCents, 0);
+  });
+
+  it('does not charge extra kilometres under the allowance', () => {
+    const facts = exampleFacts();
+    facts.pickupKm = 1000;
+    facts.returnKm = 1200;
+    facts.includedKm = 400;
+    facts.returnFuel = 'F';
+    facts.guestEndedAt = facts.returnDueMs;
+    const quote = quoteCharges(facts, [{ type: 'extra_km' }]);
+    assert.equal(quote.items.some((item) => item.type === 'extra_km'), false);
+    assert.equal(quote.hostCents, 0);
+  });
+
   it('uses a typed receipt amount between $1 and $200', () => {
     const facts = exampleFacts();
     facts.prepaidFuelPriceCents = null;

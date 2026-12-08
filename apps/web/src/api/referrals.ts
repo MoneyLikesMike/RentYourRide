@@ -54,5 +54,5 @@ export async function lookupInvite(code: string): Promise<InviteLookup> {
 
 /** Shareable invite URL on the canonical www origin (apex deep links 404). */
 export function inviteLink(code: string): string {
-  return `${SITE_ORIGIN}/invite?code=${encodeURIComponent(code)}`;
+  return `${SITE_ORIGIN}/i/${encodeURIComponent(code)}`;
 }

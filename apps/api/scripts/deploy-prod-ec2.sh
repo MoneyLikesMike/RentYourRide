@@ -85,7 +85,7 @@ NODE_ENV=production
 AWS_REGION=${AWS_REGION}
 UPLOADS_DIR=/home/ec2-user/rentyourride-uploads
 ADMIN_BASE_URL=https://admin.rentyourride.ca
-PUBLIC_WEB_ORIGIN=https://app.rentyourride.ca
+PUBLIC_WEB_ORIGIN=https://www.rentyourride.ca
 ENV
 
 append_env() {

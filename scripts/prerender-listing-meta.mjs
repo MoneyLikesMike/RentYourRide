@@ -140,6 +140,22 @@ async function main() {
   const ogDir = join(distDir, 'og');
   await mkdir(ogDir, { recursive: true });
 
+  // Parent dir must have an index.html. Without it nginx treats /find-your-car/
+  // as a directory and returns 403 once listing folders exist under it.
+  const searchDir = join(distDir, 'find-your-car');
+  await mkdir(searchDir, { recursive: true });
+  const searchHtml = shell
+    .replace(/<title>[^<]*<\/title>/i, '<title>Find a ride | Rent Your Ride</title>')
+    .replace(
+      /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
+      `<link rel="canonical" href="${escapeAttr(`${siteOrigin}/find-your-car`)}" />`,
+    )
+    .replace(
+      /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:url" content="${escapeAttr(`${siteOrigin}/find-your-car`)}" />`,
+    );
+  await writeFile(join(searchDir, 'index.html'), searchHtml);
+
   let written = 0;
   let resized = 0;
   for (const listing of Array.isArray(listings) ? listings : []) {
