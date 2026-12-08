@@ -45,6 +45,6 @@ Fedev only. Claude’s Dana recheck against the boards.
 
 Fedev only. Small board fixes.
 
-1. **Automatic messages chips** — Preview token match includes underscores (`{pickup_time}`, `{return_time}`, `{check_in_instructions}`), so every app fill-in renders as a chip, not raw braces.
+1. **Automatic messages chips** — Preview split *and* chip test include underscores (`{pickup_time}`, `{return_time}`, `{check_in_instructions}`). Round 3 first ship only fixed the split; the chip classifier still used `[a-z]+`, so Dana’s day_before / before_return from `GET /v1/messaging/host-settings` kept raw braces. Unit-tested with those exact strings.
 2. **Checkout / Booking confirmed** — Removed the solid white `.ck` panel; checkout cards sit on full `--ui-page` (`#EEF8F8`). Confirmed stays one white result card on the same teal page (WebConfirmed).
 3. **Host trips Inspect** — Ready to inspect (already returned) uses **Inspect**; **Inspect when it’s back** stays on Today return / On the road trips still out.

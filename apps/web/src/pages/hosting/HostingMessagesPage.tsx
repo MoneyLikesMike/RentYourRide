@@ -22,6 +22,7 @@ import {
   AUTO_MESSAGE_TOKENS,
   AUTO_MESSAGE_TRIGGERS,
   changedAutoMessages,
+  highlightAutoMessageTokens,
   normalizeAutoMessages,
   type AutoMessageKind,
   type AutoMessageRow,
@@ -32,16 +33,16 @@ function insertToken(text: string, token: string, caret = text.length): string {
 }
 
 function MessagePreview({ text }: { text: string }) {
-  const parts = text.split(/(\{[a-z_]+\})/gi);
+  const parts = highlightAutoMessageTokens(text);
   return (
     <p className="host-auto__preview">
       {parts.map((part, i) =>
-        /^\{[a-z]+\}$/i.test(part) ? (
-          <span key={`${part}-${i}`} className="host-auto__fill">
-            {part.replace(/[{}]/g, '')}
+        part.type === 'token' ? (
+          <span key={`${part.value}-${i}`} className="host-auto__fill">
+            {part.value}
           </span>
         ) : (
-          <span key={`${i}-${part.slice(0, 8)}`}>{part}</span>
+          <span key={`${i}-${part.value.slice(0, 8)}`}>{part.value}</span>
         ),
       )}
     </p>

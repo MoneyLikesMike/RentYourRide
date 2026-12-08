@@ -13,6 +13,24 @@ export const AUTO_MESSAGE_TOKENS = [
   '{return_time}',
 ] as const;
 
+/** Capturing split for `{token}` fill-ins, including underscores (`pickup_time`). */
+export const AUTO_MESSAGE_TOKEN_RE = /(\{[a-z_]+\})/gi;
+
+export function isAutoMessageToken(part: string): boolean {
+  return /^\{[a-z_]+\}$/i.test(part);
+}
+
+/** Preview parts: plain text or a fill-in chip label (braces stripped). */
+export function highlightAutoMessageTokens(
+  text: string,
+): Array<{ type: 'text' | 'token'; value: string }> {
+  return text.split(AUTO_MESSAGE_TOKEN_RE).filter(Boolean).map((part) =>
+    isAutoMessageToken(part)
+      ? { type: 'token', value: part.replace(/[{}]/g, '') }
+      : { type: 'text', value: part },
+  );
+}
+
 export const DEFAULT_AUTO_MESSAGES: Record<AutoMessageKind, AutoMessageRow> = {
   booked: {
     enabled: true,
