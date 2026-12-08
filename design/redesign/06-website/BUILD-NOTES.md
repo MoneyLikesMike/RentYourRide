@@ -40,3 +40,11 @@ Fedev only. Claude’s Dana recheck against the boards.
 4. **Calendar** — Three columns (ride chips + month card; right: day panel, Coming up, Away for a while); Save top-right; booked days filled teal with guest name; same-day turnover teal/orange; blocked hatched.
 5. **Host trips** — Sections Needs your reply / Today · date / On the road (+ later groups); car thumbnails; in-card actions (Review, Check in with guest, Inspect when it’s back).
 6. **Guest Trips** — Compact Upcoming/Past pill (not full-width).
+
+## Design fidelity round 3 (Dec 8, 2026)
+
+Fedev only. Small board fixes.
+
+1. **Automatic messages chips** — Preview token match includes underscores (`{pickup_time}`, `{return_time}`, `{check_in_instructions}`), so every app fill-in renders as a chip, not raw braces.
+2. **Checkout / Booking confirmed** — Removed the solid white `.ck` panel; checkout cards sit on full `--ui-page` (`#EEF8F8`). Confirmed stays one white result card on the same teal page (WebConfirmed).
+3. **Host trips Inspect** — Ready to inspect (already returned) uses **Inspect**; **Inspect when it’s back** stays on Today return / On the road trips still out.

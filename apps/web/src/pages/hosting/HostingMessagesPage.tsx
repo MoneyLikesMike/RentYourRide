@@ -32,7 +32,7 @@ function insertToken(text: string, token: string, caret = text.length): string {
 }
 
 function MessagePreview({ text }: { text: string }) {
-  const parts = text.split(/(\{[a-z]+\})/gi);
+  const parts = text.split(/(\{[a-z_]+\})/gi);
   return (
     <p className="host-auto__preview">
       {parts.map((part, i) =>

@@ -437,7 +437,7 @@ function HostUpcoming({ trips, now, onAccept, busyId }: { trips: Trip[]; now: nu
               chip={{ label: 'Returned · inspect', tone: 'yellow' }}
               actions={
                 <Button size="sm" href={`${tripHref(b)}/inspection`}>
-                  Inspect when it’s back
+                  Inspect
                 </Button>
               }
             />
