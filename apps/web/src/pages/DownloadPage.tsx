@@ -1,6 +1,5 @@
 import PageMeta, { breadcrumbLd, SITE_ORIGIN } from '../components/PageMeta';
 import { PageShell } from '../components/ui';
-import { AppStoreBadge } from '../components/StoreBadges';
 import { APP_STORE_URL } from '../constants/appStore';
 import { trackEvent } from '../utils/analytics';
 
@@ -46,26 +45,32 @@ export default function DownloadPage() {
           </p>
         </header>
 
-        <div className="mkt-grid-2">
+        <div className="mkt-download">
           <div className="mkt-card mkt-download-cta">
             <h2>Scan to get the app</h2>
             <p>Opens the App Store on your iPhone. (Android isn’t available yet.)</p>
             <img
+              className="mkt-download-qr"
               src={qrSrc}
               alt="QR code that opens the Rent Your Ride App Store listing"
               width={220}
               height={220}
-              style={{ borderRadius: 16 }}
             />
             <a
+              className="mkt-download-badge"
               href={APP_STORE_URL}
               aria-label="Download on the App Store"
               onClick={() => trackEvent('cta_click', { page: 'download', cta: 'download' })}
             >
-              <AppStoreBadge />
+              <img
+                src="/home/appleStore.png"
+                alt="Download on the App Store"
+                width={148}
+                height={44}
+              />
             </a>
           </div>
-          <div className="mkt-topic-grid">
+          <div className="mkt-download-features">
             {FEATURES.map((f) => (
               <div key={f.title} className="mkt-card">
                 <h3>{f.title}</h3>

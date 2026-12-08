@@ -6,10 +6,10 @@ import { trackEvent } from '../utils/analytics';
 
 const CITIES = ['Winnipeg', 'Brandon', 'Regina', 'Saskatoon'] as const;
 const TYPES = [
-  { id: 'SUV', label: 'SUV', article: 'an', phrase: 'an SUV' },
-  { id: 'SEDAN', label: 'Sedan', article: 'a', phrase: 'a Sedan' },
-  { id: 'TRUCK', label: 'Truck', article: 'a', phrase: 'a Truck' },
-  { id: 'VAN', label: 'Van', article: 'a', phrase: 'a Van' },
+  { id: 'SUV', label: 'SUV', phrase: 'an SUV' },
+  { id: 'SEDAN', label: 'Sedan', phrase: 'a sedan' },
+  { id: 'TRUCK', label: 'Truck', phrase: 'a truck' },
+  { id: 'VAN', label: 'Van', phrase: 'a van' },
 ] as const;
 
 /** App seed before a VIN is known (`SUGGESTED_DAILY` / HostPriceScreen). */

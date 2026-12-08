@@ -69,9 +69,16 @@ export default function ReferralLandingPage() {
     </>
   );
 
+  const pageTitle =
+    invite.status === 'invalid'
+      ? 'Invite link not valid | Rent Your Ride'
+      : invite.status === 'loading'
+        ? 'Checking invite | Rent Your Ride'
+        : 'You’ve got $25 | Rent Your Ride';
+
   return (
     <PageShell>
-      <PageMeta title="You’ve got $25 | Rent Your Ride" noindex />
+      <PageMeta title={pageTitle} noindex />
       <div className="mkt">
         <header className="mkt__hero">
           <p className="mkt__eyebrow">Invite</p>

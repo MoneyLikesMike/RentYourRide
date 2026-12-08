@@ -24,12 +24,13 @@ Header “Host your ride” and footer “List your ride” / “Earnings and sm
 
 ## Ship at cutover
 
-1. Point production DNS / nginx at this web build; apply `wix-redirects.map` (and Michael’s full Wix URL export).
-2. **nginx `try_files`:** apply the same fedev change on production: `try_files $uri $uri/index.html $uri/ /index.html;` so pretty marketing URLs serve prerendered meta without JS.
-3. Confirm production sitemap + robots go live with the production deploy (fedev keeps Disallow all).
-4. **Facebook row in Account settings** — remove or replace when W6 account work lands (left in place this pass).
-5. Android / Google Play badge on `/download` when the store listing exists.
-6. Email/SMS/push deep links and any remaining Pinpoint URL vars (see W4 notes) as needed for www cutover.
+1. **Deploy API before web:** ship `GET /v1/referrals/invite/:code` (public; `{ valid, firstName }` or 404) so the invite landing can validate codes and show the inviter’s first name. Already on bedev from MK.1; must be on production API before the production web cutover.
+2. Point production DNS / nginx at this web build; apply `wix-redirects.map` (and Michael’s full Wix URL export).
+3. **nginx `try_files`:** apply the same fedev change on production: `try_files $uri $uri/index.html $uri/ /index.html;` so pretty marketing URLs serve prerendered meta without JS.
+4. Confirm production sitemap + robots go live with the production deploy (fedev keeps Disallow all).
+5. **Facebook row in Account settings** — remove or replace when W6 account work lands (left in place this pass).
+6. Android / Google Play badge on `/download` when the store listing exists.
+7. Email/SMS/push deep links and any remaining Pinpoint URL vars (see W4 notes) as needed for www cutover.
 
 ## MK.1 (Claude live QA follow-up)
 
@@ -55,6 +56,16 @@ Shipped **December 7, 2026** on fedev.
 9. **Invite landing** — validates via `GET /v1/referrals/invite/:code`; invalid → “This invite link isn’t valid” (sign-up still offered); valid → “[First name] gave you $25” when known.
 10. **Get the app** — App Store badge under the QR.
 11. **nginx (fedev)** — `try_files` includes `$uri/index.html` so `/host`, `/about`, `/help/article/…` serve prerender shells (confirmed with curl). Same change listed under Ship at cutover for production.
+
+## MK.2 (Claude live recheck leftovers)
+
+Shipped **December 7, 2026** on fedev.
+
+1. **Message us trip picker** — current/upcoming + ended in last 60 days, newest first, max 6 as `car · dates · Guest/Host`; **Another trip** opens a searchable list of the rest (deduped by booking id).
+2. **Get the app** — App Store badge uses `/home/appleStore.png` with fixed size under the QR (visible in light/dark); feature cards are a 2×2 grid beside the QR on desktop.
+3. **News** — Give $25 / get $25 card uses `/home/everyday-rides.png`.
+4. **Earnings copy** — “an SUV”, “a sedan”, “a truck”, “a van”.
+5. **Invalid invite tab title** — `Invite link not valid | Rent Your Ride`.
 
 ## Still needed from Michael
 

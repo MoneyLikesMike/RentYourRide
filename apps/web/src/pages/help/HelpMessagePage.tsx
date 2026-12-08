@@ -7,7 +7,7 @@ import { withAuthBackground } from '../../auth/authModal';
 import { useAuth } from '../../auth/AuthContext';
 import { Button, ChipGroup, PageShell, TextField, useToast } from '../../components/ui';
 import { COMPANY_PHONE_DISPLAY, MESSAGE_US_TOPICS } from '../../constants/helpTopics';
-import { tripCardTitle } from '../../utils/activeGuestTrip';
+import { partitionSupportTrips, supportTripLabel } from '../../utils/supportTripPicker';
 import { trackEvent } from '../../utils/analytics';
 
 const TOPIC_LABELS = Object.fromEntries(
@@ -29,30 +29,32 @@ export default function HelpMessagePage() {
   const [photos, setPhotos] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<SentState | null>(null);
+  const [showOlder, setShowOlder] = useState(false);
+  const [olderQuery, setOlderQuery] = useState('');
 
   const showTripPicker = topic === 'trip';
+  const userId = user?.id;
 
   useEffect(() => {
     if (!isAuthenticated) return;
     fetchAllBookings()
-      .then((rows) => {
-        const endMs = (b: BookingDto) => {
-          const raw =
-            (b.bookingDates as { end?: number | string; endDate?: string } | undefined)?.end ??
-            (b.bookingDates as { endDate?: string } | undefined)?.endDate ??
-            b.updatedAt ??
-            b.createdAt ??
-            0;
-          const n = typeof raw === 'number' ? raw : Date.parse(String(raw));
-          return Number.isFinite(n) ? n : 0;
-        };
-        const sorted = [...rows].sort((a, b) => endMs(b) - endMs(a));
-        setTrips(sorted.slice(0, 40));
-      })
+      .then((rows) => setTrips(Array.isArray(rows) ? rows : []))
       .catch(() => setTrips([]));
   }, [isAuthenticated]);
 
-  const tripOptions = useMemo(() => trips ?? [], [trips]);
+  const { primary, rest } = useMemo(
+    () => partitionSupportTrips(trips ?? []),
+    [trips],
+  );
+
+  const olderFiltered = useMemo(() => {
+    const q = olderQuery.trim().toLowerCase();
+    if (!q) return rest;
+    return rest.filter((trip) =>
+      supportTripLabel(trip, userId).toLowerCase().includes(q),
+    );
+  }, [rest, olderQuery, userId]);
+
   const canSend = message.trim().length >= 10 && !busy;
 
   const onLogin = () => {
@@ -66,6 +68,12 @@ export default function HelpMessagePage() {
     if (!files.length) return;
     setPhotos((prev) => [...prev, ...files].slice(0, 3));
     e.target.value = '';
+  };
+
+  const selectTrip = (trip: BookingDto) => {
+    setBooking(trip);
+    setShowOlder(false);
+    setOlderQuery('');
   };
 
   const onSend = async () => {
@@ -159,7 +167,13 @@ export default function HelpMessagePage() {
               label="Support topic"
               options={MESSAGE_US_TOPICS.map((t) => ({ value: t.key, label: t.label }))}
               value={topic}
-              onChange={setTopic}
+              onChange={(next) => {
+                setTopic(next);
+                if (next !== 'trip') {
+                  setBooking(null);
+                  setShowOlder(false);
+                }
+              }}
             />
           </div>
 
@@ -169,7 +183,7 @@ export default function HelpMessagePage() {
               {booking ? (
                 <div className="mkt-card" style={{ padding: 12, flexDirection: 'row', gap: 12 }}>
                   <div style={{ flex: 1 }}>
-                    <strong>{tripCardTitle(booking)}</strong>
+                    <strong>{supportTripLabel(booking, userId)}</strong>
                     <p style={{ margin: '4px 0 0', font: '600 13px/1.4 var(--ui-font)', color: 'var(--ui-text-2)' }}>
                       Selected trip
                     </p>
@@ -180,34 +194,60 @@ export default function HelpMessagePage() {
                 </div>
               ) : trips === null ? (
                 <p style={{ color: 'var(--ui-text-2)' }}>Loading trips…</p>
-              ) : tripOptions.length === 0 ? (
+              ) : primary.length === 0 && rest.length === 0 ? (
                 <p style={{ color: 'var(--ui-text-2)' }}>No trips on your account yet.</p>
               ) : (
-                <ul className="mkt-article-list">
-                  {tripOptions.map((trip) => (
-                    <li key={trip.id}>
-                      <button
-                        type="button"
-                        className="mkt-article-list"
-                        style={{
-                          width: '100%',
-                          border: 0,
-                          cursor: 'pointer',
-                          textAlign: 'left',
-                          font: '700 15px/1.35 var(--ui-font)',
-                          padding: '14px 16px',
-                          borderRadius: 16,
-                          background: 'var(--ui-surface)',
-                          boxShadow: 'var(--ui-shadow-card)',
-                          color: 'var(--ui-text)',
-                        }}
-                        onClick={() => setBooking(trip)}
-                      >
-                        {tripCardTitle(trip)}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                <>
+                  <ul className="mkt-trip-pick">
+                    {primary.map((trip) => (
+                      <li key={trip.id}>
+                        <button type="button" onClick={() => selectTrip(trip)}>
+                          {supportTripLabel(trip, userId)}
+                        </button>
+                      </li>
+                    ))}
+                    {rest.length > 0 ? (
+                      <li>
+                        <button
+                          type="button"
+                          className="mkt-trip-pick__other"
+                          onClick={() => setShowOlder((v) => !v)}
+                          aria-expanded={showOlder}
+                        >
+                          Another trip
+                        </button>
+                      </li>
+                    ) : null}
+                  </ul>
+                  {showOlder ? (
+                    <div className="mkt-trip-search">
+                      <label className="ui-sr-only" htmlFor="support-trip-search">
+                        Search older trips
+                      </label>
+                      <input
+                        id="support-trip-search"
+                        type="search"
+                        placeholder="Search by car or dates"
+                        value={olderQuery}
+                        onChange={(e) => setOlderQuery(e.target.value)}
+                        autoComplete="off"
+                      />
+                      {olderFiltered.length === 0 ? (
+                        <p style={{ color: 'var(--ui-text-2)', margin: '8px 0 0' }}>No matching trips.</p>
+                      ) : (
+                        <ul className="mkt-trip-pick mkt-trip-pick--nested">
+                          {olderFiltered.map((trip) => (
+                            <li key={trip.id}>
+                              <button type="button" onClick={() => selectTrip(trip)}>
+                                {supportTripLabel(trip, userId)}
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ) : null}
+                </>
               )}
             </div>
           ) : null}
