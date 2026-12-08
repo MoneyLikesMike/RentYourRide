@@ -25,13 +25,14 @@ export const CONTACT_TEL = `tel:${CONTACT_PHONE_E164}`;
 export const CONTACT_CHAT_URL = 'https://m.me/rentyourride.ca';
 
 const MENU_LINKS = [
+  { label: 'Profile', to: '/profile' },
+  { label: 'Personal info', to: '/profile/personal-info' },
+  { label: 'Login and security', to: '/profile/security' },
   { label: 'Trips', to: '/profile/trips' },
-  { label: 'Profile overview', to: '/profile/overview' },
-  { label: 'Edit profile', to: '/profile/edit' },
-  { label: 'Contact information', to: '/profile/contact-information' },
   { label: 'Notifications', to: '/profile/notifications' },
-  { label: 'Payment information', to: '/profile/payment-information' },
-  { label: 'Referrals & Credits', to: '/profile/referrals-credits' },
+  { label: 'Payments', to: '/profile/payments' },
+  { label: 'Travel credit', to: '/profile/credit' },
+  { label: 'Invite friends', to: '/profile/invite' },
   { label: 'Your rides', to: '/profile/your-rides' },
   { label: 'Favourites', to: '/profile/favourites' },
   { label: 'List your ride', to: '/profile/list-your-ride' },

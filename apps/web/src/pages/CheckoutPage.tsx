@@ -7,6 +7,7 @@ import { listPaymentMethods, type StripePaymentMethod } from '../api/payments';
 import { getReferralsSummary } from '../api/referrals';
 import { useAuth } from '../auth/AuthContext';
 import { distanceKm } from '../utils/listingCardMeta';
+import { getUseTravelCredit, setUseTravelCredit } from '../utils/travelCreditPref';
 import {
   freeCancelUntil,
   formatStop,
@@ -130,7 +131,7 @@ export default function CheckoutPage() {
   const [addingCard, setAddingCard] = useState(false);
 
   const [creditBalance, setCreditBalance] = useState(0);
-  const [useCredit, setUseCredit] = useState(true);
+  const [useCredit, setUseCredit] = useState(() => getUseTravelCredit());
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -713,7 +714,14 @@ export default function CheckoutPage() {
                           </span>
                         </dt>
                         <dd>
-                          <Toggle checked={useCredit} onChange={setUseCredit} label="Use travel credit" />
+                          <Toggle
+                            checked={useCredit}
+                            onChange={(on) => {
+                              setUseCredit(on);
+                              setUseTravelCredit(on);
+                            }}
+                            label="Use travel credit"
+                          />
                           <span className={useCredit ? 'ck-lines__discount' : ''}>
                             {useCredit && credit > 0 ? `− ${money(credit, true)}` : ''}
                           </span>

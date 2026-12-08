@@ -11,9 +11,10 @@ import {
   isStripeClientSecret,
   reportPaymentMethodAdded,
   setDefaultPaymentMethod,
+  updatePaymentMethodBilling,
 } from '../api/payments';
 import { ApiError } from '../api/http';
-import { Button, TextField } from './ui';
+import { Button, TextField, Toggle } from './ui';
 
 let stripePromise: Promise<Stripe | null> | null = null;
 
@@ -34,7 +35,18 @@ type AddCardFormProps = {
   onCancel: () => void;
   /** Redesigned look (W2 checkout). The older payment modal keeps the original markup. */
   redesigned?: boolean;
+  /** Payments page: postal code, country, and a “make default” switch. */
+  billing?: boolean;
 };
+
+function friendlyCardMessage(err: unknown): string {
+  if (err instanceof ApiError) return 'We couldn’t save this card. Check the details and try again.';
+  const msg = err instanceof Error ? err.message : '';
+  if (!msg || msg.length > 180 || /exception|request id|stripe\.com/i.test(msg)) {
+    return 'We couldn’t save this card. Check the number and try again.';
+  }
+  return msg;
+}
 
 function readToken(name: string, fallback: string): string {
   if (typeof document === 'undefined') return fallback;
@@ -42,10 +54,13 @@ function readToken(name: string, fallback: string): string {
   return v || fallback;
 }
 
-function AddCardFormInner({ onSaved, onCancel, redesigned }: AddCardFormProps) {
+function AddCardFormInner({ onSaved, onCancel, redesigned, billing }: AddCardFormProps) {
   const stripe = useStripe();
   const elements = useElements();
   const [cardholderName, setCardholderName] = useState('');
+  const [postal, setPostal] = useState('');
+  const [country, setCountry] = useState('CA');
+  const [makeDefault, setMakeDefault] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,7 +69,11 @@ function AddCardFormInner({ onSaved, onCancel, redesigned }: AddCardFormProps) {
     if (!stripe || !elements) return;
     const name = cardholderName.trim();
     if (!name) {
-      setError('Please enter the cardholder name from your verified license.');
+      setError('Please enter the cardholder name from your verified licence.');
+      return;
+    }
+    if (billing && !postal.trim()) {
+      setError('Enter the postal code.');
       return;
     }
     setError(null);
@@ -70,7 +89,9 @@ function AddCardFormInner({ onSaved, onCancel, redesigned }: AddCardFormProps) {
       const result = await stripe.confirmCardSetup(clientSecret, {
         payment_method: {
           card,
-          billing_details: { name },
+          billing_details: billing
+            ? { name, address: { country, postal_code: postal.trim() } }
+            : { name },
         },
       });
       if (result.error) {
@@ -81,15 +102,26 @@ function AddCardFormInner({ onSaved, onCancel, redesigned }: AddCardFormProps) {
       if (!id) throw new Error('No payment method returned from Stripe');
 
       await reportPaymentMethodAdded(id);
-      await setDefaultPaymentMethod(id);
+      if (billing) {
+        await updatePaymentMethodBilling(id, {
+          cardholderName: name,
+          country,
+          postalCode: postal.trim(),
+        });
+        if (makeDefault) await setDefaultPaymentMethod(id);
+      } else {
+        await setDefaultPaymentMethod(id);
+      }
       onSaved(id);
     } catch (err) {
       setError(
-        err instanceof ApiError
-          ? err.message
-          : err instanceof Error
+        billing
+          ? friendlyCardMessage(err)
+          : err instanceof ApiError
             ? err.message
-            : 'Could not save card',
+            : err instanceof Error
+              ? err.message
+              : 'Could not save card',
       );
     } finally {
       setSaving(false);
@@ -102,6 +134,7 @@ function AddCardFormInner({ onSaved, onCancel, redesigned }: AddCardFormProps) {
         <TextField
           label="Cardholder name"
           placeholder="Name on your verified licence"
+          hint={billing ? 'Must match your driver’s licence' : undefined}
           value={cardholderName}
           onChange={(e) => setCardholderName((e.target as HTMLInputElement).value)}
           autoComplete="cc-name"
@@ -123,6 +156,28 @@ function AddCardFormInner({ onSaved, onCancel, redesigned }: AddCardFormProps) {
             }}
           />
         </div>
+        {billing ? (
+          <>
+            <label className="acct-country">
+              <span>Country</span>
+              <select value={country} onChange={(e) => setCountry(e.target.value)} disabled={saving}>
+                <option value="CA">Canada</option>
+                <option value="US">United States</option>
+              </select>
+            </label>
+            <TextField
+              label="Postal code"
+              value={postal}
+              autoComplete="postal-code"
+              disabled={saving}
+              onChange={(e) => setPostal(e.target.value)}
+            />
+            <div className="acct-switchrow">
+              <span>Make this my default</span>
+              <Toggle checked={makeDefault} onChange={setMakeDefault} label="Make this my default" disabled={saving} />
+            </div>
+          </>
+        ) : null}
         {error ? (
           <p className="ck-error" role="alert">
             {error}

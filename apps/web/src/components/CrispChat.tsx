@@ -97,13 +97,26 @@ export default function CrispChat() {
   const { user, isAuthenticated } = useAuth();
   const location = useLocation();
   const websiteId = crispWebsiteId();
-  const onMessages = location.pathname === '/messages' || location.pathname.startsWith('/messages/');
+  const path = location.pathname;
+  const onMessages = path === '/messages' || path.startsWith('/messages/');
+  const onAccountPhoneSurface =
+    path.startsWith('/profile') || path.startsWith('/notifications');
 
   useEffect(() => {
     const root = document.documentElement;
-    root.classList.toggle('ryr-hide-crisp', onMessages);
-    return () => root.classList.remove('ryr-hide-crisp');
-  }, [onMessages]);
+    const sync = () => {
+      const phone = window.matchMedia('(max-width: 767px)').matches;
+      // Messages always; account + notifications on phones so the launcher never covers the tab bar.
+      root.classList.toggle('ryr-hide-crisp', onMessages || (phone && onAccountPhoneSurface));
+    };
+    sync();
+    const mq = window.matchMedia('(max-width: 767px)');
+    mq.addEventListener('change', sync);
+    return () => {
+      mq.removeEventListener('change', sync);
+      root.classList.remove('ryr-hide-crisp');
+    };
+  }, [onMessages, onAccountPhoneSurface]);
 
   useEffect(() => {
     if (!websiteId || typeof document === 'undefined') return;

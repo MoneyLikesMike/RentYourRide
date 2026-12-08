@@ -393,6 +393,7 @@ export function GuestUpcoming({ booking }: { booking: Trip }) {
           role="Your host"
           meta={hostMeta(booking)}
           photo={booking.listingSnapshot?.hostPhotoUri as string | undefined}
+          href={booking.hostUserId ? `/u/${encodeURIComponent(booking.hostUserId)}` : undefined}
           action={
             <Button variant="secondary" size="sm" onClick={message.open} loading={message.busy}>
               Message
@@ -749,7 +750,7 @@ export function GuestPast({ booking }: { booking: Trip }) {
         <TripCardBox tone="warn" title={`Payment needed · ${moneyLabel(chargesCents / 100)}`}>
           <div className="trip-endrow">
             <Button href={`${tripBase}/charges`}>Pay now</Button>
-            <Button variant="secondary" href="/profile/payment-information">
+            <Button variant="secondary" href="/profile/payments">
               Change card
             </Button>
           </div>
@@ -809,6 +810,7 @@ export function GuestPast({ booking }: { booking: Trip }) {
           role="Your host"
           meta={hostMeta(booking)}
           photo={booking.listingSnapshot?.hostPhotoUri as string | undefined}
+          href={booking.hostUserId ? `/u/${encodeURIComponent(booking.hostUserId)}` : undefined}
           action={
             <Button variant="secondary" size="sm" onClick={message.open} loading={message.busy}>
               Message
@@ -975,7 +977,13 @@ export function GuestClosed({ booking }: { booking: Trip }) {
       </TripCardBox>
 
       <TripCardBox>
-        <PersonCard name={host} role="Your host" meta={hostMeta(booking)} photo={booking.listingSnapshot?.hostPhotoUri as string | undefined} />
+        <PersonCard
+          name={host}
+          role="Your host"
+          meta={hostMeta(booking)}
+          photo={booking.listingSnapshot?.hostPhotoUri as string | undefined}
+          href={booking.hostUserId ? `/u/${encodeURIComponent(booking.hostUserId)}` : undefined}
+        />
         <div className="trip-list">
           <LinkRow icon={<HelpIcon size={18} />} title="Get help with this trip" detail="Charges, damage or something you left behind" onClick={() => openTripHelp(booking.id)} />
         </div>
@@ -989,7 +997,7 @@ export function GuestClosed({ booking }: { booking: Trip }) {
         <ReceiptLines lines={lines} total={{ label: finalLabel, amount: finalAmount }} />
         {declined || noShow || late || !last4 ? null : <p className="trip-muted">{cardName(booking)}</p>}
         {lateChargeFailed ? (
-          <Button variant="secondary" href="/profile/payment-information" icon={<CardIcon size={18} />}>
+          <Button variant="secondary" href="/profile/payments" icon={<CardIcon size={18} />}>
             Change card
           </Button>
         ) : null}

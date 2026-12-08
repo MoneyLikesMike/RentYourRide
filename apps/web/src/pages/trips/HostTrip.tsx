@@ -104,6 +104,7 @@ function GuestBlock({ booking, others, onMessage, busy, showMessage = true }: {
         name={guestFirstName(booking)}
         role={meta}
         photo={booking.guestPhotoUri as string | undefined}
+        href={booking.guestUserId ? `/u/${encodeURIComponent(booking.guestUserId)}` : undefined}
         action={
           showMessage ? (
             <Button variant="secondary" size="sm" onClick={onMessage} loading={busy} icon={<MessageIcon size={16} />}>
@@ -561,7 +562,12 @@ export function HostClosed({ booking }: { booking: Trip }) {
         )}
       </TripCardBox>
       <TripCardBox>
-        <PersonCard name={guest} role="Guest" photo={booking.guestPhotoUri as string | undefined} />
+        <PersonCard
+          name={guest}
+          role="Guest"
+          photo={booking.guestPhotoUri as string | undefined}
+          href={booking.guestUserId ? `/u/${encodeURIComponent(booking.guestUserId)}` : undefined}
+        />
         <div className="trip-list">
           <LinkRow icon={<HelpIcon size={18} />} title="Get help with this trip" detail="Charges, damage or something left behind" onClick={() => openTripHelp(booking.id)} />
         </div>

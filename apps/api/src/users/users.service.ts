@@ -45,6 +45,15 @@ import {
   parseCreditsBalance,
   roundMoney,
 } from './referral-credits';
+import {
+  publicProfileBaseFromUser,
+  type PublicProfileDto,
+  type PublicProfileListing,
+  type PublicProfileReview,
+} from './public-profile.dto';
+import { listingDisplayTitle } from '../listings/listing-display-title';
+import { honestHostRating } from '../common/listing-rating';
+import { orderPhotosForGuests } from '../listings/listing-photos';
 
 @Injectable()
 export class UsersService {
@@ -87,6 +96,163 @@ export class UsersService {
     const u = await this.findById(id);
     if (!u) throw new NotFoundException('User not found');
     return u;
+  }
+
+  /**
+   * Public profile for /u/:id — first name, city, joined year, verified flags,
+   * about, trip/review stats, live listings and public reviews. Never private PII.
+   */
+  async getPublicProfile(userId: string): Promise<PublicProfileDto> {
+    const uuidOk =
+      typeof userId === 'string' &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        userId.trim(),
+      );
+    if (!uuidOk) throw new NotFoundException('User not found');
+
+    const user = await this.repo.findOne({ where: { id: userId.trim() } });
+    if (!user || user.deletedAt) {
+      throw new NotFoundException('User not found');
+    }
+
+    const liveListings = await this.listings.find({
+      where: { hostUserId: user.id, active: true, published: true },
+      relations: ['host'],
+      order: { updatedAt: 'DESC' },
+    });
+
+    const listings: PublicProfileListing[] = liveListings.map((row) => {
+      const reviews = Array.isArray(row.guestReviews) ? row.guestReviews : [];
+      const rating = honestHostRating(reviews);
+      return {
+        id: row.id,
+        title: listingDisplayTitle(row.title, row.vehicleData),
+        city: row.city || '',
+        photos: orderPhotosForGuests(row.photos),
+        pricePerDay: Number(row.pricePerDay) || 0,
+        hostRating: rating > 0 ? rating : null,
+        guestReviewCount: reviews.length,
+      };
+    });
+
+    type ReviewRow = {
+      id: string;
+      rating: number;
+      public_text: string;
+      reviewer_name: string;
+      reviewer_user_id: string | null;
+      reviewer_role: 'guest' | 'host';
+      vehicle_title: string;
+      submitted_at: string | null;
+    };
+
+    const reviewRows = (await this.bookings.query(
+      `SELECT * FROM (
+         SELECT
+           ('guest-' || b.id::text) AS id,
+           NULLIF(b.lifecycle->'guestReview'->>'rating', '')::float AS rating,
+           COALESCE(
+             b.lifecycle->'guestReview'->>'text',
+             b.lifecycle->'guestReview'->>'publicText',
+             ''
+           ) AS public_text,
+           COALESCE(NULLIF(g.first_name, ''), 'Guest') AS reviewer_name,
+           g.id::text AS reviewer_user_id,
+           'guest'::text AS reviewer_role,
+           COALESCE(NULLIF(l.title, ''), 'Ride') AS vehicle_title,
+           COALESCE(
+             b.lifecycle->>'guestReviewSubmittedAt',
+             b.lifecycle->>'completedAt'
+           ) AS submitted_at
+         FROM bookings b
+         LEFT JOIN users g ON g.id = b.guest_user_id
+         LEFT JOIN listings l ON l.id = b.listing_id
+         WHERE b.host_user_id = $1
+           AND jsonb_typeof(b.lifecycle->'guestReview') = 'object'
+           AND (b.lifecycle->'guestReview'->>'rating') IS NOT NULL
+
+         UNION ALL
+
+         SELECT
+           ('host-' || b.id::text) AS id,
+           NULLIF(b.lifecycle->'hostReview'->>'rating', '')::float AS rating,
+           COALESCE(
+             b.lifecycle->'hostReview'->>'publicText',
+             b.lifecycle->'hostReview'->>'text',
+             ''
+           ) AS public_text,
+           COALESCE(NULLIF(h.first_name, ''), 'Host') AS reviewer_name,
+           h.id::text AS reviewer_user_id,
+           'host'::text AS reviewer_role,
+           COALESCE(NULLIF(l.title, ''), 'Ride') AS vehicle_title,
+           COALESCE(
+             b.lifecycle->>'hostReviewSubmittedAt',
+             b.lifecycle->>'completedAt'
+           ) AS submitted_at
+         FROM bookings b
+         LEFT JOIN users h ON h.id = b.host_user_id
+         LEFT JOIN listings l ON l.id = b.listing_id
+         WHERE b.guest_user_id = $1
+           AND jsonb_typeof(b.lifecycle->'hostReview') = 'object'
+           AND (b.lifecycle->'hostReview'->>'rating') IS NOT NULL
+       ) reviews
+       ORDER BY submitted_at DESC NULLS LAST`,
+      [user.id],
+    )) as ReviewRow[];
+
+    const reviews: PublicProfileReview[] = (reviewRows || [])
+      .filter((r) => Number.isFinite(Number(r.rating)) && Number(r.rating) > 0)
+      .map((r) => {
+        const submittedRaw = r.submitted_at;
+        let submittedAt: number | null = null;
+        if (submittedRaw != null) {
+          const n = Number(submittedRaw);
+          if (Number.isFinite(n) && n > 0) submittedAt = n;
+          else {
+            const t = Date.parse(String(submittedRaw));
+            submittedAt = Number.isFinite(t) ? t : null;
+          }
+        }
+        const name =
+          String(r.reviewer_name || '')
+            .trim()
+            .split(/\s+/)[0] || (r.reviewer_role === 'host' ? 'Host' : 'Guest');
+        return {
+          id: r.id,
+          rating: Number(r.rating),
+          publicText: String(r.public_text || '').trim(),
+          reviewerName: name,
+          reviewerUserId: r.reviewer_user_id || null,
+          reviewerRole: r.reviewer_role === 'host' ? 'host' : 'guest',
+          vehicleTitle: String(r.vehicle_title || 'Ride').trim() || 'Ride',
+          submittedAt,
+        };
+      });
+
+    const tripRaw = (await this.bookings.query(
+      `SELECT COUNT(*)::int AS trips
+       FROM bookings b
+       WHERE b.status = 'completed'
+         AND (b.host_user_id = $1 OR b.guest_user_id = $1)`,
+      [user.id],
+    )) as Array<{ trips: number }>;
+    const tripCount = Number(tripRaw?.[0]?.trips) || 0;
+
+    const scores = reviews.map((r) => r.rating).filter((n) => n > 0);
+    const rating =
+      scores.length > 0
+        ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 100) / 100
+        : null;
+
+    const dto: PublicProfileDto = {
+      ...publicProfileBaseFromUser(user),
+      tripCount,
+      reviewCount: reviews.length,
+      rating,
+      listings,
+      reviews,
+    };
+    return dto;
   }
 
   async setGstLast3(userId: string, last3: string) {

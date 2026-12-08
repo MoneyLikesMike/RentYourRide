@@ -530,15 +530,37 @@ export default function ThreadView({
             <BackIcon size={18} />
           </Link>
         ) : null}
-        <Avatar
-          url={conversation?.counterpart.avatarUrl}
-          name={name}
-          firstName={conversation?.counterpart.firstName}
-          lastName={conversation?.counterpart.lastName}
-          size={44}
-        />
+        {conversation?.counterpart.id ? (
+          <Link
+            to={`/u/${encodeURIComponent(conversation.counterpart.id)}`}
+            className="msg-thread__avatar-link"
+            aria-label={`${name}’s profile`}
+          >
+            <Avatar
+              url={conversation.counterpart.avatarUrl}
+              name={name}
+              firstName={conversation.counterpart.firstName}
+              lastName={conversation.counterpart.lastName}
+              size={44}
+            />
+          </Link>
+        ) : (
+          <Avatar
+            url={conversation?.counterpart.avatarUrl}
+            name={name}
+            firstName={conversation?.counterpart.firstName}
+            lastName={conversation?.counterpart.lastName}
+            size={44}
+          />
+        )}
         <div className="msg-thread__who">
-          <p className="msg-thread__name">{name}</p>
+          {conversation?.counterpart.id ? (
+            <Link to={`/u/${encodeURIComponent(conversation.counterpart.id)}`} className="msg-thread__name">
+              {name}
+            </Link>
+          ) : (
+            <p className="msg-thread__name">{name}</p>
+          )}
           <p className="msg-thread__sub">
             {roleLabel}
             {rating != null ? (

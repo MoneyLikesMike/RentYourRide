@@ -91,7 +91,7 @@ export default function LicenseVerificationModal({
       }
       sessionStorage.setItem(
         DIDIT_RETURN_PATH_KEY,
-        '/profile/contact-information',
+        '/profile/security',
       );
       const session = await createDiditLicenseSession(diditWebCallbackUrl());
       if (!session?.url) {

@@ -123,6 +123,8 @@ export type PublicListingDto = {
   extras: Record<string, unknown>;
   availability: unknown[];
   hostName: string;
+  /** Public profile link (`/u/:id`). Safe now that profiles are first-name only. */
+  hostUserId?: string;
   hostTrips: number;
   hostRating: number;
   guestReviews: unknown[];
@@ -143,9 +145,9 @@ export type PublicListingDto = {
 
 /**
  * Build a public listing payload from the entity. Does not include
- * hostEmail, hostPhone, hostUserId, vin, licensePlate, licenseProvince, or
- * check-in instructions. hostUserId is the raw user UUID and would let
- * scrapers link one host across listings. Call withApproximateLocation at the public HTTP boundary.
+ * hostEmail, hostPhone, vin, licensePlate, licenseProvince, or
+ * check-in instructions. Includes hostUserId for “Hosted by” → /u/:id.
+ * Call withApproximateLocation at the public HTTP boundary.
  */
 export function toPublicListingDto(listing: ListingEntity): PublicListingDto {
   const h = listing.host;
@@ -179,6 +181,7 @@ export function toPublicListingDto(listing: ListingEntity): PublicListingDto {
     extras,
     availability: listing.availability ?? [],
     hostName: publicHostDisplayName(h),
+    hostUserId: listing.hostUserId || h?.id || undefined,
     hostTrips: listing.hostTrips,
     hostRating: honestHostRating(listing.guestReviews),
     guestReviews: listing.guestReviews ?? [],
@@ -200,7 +203,6 @@ export function toPublicListingDto(listing: ListingEntity): PublicListingDto {
 export const PUBLIC_LISTING_FORBIDDEN_KEYS = [
   'hostEmail',
   'hostPhone',
-  'hostUserId',
   'email',
   'phone',
   'licensePlate',

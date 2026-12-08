@@ -15,23 +15,18 @@ import CrispChat from './components/CrispChat';
 import MotionObserver from './components/MotionObserver';
 import ScrollToTop from './components/ScrollToTop';
 import SiteFooter from './components/SiteFooter';
-import AccountSettingsPage from './pages/AccountSettingsPage';
 import CheckoutPage from './pages/CheckoutPage';
 import DiditCallbackPage from './pages/DiditCallbackPage';
 import VerifyLicencePage from './pages/VerifyLicencePage';
 import LicenceUnderReviewPage from './pages/LicenceUnderReviewPage';
 import BookingOutcomePage from './pages/BookingOutcomePage';
-import EditProfilePage from './pages/EditProfilePage';
 import FindYourCarPage from './pages/FindYourCarPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import HomePage from './pages/HomePage';
 import ListingDetailPage from './pages/ListingDetailPage';
 import ListYourRidePage from './pages/ListYourRidePage';
 import LoginPage from './pages/LoginPage';
-import PaymentInformationPage from './pages/PaymentInformationPage';
-import ProfileOverviewPage from './pages/ProfileOverviewPage';
 import ReferralLandingPage from './pages/ReferralLandingPage';
-import ReferralsCreditsPage from './pages/ReferralsCreditsPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import SignupPage from './pages/SignupPage';
 import VerifyEmailPage from './pages/VerifyEmailPage';
@@ -41,7 +36,6 @@ import ConfirmEmailPage from './pages/ConfirmEmailPage';
 import NotFoundPage from './pages/NotFoundPage';
 import SessionExpiredPage from './pages/SessionExpiredPage';
 import VerifyPhonePage from './pages/VerifyPhonePage';
-import FavouritesPage from './pages/FavouritesPage';
 import MessagesPage from './pages/MessagesPage';
 import AboutPage from './pages/AboutPage';
 import ContactPage from './pages/ContactPage';
@@ -59,13 +53,23 @@ import ArticlePage from './pages/ArticlePage';
 import NewsPage from './pages/NewsPage';
 import StudioPage from './pages/StudioPage';
 import TermsConditionsPage from './pages/TermsConditionsPage';
-import NotificationsPage from './pages/NotificationsPage';
 import TripsListPage from './pages/trips/TripsListPage';
 import TripPage from './pages/trips/TripPage';
 import TripsPayoutsPage from './pages/TripsPayoutsPage';
 import DevUiPage from './pages/DevUiPage';
 import DevResultsPage from './pages/DevResultsPage';
 import { MessagingUnreadProvider } from './auth/MessagingUnreadContext';
+import { NotificationsUnreadProvider } from './auth/NotificationsUnreadContext';
+import FavouritesPage from './pages/account/FavouritesPage';
+import InvitePage from './pages/account/InvitePage';
+import NotificationSettingsPage from './pages/account/NotificationSettingsPage';
+import NotificationsInboxPage from './pages/account/NotificationsInboxPage';
+import PaymentsPage from './pages/account/PaymentsPage';
+import PersonalInfoPage from './pages/account/PersonalInfoPage';
+import ProfileHubPage from './pages/account/ProfileHubPage';
+import PublicProfilePage, { OwnPublicProfilePage } from './pages/account/PublicProfilePage';
+import SecurityPage from './pages/account/SecurityPage';
+import TravelCreditPage from './pages/account/TravelCreditPage';
 
 function AppRoutes() {
   const location = useLocation();
@@ -120,17 +124,16 @@ function AppRoutes() {
           path="/find-your-car/:listingId/result/:kind"
           element={<BookingOutcomePage />}
         />
-        <Route path="/profile" element={<Navigate to="/profile/edit" replace />} />
-        <Route path="/profile/edit" element={<EditProfilePage />} />
-        <Route path="/profile/overview" element={<ProfileOverviewPage />} />
-        <Route
-          path="/profile/contact-information"
-          element={<AccountSettingsPage />}
-        />
-        <Route
-          path="/profile/notifications"
-          element={<NotificationsPage />}
-        />
+        <Route path="/notifications" element={<NotificationsInboxPage />} />
+        <Route path="/profile" element={<ProfileHubPage />} />
+        <Route path="/profile/overview" element={<Navigate to="/profile" replace />} />
+        <Route path="/profile/edit" element={<Navigate to="/profile/personal-info" replace />} />
+        <Route path="/profile/personal-info" element={<PersonalInfoPage />} />
+        <Route path="/profile/public" element={<OwnPublicProfilePage />} />
+        <Route path="/u/:userId" element={<PublicProfilePage />} />
+        <Route path="/profile/security" element={<SecurityPage />} />
+        <Route path="/profile/contact-information" element={<Navigate to="/profile/security" replace />} />
+        <Route path="/profile/notifications" element={<NotificationSettingsPage />} />
         <Route path="/profile/trips" element={<TripsListPage />} />
         <Route
           path="/profile/trips/requests"
@@ -157,22 +160,13 @@ function AppRoutes() {
           <Route path="/dev/results/:kind" element={<DevResultsPage />} />
         ) : null}
         <Route path="/profile/trips/:bookingId/:action?" element={<TripPage />} />
-        <Route
-          path="/profile/account-settings"
-          element={<Navigate to="/profile/contact-information" replace />}
-        />
-        <Route
-          path="/profile/payment-information"
-          element={<PaymentInformationPage />}
-        />
-        <Route
-          path="/profile/referrals-credits"
-          element={<ReferralsCreditsPage />}
-        />
-        <Route
-          path="/profile/referrals-&-credits"
-          element={<Navigate to="/profile/referrals-credits" replace />}
-        />
+        <Route path="/profile/account-settings" element={<Navigate to="/profile/security" replace />} />
+        <Route path="/profile/payments" element={<PaymentsPage />} />
+        <Route path="/profile/payment-information" element={<Navigate to="/profile/payments" replace />} />
+        <Route path="/profile/credit" element={<TravelCreditPage />} />
+        <Route path="/profile/invite" element={<InvitePage />} />
+        <Route path="/profile/referrals-credits" element={<Navigate to="/profile/invite" replace />} />
+        <Route path="/profile/referrals-&-credits" element={<Navigate to="/profile/invite" replace />} />
         <Route path="/profile/your-rides" element={<YourRidesPage />} />
         <Route path="/profile/favourites" element={<FavouritesPage />} />
         <Route
@@ -230,12 +224,14 @@ export default function App() {
   return (
     <AuthProvider>
       <MessagingUnreadProvider>
+        <NotificationsUnreadProvider>
         <ToastProvider>
           <ChromeProvider>
             <CrispChat />
             <AppRoutes />
           </ChromeProvider>
         </ToastProvider>
+        </NotificationsUnreadProvider>
       </MessagingUnreadProvider>
     </AuthProvider>
   );

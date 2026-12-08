@@ -7,6 +7,8 @@ export type SideNavItem = {
   icon?: ReactNode;
   /** Small count pill at the right. */
   badge?: number;
+  /** Match the path exactly. Use this for a parent URL that also prefixes other items. */
+  exact?: boolean;
 };
 
 type Props = {
@@ -23,7 +25,9 @@ export default function SideNav({ title, items, activePath, label = 'Section' }:
     <nav className="ui-sidenav" aria-label={label}>
       {title ? <div className="ui-sidenav__title">{title}</div> : null}
       {items.map((it) => {
-        const active = activePath === it.to || activePath.startsWith(`${it.to}/`);
+        const active = it.exact
+          ? activePath === it.to
+          : activePath === it.to || activePath.startsWith(`${it.to}/`);
         return (
           <SmartLink
             key={it.to}

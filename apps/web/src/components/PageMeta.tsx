@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 
 /** Canonical public origin while apex stays on Wix. */
 export const SITE_ORIGIN = 'https://www.rentyourride.ca';
@@ -56,7 +56,9 @@ export default function PageMeta({
   noindex,
   jsonLd,
 }: Props) {
-  useEffect(() => {
+  // useLayoutEffect so the title updates before paint on client-side navigations
+  // (e.g. opening a trip from the notifications bell must not keep “Notifications”).
+  useLayoutEffect(() => {
     document.title = title;
     upsertMeta('property', 'og:title', title);
     upsertMeta('name', 'twitter:title', title);
