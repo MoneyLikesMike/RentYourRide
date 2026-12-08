@@ -203,18 +203,26 @@ export default function ListRideWizardPage() {
   }, [routeId]);
 
   useEffect(() => {
-    payoutsAccountStatus()
-      .then((status) => {
-        setHasPayoutAccount(Boolean(status?.hasAccount));
-        setPayoutReady(isPayoutAccountReady(status));
-      })
-      .catch(() => {
-        setHasPayoutAccount(false);
-        setPayoutReady(false);
-      });
-    payoutRequirements()
-      .then((rows) => setPayoutNeeds(rows))
-      .catch(() => setPayoutNeeds(null));
+    let cancelled = false;
+    Promise.all([
+      payoutsAccountStatus().catch(() => null),
+      payoutRequirements().catch(() => null),
+    ]).then(([status, needs]) => {
+      if (cancelled) return;
+      setHasPayoutAccount(Boolean(status?.hasAccount));
+      setPayoutNeeds(needs);
+      // Same “actually ready” rule as Your rides / preview (status + no open requirements).
+      const ready =
+        isPayoutAccountReady(status) &&
+        !needs?.currentlyDue?.length &&
+        !needs?.pastDue?.length &&
+        !needs?.rows?.some((row) => row.status === 'needed') &&
+        !needs?.payoutsPaused;
+      setPayoutReady(ready);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {

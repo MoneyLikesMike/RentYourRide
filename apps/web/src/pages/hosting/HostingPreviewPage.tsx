@@ -98,7 +98,8 @@ function Body() {
         isPayoutAccountReady(status) &&
         !needs?.currentlyDue?.length &&
         !needs?.pastDue?.length &&
-        !needs?.rows?.some((r) => r.status === 'needed');
+        !needs?.rows?.some((r) => r.status === 'needed') &&
+        !needs?.payoutsPaused;
       setPayoutReady(ready);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load preview');

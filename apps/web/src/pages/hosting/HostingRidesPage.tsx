@@ -121,7 +121,8 @@ function Body() {
         isPayoutAccountReady(status) &&
         !needs?.currentlyDue?.length &&
         !needs?.pastDue?.length &&
-        !needs?.rows?.some((r) => r.status === 'needed');
+        !needs?.rows?.some((r) => r.status === 'needed') &&
+        !needs?.payoutsPaused;
       setPayoutReady(ready);
       const withSuggest = await Promise.all(
         list.map(async (listing) => {

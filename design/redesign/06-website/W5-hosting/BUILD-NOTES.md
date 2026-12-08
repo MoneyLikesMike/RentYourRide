@@ -162,3 +162,20 @@ Fedev-only. Claude walked publish on listing `c887c036` (1993 Acura Legend; unpu
 4. **Step rail** — After unpublish (`draftStep` null), ticks come from the shared completeness helper for draft / unpublished / snoozed / listed — not “only Get paid”.
 
 **Deploy:** web → fedev; API listing trust + preview `smartPricing` → bedev with web.
+
+## W5.10 — Rail Get paid + W2 type label (Dec 8, 2026)
+
+Fedev-first, then production with W5.
+
+1. **Get paid rail tick** — Wizard `payoutReady` matches Your rides / preview: Stripe account ready **and** no open requirements (`currentlyDue` / `pastDue` / needed rows / paused). Dana’s unfinished payouts no longer tick Get paid on the Acura rail.
+2. **W2 listing type** — Public listing facts use `formatListingVehicleType` (SUV stays SUV, SEDAN → Sedan), same as preview.
+
+**Deploy:** web → fedev (no API change). Then production API + web with the rest of W5.
+
+## Production cutover (W5, Dec 8, 2026)
+
+Michael OK. Same order as W6: production API first, then production web. Includes listing-level trust fields, host trust rating, payout guest labels, calendar, auto-message keys, connect setup lock, W5 hosting UI.
+
+## Next app build
+
+- **Listing-level rating / trips / reviews on VehicleDetail** — API now returns `listingTrips`, listing-scoped `guestReviews` / `hostRating`, plus `hostTrips` + `hostTrustRating` for the Hosted by card. App still paints host-wide on the title line; match web (New when this ride has none; host totals only under Hosted by).

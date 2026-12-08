@@ -55,6 +55,7 @@ import { rideName } from '../utils/rideName';
 import { validateTripDates, tripDatesErrorMessage } from '../utils/tripDates';
 import { useCrispAvoidBottomBar } from '../components/CrispChat';
 import { formatDailyKm } from '../utils/dailyKm';
+import { formatListingVehicleType } from '../utils/wizardSteps';
 
 export type ListingDetailNavState = {
   dates?: SearchTripDates;
@@ -431,7 +432,7 @@ export default function ListingDetailPage() {
   const vd = listing.vehicleData ?? {};
   const transmission = titleCase(String(vd.transmission ?? vd.transmissionType ?? ''));
   const seats = vd.seats ? `${vd.seats} seats` : '';
-  const facts = [titleCase(vehicleType), transmission, seats].filter(Boolean);
+  const facts = [formatListingVehicleType(vehicleType), transmission, seats].filter(Boolean);
   const weekly = percent(listing.weeklyDiscount);
   const monthly = percent(listing.monthlyDiscount);
   const km = kmPerDay(listing.dailyKm);
