@@ -126,13 +126,11 @@ export function withApproximateLocation<T extends LocatableDto>(dto: T): T {
     pickupAddress: dto.pickupAddress,
   });
 
-  if (typeof dto.latitude !== 'number' || typeof dto.longitude !== 'number') {
+  const lat = Number(dto.latitude);
+  const lng = Number(dto.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
     return { ...dto, pickupAddress };
   }
-  const { latitude, longitude } = approximateCoordinates(
-    dto.id,
-    dto.latitude,
-    dto.longitude,
-  );
+  const { latitude, longitude } = approximateCoordinates(dto.id, lat, lng);
   return { ...dto, latitude, longitude, pickupAddress };
 }

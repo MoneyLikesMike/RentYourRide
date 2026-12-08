@@ -107,3 +107,15 @@ Fedev-only. Claude rechecked the wizard as Dana after W5.3.
 7. **Photos Continue** — Error title “Add all 6 guided photos” (not “Couldn’t save”).
 
 **Deploy:** web → fedev.
+
+## W5.5 — Preview / name recheck fixes (Dec 8, 2026)
+
+Fedev-only. Claude rechecked preview as Dana after W5.4.
+
+1. **Preview title line** — A draft / never-live ride shows **New**, not the host’s ★ and trip totals from other rides (Walk hours check no longer shows ★ 4.8 · 12 trips).
+2. **Preview km** — When `extras.kmOverageFee` is set (number or string), show “Then $0.25 for each extra km”, same as the live listing page.
+3. **Finish these before you publish** — Missing list uses the same `isListingStepTicked` rule as the rail (includes “Choose how guests book” when draftStep hasn’t reached it). Get paid still appended when payouts aren’t ready.
+4. **Preview Pickup & drop-off** — Approximate-area map via `ListingLocationMap` (coords coerced; `withApproximateLocation` accepts numeric strings). Note that guests see an approximate area.
+5. **Names** — Titles the app made from the VIN (`2003 HONDA Accord`) still get tidy Year Make Model; only host-typed titles stay as written (`rideName` + API `listingDisplayTitle`).
+
+**Deploy:** web → fedev; API approximate-location + listing-display-title → bedev with web deploy if API ships together.

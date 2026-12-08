@@ -1,7 +1,7 @@
 import type { ListRideDraft } from '../api/hostListings';
 import type { ListingDetail } from '../api/listings';
 import { isListingVideo } from '../api/listings';
-import { tidyName } from './rideName';
+import { rideName } from './rideName';
 
 /** Normalize API dailyKm ("200 km/day") to chip values ("200 km"). */
 export function normalizeDailyKmChip(raw: string | null | undefined): string {
@@ -106,6 +106,10 @@ export function countWizardStepsDone(listing: ListingDetail): number {
   return n;
 }
 
+/**
+ * Unfinished steps for publish preview — same as rail ticks (content + draftStep),
+ * so “How guests book” shows when draftStep hasn’t reached it yet.
+ */
 export function missingWizardSteps(listing: ListingDetail): Array<{ step: number; label: string }> {
   const labels = [
     'Add your ride details',
@@ -119,7 +123,7 @@ export function missingWizardSteps(listing: ListingDetail): Array<{ step: number
   ];
   const missing: Array<{ step: number; label: string }> = [];
   for (let step = 1; step <= 8; step += 1) {
-    if (!isListingStepComplete(listing, step)) {
+    if (!isListingStepTicked(listing, step)) {
       missing.push({ step, label: labels[step - 1] });
     }
   }
@@ -130,11 +134,13 @@ export function missingWizardSteps(listing: ListingDetail): Array<{ step: number
 export function draftRideName(
   draft: Pick<ListRideDraft, 'year' | 'make' | 'model'> & { title?: string },
 ): string {
-  const raw = String(draft.title || '').trim();
-  if (raw && !/^my vehicle$/i.test(raw) && !/^your ride$/i.test(raw)) return raw;
-  const parts = [draft.year, draft.make, draft.model].filter(Boolean).map(String);
-  if (!parts.length) return 'New ride';
-  return tidyName(parts.join(' '));
+  return rideName(
+    {
+      title: draft.title || '',
+      vehicleData: { year: draft.year, make: draft.make, model: draft.model },
+    },
+    { emptyLabel: 'New ride' },
+  );
 }
 
 export function titleCaseType(value: string | null | undefined): string {

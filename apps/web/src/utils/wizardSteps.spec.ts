@@ -52,6 +52,10 @@ describe('wizardSteps', () => {
       rideName({ title: 'My vehicle', vehicleData: { year: 2018, make: 'ACURA', model: 'TLX' } }),
       '2018 Acura TLX',
     );
+    assert.equal(
+      rideName({ title: '2003 HONDA Accord', vehicleData: { year: 2003, make: 'HONDA', model: 'Accord' } }),
+      '2003 Honda Accord',
+    );
     assert.equal(draftRideName({ year: '', make: '', model: '', title: '' }), 'New ride');
   });
 

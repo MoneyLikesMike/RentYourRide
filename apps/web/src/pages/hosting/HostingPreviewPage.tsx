@@ -244,21 +244,27 @@ function Body() {
   const weekly = percent(listing.weeklyDiscount);
   const monthly = percent(listing.monthlyDiscount);
   const kmRaw = formatDailyKm(listing.dailyKm);
-  const overage = listing.extras?.kmOverageFee;
+  const overageRaw = listing.extras?.kmOverageFee as number | string | null | undefined;
+  const overage = Number(overageRaw);
+  const hasOverage =
+    overageRaw != null && String(overageRaw).trim() !== '' && Number.isFinite(overage) && overage >= 0;
   const bio = sanitizeHostBioForDisplay(listing.hostBio);
   const rating = getListingDisplayRating(listing);
   const trips = getListingTripCount(listing);
   const hasReviews = listingHasGuestReviews(listing);
+  // Draft / never-live ride → New under the title (not the host’s ★ and trip totals from other rides).
+  const showListingRating =
+    listing.published === true && hasReviews && rating != null;
   const features = (listing.carFeatures ?? []).map((key) => ({
     key,
     label: CAR_FEATURE_LABELS[key] || key,
     icon: CAR_FEATURE_ICONS[key] || null,
   }));
   const extras = listing.extras || {};
+  const mapLat = Number(listing.latitude);
+  const mapLng = Number(listing.longitude);
   const hasMap =
-    isGoogleMapsConfigured() &&
-    typeof listing.latitude === 'number' &&
-    typeof listing.longitude === 'number';
+    isGoogleMapsConfigured() && Number.isFinite(mapLat) && Number.isFinite(mapLng);
 
   return (
     <div className="host-preview ld">
@@ -276,14 +282,16 @@ function Body() {
             <Link to={editHref(listingId, 1)}>Edit</Link>
           </div>
           <p className="ld-sub">
-            {hasReviews && rating != null ? (
-              <span className="ld-sub__rating">
-                <StarIcon size={14} /> <strong>{rating.toFixed(1)}</strong>
-              </span>
+            {showListingRating ? (
+              <>
+                <span className="ld-sub__rating">
+                  <StarIcon size={14} /> <strong>{rating!.toFixed(1)}</strong>
+                </span>
+                <span>· {formatListingTripLabel(listing)}</span>
+              </>
             ) : (
-              <Pill tone="yellow">New host</Pill>
+              <Pill tone="yellow">New</Pill>
             )}
-            <span>· {formatListingTripLabel(listing)}</span>
             {facts.length ? <span>· {facts.join(' · ')}</span> : null}
           </p>
         </div>
@@ -383,7 +391,7 @@ function Body() {
                   <Link to={editHref(listingId, 4)}>Edit</Link>
                 </div>
                 <p className="ld-perks__text">
-                  {typeof overage === 'number'
+                  {hasOverage
                     ? `Then ${formatCadMoney(overage)} for each extra km`
                     : 'Ask your host about extra kilometres.'}
                 </p>
@@ -448,15 +456,13 @@ function Body() {
             </div>
             {hasMap ? (
               <div className="ld-map">
-                <ListingLocationMap
-                  latitude={listing.latitude as number}
-                  longitude={listing.longitude as number}
-                />
+                <ListingLocationMap latitude={mapLat} longitude={mapLng} />
               </div>
             ) : null}
             <p className="ld-where">
               <PinIcon size={16} /> {listing.city || 'Pickup area shared after booking'}
             </p>
+            <p className="ld-hint">Guests see an approximate area, not your exact pin.</p>
             <p className="ld-hint">You’ll get the exact address once your booking is confirmed.</p>
             <p className="ld-hint ld-hint--safe">
               <ShieldCheckIcon size={16} /> Every trip has a signed agreement and check-in photos.
