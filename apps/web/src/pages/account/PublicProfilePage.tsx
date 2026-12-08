@@ -17,6 +17,7 @@ import {
   Skeleton,
   StarIcon,
 } from '../../components/ui';
+import { tidyName } from '../../utils/rideName';
 
 function photoOf(photos: unknown): string | null {
   return listingPhotoUrl({ photos: Array.isArray(photos) ? (photos as ListingPhoto[]) : [] });
@@ -139,7 +140,7 @@ function ProfileView({
                       : review.reviewerRole === 'guest'
                         ? ' · Guest'
                         : ''}
-                    {review.vehicleTitle ? ` · ${review.vehicleTitle}` : ''}
+                    {review.vehicleTitle ? ` · ${tidyName(review.vehicleTitle)}` : ''}
                   </p>
                   <p className="acct-stars" aria-label={`${review.rating} stars`}>
                     <StarIcon size={14} /> {review.rating}
@@ -161,7 +162,7 @@ function ProfileView({
               key={ride.id}
               href={`/find-your-car/${encodeURIComponent(ride.id)}`}
               imageUrl={photoOf(ride.photos)}
-              title={ride.title}
+              title={tidyName(ride.title)}
               sub={[ride.city, ride.hostRating != null ? `★ ${ride.hostRating.toFixed(1)}` : '', ride.guestReviewCount ? `${ride.guestReviewCount} reviews` : '']
                 .filter(Boolean)
                 .join(' · ')}
