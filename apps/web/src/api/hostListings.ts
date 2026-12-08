@@ -30,6 +30,21 @@ export type HostListingBody = {
   licenseProvince?: string | null;
   vehicleData?: Record<string, unknown> | null;
   availability?: Array<{ start: string; end: string }>;
+  active?: boolean;
+  snoozedUntil?: string | null;
+  smartPricing?: Record<string, unknown>;
+  hours?: Record<string, unknown>;
+  noticeMinutes?: number;
+  turnoverMinutes?: number;
+  minTripDays?: number;
+  maxTripDays?: number;
+  deliveryEnabled?: boolean;
+  deliveryRadiusKm?: number | null;
+  draftStep?: number | null;
+  applyHostingDefaults?: boolean;
+  checkInInstructions?: string | null;
+  checkOutInstructions?: string | null;
+  instantBookTermsAcceptedAt?: string | null;
 };
 
 export type VinDecodeResult = {
@@ -105,16 +120,58 @@ export async function uploadHostListingPhoto(
   id: string,
   file: File,
   mediaType?: 'image' | 'video',
+  meta?: { slot?: string; order?: number; durationSec?: number },
 ): Promise<{ uri: string; listing: ListingDetail }> {
   const form = new FormData();
   form.append('file', file);
   const type =
     mediaType || (isVideoFile(file) ? 'video' : 'image');
   form.append('mediaType', type);
+  if (meta?.slot) form.append('slot', meta.slot);
+  if (meta?.order != null) form.append('order', String(meta.order));
+  if (meta?.durationSec != null) form.append('durationSec', String(meta.durationSec));
   return apiFetch(`v1/host/listings/${encodeURIComponent(id)}/photos`, {
     method: 'POST',
     body: form,
   });
+}
+
+export async function previewHostListing(id: string): Promise<ListingDetail> {
+  return apiFetch<ListingDetail>(
+    `v1/host/listings/${encodeURIComponent(id)}/preview`,
+    { method: 'GET' },
+  );
+}
+
+export async function hostListingCalendar(
+  id: string,
+  month: string,
+): Promise<unknown> {
+  const qs = new URLSearchParams({ month });
+  return apiFetch(
+    `v1/host/listings/${encodeURIComponent(id)}/calendar?${qs}`,
+    { method: 'GET' },
+  );
+}
+
+export async function hostBlockedDays(
+  id: string,
+  body: { add?: string[]; remove?: string[] },
+): Promise<ListingDetail | { availability?: Array<{ start: string; end: string }> }> {
+  return apiFetch(
+    `v1/host/listings/${encodeURIComponent(id)}/blocked-days`,
+    { method: 'PUT', json: body },
+  );
+}
+
+/** Snooze / unsnooze via the same PATCH the app uses. */
+export async function snoozeHostListing(
+  id: string,
+  snoozedUntil: string | null,
+): Promise<ListingDetail> {
+  return patchHostListing(id, snoozedUntil
+    ? { snoozedUntil, active: false }
+    : { snoozedUntil: null, active: true });
 }
 
 /**
@@ -217,6 +274,17 @@ export type ListRideDraft = {
   video: File | string | null;
   /** Host blocked dates + hours (CalendarScreen parity). */
   calendarData: ListRideCalendarData | null;
+  /** W5 wizard fields (app Host* screens). */
+  smartPricingOn: boolean;
+  smartFloor: string;
+  smartCeiling: string;
+  noticeMinutes: number;
+  turnoverMinutes: number;
+  hoursMode: 'always' | 'set' | 'by_day';
+  hoursOpen: string;
+  hoursClose: string;
+  instantBooking: boolean;
+  deliveryRadiusKm: number;
 };
 
 export function emptyListRideDraft(): ListRideDraft {
@@ -263,6 +331,16 @@ export function emptyListRideDraft(): ListRideDraft {
     photos: [null, null, null, null, null, null],
     video: null,
     calendarData: null,
+    smartPricingOn: true,
+    smartFloor: '',
+    smartCeiling: '',
+    noticeMinutes: 30,
+    turnoverMinutes: 120,
+    hoursMode: 'always',
+    hoursOpen: '09:00',
+    hoursClose: '21:00',
+    instantBooking: true,
+    deliveryRadiusKm: 10,
   };
 }
 
@@ -299,6 +377,16 @@ export function draftToListingBody(
     [draft.year, draft.make, draft.model].filter(Boolean).join(' ') ||
     'My vehicle';
 
+  const noticeMinutes = Number(draft.noticeMinutes);
+  const turnoverMinutes = Number(draft.turnoverMinutes);
+  const minTripDays = Number(String(draft.shortestTrip).replace(/\D/g, '')) || 1;
+  const maxRaw = String(draft.longestTrip || '');
+  const maxTripDays = /month/i.test(maxRaw)
+    ? 30
+    : /week/i.test(maxRaw)
+      ? (Number(maxRaw.replace(/\D/g, '')) || 1) * 7
+      : Number(maxRaw.replace(/\D/g, '')) || 14;
+
   return {
     city: draft.city || 'Winnipeg',
     title,
@@ -310,8 +398,27 @@ export function draftToListingBody(
     deliveryPrice: draft.deliveryEnabled
       ? Number(draft.deliveryPrice) || 0
       : 0,
+    deliveryEnabled: draft.deliveryEnabled,
+    deliveryRadiusKm: draft.deliveryEnabled ? draft.deliveryRadiusKm : null,
     dailyKm: draft.dailyKm || null,
-    instantBooking: draft.advanceNotice === 'Instant booking',
+    instantBooking: draft.instantBooking,
+    noticeMinutes: Number.isFinite(noticeMinutes) ? noticeMinutes : 30,
+    turnoverMinutes: Number.isFinite(turnoverMinutes) ? turnoverMinutes : 120,
+    minTripDays,
+    maxTripDays,
+    hours:
+      draft.hoursMode === 'always'
+        ? { mode: 'always' }
+        : {
+            mode: draft.hoursMode,
+            open: draft.hoursOpen,
+            close: draft.hoursClose,
+          },
+    smartPricing: {
+      enabled: draft.smartPricingOn,
+      minDaily: draft.smartFloor ? Number(draft.smartFloor) : null,
+      maxDaily: draft.smartCeiling ? Number(draft.smartCeiling) : null,
+    },
     latitude: draft.latitude,
     longitude: draft.longitude,
     pickupAddress:
@@ -320,6 +427,8 @@ export function draftToListingBody(
     vin: draft.vin.trim() || null,
     carFeatures: draft.carFeatures,
     extras,
+    checkInInstructions: draft.checkInInstructions.trim() || null,
+    checkOutInstructions: draft.checkOutInstructions.trim() || null,
     licensePlate: draft.licensePlate.trim() || null,
     licenseProvince: draft.licenseProvince.trim() || null,
     vehicleData: {
@@ -431,5 +540,36 @@ export function listingToDraft(listing: ListingDetail): ListRideDraft {
     photos,
     video: videoUri,
     calendarData: apiRangesToCalendarData(listing.availability),
+    smartPricingOn:
+      listing.smartPricing === true ||
+      (typeof listing.smartPricing === 'object' &&
+        listing.smartPricing?.enabled === true),
+    smartFloor: String(
+      (typeof listing.smartPricing === 'object' && listing.smartPricing.minDaily) ||
+        '',
+    ),
+    smartCeiling: String(
+      (typeof listing.smartPricing === 'object' && listing.smartPricing.maxDaily) ||
+        '',
+    ),
+    noticeMinutes: Number(listing.noticeMinutes) || 30,
+    turnoverMinutes:
+      listing.turnoverMinutes == null ? 120 : Number(listing.turnoverMinutes),
+    hoursMode:
+      listing.hours && typeof listing.hours === 'object' && listing.hours.mode === 'set'
+        ? 'set'
+        : listing.hours && typeof listing.hours === 'object' && listing.hours.mode === 'by_day'
+          ? 'by_day'
+          : 'always',
+    hoursOpen: String(
+      (listing.hours && typeof listing.hours === 'object' && listing.hours.open) ||
+        '09:00',
+    ),
+    hoursClose: String(
+      (listing.hours && typeof listing.hours === 'object' && listing.hours.close) ||
+        '21:00',
+    ),
+    instantBooking: listing.instantBooking !== false,
+    deliveryRadiusKm: Number(listing.deliveryRadiusKm) || 10,
   };
 }

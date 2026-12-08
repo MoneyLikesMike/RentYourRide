@@ -470,7 +470,7 @@ function HostPast({ trips, now }: { trips: Trip[]; now: number }) {
             {rating ? ` · ${rating} ★` : ''}
           </span>
         </div>
-        <Button variant="link" href="/profile/trips/payouts">
+        <Button variant="link" href="/hosting/payouts">
           Payouts ›
         </Button>
       </div>
@@ -524,7 +524,7 @@ function HostEmpty({ rides }: { rides: ListingDetail[] }) {
         illustration="noRides"
         title="List your ride"
         text="Trips you host show up here once a ride is listed."
-        actions={<Button href="/profile/list-your-ride">List your ride</Button>}
+        actions={<Button href="/list-your-ride">List your ride</Button>}
       />
     );
   }
@@ -536,7 +536,7 @@ function HostEmpty({ rides }: { rides: ListingDetail[] }) {
       actions={
         <>
           <Button href={`/profile/edit-ride/${encodeURIComponent(String(rides[0].id))}`}>Update availability</Button>
-          <Button variant="secondary" href="/profile/list-your-ride">
+          <Button variant="secondary" href="/list-your-ride">
             List another ride
           </Button>
         </>
@@ -739,9 +739,9 @@ export default function TripsListPage() {
             label="Hosting"
             activePath="/profile/trips"
             items={[
-              { to: '/profile/your-rides', label: 'Your rides' },
+              { to: '/hosting', label: 'Your rides' },
               { to: '/profile/trips', label: 'Requests and trips', badge: hostUp.reply.length || undefined },
-              { to: '/profile/trips/payouts', label: 'Payouts' },
+              { to: '/hosting/payouts', label: 'Payouts' },
             ]}
           />
           {content}

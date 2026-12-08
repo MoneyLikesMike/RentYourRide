@@ -504,7 +504,7 @@ export function HostDetails({ booking, onNoShow, onCloseTrip, closing }: {
           <span>You earn</span>
           <span>{moneyLabel(youEarn)}</span>
         </div>
-        <Button variant="link" href="/profile/trips/payouts">
+        <Button variant="link" href="/hosting/payouts">
           Payout details
         </Button>
       </TripCardBox>

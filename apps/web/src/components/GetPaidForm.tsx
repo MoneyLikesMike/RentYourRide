@@ -285,6 +285,7 @@ export default function GetPaidForm({ returnPath, onComplete }: Props) {
       return;
     }
 
+    if (busy) return;
     setBusy(true);
     setFormError(null);
     try {
@@ -326,9 +327,10 @@ export default function GetPaidForm({ returnPath, onComplete }: Props) {
       // Express hosts get a hosted update link; new Custom accounts usually return null.
       if (result.url) {
         window.location.assign(result.url);
-        return;
+        return; // keep busy — navigating away
       }
       onComplete();
+      // stay busy until parent replaces the form
     } catch (error) {
       setFormError(
         error instanceof ApiError

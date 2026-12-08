@@ -82,12 +82,96 @@ export async function submitPayoutSetup(
   });
 }
 
+export type PayoutRequirementRow = {
+  key: string;
+  label: string;
+  status: 'needed' | 'done';
+  kind: 'document' | 'sin' | 'address' | 'stripe';
+  field?: string;
+  detail?: string;
+};
+
+export type PayoutRequirements = {
+  rows: PayoutRequirementRow[];
+  updateUrl?: string | null;
+  deadline?: number | null;
+  pendingAmount?: number;
+  currentlyDue?: string[];
+  pastDue?: string[];
+  express?: boolean;
+  payoutsEnabled?: boolean;
+  payoutsPaused?: boolean;
+  bankLast4?: string | null;
+};
+
+export async function payoutRequirements(): Promise<PayoutRequirements> {
+  return apiFetch<PayoutRequirements>('v1/payouts/requirements', { method: 'GET' });
+}
+
 export type PayoutsSummary = {
   pendingAmount: number;
+  availableAmount?: number;
   currency: string;
+  hasAccount?: boolean;
+  paidThisYear?: number;
+  waitingAmount?: number;
+  months?: Array<{ key: string; label: string; amount: number }>;
+  payouts?: Array<{
+    id: string;
+    amount: number;
+    status: string;
+    arrivalDate?: string | null;
+    created?: number | string;
+    date?: string;
+    bankLast4?: string | null;
+    guests?: string[];
+    tripCount?: number;
+    label?: string;
+  }>;
+  setupRows?: Array<{ key: string; label: string; detail: string; done: boolean }>;
+  failed?: { id?: string; message?: string; amount?: number } | null;
+  bank?: { last4?: string; bankName?: string; name?: string } | null;
+  schedule?: string | { interval?: string; weeklyAnchor?: string } | null;
+  requirementsDue?: boolean;
+  earnedNet?: number;
+  statements?: unknown[];
   transfers?: unknown[];
 };
 
 export async function payoutsSummary(): Promise<PayoutsSummary> {
   return apiFetch<PayoutsSummary>('v1/payouts/summary', { method: 'GET' });
+}
+
+export async function payoutDetail(payoutId: string): Promise<unknown> {
+  return apiFetch(`v1/payouts/item/${encodeURIComponent(payoutId)}`, { method: 'GET' });
+}
+
+export async function payoutStatement(year: number, month: number): Promise<unknown> {
+  return apiFetch(`v1/payouts/statements/${year}/${month}`, { method: 'GET' });
+}
+
+export async function setPayoutSchedule(interval: 'daily' | 'weekly'): Promise<unknown> {
+  return apiFetch('v1/payouts/schedule', { method: 'POST', json: { interval } });
+}
+
+export async function replacePayoutBank(body: Record<string, unknown>): Promise<unknown> {
+  return apiFetch('v1/payouts/bank', { method: 'POST', json: body });
+}
+
+export async function savePayoutGst(gst: string): Promise<unknown> {
+  return apiFetch('v1/payouts/gst', { method: 'POST', json: { gst } });
+}
+
+export async function submitPayoutDocument(
+  file: File,
+  side: 'front' | 'back' | 'address',
+): Promise<unknown> {
+  const form = new FormData();
+  form.append('side', side);
+  form.append('file', file);
+  return apiFetch('v1/payouts/documents', { method: 'POST', body: form });
+}
+
+export async function submitPayoutSin(sin: string): Promise<unknown> {
+  return apiFetch('v1/payouts/identity-number', { method: 'POST', json: { sin } });
 }

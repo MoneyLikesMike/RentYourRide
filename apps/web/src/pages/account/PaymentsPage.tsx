@@ -229,7 +229,7 @@ function PaymentsBody() {
         <ListRow title="Receipts" sub="Every trip’s receipt, in Trips" href="/profile/trips?tab=past" chevron />
       </ListGroup>
       <p className="acct-muted">
-        Getting paid as a host? Payouts are in <a href="/profile/trips/payouts">Your rides → Payouts</a>.
+        Getting paid as a host? Payouts are in <a href="/hosting/payouts">Your rides → Payouts</a>.
       </p>
       <p className="acct-muted">Cards are saved with Stripe. Rent Your Ride never sees or stores your full card number.</p>
 

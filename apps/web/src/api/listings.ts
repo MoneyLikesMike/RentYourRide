@@ -1,4 +1,5 @@
 import { apiFetch } from './http';
+import { resolveAvatarUrl } from './users';
 
 export type ListingPhoto = {
   uri?: string;
@@ -105,6 +106,13 @@ export type ListingDetail = ListingSummary & {
   calendarData?: {
     blockedRanges?: Array<{ start: number; end: number }>;
   } | null;
+  /** Wizard progress 0–8; null/undefined once published. */
+  draftStep?: number | null;
+  snoozedUntil?: string | null;
+  smartPricing?: boolean | { enabled?: boolean; belowPct?: number; minDaily?: number; maxDaily?: number };
+  dailyPrices?: Record<string, number>;
+  /** Host list only — from listing_views over the last 7 days. */
+  viewsThisWeek?: number;
 };
 
 export async function searchListings(params: {
@@ -161,8 +169,10 @@ export function listingPhotoUrl(
 ): string | null {
   const items = listingMediaItems(listing);
   const image = items.find((m) => m.type === 'image');
-  if (image) return image.url;
-  return items.find((m) => m.thumbnailUrl)?.thumbnailUrl || null;
+  const raw = image?.url || items.find((m) => m.thumbnailUrl)?.thumbnailUrl || null;
+  if (!raw) return null;
+  // Same media URL helper as trip/listing cards — relative uploads need the API origin.
+  return resolveAvatarUrl(raw) || raw;
 }
 
 export function isListingVideo(photo: ListingPhoto | string | null | undefined): boolean {

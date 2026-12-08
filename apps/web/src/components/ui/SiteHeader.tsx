@@ -34,13 +34,17 @@ type Props = {
 const NAV = [
   { label: 'Explore', to: '/find-your-car', match: ['/find-your-car'] },
   { label: 'Trips', to: '/profile/trips', match: ['/profile/trips'] },
-  { label: 'Host your ride', to: '/host', match: ['/host', '/profile/list-your-ride', '/list-your-ride'] },
+  {
+    label: 'Host your ride',
+    to: '/host',
+    match: ['/host', '/hosting', '/list-your-ride', '/profile/list-your-ride'],
+  },
 ] as const;
 
 const MENU = [
   { label: 'Profile', to: '/profile' },
   { label: 'Trips', to: '/profile/trips' },
-  { label: 'Your rides', to: '/profile/your-rides' },
+  { label: 'Your rides', to: '/hosting' },
   { label: 'Favourites', to: '/profile/favourites' },
   { label: 'Payments', to: '/profile/payments' },
   { label: 'Travel credit', to: '/profile/credit' },
@@ -95,11 +99,13 @@ export default function SiteHeader({
           <Logo tone={tone === 'hero' ? 'white' : 'auto'} />
           <nav className="ui-header__nav" aria-label="Main">
             {NAV.map((item) => {
+              const href =
+                item.label === 'Host your ride' && authed ? '/hosting' : item.to;
               const active = item.match.some((m) => path === m || path.startsWith(`${m}/`));
               return (
                 <SmartLink
                   key={item.to}
-                  href={item.to}
+                  href={href}
                   className={cx('ui-header__link', active && 'ui-header__link--active')}
                   aria-current={active ? 'page' : undefined}
                 >

@@ -137,8 +137,8 @@ function HubBody() {
       <section>
         <h2 className="acct-kicker">Hosting</h2>
         <ListGroup>
-          <ListRow title="Your rides" sub={ridesDetail(listed, drafts)} href="/profile/your-rides" chevron />
-          <ListRow title="Payouts" href="/profile/trips/payouts" chevron />
+          <ListRow title="Your rides" sub={ridesDetail(listed, drafts)} href="/hosting" chevron />
+          <ListRow title="Payouts" href="/hosting/payouts" chevron />
         </ListGroup>
       </section>
 
