@@ -4,6 +4,9 @@ export type PayoutAccountStatus = {
   onboarded: boolean;
   detailsSubmitted: boolean;
   payoutsEnabled?: boolean;
+  /** True when the connected account is Stripe Express (legacy). */
+  express?: boolean;
+  hasAccount?: boolean;
 };
 
 /** True when Stripe Connect onboarding is far enough along to receive payouts. */
@@ -55,6 +58,9 @@ export type PayoutSetupInput = {
   routingNumber?: string;
   refreshUrl: string;
   returnUrl: string;
+  /** Required for new Custom accounts (13b checkbox). */
+  tosAccepted: true;
+  businessType?: 'individual' | 'company';
 };
 
 export type PayoutSetupResult = {
@@ -63,6 +69,8 @@ export type PayoutSetupResult = {
   detailsSubmitted: boolean;
   payoutsEnabled: boolean;
   requiresOnboarding: boolean;
+  /** Legacy Express account — caller should open `url` (hosted update). */
+  express?: boolean;
 };
 
 export async function submitPayoutSetup(

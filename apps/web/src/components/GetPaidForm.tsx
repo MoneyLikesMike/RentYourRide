@@ -180,6 +180,8 @@ export default function GetPaidForm({ returnPath, onComplete }: Props) {
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [tosAccepted, setTosAccepted] = useState(false);
+  const [tosError, setTosError] = useState(false);
 
   // Anything we already know about the host is one less thing to retype.
   useEffect(() => {
@@ -274,9 +276,11 @@ export default function GetPaidForm({ returnPath, onComplete }: Props) {
     setTouched(true);
     const found = validate(f);
     setErrors(found);
-    if (Object.keys(found).length > 0) {
+    const agreed = tosAccepted;
+    setTosError(!agreed);
+    if (Object.keys(found).length > 0 || !agreed) {
       document
-        .querySelector('.get-paid-input--error, .get-paid-field-error')
+        .querySelector('.get-paid-input--error, .get-paid-field-error, .get-paid-tos--error')
         ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
@@ -309,6 +313,8 @@ export default function GetPaidForm({ returnPath, onComplete }: Props) {
           f.bankCountry === 'US' ? digits(f.routingNumber) : undefined,
         returnUrl: `${origin}${returnPath}?payout=return`,
         refreshUrl: `${origin}${returnPath}?payout=refresh`,
+        tosAccepted: true,
+        businessType: 'individual',
       });
 
       try {
@@ -317,7 +323,7 @@ export default function GetPaidForm({ returnPath, onComplete }: Props) {
         /* ignore */
       }
 
-      // Stripe owns terms acceptance, so it may still need a short confirmation.
+      // Express hosts get a hosted update link; new Custom accounts usually return null.
       if (result.url) {
         window.location.assign(result.url);
         return;
@@ -679,19 +685,34 @@ export default function GetPaidForm({ returnPath, onComplete }: Props) {
 
       {formError ? <p className="get-paid-form-error">{formError}</p> : null}
 
-      <p className="get-paid-legal">
-        By saving, you agree to the Stripe{' '}
-        <a
-          href="https://stripe.com/legal/connect-account"
-          target="_blank"
-          rel="noreferrer"
-        >
-          Connected Account Agreement
-        </a>
-        , to receiving autodialed text messages from Stripe, and you certify
-        that the information you have provided is complete and correct. Stripe,
-        Inc. is a registered ISO of Wells Fargo Bank, N.A., Concord, CA.
-      </p>
+      <label
+        className={
+          tosError ? 'get-paid-tos get-paid-tos--error' : 'get-paid-tos'
+        }
+      >
+        <input
+          type="checkbox"
+          checked={tosAccepted}
+          onChange={(e) => {
+            setTosAccepted(e.target.checked);
+            if (e.target.checked) setTosError(false);
+          }}
+        />
+        <span>
+          I agree to the{' '}
+          <a
+            href="https://stripe.com/connect-account/legal"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Stripe Connected Account Agreement
+          </a>{' '}
+          and confirm these details are correct.
+        </span>
+      </label>
+      {tosError ? (
+        <p className="get-paid-field-error">Please agree to continue.</p>
+      ) : null}
 
       <button type="submit" className="get-paid-gate-cta" disabled={busy}>
         {busy ? 'Saving…' : 'Save and continue'}

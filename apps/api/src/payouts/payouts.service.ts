@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import Stripe from 'stripe';
@@ -52,32 +52,34 @@ export class PayoutsService {
     this.stripe = key ? new Stripe(key) : null;
   }
 
+  /**
+   * Stripe account link for an **existing** Connect account only (Express update /
+   * finish). Never creates an account — new hosts must use POST /connect/setup
+   * (Custom + tos_acceptance).
+   */
   async createOnboardingLink(userId: string, refreshUrl: string, returnUrl: string) {
+    const user = await this.users.requireById(userId);
+    const accountId = user.stripeConnectAccountId;
+    if (!accountId) {
+      throw new ConflictException({
+        code: 'USE_PAYOUT_SETUP_FORM',
+        message:
+          'Finish payout setup with the Get Paid form. New host accounts are Custom.',
+      });
+    }
     if (!this.stripe) {
       return {
         url: 'https://dashboard.stripe.com/test/connect/accounts/overview',
       };
     }
-    const user = await this.users.requireById(userId);
-    let accountId = user.stripeConnectAccountId;
-    if (!accountId) {
-      const acct = await this.stripe.accounts.create({
-        type: 'express',
-        email: user.email,
-        capabilities: {
-          transfers: { requested: true },
-        },
-      });
-      accountId = acct.id;
-      await this.users.setStripeConnectAccountId(userId, accountId);
-    }
+    const acct = await this.stripe.accounts.retrieve(accountId);
     const link = await this.stripe.accountLinks.create({
       account: accountId,
       refresh_url: refreshUrl || 'http://localhost:8081',
       return_url: returnUrl || 'http://localhost:8081',
-      type: 'account_onboarding',
+      type: acct.details_submitted ? 'account_update' : 'account_onboarding',
     });
-    return { url: link.url };
+    return { url: link.url, express: acct.type === 'express' };
   }
 
   /**
@@ -280,6 +282,8 @@ export class PayoutsService {
       return {
         onboarded: !!user.stripeConnectAccountId && !this.stripe,
         detailsSubmitted: !!user.stripeConnectAccountId && !this.stripe,
+        express: false,
+        hasAccount: !!user.stripeConnectAccountId,
       };
     }
     const acct = await this.stripe.accounts.retrieve(user.stripeConnectAccountId);
@@ -289,6 +293,8 @@ export class PayoutsService {
       detailsSubmitted: acct.details_submitted === true,
       payoutsEnabled: acct.payouts_enabled === true,
       payoutLabel,
+      express: acct.type === 'express',
+      hasAccount: true,
     };
   }
 
