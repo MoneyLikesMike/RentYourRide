@@ -150,3 +150,20 @@ Fixes on `web-redesign`, redeployed to **fedev only** (Dec 7–8). Nest search f
 ### Ship at cutover
 
 Same as W4 / W4.1 (message deep links in email/SMS/push; W5 saved-reply manage UI).
+
+## W4.3
+
+Fixes on `web-redesign`, redeployed to **fedev only** (Dec 8). No production deploy.
+
+### Changes
+
+1. **Desktop panes:** Messages fills the viewport under the site header (`100dvh − 72px`); footer hidden on desktop Messages so the two panes never push page scroll. Composer focus and quick/saved reply taps keep `preventScroll` / scroll restoration.
+2. **Location card:** Static Maps `<img onError>` hides the broken image and shows the pin art (`.msg-loc__pin-fallback` + `.has-pin-fallback`). No broken-image icon.
+3. **Phone thread:** quick replies and saved replies share one horizontal chip row (`.msg-reply-chips`) that scrolls sideways.
+4. **Phone inbox rows:** car · dates uses `{' · '}` with spaces; car flexes/truncates, dates stay fixed width, pill after — e.g. `Section 3 QA R… · Dec 6 – Dec 8`.
+5. **Search results:** message hits show `car · dates` under the name (API `carLabel` / `dateRangeLabel`, with inbox fallback), matching WebChatStates.
+
+### Ship at cutover
+
+1. Same as W4 / W4.1 / W4.2 (message deep links in email/SMS/push; W5 saved-reply manage UI).
+2. **Google Static Maps:** the browser Maps key used on fedev / `rentyourride.ca` (`VITE_GOOGLE_MAPS_API_KEY`) returns **403** for the Static Maps API (“API key is not authorized to use this service”). Enable **Maps Static API** for that key (or use a key that allows Static Maps + the fedev / production HTTP referrers) before cutover, or location cards will keep using the pin fallback only.

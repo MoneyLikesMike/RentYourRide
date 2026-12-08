@@ -679,10 +679,17 @@ export default function ThreadView({
                         className="msg-loc__static"
                         src={staticMapUrl(loc.lat, loc.lng) || undefined}
                         alt=""
+                        onError={(e) => {
+                          const img = e.currentTarget;
+                          img.style.display = 'none';
+                          // Always show the pin art when Static Maps fails (403 / network).
+                          img.parentElement?.classList.add('has-pin-fallback');
+                        }}
                       />
-                    ) : (
+                    ) : null}
+                    <span className="msg-loc__pin-fallback" aria-hidden>
                       <LocateIcon size={28} />
-                    )}
+                    </span>
                   </div>
                   <div className="msg-loc__body">
                     <b>{loc.label}</b>
@@ -741,23 +748,27 @@ export default function ThreadView({
           ) : null}
           {locError ? <p className="msg-composer-error">{locError}</p> : null}
 
-          {quickReplies.length ? (
-            <div className="msg-quick" role="group" aria-label="Quick replies">
-              {quickReplies.map((r) => (
-                <Chip key={r} onClick={() => fillComposer(r, 'quick')}>
-                  {r}
-                </Chip>
-              ))}
-            </div>
-          ) : null}
+          {quickReplies.length || (conversation?.role === 'host' && savedReplies.length) ? (
+            <div className="msg-reply-chips">
+              {quickReplies.length ? (
+                <div className="msg-quick" role="group" aria-label="Quick replies">
+                  {quickReplies.map((r) => (
+                    <Chip key={r} onClick={() => fillComposer(r, 'quick')}>
+                      {r}
+                    </Chip>
+                  ))}
+                </div>
+              ) : null}
 
-          {conversation?.role === 'host' && savedReplies.length ? (
-            <div className="msg-saved" role="group" aria-label="Saved replies">
-              {savedReplies.slice(0, 8).map((r) => (
-                <Chip key={r.id} onClick={() => fillComposer(r.text, 'saved')}>
-                  {r.title}
-                </Chip>
-              ))}
+              {conversation?.role === 'host' && savedReplies.length ? (
+                <div className="msg-saved" role="group" aria-label="Saved replies">
+                  {savedReplies.slice(0, 8).map((r) => (
+                    <Chip key={r.id} onClick={() => fillComposer(r.text, 'saved')}>
+                      {r.title}
+                    </Chip>
+                  ))}
+                </div>
+              ) : null}
             </div>
           ) : null}
 

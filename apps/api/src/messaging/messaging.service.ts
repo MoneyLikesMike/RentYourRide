@@ -101,6 +101,9 @@ export interface MessageSearchHit {
   counterpart: ConversationDto['counterpart'];
   message: MessageDto;
   highlight: string;
+  carLabel?: string;
+  dateRangeLabel?: string;
+  archived?: boolean;
 }
 
 export interface MessageDto {
@@ -965,6 +968,18 @@ export class MessagingService {
       const isGuest = conv.guestUserId === userId;
       const counterpart = isGuest ? conv.host : conv.guest;
       if (!counterpart) continue;
+      const booking = conv.booking;
+      const bookingLite = booking
+        ? {
+            status: booking.status,
+            guestUserId: booking.guestUserId,
+            hostUserId: booking.hostUserId,
+            replyDeadline: booking.replyDeadline,
+            bookingDates: booking.bookingDates as { start?: number; end?: number },
+            listingSnapshot: booking.listingSnapshot as Record<string, unknown>,
+            lifecycle: booking.lifecycle as Record<string, unknown>,
+          }
+        : null;
       const dto = this.toMessageDto(
         m,
         conv.guestUserId === userId ? 'guest' : 'host',
@@ -988,6 +1003,19 @@ export class MessagingService {
         counterpart: counterpartDto,
         message: dto,
         highlight: buildSearchHighlight(m.text, q),
+        carLabel: carLabel(bookingLite),
+        dateRangeLabel: dateRangeLabel(bookingLite),
+        archived: isArchivedForUser(
+          {
+            id: conv.id,
+            guestUserId: conv.guestUserId,
+            hostUserId: conv.hostUserId,
+            guestArchivedAt: conv.guestArchivedAt,
+            hostArchivedAt: conv.hostArchivedAt,
+            booking: bookingLite,
+          },
+          userId,
+        ),
       });
     }
     return { results };

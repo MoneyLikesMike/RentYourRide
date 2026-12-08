@@ -243,7 +243,11 @@ export default function SearchPanel({ onClose, embedded, conversations = [] }: P
               <h3 className="msg-search__group-title">Messages</h3>
             ) : null}
             {results.map((hit) => {
-              const meta = [hit.carLabel, hit.dateRangeLabel].filter(Boolean).join(' · ');
+              const fromInbox = conversations.find((c) => c.id === hit.conversationId);
+              const car = hit.carLabel || fromInbox?.carLabel || '';
+              const dates = hit.dateRangeLabel || fromInbox?.dateRangeLabel || '';
+              const meta = [car, dates].filter(Boolean).join(' · ');
+              const archived = hit.archived ?? fromInbox?.archived;
               return (
                 <Link
                   key={`${hit.conversationId}-${hit.messageId}`}
@@ -261,9 +265,9 @@ export default function SearchPanel({ onClose, embedded, conversations = [] }: P
                   {meta ? (
                     <div className="msg-search__hit-meta">
                       <span>{meta}</span>
-                      {hit.archived ? <span className="msg-search__archived">archived</span> : null}
+                      {archived ? <span className="msg-search__archived">archived</span> : null}
                     </div>
-                  ) : hit.archived ? (
+                  ) : archived ? (
                     <span className="msg-search__archived">archived</span>
                   ) : null}
                   {hit.imageUrl ? (

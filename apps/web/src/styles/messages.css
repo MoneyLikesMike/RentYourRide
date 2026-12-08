@@ -9,15 +9,34 @@
 }
 
 .msg-page.is-desktop {
-  gap: 16px;
+  gap: 12px;
   padding-bottom: 0;
-  /* Panes eat the viewport; footer sits below the Messages block. */
-  min-height: calc(100vh - 88px);
+  /* Fill the viewport under the site header — no page scroll inside Messages. */
+  height: calc(100dvh - 72px);
+  max-height: calc(100dvh - 72px);
+  min-height: 0;
+  overflow: hidden;
 }
 
 .msg-page.is-desktop .msg-layout {
   flex: 1;
   min-height: 0;
+  height: auto;
+  max-height: none;
+}
+
+.ui-shell:has(.msg-page.is-desktop) {
+  overflow: hidden;
+  height: 100dvh;
+}
+
+.ui-shell:has(.msg-page.is-desktop) .ui-shell__main--content {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: calc(100dvh - 72px);
+  max-width: 1200px;
 }
 
 .msg-page.is-phone-thread {
@@ -82,11 +101,6 @@
     height: auto;
     min-height: 0;
     flex: 1;
-  }
-
-  .msg-page.is-desktop .msg-layout {
-    height: calc(100vh - 168px);
-    max-height: calc(100vh - 168px);
   }
 }
 
@@ -246,14 +260,18 @@
 }
 
 .msg-row__car {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.msg-row__dot,
+.msg-row__dot {
+  flex: 0 0 auto;
+  white-space: pre;
+}
+
 .msg-row__dates {
   flex: 0 0 auto;
   white-space: nowrap;
@@ -590,6 +608,19 @@
   height: 100%;
   object-fit: cover;
   display: block;
+  position: relative;
+  z-index: 1;
+}
+
+.msg-loc__pin-fallback {
+  display: none;
+  place-items: center;
+  color: var(--ui-primary);
+}
+
+.msg-loc__map:not(:has(.msg-loc__static)) .msg-loc__pin-fallback,
+.msg-loc__map.has-pin-fallback .msg-loc__pin-fallback {
+  display: grid;
 }
 
 .msg-loc__body {
@@ -683,6 +714,38 @@
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.msg-reply-chips {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .msg-reply-chips {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 8px;
+    padding-bottom: 2px;
+  }
+
+  .msg-reply-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .msg-reply-chips .msg-quick,
+  .msg-reply-chips .msg-saved {
+    display: contents;
+  }
+
+  .msg-reply-chips .ui-chip {
+    flex: 0 0 auto;
+  }
 }
 
 .msg-composer {

@@ -187,7 +187,7 @@ export default function MessagesPage({ mode = 'inbox' }: { mode?: 'inbox' | 'sea
       width={phoneThread ? 'bleed' : 'content'}
       tabBar={!hideTabBar}
       tinted={!phoneThread}
-      hideFooter={phoneThread}
+      hideFooter={phoneThread || isDesktop}
       hideHeader={phoneThread}
     >
       <PageMeta title="Messages | Rent Your Ride" noindex />
