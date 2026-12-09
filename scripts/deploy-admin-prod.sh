@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Build admin dashboard for production and deploy to admin EC2 (/var/www/html).
+# Keeps the previous tree at /var/www/html.prev for rollback.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -8,6 +9,7 @@ export AWS_REGION="${AWS_REGION:-us-east-2}"
 ADMIN_INSTANCE_ID="${ADMIN_INSTANCE_ID:-i-0a68bf9ea1bb7c22f}"
 BUCKET="${DEPLOY_BUCKET:-prod-ryrbs}"
 KEY="deploy/admin-dist.tgz"
+ROLLBACK_DIR="/var/www/html.prev"
 
 cd "$ROOT/apps/admin"
 echo "==> Building admin for production (VITE_API_ORIGIN=https://backend.rentyourride.ca)"
@@ -25,9 +27,11 @@ cat > "$PARAMS" <<REMOTE
     "aws s3 cp s3://${BUCKET}/${KEY} /tmp/admin-dist.tgz --region ${AWS_REGION}",
     "rm -rf /tmp/admin-dist && mkdir -p /tmp/admin-dist",
     "tar -xzf /tmp/admin-dist.tgz -C /tmp/admin-dist",
+    "if [ -d /var/www/html ] && [ \"\$(ls -A /var/www/html 2>/dev/null)\" ]; then sudo rm -rf ${ROLLBACK_DIR} && sudo mkdir -p ${ROLLBACK_DIR} && sudo rsync -a /var/www/html/ ${ROLLBACK_DIR}/; fi",
     "sudo rsync -a --delete /tmp/admin-dist/ /var/www/html/",
     "sudo chown -R nginx:nginx /var/www/html/",
-    "curl -sf http://127.0.0.1/health; echo"
+    "curl -sf http://127.0.0.1/health; echo",
+    "echo ROLLBACK_READY=${ROLLBACK_DIR}"
   ]
 }
 REMOTE
@@ -50,4 +54,4 @@ aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$ADMIN_INST
   --query '[Status,StandardOutputContent,StandardErrorContent]' --output text
 
 echo ""
-echo "==> Done. Open https://admin.rentyourride.ca"
+echo "==> Done. Open https://admin.rentyourride.ca (PRODUCTION chip). Rollback: sudo rsync -a --delete ${ROLLBACK_DIR}/ /var/www/html/"

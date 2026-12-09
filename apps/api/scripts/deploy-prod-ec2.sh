@@ -14,8 +14,10 @@ TYPEORM_SYNCHRONIZE="${TYPEORM_SYNCHRONIZE:-0}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 npm run build
-rm -rf /tmp/ryr-nest-deploy && mkdir -p /tmp/ryr-nest-deploy
+rm -rf /tmp/ryr-nest-deploy && mkdir -p /tmp/ryr-nest-deploy/migrations
 cp -r dist package.json package-lock.json scripts /tmp/ryr-nest-deploy/
+# Production uses TYPEORM_SYNCHRONIZE=0 — ship SQL migrations and apply on the host.
+cp -f src/migrations/*.sql /tmp/ryr-nest-deploy/migrations/
 (cd /tmp/ryr-nest-deploy && COPYFILE_DISABLE=1 tar -czf /tmp/nest-api-deploy.tgz .)
 
 echo "Fetching ${SECRET_ID} (profile ${AWS_PROFILE})..."
@@ -36,6 +38,9 @@ GEOCODE_KEY=$(echo "$SECRET" | jq -r '.GOOGLE_GEOCODING_API_KEY // .GOOGLE_MAPS_
 PLACES_KEY=$(echo "$SECRET" | jq -r '.GOOGLE_PLACES_API_KEY // empty')
 MAILERLITE_API_TOKEN=$(echo "$SECRET" | jq -r '.MAILERLITE_API_TOKEN // .MAILERLITE_API_KEY // empty')
 MAILERLITE_GROUP_ID=$(echo "$SECRET" | jq -r '.MAILERLITE_GROUP_ID // empty')
+CRISP_WEBSITE_ID=$(echo "$SECRET" | jq -r '.CRISP_WEBSITE_ID // empty')
+CRISP_TOKEN_ID=$(echo "$SECRET" | jq -r '.CRISP_TOKEN_ID // empty')
+CRISP_TOKEN_KEY=$(echo "$SECRET" | jq -r '.CRISP_TOKEN_KEY // empty')
 DB_URL=$(echo "$SECRET" | jq -r '.DATABASE_URL // .NEST_DATABASE_URL // empty')
 # Oldest store builds allowed to use the app; older builds see "Update the app". Only raise
 # MIN_IOS_BUILD once that build is live on the App Store, or nobody can update past the screen.
@@ -118,10 +123,22 @@ append_env AWS_PINPOINT_SENDER_ADDRESS "$PINPOINT_SENDER" "donotreply@rentyourri
 append_env ADMIN_EMAIL "$ADMIN_EMAIL" "donotreply@rentyourride.ca"
 append_env MAILERLITE_API_TOKEN "$MAILERLITE_API_TOKEN"
 append_env MAILERLITE_GROUP_ID "$MAILERLITE_GROUP_ID"
+append_env CRISP_WEBSITE_ID "$CRISP_WEBSITE_ID"
+append_env CRISP_TOKEN_ID "$CRISP_TOKEN_ID"
+append_env CRISP_TOKEN_KEY "$CRISP_TOKEN_KEY"
 append_env MIN_IOS_BUILD "$MIN_IOS_BUILD"
 append_env MIN_ANDROID_BUILD "$MIN_ANDROID_BUILD"
+# A4: transfer write-back + after-trip help→case import log counts only (no row writes).
+echo "ADMIN_BOOTSTRAP_DRY_RUN=1" >> /tmp/nest-api.env
 echo "MIN_IOS_BUILD=${MIN_IOS_BUILD:-0} MIN_ANDROID_BUILD=${MIN_ANDROID_BUILD:-0}"
 echo "BEDEV_API_BASE_URL=https://bedev.rentyourride.ca" >> /tmp/nest-api.env
+if [ -n "$CRISP_WEBSITE_ID" ] && [ "$CRISP_WEBSITE_ID" != "null" ] && \
+   [ -n "$CRISP_TOKEN_ID" ] && [ "$CRISP_TOKEN_ID" != "null" ] && \
+   [ -n "$CRISP_TOKEN_KEY" ] && [ "$CRISP_TOKEN_KEY" != "null" ]; then
+  echo "Crisp keys present in ${SECRET_ID} (values not printed)"
+else
+  echo "WARNING: Crisp keys missing in ${SECRET_ID} — run npm run crisp:sync-prod first"
+fi
 chmod 600 /tmp/nest-api.env
 
 aws s3 cp /tmp/nest-api-deploy.tgz "s3://${BUCKET}/${KEY}"
@@ -148,6 +165,7 @@ cat > "$PARAMS" <<'REMOTE'
     "chown -R ec2-user:ec2-user $APP_DIR",
     "chown -R ec2-user:ec2-user /home/ec2-user/.nvm /home/ec2-user/.npm 2>/dev/null || true",
     "cd $APP_DIR && sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm install \"$NODE_RUNTIME_VERSION\" >/home/ec2-user/tmp/nvm-install.log 2>&1 && nvm alias default \"$NODE_RUNTIME_VERSION\" >/home/ec2-user/tmp/nvm-alias.log 2>&1 && nvm use \"$NODE_RUNTIME_VERSION\" >/home/ec2-user/tmp/nvm-use.log 2>&1 && (command -v pm2 >/dev/null || npm install -g pm2 >/home/ec2-user/tmp/pm2-install.log 2>&1) && npm ci --omit=dev --ignore-scripts && npm rebuild bcrypt && test -d node_modules/@nestjs/core'",
+    "sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm use \"$NODE_RUNTIME_VERSION\" >/dev/null && set -a && . /home/ec2-user/rentyourride-nest-api/.env && set +a && for f in $(ls /home/ec2-user/rentyourride-nest-api/migrations/*.sql | sort); do echo APPLYING $f; node /home/ec2-user/rentyourride-nest-api/scripts/run-sql-migration.mjs \"$f\"; done'",
     "sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm use \"$NODE_RUNTIME_VERSION\" >/dev/null && node /home/ec2-user/rentyourride-nest-api/scripts/assert-node-tz.mjs'",
     "sudo -u ec2-user bash -lc 'export NODE_RUNTIME_VERSION=24; source /home/ec2-user/.nvm/nvm.sh && nvm use \"$NODE_RUNTIME_VERSION\" >/dev/null && pm2 kill' 2>/dev/null || true",
     "chown -R ec2-user:ec2-user /home/ec2-user/.pm2 2>/dev/null || true",

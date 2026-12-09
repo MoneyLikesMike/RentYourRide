@@ -43,6 +43,7 @@ import {
   type StripeTransferLike,
   type TransferPartKind,
 } from './admin-transfer-match';
+import { adminBootstrapDryRun } from './admin-bootstrap-dry-run';
 
 const CACHE_MS = 10 * 60 * 1000;
 
@@ -213,9 +214,16 @@ export class AdminPayoutsService implements OnModuleInit {
 
   onModuleInit() {
     // Fire-and-forget: fill stripe_events from the last 30 days once per boot if empty.
-    void this.backfillRecentStripeEvents().catch((err) => {
-      this.log.warn(`Stripe events backfill failed: ${err instanceof Error ? err.message : err}`);
-    });
+    // Stripe list is read-only into stripe_events (new table); no booking row writes.
+    void this.backfillRecentStripeEvents()
+      .then(async () => {
+        if (!adminBootstrapDryRun((key) => this.config.get<string>(key))) return;
+        // Triggers A4 dry-run transfer write-back count log (no DB writes).
+        await this.listPayouts({ page: 1, take: 50 } as AdminPayoutsPageOptionsDto);
+      })
+      .catch((err) => {
+        this.log.warn(`Stripe events backfill failed: ${err instanceof Error ? err.message : err}`);
+      });
   }
 
   async listAccounts(filter?: string) {
@@ -692,6 +700,7 @@ export class AdminPayoutsService implements OnModuleInit {
     );
     const unmatched = [...matchedUnmatched];
     const writeBacks: Promise<void>[] = [];
+    const dryRun = adminBootstrapDryRun((key) => this.config.get<string>(key));
 
     for (const row of draftRows) {
       const hit = byTargetKey.get(row.id);
@@ -709,16 +718,26 @@ export class AdminPayoutsService implements OnModuleInit {
         if (!(row.amountCents > 0) && hit.amountCents > 0) {
           row.amountCents = hit.amountCents;
         }
-        writeBacks.push(this.writeBackMatchedTransfer(row, hit));
+        if (dryRun) {
+          writeBacks.push(Promise.resolve());
+        } else {
+          writeBacks.push(this.writeBackMatchedTransfer(row, hit));
+        }
       } else if (row.transferId === hit.id && !row.sentAt) {
         row.sentAt = hit.createdAt;
       }
     }
 
     if (writeBacks.length) {
-      void Promise.all(writeBacks).catch((err) => {
-        this.log.warn(`Transfer write-back failed: ${err instanceof Error ? err.message : err}`);
-      });
+      if (dryRun) {
+        this.log.log(
+          `A4 dry-run: transfer write-back would update ${writeBacks.length} booking/extension row(s) (no writes)`,
+        );
+      } else {
+        void Promise.all(writeBacks).catch((err) => {
+          this.log.warn(`Transfer write-back failed: ${err instanceof Error ? err.message : err}`);
+        });
+      }
     }
 
     // Sent = transfer done; In bank = Connect payout.paid after that transfer. Exclusive.

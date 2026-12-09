@@ -1,4 +1,11 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { BookingEntity } from '../entities/booking.entity';
@@ -10,12 +17,16 @@ import {
 } from '../entities/support-case.entity';
 import { UserEntity } from '../entities/user.entity';
 import { fullName, resolveImageUrl, tripNumber } from './admin.mapper';
+import { adminBootstrapDryRun } from './admin-bootstrap-dry-run';
 
 const STATUSES = new Set<SupportCaseStatus>(['new', 'in_progress', 'handled']);
 
 @Injectable()
-export class AdminSupportService {
+export class AdminSupportService implements OnModuleInit {
+  private readonly log = new Logger(AdminSupportService.name);
+
   constructor(
+    private readonly config: ConfigService,
     @InjectRepository(SupportCaseEntity)
     private readonly cases: Repository<SupportCaseEntity>,
     @InjectRepository(BookingEntity)
@@ -27,6 +38,16 @@ export class AdminSupportService {
     @InjectRepository(ConversationEntity)
     private readonly conversations: Repository<ConversationEntity>,
   ) {}
+
+  onModuleInit() {
+    if (!adminBootstrapDryRun((key) => this.config.get<string>(key))) return;
+    // A4: log how many after-trip help cases would be created (no writes).
+    void this.syncAfterTripHelpCases().catch((err) => {
+      this.log.warn(
+        `A4 dry-run after-trip help sync failed: ${err instanceof Error ? err.message : err}`,
+      );
+    });
+  }
 
   async countNewCases(): Promise<number> {
     await this.syncAfterTripHelpCases().catch(() => undefined);
@@ -293,6 +314,7 @@ export class AdminSupportService {
    * Created = when the member asked (message time). Dedupe on booking + time + message.
    */
   async syncAfterTripHelpCases(): Promise<number> {
+    const dryRun = adminBootstrapDryRun((key) => this.config.get<string>(key));
     const rows = await this.messages
       .createQueryBuilder('m')
       .where(`m.metadata->>'event' = :event`, { event: 'after_trip_charges_help' })
@@ -345,7 +367,7 @@ export class AdminSupportService {
       linked.createdAt = askedAt;
       toSave.push(linked);
     }
-    if (toSave.length) await this.cases.save(toSave);
+    if (toSave.length && !dryRun) await this.cases.save(toSave);
 
     const dedupeKeys = new Set<string>();
     for (const c of existing) {
@@ -377,10 +399,16 @@ export class AdminSupportService {
             keeper.adminNote = note
               ? `${note}\n__msg:${msg.id}`
               : `__msg:${msg.id}`;
-            await this.cases.save(keeper);
+            if (!dryRun) await this.cases.save(keeper);
           }
           byMsg.set(msg.id, keeper);
         }
+        continue;
+      }
+      if (dryRun) {
+        dedupeKeys.add(key);
+        byMsg.set(msg.id, { id: 'dry-run' } as SupportCaseEntity);
+        inserted += 1;
         continue;
       }
       const guest = byGuest.get(booking.guestUserId);
@@ -395,6 +423,13 @@ export class AdminSupportService {
       byMsg.set(msg.id, created);
       dedupeKeys.add(key);
       inserted += 1;
+    }
+
+    if (dryRun) {
+      this.log.log(
+        `A4 dry-run: after-trip help → support case would create ${inserted} case(s) (no writes)`,
+      );
+      return inserted;
     }
 
     // Collapse duplicate cases left from earlier imports (same booking + time + message).

@@ -1,6 +1,35 @@
 # 07 · Admin dashboard: build notes (A1–A2)
 
-Branch `admin-rebuild` (worktree `.worktrees/admin-rebuild`). Rebuilds the staff admin in `apps/admin` and retires the legacy CRA (`Admin-old` / `apps/admin-legacy` source). **Live on admindev** against **bedev**. Production admin is unchanged until Michael's A4 OK.
+Branch `admin-rebuild` (worktree `.worktrees/admin-rebuild`). Rebuilds the staff admin in `apps/admin` and retires the legacy CRA (`Admin-old` / `apps/admin-legacy` source). **Live on admindev** against **bedev**. Production cutover is **A4** (Michael's OK, Dec 9).
+
+## A4 — production cutover (Michael's OK, Dec 9)
+
+Ship Claude-signed admindev `c82f050` (+ A4 dry-run / deploy hardening). Small leftovers wait for A4.1. App `CrispSession` is not shipped. Crisp identity verification stays off. Nothing is sent to Crisp automatically on deploy.
+
+### Prepare
+- Merge `admin-rebuild` → `main` (includes website Help / Crisp / studio changes). Do not touch Michael's uncommitted main worktree files.
+- `ADMIN_BOOTSTRAP_DRY_RUN=1` on production API: A2.3 transfer write-back and A3a after-trip help→support_cases import **log counts only** (no writes to existing rows). Stripe events backfill still reads Stripe into the new `stripe_events` table.
+- `scripts/sync-crisp-prod.sh` + `npm run crisp:sync-prod` (AWS_PROFILE=ryr-prod, `ryr-prod-secrets`, `read -s`, test call, never prints values). Michael runs it; does **not** auto-deploy.
+- `scripts/deploy-admin-legacy-prod.sh` refuses unless given `s3://…/deploy/admin-legacy-rollback-*.tgz` (admindev is the new admin).
+- Admin/web prod deploys keep `/var/www/html.prev`.
+
+### Migrations (TYPEORM_SYNCHRONIZE=0 — SQL only, applied on API deploy)
+1. `1764948000000-AdditiveRedesignSchema.sql`
+2. `1765257600000-AdminAuditLog.sql` (`admin_audit_log`; renames assisted-bookings table if present)
+3. `1765300000000-StripeEventsAndLicenseUpdatedAt.sql` (`stripe_events`, `license_verification_updated_at`, `license_decline_reason`)
+4. `1765370000000-SupportCasesStatus.sql` (`support_cases.status` / `handled_at` / `handled_by_user_id` / `admin_note`)
+5. `1765400000000-SupportCasesCrispSession.sql` (`support_cases.crisp_session_id`)
+
+### Deploy order
+1. Michael: `npm run crisp:sync-prod` then approve `ryr-prod` if needed.
+2. `AWS_PROFILE=ryr-prod npm run api:deploy:prod` — health, boot “Crisp: configured”, migrations, dry-run counts.
+3. `npm run admin:deploy:prod` — PRODUCTION chip, API `https://backend.rentyourride.ca`.
+4. `npm run web:deploy:production` — Help markdown, `/studio` → admin content, Message us → Crisp, session data, “We reply in chat”.
+
+### Rollback
+- **API:** redeploy previous Nest tarball / prior git SHA with `api:deploy:prod` (DB migrations are additive — leave columns).
+- **Admin:** `sudo rsync -a --delete /var/www/html.prev/ /var/www/html/` on admin EC2, or `deploy-admin-legacy-prod.sh s3://prod-ryrbs/deploy/admin-legacy-rollback-20261209.tgz`.
+- **Website:** `sudo rsync -a --delete /var/www/html.prev/ /var/www/html/` on the web EC2.
 
 ## A3b.1 (Claude recheck of cd32f0a)
 
