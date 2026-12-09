@@ -11,6 +11,7 @@
     "admin:deploy:prod": "bash scripts/deploy-admin-prod.sh",
     "go-live": "bash scripts/go-live.sh",
     "stripe:sync-dev": "bash scripts/sync-stripe-dev.sh",
+    "crisp:sync-dev": "bash scripts/sync-crisp-dev.sh",
     "phone-sms:sync-dev": "bash scripts/sync-phone-sms-dev.sh",
     "android": "expo run:android",
     "ios": "expo run:ios",

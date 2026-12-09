@@ -34,6 +34,9 @@ DIDIT_API_KEY=$(echo "$SECRET" | jq -r '.DIDIT_API_KEY // empty')
 DIDIT_WEBHOOK_SECRET=$(echo "$SECRET" | jq -r '.DIDIT_WEBHOOK_SECRET // empty')
 DIDIT_CONSOLE_TEAM=$(echo "$SECRET" | jq -r '.DIDIT_CONSOLE_TEAM // empty')
 DIDIT_CONSOLE_APP=$(echo "$SECRET" | jq -r '.DIDIT_CONSOLE_APP // empty')
+CRISP_WEBSITE_ID=$(echo "$SECRET" | jq -r '.CRISP_WEBSITE_ID // empty')
+CRISP_TOKEN_ID=$(echo "$SECRET" | jq -r '.CRISP_TOKEN_ID // empty')
+CRISP_TOKEN_KEY=$(echo "$SECRET" | jq -r '.CRISP_TOKEN_KEY // empty')
 PINPOINT_APP=$(echo "$SECRET" | jq -r '.AWS_PINPOINT_APP_ID // empty')
 PINPOINT_SENDER=$(echo "$SECRET" | jq -r '.AWS_PINPOINT_SENDER_ADDRESS // empty')
 ADMIN_EMAIL=$(echo "$SECRET" | jq -r '.ADMIN_EMAIL // empty')
@@ -99,6 +102,15 @@ if [ -n "$DIDIT_CONSOLE_TEAM" ] && [ "$DIDIT_CONSOLE_TEAM" != "null" ]; then
 fi
 if [ -n "$DIDIT_CONSOLE_APP" ] && [ "$DIDIT_CONSOLE_APP" != "null" ]; then
   echo "DIDIT_CONSOLE_APP=${DIDIT_CONSOLE_APP}" >> /tmp/nest-api.env
+fi
+if [ -n "$CRISP_WEBSITE_ID" ] && [ "$CRISP_WEBSITE_ID" != "null" ]; then
+  echo "CRISP_WEBSITE_ID=${CRISP_WEBSITE_ID}" >> /tmp/nest-api.env
+fi
+if [ -n "$CRISP_TOKEN_ID" ] && [ "$CRISP_TOKEN_ID" != "null" ]; then
+  echo "CRISP_TOKEN_ID=${CRISP_TOKEN_ID}" >> /tmp/nest-api.env
+fi
+if [ -n "$CRISP_TOKEN_KEY" ] && [ "$CRISP_TOKEN_KEY" != "null" ]; then
+  echo "CRISP_TOKEN_KEY=${CRISP_TOKEN_KEY}" >> /tmp/nest-api.env
 fi
 if [ -n "$PINPOINT_APP" ] && [ "$PINPOINT_APP" != "null" ]; then
   echo "AWS_PINPOINT_APP_ID=${PINPOINT_APP}" >> /tmp/nest-api.env

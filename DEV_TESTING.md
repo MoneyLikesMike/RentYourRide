@@ -47,6 +47,17 @@
 5. Run: `npm run start:metro` and reload the app.
 6. Test: Payment Information → Add card → `4242 4242 4242 4242`.
 
+## Crisp (live chat API — bedev)
+
+Server-side website token for admin Support / B12 (never in the browser). Widget website ID is already on the app and fedev.
+
+1. `aws sso login --profile dev` if needed.
+2. Create a **website** token in Crisp (Settings → Website settings → API).
+3. Run: `npm run crisp:sync-dev` (prompts for token id/key; tests Crisp; updates AWS `ryr-dev-secrets`; redeploys bedev).
+4. Bedev boot log should show `Crisp: configured` (or `Crisp: not configured` until sync).
+
+Sync scripts: `scripts/sync-stripe-dev.sh`, `scripts/sync-crisp-dev.sh`, `scripts/sync-phone-sms-dev.sh`, `scripts/sync-google-places-dev.sh`.
+
 ## Google Places (location search)
 
 The app **always** routes autocomplete through **bedev** (`GET /v1/maps-proxy/api/place/...`) on TestFlight/production. The mobile `EXPO_PUBLIC_GOOGLE_PLACES_API_KEY` cannot be used from the app for autocomplete (Google REST API does not send bundle ID — IP-restricted keys fail on device).

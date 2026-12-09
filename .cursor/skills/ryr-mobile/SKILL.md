@@ -51,6 +51,7 @@ TestFlight builds point at bedev/admindev; production builds at backend/admin. *
 | TestFlight build + upload | `FORCE_ARCHIVE=1 npm run ios:testflight:upload` (or `npm run eas:build:ios` + `eas:submit:ios`) |
 | Admin dashboard prod | `npm run admin:deploy:legacy:prod` (legacy Admin-old UI pointed at Nest — the modern `apps/admin` rewrite is incomplete) |
 | Stripe key sync (dev) | keys in `.env` + `stripe.secret.local`, then `npm run stripe:sync-dev` |
+| Crisp token sync (dev) | Michael runs `npm run crisp:sync-dev` (prompts; never commit/print tokens) |
 | Phone/SMS sync (dev) | `npm run phone-sms:sync-dev` |
 
 "Push to TestFlight" means: bump build number, archive, upload, confirm processing. After native/pod changes run `npx pod-install` in `ios/` first.

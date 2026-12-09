@@ -23,10 +23,12 @@ import { OpsModule } from './ops/ops.module';
 import { CityRequestsModule } from './city-requests/city-requests.module';
 import { SupportModule } from './support/support.module';
 import { QaModule } from './qa/qa.module';
+import { CrispModule } from './crisp/crisp.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    CrispModule,
     NotificationsModule,
     MailerliteModule,
     OpsModule,
