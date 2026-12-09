@@ -549,29 +549,167 @@ export function hostPayoutPlainLabel(input: {
   return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
-export function guestPaidSplit(pricing: Record<string, unknown>, extensionDays = 0) {
+function money2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+export type GuestPaidChargeLine = {
+  kind: 'original' | 'extension' | 'trip';
+  label: string;
+  pricePerDay: number;
+  days: number;
+  rateTimesDays: number;
+  tripFee: number;
+  credits: number;
+  total: number;
+  summary: string;
+};
+
+/**
+ * Guest-paid lines that always sum to grandTotal.
+ * With an extension: original and extension each carry their own trip fee;
+ * credits apply to the original charge only (Stripe booking PI vs extension PI).
+ */
+export function guestPaidSplit(
+  pricing: Record<string, unknown>,
+  opts?: { extensionDays?: number; creditsDollars?: number },
+): {
+  hasExtension: boolean;
+  pricePerDay: number;
+  originalDays: number;
+  extensionDays: number;
+  originalRateTimesDays: number;
+  originalTotal: number;
+  extensionTotal: number;
+  grandTotal: number;
+  lines: GuestPaidChargeLine[];
+  linesSum: number;
+} {
   const num = (v: unknown) => {
     const n = Number(v);
     return Number.isFinite(n) ? n : 0;
   };
   const pricePerDay = num(pricing.pricePerDay);
   const tripDays = num(pricing.tripDays);
-  const extensionTotal = num(pricing.extensionTotal);
-  const grandTotal = num(pricing.grandTotal ?? pricing.guestTotal ?? pricing.total);
-  const hasExtension = extensionTotal > 0 || extensionDays > 0;
-  const extDays = extensionDays > 0 ? extensionDays : hasExtension ? 1 : 0;
+  const extensionTotalRaw = num(pricing.extensionTotal);
+  const grandTotal = money2(num(pricing.grandTotal ?? pricing.guestTotal ?? pricing.total));
+  const tripFeeTotal = num(pricing.tripFee ?? pricing.serviceFee);
+  const credits =
+    opts?.creditsDollars != null && opts.creditsDollars > 0
+      ? money2(opts.creditsDollars)
+      : money2(num(pricing.creditsApplied ?? pricing.travelCreditApplied ?? pricing.travelCredit));
+  const extDays =
+    opts?.extensionDays && opts.extensionDays > 0
+      ? opts.extensionDays
+      : extensionTotalRaw > 0
+        ? 1
+        : 0;
+  const hasExtension = extDays > 0 && (extensionTotalRaw > 0 || tripDays > extDays);
   const originalDays = hasExtension ? Math.max(0, tripDays - extDays) : tripDays;
-  const originalTotal = hasExtension
-    ? Math.round((grandTotal - extensionTotal) * 100) / 100
-    : grandTotal;
+  const originalRate = money2(pricePerDay * originalDays);
+  const extensionRate = hasExtension ? money2(pricePerDay * extDays) : 0;
+
+  if (!hasExtension) {
+    const tripFee = money2(tripFeeTotal);
+    const total = money2(originalRate + tripFee - credits);
+    // Prefer stored grandTotal when present; keep line fee so it still adds up.
+    const lineTotal = grandTotal > 0 ? grandTotal : total;
+    const adjustedFee = money2(lineTotal - originalRate + credits);
+    const summary = [
+      pricePerDay
+        ? `$${pricePerDay.toFixed(2)} × ${originalDays} = $${originalRate.toFixed(2)}`
+        : `$${originalRate.toFixed(2)}`,
+      adjustedFee ? `trip fee $${adjustedFee.toFixed(2)}` : null,
+      credits ? `credits −$${credits.toFixed(2)}` : null,
+      `= $${lineTotal.toFixed(2)}`,
+    ]
+      .filter(Boolean)
+      .join(', ');
+    const line: GuestPaidChargeLine = {
+      kind: 'trip',
+      label: 'Trip',
+      pricePerDay,
+      days: originalDays,
+      rateTimesDays: originalRate,
+      tripFee: adjustedFee,
+      credits,
+      total: lineTotal,
+      summary,
+    };
+    return {
+      hasExtension: false,
+      pricePerDay,
+      originalDays,
+      extensionDays: 0,
+      originalRateTimesDays: originalRate,
+      originalTotal: lineTotal,
+      extensionTotal: 0,
+      grandTotal: lineTotal,
+      lines: [line],
+      linesSum: lineTotal,
+    };
+  }
+
+  // Extension charge is usually rate + its trip fee (no credits).
+  const extensionTotal =
+    extensionTotalRaw > 0
+      ? money2(extensionTotalRaw)
+      : money2(extensionRate + money2(extensionRate * 0.1));
+  const extensionFee = money2(extensionTotal - extensionRate);
+  const originalTotal = money2(grandTotal - extensionTotal);
+  const originalFee = money2(originalTotal - originalRate + credits);
+
+  const originalSummary = [
+    `$${pricePerDay.toFixed(2)} × ${originalDays} = $${originalRate.toFixed(2)}`,
+    originalFee ? `trip fee $${originalFee.toFixed(2)}` : null,
+    credits ? `credits −$${credits.toFixed(2)}` : null,
+    `= $${originalTotal.toFixed(2)}`,
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const extensionSummary = [
+    `$${pricePerDay.toFixed(2)} × ${extDays} = $${extensionRate.toFixed(2)}`,
+    extensionFee ? `trip fee $${extensionFee.toFixed(2)}` : null,
+    `= $${extensionTotal.toFixed(2)}`,
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  const lines: GuestPaidChargeLine[] = [
+    {
+      kind: 'original',
+      label: 'Original trip',
+      pricePerDay,
+      days: originalDays,
+      rateTimesDays: originalRate,
+      tripFee: originalFee,
+      credits,
+      total: originalTotal,
+      summary: originalSummary,
+    },
+    {
+      kind: 'extension',
+      label: 'Extension',
+      pricePerDay,
+      days: extDays,
+      rateTimesDays: extensionRate,
+      tripFee: extensionFee,
+      credits: 0,
+      total: extensionTotal,
+      summary: extensionSummary,
+    },
+  ];
+  const linesSum = money2(lines.reduce((s, l) => s + l.total, 0));
   return {
-    hasExtension,
+    hasExtension: true,
     pricePerDay,
     originalDays,
     extensionDays: extDays,
-    originalRateTimesDays: pricePerDay * originalDays || null,
+    originalRateTimesDays: originalRate,
     originalTotal,
-    extensionTotal: hasExtension ? extensionTotal : 0,
+    extensionTotal,
     grandTotal,
+    lines,
+    linesSum,
   };
 }

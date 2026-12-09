@@ -1,11 +1,23 @@
 import { Controller, Get, Header, Headers, Logger, Post, Req } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { RawBodyRequest } from '@nestjs/common/interfaces';
+import { InjectRepository } from '@nestjs/typeorm';
 import { Request } from 'express';
 import Stripe from 'stripe';
+import { Repository } from 'typeorm';
+import { StripeEventEntity } from '../entities/stripe-event.entity';
 import { PayoutsService } from './payouts.service';
 import { UsersService } from '../users/users.service';
 import { NotificationsService } from '../notifications/notifications.service';
+
+const STORED_STRIPE_EVENTS = new Set([
+  'account.updated',
+  'payout.created',
+  'payout.updated',
+  'payout.paid',
+  'payout.failed',
+  'payout.canceled',
+]);
 
 @Controller()
 export class StripeWebhookController {
@@ -17,6 +29,8 @@ export class StripeWebhookController {
     private readonly payouts: PayoutsService,
     private readonly users: UsersService,
     private readonly notifications: NotificationsService,
+    @InjectRepository(StripeEventEntity)
+    private readonly stripeEvents: Repository<StripeEventEntity>,
   ) {
     const key = this.config.get<string>('STRIPE_SECRET_KEY');
     this.stripe = key ? new Stripe(key) : null;
@@ -42,6 +56,7 @@ export class StripeWebhookController {
       return { ok: false };
     }
     this.log.log(`Stripe event ${event.type}`);
+    await this.rememberStripeEvent(event);
     if (event.type === 'account.updated') {
       const account = event.data.object as Stripe.Account;
       await this.payouts.handleAccountUpdated(
@@ -92,4 +107,71 @@ export class StripeWebhookController {
     }
     return { ok: true };
   }
+
+  private async rememberStripeEvent(event: Stripe.Event) {
+    if (!STORED_STRIPE_EVENTS.has(event.type)) return;
+    try {
+      const payout = event.type.startsWith('payout.') ? (event.data.object as Stripe.Payout) : null;
+      const account = event.type === 'account.updated' ? (event.data.object as Stripe.Account) : null;
+      const connectAccount =
+        typeof (event as { account?: string }).account === 'string'
+          ? (event as { account: string }).account
+          : null;
+      const accountId = account?.id || connectAccount;
+      const amountCents = payout && typeof payout.amount === 'number' ? payout.amount : null;
+      const status = payout
+        ? payout.status || null
+        : account?.requirements?.disabled_reason ||
+          (account?.payouts_enabled ? 'enabled' : 'restricted');
+      const payload = account
+        ? {
+            accountType: account.type ?? null,
+            payoutsEnabled: account.payouts_enabled === true,
+            currentlyDue: account.requirements?.currently_due ?? [],
+            pastDue: account.requirements?.past_due ?? [],
+            disabledReason: account.requirements?.disabled_reason ?? null,
+          }
+        : payout
+          ? {
+              payoutId: payout.id,
+              status: payout.status ?? null,
+              amountCents,
+              currency: payout.currency ?? null,
+              failureMessage: scrubStripeText(payout.failure_message),
+              arrivalDate: payout.arrival_date ?? null,
+            }
+          : null;
+      await this.stripeEvents.query(
+        `INSERT INTO stripe_events
+           (id, stripe_event_id, type, account_id, amount_cents, status, payload, created_at)
+         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6::jsonb, to_timestamp($7))
+         ON CONFLICT (stripe_event_id) DO UPDATE SET
+           type = EXCLUDED.type,
+           account_id = EXCLUDED.account_id,
+           amount_cents = EXCLUDED.amount_cents,
+           status = EXCLUDED.status,
+           payload = EXCLUDED.payload`,
+        [
+          event.id,
+          event.type,
+          accountId,
+          amountCents,
+          status,
+          payload ? JSON.stringify(payload) : null,
+          event.created || Math.floor(Date.now() / 1000),
+        ],
+      );
+    } catch (err) {
+      this.log.warn(`stripe_events write failed: ${err instanceof Error ? err.message : err}`);
+    }
+  }
+}
+
+function scrubStripeText(raw?: string | null): string | null {
+  if (!raw) return null;
+  const text = raw
+    .replace(/\b(?=[A-Za-z0-9-]*\d)[A-Za-z0-9-]{4,}\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text || null;
 }

@@ -129,6 +129,14 @@ export class UserEntity {
   @Column({ name: 'license_verification_status', type: 'varchar', length: 32, nullable: true })
   licenseVerificationStatus: string | null;
 
+  /** When the licence status last changed. Drives "age in this status" in admin. */
+  @Column({ name: 'license_verification_updated_at', type: 'timestamptz', nullable: true })
+  licenseVerificationUpdatedAt: Date | null;
+
+  /** Plain-language Didit decline reason. Never a document number. */
+  @Column({ name: 'license_decline_reason', type: 'varchar', length: 512, nullable: true })
+  licenseDeclineReason: string | null;
+
   @Column({ name: 'didit_session_id', type: 'varchar', length: 64, nullable: true })
   diditSessionId: string | null;
 

@@ -127,6 +127,8 @@ export interface BookingListQuery {
   guestId?: string;
   hasReport?: boolean;
   payout?: string;
+  /** returns_overdue | awaiting_inspection */
+  attention?: string;
   sort?: string;
 }
 
@@ -240,6 +242,10 @@ export interface AdminMemberProfile {
   isEmailVerified: boolean;
   isPhoneVerified: boolean;
   licenceVerificationStatus: string;
+  licenceDocumentType?: string | null;
+  licenceExpiresAt?: string | null;
+  licenceDeclineReason?: string | null;
+  licenceVerificationUpdatedAt?: string | null;
   isBanned: boolean;
   createdAt: string;
   creditsBalance?: number;
@@ -324,4 +330,212 @@ export interface AdminAuditRow {
   beforeJson: Record<string, unknown> | null;
   afterJson: Record<string, unknown> | null;
   createdAt: string;
+}
+
+export type ListingAdminStatus = 'draft' | 'listed' | 'snoozed' | 'unpublished';
+
+export interface ListingListQuery {
+  page: number;
+  take: number;
+  order?: SortOrder;
+  query?: string;
+  status?: ListingAdminStatus;
+  city?: string;
+  type?: string;
+  instantBook?: boolean;
+  smartPricing?: boolean;
+  hostId?: string;
+}
+
+export interface AdminListingRow {
+  id: string;
+  hostId: string;
+  hostName: string;
+  name: string;
+  vehicleInfo: string;
+  city: string;
+  coverUrl: string;
+  priceLabel: string;
+  status: ListingAdminStatus | string;
+  statusLabel: string;
+  trips: number;
+  rating: number | null;
+  viewsThisWeek: number;
+  createdAt: string;
+  listingUrl: string;
+  isActivated: boolean;
+  instantBook?: boolean;
+  smartPricing?: boolean;
+  vehicleType?: string;
+}
+
+export interface AdminRideTrip {
+  id: string;
+  tripNumber: string;
+  status: string;
+  guest: string;
+  guestId: string;
+  start: string | number | null;
+  end: string | number | null;
+}
+
+export interface AdminRideSettings {
+  pricePerDay: number;
+  weeklyDiscount: string;
+  monthlyDiscount: string;
+  dailyKm: string;
+  extras: Record<string, unknown> | null;
+  hours: {
+    mode: '24h' | 'same' | 'byDay' | string;
+    pickup?: { from: string; until: string };
+    return?: { from: string; until: string };
+    byDay?: Record<string, { from: string; until: string } | null>;
+  } | null;
+  noticeMinutes: number | null;
+  turnoverMinutes: number | null;
+  minTripDays: number | null;
+  maxTripDays: number | null;
+  instantBooking: boolean;
+  smartPricing: {
+    enabled: boolean;
+    belowPct?: number;
+    minDaily: number | null;
+    maxDaily: number | null;
+  } | null;
+  deliveryEnabled: boolean | null;
+  deliveryPrice: number;
+  deliveryRadiusKm: number | null;
+}
+
+export interface AdminRideDetail {
+  id: string;
+  make: string;
+  model: string;
+  year?: number;
+  color?: string;
+  description: string;
+  vehicleType?: string;
+  transmissionType?: string;
+  fuelType?: string;
+  odometer?: string;
+  isActivated: boolean;
+  isVerified?: boolean;
+  dailyPrice: number;
+  weeklyDiscount?: string;
+  monthlyDiscount?: string;
+  shortestPossibleTrip?: number;
+  longestPossibleTrip?: number;
+  kilometersLimit?: number;
+  notionPeriodHours?: number;
+  address?: { city?: string; address?: string };
+  images: Array<{ id: number; imageUrl: string }>;
+  coverImage?: { id: number; imageUrl: string } | null;
+  carFeatures: Array<{ name: string }>;
+  extras: Array<{ id: number; name: string; price: number }>;
+  host: { id: string; fullName: string; email?: string } | null;
+  calendar?: Array<{ start?: string | number; end?: string | number }>;
+  availability?: Array<{ start?: string | number; end?: string | number }>;
+  adminStatus: { status: ListingAdminStatus | string; label: string };
+  listingUrl: string;
+  settings: AdminRideSettings;
+  recentTrips?: AdminRideTrip[];
+}
+
+export type PayoutAccountFilter = 'needs_info' | 'disabled' | 'not_custom' | 'past_due';
+
+export type AdminPayoutStatus = 'scheduled' | 'sent' | 'in_bank' | 'failed' | 'flagged';
+
+export interface AdminPayoutAccount {
+  userId: string;
+  hostName: string;
+  accountId: string;
+  accountType: string | null;
+  isCustom: boolean | null;
+  payoutsEnabled: boolean;
+  currentlyDue: string[];
+  pastDue: string[];
+  disabledReason: string | null;
+  bankName: string | null;
+  bankLast4: string | null;
+  balanceWaitingCents: number;
+  lastPayout: {
+    amountCents: number;
+    status: string | null;
+    createdAt: string;
+    arrivalAt?: string | null;
+    failureMessage?: string | null;
+  } | null;
+  stripeUnavailable: boolean;
+}
+
+export interface AdminPayoutRow {
+  id: string;
+  kind?: 'trip' | 'extension';
+  bookingId: string;
+  tripId?: string;
+  extensionId?: string | null;
+  status: AdminPayoutStatus | string;
+  amountCents: number;
+  hostId: string;
+  hostName: string;
+  tripNumber: string;
+  scheduledAt: string | null;
+  sentAt: string | null;
+  transferId: string | null;
+  reason: string | null;
+  failureReason?: string | null;
+  nextRetry?: string | null;
+  nextRetryAt?: string | null;
+  amountReturned?: number | null;
+  amountReturnedCents?: number | null;
+}
+
+export interface PayoutListQuery {
+  page: number;
+  take: number;
+  status?: AdminPayoutStatus | '';
+}
+
+export interface AdminStripeEvent {
+  id: string;
+  type: string;
+  accountId: string | null;
+  userId: string | null;
+  hostName: string | null;
+  amountCents: number | null;
+  status: string | null;
+  createdAt: string;
+}
+
+export type LicenceGroup =
+  | 'needs_action'
+  | 'in_review'
+  | 'not_finished'
+  | 'declined'
+  | 'expiring'
+  | 'stuck';
+
+export interface LicenceListQuery {
+  page: number;
+  take: number;
+  group: LicenceGroup;
+  query?: string;
+}
+
+export interface AdminLicenceRow {
+  id: string;
+  name: string;
+  status: string;
+  ageInStatus: string;
+  nextBookedTrip: {
+    id: string;
+    tripNumber: string;
+    status: string;
+    start: string | number | null;
+    end: string | number | null;
+  } | null;
+  lastDiditUpdate: string | null;
+  diditUrl: string | null;
+  licenceExpiresAt: string | null;
+  licenceDeclineReason: string | null;
 }

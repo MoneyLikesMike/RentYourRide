@@ -25,6 +25,7 @@ export * from './support-case.entity';
 export * from './user-block.entity';
 export * from './auto-message-send.entity';
 export * from './admin-audit-log.entity';
+export * from './stripe-event.entity';
 
 import { UserEntity } from './user.entity';
 import { RefreshTokenEntity } from './refresh-token.entity';
@@ -53,6 +54,7 @@ import { SupportCaseEntity } from './support-case.entity';
 import { UserBlockEntity } from './user-block.entity';
 import { AutoMessageSendEntity } from './auto-message-send.entity';
 import { AdminAuditLogEntity } from './admin-audit-log.entity';
+import { StripeEventEntity } from './stripe-event.entity';
 
 export const entities = [
   UserEntity,
@@ -82,4 +84,5 @@ export const entities = [
   UserBlockEntity,
   AutoMessageSendEntity,
   AdminAuditLogEntity,
+  StripeEventEntity,
 ];

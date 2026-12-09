@@ -183,6 +183,32 @@ export class AdminBookingsService {
       }
     }
 
+    if (opts.attention?.trim()) {
+      const attention = opts.attention.trim().toLowerCase();
+      const nowMs = Date.now();
+      if (attention === 'returns_overdue') {
+        // On the road and return time has passed — not yet closed/completed.
+        qb.andWhere(`booking.status = 'ongoing'`).andWhere(
+          `CAST(booking.booking_dates->>'end' AS BIGINT) < :attentionNowMs`,
+          { attentionNowMs: nowMs },
+        );
+      } else if (attention === 'awaiting_inspection') {
+        // Returned / awaiting inspection for 24h+
+        qb.andWhere(`booking.status IN ('returned','awaiting_inspection','pending_inspection')`).andWhere(
+          `(
+            CASE
+              WHEN booking.lifecycle->>'returnedAt' ~ '^[0-9]+$'
+                THEN CAST(booking.lifecycle->>'returnedAt' AS BIGINT)
+              WHEN booking.lifecycle->>'returnedAt' IS NOT NULL
+                THEN EXTRACT(EPOCH FROM (booking.lifecycle->>'returnedAt')::timestamptz) * 1000
+              ELSE EXTRACT(EPOCH FROM booking.updated_at) * 1000
+            END
+          ) < :attentionCutoffMs`,
+          { attentionCutoffMs: nowMs - 24 * 60 * 60 * 1000 },
+        );
+      }
+    }
+
     const { field, order } = parseSort(opts.sort);
     qb.orderBy(field, order);
 
@@ -329,7 +355,13 @@ export class AdminBookingsService {
           getTripBillingDays(toEpochMs(e.previousEndMs) ?? 0, toEpochMs(e.newEndMs) ?? 0);
         return sum + (Number.isFinite(days) ? days : 0);
       }, 0);
-    const paidSplit = guestPaidSplit(pricing, approvedExtensionDays);
+    const creditsDollars = creditRows
+      .filter((row) => Number(row.amount) < 0)
+      .reduce((sum, row) => sum + Math.abs(Number(row.amount) || 0), 0);
+    const paidSplit = guestPaidSplit(pricing, {
+      extensionDays: approvedExtensionDays,
+      creditsDollars,
+    });
 
     return {
       summary: {
@@ -352,6 +384,8 @@ export class AdminBookingsService {
         guestPaid: {
           ...guestPaidBreakdown(pricing, creditRows, paidSplit),
           split: paidSplit,
+          lines: paidSplit.lines,
+          linesSum: paidSplit.linesSum,
         },
       },
       paymentMethod: paymentMethod

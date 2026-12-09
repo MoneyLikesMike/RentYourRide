@@ -9,6 +9,7 @@ import { UserEntity } from '../entities/user.entity';
 import { BookingEntity } from '../entities/booking.entity';
 import { ListingEntity } from '../entities/listing.entity';
 import {
+  AdminLicencesQueueOptionsDto,
   AdminLicensesPageOptionsDto,
   AdminUsersPageOptionsDto,
   PaginatedDto,
@@ -17,6 +18,7 @@ import {
 import {
   BookingPhase,
   statusesForPhase,
+  toAdminLicenceRow,
   toAdminProfile,
   toDashboardMember,
   toLicenseVerificationRow,
@@ -344,5 +346,179 @@ export class AdminUsersService {
       rows.map(toLicenseVerificationRow),
       new PageMetaDto(opts, itemCount),
     );
+  }
+
+  async listLicences(opts: AdminLicencesQueueOptionsDto) {
+    const group = (opts.group || 'needs_action').trim().toLowerCase().replace(/[\s-]+/g, '_');
+    const allowed = new Set([
+      'needs_action',
+      'in_review',
+      'not_finished',
+      'declined',
+      'expiring',
+      'stuck',
+    ]);
+    if (!allowed.has(group)) throw new BadRequestException('Unknown licence group');
+
+    const qb = this.users.createQueryBuilder('user');
+    this.applyLicenceGroup(qb, group);
+
+    if (opts.query?.trim()) {
+      const q = `%${opts.query.trim().toLowerCase()}%`;
+      qb.andWhere(
+        new Brackets((sub) => {
+          sub
+            .where('LOWER(user.first_name) LIKE :q', { q })
+            .orWhere('LOWER(user.last_name) LIKE :q', { q })
+            .orWhere('LOWER(user.email) LIKE :q', { q });
+        }),
+      );
+    }
+
+    if (group === 'expiring') {
+      qb.orderBy('user.license_expires_at', 'ASC');
+    } else {
+      qb.orderBy('COALESCE(user.license_verification_updated_at, user.updated_at)', 'ASC');
+    }
+    qb.skip(opts.skip).take(opts.take);
+    const [rows, itemCount] = await qb.getManyAndCount();
+    const nextByUser = await this.nextBookedTrips(rows.map((row) => row.id));
+    return new PaginatedDto(
+      rows.map((row) => toAdminLicenceRow(row, nextByUser.get(row.id) ?? null)),
+      new PageMetaDto(opts, itemCount),
+    );
+  }
+
+  private applyLicenceGroup(
+    qb: ReturnType<Repository<UserEntity>['createQueryBuilder']>,
+    group: string,
+  ) {
+    const norm = `LOWER(REPLACE(REPLACE(COALESCE(user.license_verification_status, ''), ' ', '_'), '-', '_'))`;
+    const inReview = ['pending_review', 'in_review', 'submitted', 'resubmitted'];
+    const notFinished = ['in_progress', 'awaiting_user', 'abandoned'];
+    const stuckStatuses = [...inReview, ...notFinished];
+    const live = [
+      'awaiting_verification',
+      'pending_host',
+      'confirmed',
+      'checkin_pending',
+      'active',
+      'extension_pending',
+      'extended',
+      'extension_declined',
+      'checkout_pending',
+    ];
+    const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000);
+    const expiryWindow = `(
+      user.license_expires_at ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
+      AND (LEFT(user.license_expires_at, 10))::date >= CURRENT_DATE
+      AND (LEFT(user.license_expires_at, 10))::date <= (CURRENT_DATE + INTERVAL '30 days')
+    )`;
+    const liveTrip = `EXISTS (
+      SELECT 1 FROM bookings b
+      WHERE b.guest_user_id = user.id AND b.status IN (:...liveStatuses)
+    )`;
+    const tripAfterExpiry = `EXISTS (
+      SELECT 1 FROM bookings b
+      WHERE b.guest_user_id = user.id
+        AND b.status NOT IN ('cancelled', 'declined', 'no_show')
+        AND user.license_expires_at ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
+        AND CAST(NULLIF(b.booking_dates->>'end', '') AS BIGINT) >
+          (EXTRACT(EPOCH FROM ((LEFT(user.license_expires_at, 10))::date + INTERVAL '1 day')) * 1000)
+    )`;
+
+    if (group === 'in_review') {
+      qb.andWhere(`${norm} IN (:...inReview)`, { inReview });
+      return;
+    }
+    if (group === 'not_finished') {
+      qb.andWhere('user.license_verified = false').andWhere(`${norm} IN (:...notFinished)`, {
+        notFinished,
+      });
+      return;
+    }
+    if (group === 'declined') {
+      qb.andWhere(`${norm} = 'declined'`);
+      return;
+    }
+    if (group === 'expiring') {
+      qb.andWhere(expiryWindow);
+      return;
+    }
+    if (group === 'stuck') {
+      qb.andWhere('user.license_verified = false')
+        .andWhere(`${norm} IN (:...stuckStatuses)`, { stuckStatuses })
+        .andWhere('COALESCE(user.license_verification_updated_at, user.updated_at) < :cutoff', {
+          cutoff,
+        });
+      return;
+    }
+
+    qb.andWhere(
+      new Brackets((sub) => {
+        sub
+          .where(`${norm} = 'declined'`)
+          .orWhere(`${norm} IN (:...inReview)`, { inReview })
+          .orWhere(
+            new Brackets((inner) => {
+              inner
+                .where('user.license_verified = false')
+                .andWhere(`${norm} IN (:...notFinished)`, { notFinished })
+                .andWhere(liveTrip, { liveStatuses: live });
+            }),
+          )
+          .orWhere(
+            new Brackets((inner) => {
+              inner
+                .where('user.license_verified = false')
+                .andWhere(`${norm} IN ('', 'not_started')`)
+                .andWhere(liveTrip, { liveStatuses: live });
+            }),
+          )
+          .orWhere(
+            new Brackets((inner) => {
+              inner
+                .where('user.license_verified = false')
+                .andWhere(`${norm} IN (:...stuckStatuses)`, { stuckStatuses })
+                .andWhere(
+                  'COALESCE(user.license_verification_updated_at, user.updated_at) < :cutoff',
+                  { cutoff },
+                );
+            }),
+          )
+          .orWhere(tripAfterExpiry);
+      }),
+      { inReview, notFinished, stuckStatuses, cutoff, liveStatuses: live },
+    );
+  }
+
+  private async nextBookedTrips(userIds: string[]) {
+    const map = new Map<string, BookingEntity>();
+    if (!userIds.length) return map;
+    const rows = await this.bookings
+      .createQueryBuilder('booking')
+      .where('booking.guest_user_id IN (:...userIds)', { userIds })
+      .andWhere('booking.status NOT IN (:...closed)', {
+        closed: ['cancelled', 'declined', 'completed', 'no_show'],
+      })
+      .getMany();
+    const now = Date.now();
+    const grouped = new Map<string, BookingEntity[]>();
+    for (const row of rows) {
+      const list = grouped.get(row.guestUserId) ?? [];
+      list.push(row);
+      grouped.set(row.guestUserId, list);
+    }
+    for (const [userId, list] of grouped) {
+      const ranked = list
+        .map((booking) => {
+          const start = Number((booking.bookingDates as { start?: unknown } | null)?.start);
+          return { booking, start: Number.isFinite(start) ? start : Number.MAX_SAFE_INTEGER };
+        })
+        .sort((a, b) => a.start - b.start);
+      const upcoming = ranked.find((row) => row.start >= now - 12 * 60 * 60 * 1000);
+      map.set(userId, (upcoming ?? ranked[0])?.booking ?? list[0]!);
+    }
+    return map;
   }
 }

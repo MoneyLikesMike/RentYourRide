@@ -23,9 +23,12 @@ import {
 } from '@mui/material';
 import MenuIcon from '@mui/icons-material/Menu';
 import SearchIcon from '@mui/icons-material/Search';
+import AccountBalanceIcon from '@mui/icons-material/AccountBalance';
+import BadgeIcon from '@mui/icons-material/Badge';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import DirectionsCarIcon from '@mui/icons-material/DirectionsCar';
 import PeopleIcon from '@mui/icons-material/People';
+import ViewCarouselIcon from '@mui/icons-material/ViewCarousel';
 import { useAuth } from '../auth/AuthContext';
 import { colors } from '../constants/brand';
 import { envChipLabel } from '../utils/env';
@@ -45,6 +48,24 @@ const nav = [
     label: 'Members',
     icon: PeopleIcon,
     match: (p: string) => p.startsWith('/members'),
+  },
+  {
+    to: '/listings',
+    label: 'Listings',
+    icon: ViewCarouselIcon,
+    match: (p: string) => p.startsWith('/listings'),
+  },
+  {
+    to: '/payouts',
+    label: 'Payouts',
+    icon: AccountBalanceIcon,
+    match: (p: string) => p.startsWith('/payouts'),
+  },
+  {
+    to: '/licences',
+    label: 'Licences',
+    icon: BadgeIcon,
+    match: (p: string) => p.startsWith('/licences'),
   },
 ] as const;
 

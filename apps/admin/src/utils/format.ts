@@ -81,6 +81,24 @@ function formatAmPm(timePart: string): string {
     .trim();
 }
 
+/** A calendar day (YYYY-MM-DD) stays on that day. Other values use Winnipeg. */
+export function formatCalendarDate(
+  value: string | number | Date | null | undefined,
+): string {
+  if (typeof value === 'string') {
+    const match = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (match) {
+      const d = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+      return d.toLocaleDateString('en-CA', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
+    }
+  }
+  return formatWinnipegDate(value);
+}
+
 export function formatWinnipegDate(
   value: string | number | Date | null | undefined,
 ): string {

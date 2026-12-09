@@ -20,6 +20,7 @@ function toSearchParams(q: BookingListQuery): string {
   if (q.guestId) p.set('guestId', q.guestId);
   if (q.hasReport) p.set('hasReport', 'true');
   if (q.payout) p.set('payout', q.payout);
+  if (q.attention) p.set('attention', q.attention);
   if (q.sort) p.set('sort', q.sort);
   return p.toString();
 }

@@ -64,14 +64,14 @@ export default function OverviewPage() {
           key: 'returnsOverdue',
           label: 'Returns overdue',
           count: data.needsAttention.returnsOverdue,
-          to: '/trips?status=on_road',
+          to: '/trips?attention=returns_overdue',
           tone: 'err' as const,
         },
         {
           key: 'returnedAwaitingInspection24h',
           label: 'Awaiting inspection 24 h+',
           count: data.needsAttention.returnedAwaitingInspection24h,
-          to: '/trips?status=returning',
+          to: '/trips?attention=awaiting_inspection',
           tone: 'warn' as const,
         },
         {
@@ -99,7 +99,7 @@ export default function OverviewPage() {
           key: 'stripeRequirementsPastDue',
           label: 'Stripe requirements past due',
           count: data.needsAttention.stripeRequirementsPastDue,
-          to: '/members?verified=0',
+          to: '/payouts?tab=accounts&filter=past_due',
           tone: 'warn' as const,
         },
         {
@@ -120,7 +120,7 @@ export default function OverviewPage() {
           key: 'licencesStuckOver48h',
           label: 'Licences stuck over 48 h',
           count: data.needsAttention.licencesStuckOver48h,
-          to: '/members?verified=0',
+          to: '/licences?group=stuck',
           tone: 'grey' as const,
         },
       ]

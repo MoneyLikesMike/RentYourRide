@@ -10,6 +10,7 @@ import {
   CircularProgress,
   IconButton,
   Paper,
+  Snackbar,
   Stack,
   Tab,
   Tabs,
@@ -22,6 +23,7 @@ import {
   Typography,
 } from '@mui/material';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import { recheckLicence } from '../api/licences';
 import {
   addMemberNote,
   blockMember,
@@ -37,6 +39,7 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import StatusPill from '../components/StatusPill';
 import { colors } from '../constants/brand';
 import {
+  formatCalendarDate,
   formatMoney,
   formatMoneyDollars,
   formatWinnipegDate,
@@ -59,6 +62,9 @@ export default function MemberDetailPage() {
     onConfirm: (reason?: string) => void;
   } | null>(null);
   const [deleteReason, setDeleteReason] = useState('');
+  const [toast, setToast] = useState<{ message: string; severity: 'success' | 'error' } | null>(
+    null,
+  );
 
   const { data, isPending, error } = useQuery({
     queryKey: ['admin-member', id],
@@ -121,6 +127,16 @@ export default function MemberDetailPage() {
       invalidate();
     },
   });
+  const recheckMut = useMutation({
+    mutationFn: () => recheckLicence(id!),
+    onSuccess: () => {
+      invalidate();
+      qc.invalidateQueries({ queryKey: ['admin-licences'] });
+      setToast({ message: 'Licence re-checked with Didit', severity: 'success' });
+    },
+    onError: (err: Error) =>
+      setToast({ message: err.message || 'Re-check failed', severity: 'error' }),
+  });
 
   if (isPending) {
     return (
@@ -138,7 +154,8 @@ export default function MemberDetailPage() {
     blockMut.isPending ||
     unblockMut.isPending ||
     deleteMut.isPending ||
-    verifyMut.isPending;
+    verifyMut.isPending ||
+    recheckMut.isPending;
 
   return (
     <Stack spacing={2.5}>
@@ -275,17 +292,37 @@ export default function MemberDetailPage() {
           </Card>
           <Card title="Licence">
             <Kv k="Status" v={data.licenceVerificationStatus} />
-            {data.matiDashboardUrl ? (
+            <Kv k="Document" v={data.licenceDocumentType || '—'} />
+            <Kv k="Expires" v={formatCalendarDate(data.licenceExpiresAt)} />
+            <Kv k="Last update" v={formatWinnipegDateTime(data.licenceVerificationUpdatedAt)} />
+            <Kv k="Decline reason" v={data.licenceDeclineReason || '—'} />
+            <Stack direction="row" flexWrap="wrap" gap={1} mt={1.5}>
+              {data.matiDashboardUrl ? (
+                <Button
+                  href={data.matiDashboardUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  size="small"
+                  variant="outlined"
+                >
+                  Open in Didit
+                </Button>
+              ) : null}
               <Button
-                href={data.matiDashboardUrl}
-                target="_blank"
-                rel="noopener noreferrer"
                 size="small"
-                sx={{ mt: 1 }}
+                variant="contained"
+                onClick={() =>
+                  setConfirm({
+                    title: 'Re-check with Didit?',
+                    description: `Pull the latest licence decision for ${data.fullName} and update their status.`,
+                    confirmLabel: 'Re-check',
+                    onConfirm: () => recheckMut.mutate(),
+                  })
+                }
               >
-                Open in Didit
+                Re-check with Didit
               </Button>
-            ) : null}
+            </Stack>
           </Card>
           <Box gridColumn={{ md: '1 / -1' }}>
             <Card title="Admin notes">
@@ -587,6 +624,18 @@ export default function MemberDetailPage() {
           setDeleteReason('');
         }}
       />
+      <Snackbar
+        open={!!toast}
+        autoHideDuration={4000}
+        onClose={() => setToast(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        {toast ? (
+          <Alert severity={toast.severity} variant="filled" onClose={() => setToast(null)}>
+            {toast.message}
+          </Alert>
+        ) : undefined}
+      </Snackbar>
     </Stack>
   );
 }

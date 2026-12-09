@@ -78,6 +78,23 @@ export class AdminUsersController {
     return this.users.getMember(id);
   }
 
+  @Post(':id/licence/recheck')
+  @HttpCode(200)
+  async recheckLicence(@ReqUser() admin: UserEntity, @Param('id', ParseUUIDPipe) id: string) {
+    const before = await this.users.getMemberSnapshot(id);
+    await this.didit.reconcileUserLicense(id);
+    const after = await this.users.getMemberSnapshot(id);
+    await this.audit.record({
+      adminUserId: admin.id,
+      action: 'licence_recheck',
+      targetType: 'user',
+      targetId: id,
+      before,
+      after,
+    });
+    return after;
+  }
+
   @Post(':id/licence-simulation')
   @HttpCode(200)
   simulateLicence(

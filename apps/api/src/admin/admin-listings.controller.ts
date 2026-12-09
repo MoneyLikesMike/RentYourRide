@@ -75,7 +75,7 @@ export class AdminListingsController {
     const result = await this.listings.activate(id);
     await this.audit.record({
       adminUserId: admin.id,
-      action: 'ride_activate',
+      action: 'ride_show_in_search',
       targetType: 'listing',
       targetId: id,
       before: { isVerified: before.isVerified, isActivated: before.isActivated },
@@ -90,7 +90,7 @@ export class AdminListingsController {
     const result = await this.listings.deactivate(id);
     await this.audit.record({
       adminUserId: admin.id,
-      action: 'ride_deactivate',
+      action: 'ride_hide_from_search',
       targetType: 'listing',
       targetId: id,
       before: { isVerified: before.isVerified, isActivated: before.isActivated },

@@ -6,6 +6,7 @@ import {
   fuelDifferenceLabel,
   formatCardLabel,
   formatKm,
+  guestPaidSplit,
   hostPayoutPlainLabel,
   notifyChannelLabel,
   pickReadings,
@@ -201,6 +202,42 @@ describe('admin booking detail helpers', () => {
     assert.equal(payload.difference.km.returnLower, true);
     assert.equal(payload.difference.km.warning, 'Return reading is lower — check');
     assert.equal(payload.difference.km.deltaLabel, '-2,582 km');
+  });
+
+  it('guest paid lines always sum to the total (RYR-72A8 shape)', () => {
+    // Original: $58 × 2 = $116, trip fee $11.60, credits −$25 = $102.60
+    // Extension: $58 × 1 = $58, trip fee $5.80 = $63.80
+    // Total $166.40
+    const split = guestPaidSplit(
+      {
+        pricePerDay: 58,
+        tripDays: 3,
+        tripFee: 17.4,
+        extensionTotal: 63.8,
+        grandTotal: 166.4,
+        creditsApplied: 25,
+      },
+      { extensionDays: 1, creditsDollars: 25 },
+    );
+    assert.equal(split.hasExtension, true);
+    assert.equal(split.lines.length, 2);
+    assert.equal(split.lines[0]!.label, 'Original trip');
+    assert.equal(split.lines[0]!.total, 102.6);
+    assert.equal(split.lines[1]!.label, 'Extension');
+    assert.equal(split.lines[1]!.total, 63.8);
+    assert.equal(split.linesSum, 166.4);
+    assert.equal(split.grandTotal, 166.4);
+    assert.equal(
+      Math.round(split.lines.reduce((s, l) => s + l.total, 0) * 100) / 100,
+      split.grandTotal,
+    );
+    assert.match(split.lines[0]!.summary, /\$58\.00 × 2 = \$116\.00/);
+    assert.match(split.lines[0]!.summary, /trip fee \$11\.60/);
+    assert.match(split.lines[0]!.summary, /credits −\$25\.00/);
+    assert.match(split.lines[0]!.summary, /=\ \$102\.60/);
+    assert.match(split.lines[1]!.summary, /\$58\.00 × 1 = \$58\.00/);
+    assert.match(split.lines[1]!.summary, /trip fee \$5\.80/);
+    assert.match(split.lines[1]!.summary, /=\ \$63\.80/);
   });
 
   it('keeps SUV acronym casing and plain payout wording', () => {

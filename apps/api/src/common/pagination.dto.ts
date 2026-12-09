@@ -3,6 +3,7 @@ import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -149,6 +150,64 @@ export class AdminListingsPageOptionsDto extends PageOptionsDto {
   @IsOptional()
   @IsString()
   readonly query?: string;
+
+  @ApiPropertyOptional({ enum: ['draft', 'listed', 'snoozed', 'unpublished'] })
+  @IsOptional()
+  @IsIn(['draft', 'listed', 'snoozed', 'unpublished'])
+  readonly status?: 'draft' | 'listed' | 'snoozed' | 'unpublished';
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  readonly city?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  readonly type?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  readonly vehicleType?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true' || value === '1')
+  @IsBoolean()
+  readonly instantBook?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true' || value === '1')
+  @IsBoolean()
+  readonly smartPricing?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  readonly hostId?: string;
+}
+
+export class AdminPayoutsPageOptionsDto extends PageOptionsDto {
+  /** scheduled | sent | in_bank | failed | flagged */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  readonly status?: string;
+}
+
+export class AdminLicencesQueueOptionsDto extends PageOptionsDto {
+  /** needs_action | in_review | not_finished | declined | expiring | stuck */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  readonly group?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  readonly query?: string;
 }
 
 export class AdminLicensesPageOptionsDto extends PageOptionsDto {
@@ -216,6 +275,12 @@ export class AdminBookingsListOptionsDto extends PageOptionsDto {
   @IsOptional()
   @IsString()
   readonly payout?: string;
+
+  /** returns_overdue | awaiting_inspection | licences_stuck */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  readonly attention?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

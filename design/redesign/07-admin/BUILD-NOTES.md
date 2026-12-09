@@ -1,6 +1,15 @@
-# 07 · Admin dashboard: build notes (A1)
+# 07 · Admin dashboard: build notes (A1–A2)
 
-Branch `admin-rebuild` (worktree `.worktrees/admin-rebuild`). Rebuilds the staff admin in `apps/admin` and retires the legacy CRA (`Admin-old` / `apps/admin-legacy` source). **Live on admindev** (2026-12-09) against **bedev**. Production admin is unchanged until Michael's A4 OK.
+Branch `admin-rebuild` (worktree `.worktrees/admin-rebuild`). Rebuilds the staff admin in `apps/admin` and retires the legacy CRA (`Admin-old` / `apps/admin-legacy` source). **Live on admindev** against **bedev**. Production admin is unchanged until Michael's A4 OK.
+
+## A2 — Listings, Payouts + Stripe, Licences + Didit
+
+- **A1 leftovers:** Guest paid lines always sum to the total (Original trip + Extension each with their own trip fee/credits; RYR-72A8 unit-tested). Overview “Returns overdue” / “Awaiting inspection 24 h+” / “Licences stuck” deep-link to filtered lists (`attention=` / `group=stuck`). Photo tile labels sit under the image.
+- **Listings `/listings` (B7):** Filters Draft/Listed/Snoozed/Unpublished + city/type/instant/smart/host. Columns: cover, tidy name, host, city, price, status, trips, rating, 7-day views, created. Detail: photos, settings, calendar, recent trips, guest preview link. “Hide from search” / “Show in search” (activate/deactivate) confirm + audit (`ride_hide_from_search` / `ride_show_in_search`).
+- **Payouts `/payouts` (B4, B14):** Accounts tab — Connect hosts with type (red if not custom), payouts enabled, `requirementRows()` plain words, disabled reason, bank name + last 4, balance, last payout; filters Needs info · Disabled · Not custom · Past due; Stripe retrieve cached 10 min. Payouts tab — trip/extension payouts (scheduled/sent/in bank/failed/flagged), failed+flagged first, detail panel with plain failure reason / next retry / Open in Stripe. `stripe_events` written by webhook (`account.updated`, payout paid/failed/canceled…). Recent Stripe events feed. `POST …/payout-link` for existing Custom only (Copy button; Crisp in A3), audited. Overview “Stripe requirements past due” uses live cached counts.
+- **Licences `/licences` (B8, B13):** Groups Needs action / In review / Not finished / Declined / Expiring in 30 days / Stuck 48h+. Age, next booked trip, last Didit update, Open in Didit. Re-check → `DiditService.reconcileUserLicense` (confirm + audit). Stores `licenseVerificationUpdatedAt` + plain decline reason. Member profile shows document type, expiry, decline reason, last update — never ID images or numbers.
+- Nav: Overview, Trips, Members, Listings, Payouts, Licences.
+- Migration: `1765300000000-StripeEventsAndLicenseUpdatedAt.sql` (`stripe_events`, `license_verification_updated_at`, `license_decline_reason`). Bedev uses `TYPEORM_SYNCHRONIZE=1`.
 
 ## A1.3 (Claude recheck on RYR-CFE5 / RYR-72A8)
 
@@ -58,21 +67,25 @@ All under existing `AdminGuard` (admin role). Responses never include password/O
 | B9 | `GET /v1/admin/users/:id/credits` + devices | Credits ledger; devices with platform, app build, last seen |
 | B10 | Photo fields | Resolved viewable URLs (same media rule as website); real `createdAt` or null — no `new Date()` fallback in `mapLifecyclePhotos` |
 | B11 | `admin_audit_log` + `GET /v1/admin/audit?targetId=` | Every existing admin write audited (notes, block/unblock, verify-email, PATCH, DELETE, ride verify/activate, breakdown + after-trip refund actions) |
+| B4 | `GET /v1/admin/payouts/accounts`, `GET /v1/admin/payouts`, `GET /v1/admin/payouts/events`, `POST …/payout-link` | Stripe Connect cached 10 min; trip/extension payouts; stripe_events feed; Custom-only account link |
+| B7 | `GET /v1/admin/rides` (+ detail) | App status model, filters, trips, rating, 7-day views, cover; hide/show search audited |
+| B8/B13 | `GET /v1/admin/licences`, `POST /v1/admin/users/:id/licence/recheck` | Grouped queue; Didit reconcile; licenseVerificationUpdatedAt + decline reason |
 
 Also: production register rejects test-pattern emails (`@example.com`, `+test`, `qa-` local-part) so bedev/prod tests cannot create those accounts on production again.
 
-Tests: `admin-overview-period.spec.ts` (range + compare), `admin-photos.spec.ts` (URL resolve + null times).
+Tests: `admin-overview-period.spec.ts`, `admin-photos.spec.ts`, `admin-booking-detail.spec.ts` (guest-paid sum), `admin-payout-status.spec.ts`, `licence-decline-reason.spec.ts`.
 
 ## Admin app (`apps/admin`)
 
 - Shell §1: night-road side nav, top search (trip # → Trips, else Members), DEV/PRODUCTION chip, light-teal page, Carter One / Nunito, capsule controls.
-- Nav for A1 only: Overview, Trips, Members. Assisted bookings, Listings, Payouts, Licences, Support, Content stay hidden until built/shipped.
-- Overview §2, Trips list + detail §3, Members list + profile §4 (notes / block / unblock / verify-email / PATCH / DELETE with confirm dialogs).
+- Nav through A2: Overview, Trips, Members, Listings, Payouts, Licences. Support, Content, Assisted bookings stay hidden until A3 / ship decision.
+- Overview §2, Trips list + detail §3, Members list + profile §4, Listings §5, Payouts §6, Licences §8.
 - Dates: `Dec 7, 2026 · 6:00 PM` (America/Winnipeg). Money: `$2,952.40`.
 
 ## Deviations / follow-ups
 
-- Stripe requirements past due and trip-reports-unhandled KPIs return `0` until A2/A3 wire Stripe events and report handling.
+- Trip-reports-unhandled KPI stays `0` until A3 report handling.
+- Payout-link Copy button only — Crisp “Message in Crisp” / send link in A3.
 - Overview “seeded totals” coverage is unit-level (period math + photo mapping); live KPI check is on the Claude QA checklist against bedev.
 - Migration `1765257600000-AdminAuditLog.sql` — bedev uses `TYPEORM_SYNCHRONIZE=1`; apply SQL explicitly on production when approved. On bedev, the older assisted-bookings `admin_audit_log` (`staff_user_id` / `entity_*`) was renamed to `assisted_admin_audit_log` so A1 could create the new table.
 - Deploy helper: `scripts/deploy-admin-dev.sh` (admindev ← `apps/admin`, `VITE_API_ORIGIN=https://bedev.rentyourride.ca`).

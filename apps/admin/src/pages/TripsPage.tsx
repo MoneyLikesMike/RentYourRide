@@ -49,15 +49,17 @@ export default function TripsPage() {
   const [page, setPage] = useState(1);
   const take = 25;
 
+  const attention = params.get('attention') ?? undefined;
   const listQuery = useMemo(
     () => ({
       page,
       take,
-      status: q ? 'all' : status,
+      status: attention || q ? 'all' : status,
       q: q || undefined,
       payout: params.get('payout') ?? undefined,
+      attention,
     }),
-    [page, take, status, q, params],
+    [page, take, status, q, params, attention],
   );
 
   const { data, isPending, error, isFetching } = useQuery({

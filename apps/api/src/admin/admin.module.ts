@@ -11,6 +11,7 @@ import { CreditLedgerEntity } from '../entities/credit-ledger.entity';
 import { PushDeviceTokenEntity } from '../entities/push-device-token.entity';
 import { SupportCaseEntity } from '../entities/support-case.entity';
 import { AdminAuditLogEntity } from '../entities/admin-audit-log.entity';
+import { StripeEventEntity } from '../entities/stripe-event.entity';
 import { AdminUsersController } from './admin-users.controller';
 import { AdminUsersService } from './admin-users.service';
 import { AdminBookingsController } from './admin-bookings.controller';
@@ -29,6 +30,11 @@ import { AdminAuditController } from './admin-audit.controller';
 import { AdminOverviewService } from './admin-overview.service';
 import { AdminOverviewController } from './admin-overview.controller';
 import { AdminConversationsController } from './admin-conversations.controller';
+import { AdminPayoutsController } from './admin-payouts.controller';
+import { AdminPayoutsService } from './admin-payouts.service';
+import { AdminLicencesController } from './admin-licences.controller';
+import { ListingsModule } from '../listings/listings.module';
+import { PayoutsModule } from '../payouts/payouts.module';
 
 @Module({
   imports: [
@@ -44,12 +50,15 @@ import { AdminConversationsController } from './admin-conversations.controller';
       PushDeviceTokenEntity,
       SupportCaseEntity,
       AdminAuditLogEntity,
+      StripeEventEntity,
     ]),
     AuthModule,
     DiditModule,
     CityRequestsModule,
     BookingsModule,
     PaymentsModule,
+    ListingsModule,
+    PayoutsModule,
   ],
   controllers: [
     AdminUsersController,
@@ -59,6 +68,8 @@ import { AdminConversationsController } from './admin-conversations.controller';
     AdminAuditController,
     AdminOverviewController,
     AdminConversationsController,
+    AdminPayoutsController,
+    AdminLicencesController,
   ],
   providers: [
     AdminUsersService,
@@ -66,6 +77,7 @@ import { AdminConversationsController } from './admin-conversations.controller';
     AdminListingsService,
     AdminAuditService,
     AdminOverviewService,
+    AdminPayoutsService,
     AdminGuard,
   ],
   exports: [AdminAuditService],

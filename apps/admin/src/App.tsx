@@ -2,10 +2,14 @@ import { type ReactElement } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import AppLayout from './layout/AppLayout';
+import LicencesPage from './pages/LicencesPage';
+import ListingDetailPage from './pages/ListingDetailPage';
+import ListingsPage from './pages/ListingsPage';
 import LoginPage from './pages/LoginPage';
 import MembersPage from './pages/MembersPage';
 import MemberDetailPage from './pages/MemberDetailPage';
 import OverviewPage from './pages/OverviewPage';
+import PayoutsPage from './pages/PayoutsPage';
 import TripsPage from './pages/TripsPage';
 import TripDetailPage from './pages/TripDetailPage';
 
@@ -34,6 +38,10 @@ function AppRoutes() {
         <Route path="/trips/:id" element={<TripDetailPage />} />
         <Route path="/members" element={<MembersPage />} />
         <Route path="/members/:id" element={<MemberDetailPage />} />
+        <Route path="/listings" element={<ListingsPage />} />
+        <Route path="/listings/:id" element={<ListingDetailPage />} />
+        <Route path="/payouts" element={<PayoutsPage />} />
+        <Route path="/licences" element={<LicencesPage />} />
         <Route
           path="/members/profile/info/:id"
           element={<MemberProfileRedirect />}

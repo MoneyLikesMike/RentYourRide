@@ -7,6 +7,7 @@ import { publicWebUrl } from '../common/public-web-origin';
 import { hostEarningsForPricing, hostNetDollarsForPricing } from '../bookings/host-earnings';
 import { getTripBillingDays } from '../bookings/trip-billing-days';
 import { agreementSections } from '../notifications/booking-context';
+import { honestHostRating } from '../common/listing-rating';
 import { createdAtFromUploadUrl, photoStepTitle } from './admin-booking-detail';
 
 export function fullName(user: UserEntity | null | undefined): string {
@@ -30,6 +31,16 @@ function formatAdminGender(value: string | null | undefined): string {
   if (key === 'F' || key === 'FEMALE') return 'Female';
   if (key === 'X' || key === 'U' || key === 'UNSPECIFIED') return 'Unspecified';
   return (value || '').trim();
+}
+
+/** Driver's licence is the only document this product checks. No document number. */
+function licenceDocumentType(user: UserEntity): string | null {
+  const started =
+    user.licenseVerified ||
+    !!(user.licenseVerificationStatus || '').trim() ||
+    !!user.diditSessionId ||
+    !!user.licenseExpiresAt;
+  return started ? "Driver's licence" : null;
 }
 
 function formatAdminDate(value: string | Date | null | undefined): string {
@@ -142,6 +153,10 @@ export function toAdminProfile(user: UserEntity) {
     isPhoneVerified: !!user.phoneVerified,
     isEmailVerified: !!user.emailVerified,
     licenceVerificationStatus: formatLicenseVerificationStatus(user),
+    licenceDocumentType: licenceDocumentType(user),
+    licenceExpiresAt: user.licenseExpiresAt ?? null,
+    licenceDeclineReason: user.licenseDeclineReason ?? null,
+    licenceVerificationUpdatedAt: user.licenseVerificationUpdatedAt ?? null,
     isConnectAccountCreated: !!user.stripeConnectAccountId,
     stripeCustomerLink: user.stripeCustomerId
       ? `${stripeCustomerPath}${user.stripeCustomerId}`
@@ -213,22 +228,56 @@ export function toAdminBookingRow(booking: BookingEntity) {
   };
 }
 
-export function toAdminListingRow(listing: ListingEntity) {
+export function toAdminListingRow(
+  listing: ListingEntity,
+  extras?: { viewsThisWeek?: number },
+) {
   const vd = (listing.vehicleData ?? {}) as Record<string, unknown>;
-  const make = typeof vd.make === 'string' ? vd.make : '';
-  const model = typeof vd.model === 'string' ? vd.model : '';
-  const year = vd.year != null ? String(vd.year) : '';
-  const vehicleInfo =
-    make || model || year
-      ? `${make} ${model} ${year}`.trim()
-      : listing.title;
+  const status = listingAdminStatus(listing);
+  const name = rideDisplayName({
+    title: listing.title,
+    vehicleData: vd,
+    vehicleType: listing.vehicleType,
+  });
+  const pricePerDay = Number(listing.pricePerDay);
+  const smart = listing.smartPricing;
+  const smartMin = smart?.minDaily != null ? Number(smart.minDaily) : null;
+  const smartMax = smart?.maxDaily != null ? Number(smart.maxDaily) : null;
+  const rating = honestHostRating(listing.guestReviews);
+  const trips = Number(listing.hostTrips) || 0;
 
   return {
     id: listing.id,
     userId: listing.hostUserId,
     userFullName: fullName(listing.host),
-    vehicleInfo,
+    hostId: listing.hostUserId,
+    hostName: fullName(listing.host),
+    name,
+    vehicleInfo: name,
+    city: listing.city ?? '',
+    coverUrl: listingCoverImageUrl(listing),
+    pricePerDay: Number.isFinite(pricePerDay) ? pricePerDay : 0,
+    priceLabel:
+      smart?.enabled &&
+      smartMin != null &&
+      smartMax != null &&
+      Number.isFinite(smartMin) &&
+      Number.isFinite(smartMax)
+        ? `$${smartMin.toFixed(0)}–$${smartMax.toFixed(0)}`
+        : Number.isFinite(pricePerDay)
+          ? `$${pricePerDay.toFixed(0)}`
+          : '—',
+    status: status.status,
+    statusLabel: status.label,
+    trips,
+    rating: rating > 0 ? rating : null,
+    viewsThisWeek: extras?.viewsThisWeek ?? 0,
+    createdAt: listing.createdAt,
     uploadedTime: listing.createdAt,
+    instantBook: !!listing.instantBooking,
+    smartPricing: !!smart?.enabled,
+    vehicleType: listing.vehicleType ?? '',
+    listingUrl: publicWebUrl(`/find-your-car/${listing.id}`),
     isVerified: listing.published,
     isActivated: listing.active,
   };
@@ -810,6 +859,82 @@ export function toAdminRideDetail(listing: ListingEntity) {
     bookings: [],
     reviews: [],
     availability: listing.availability ?? [],
+    calendar: listing.availability ?? [],
+    adminStatus: listingAdminStatus(listing),
+    listingUrl: publicWebUrl(`/find-your-car/${listing.id}`),
+    settings: {
+      pricePerDay: Number(listing.pricePerDay),
+      weeklyDiscount: listing.weeklyDiscount ?? '',
+      monthlyDiscount: listing.monthlyDiscount ?? '',
+      dailyKm: listing.dailyKm ?? '',
+      extras: listing.extras ?? null,
+      hours: listing.hours ?? null,
+      noticeMinutes: listing.noticeMinutes ?? null,
+      turnoverMinutes: listing.turnoverMinutes ?? null,
+      minTripDays: listing.minTripDays ?? null,
+      maxTripDays: listing.maxTripDays ?? null,
+      instantBooking: !!listing.instantBooking,
+      smartPricing: listing.smartPricing ?? null,
+      deliveryEnabled: listing.deliveryEnabled,
+      deliveryPrice: listing.deliveryPrice != null ? Number(listing.deliveryPrice) : 0,
+      deliveryRadiusKm: listing.deliveryRadiusKm ?? null,
+    },
+  };
+}
+
+export function toAdminRideTrip(booking: BookingEntity) {
+  const dates = (booking.bookingDates ?? {}) as Record<string, unknown>;
+  return {
+    id: booking.id,
+    tripNumber: tripNumber(booking.id),
+    status: booking.status,
+    guest: fullName(booking.guest),
+    guestId: booking.guestUserId,
+    start: parseBookingDate(dates.start),
+    end: parseBookingDate(dates.end),
+  };
+}
+
+export function ageInStatus(from: Date | string | null | undefined, now = Date.now()): {
+  ms: number;
+  label: string;
+} {
+  if (!from) return { ms: 0, label: '—' };
+  const at = from instanceof Date ? from.getTime() : new Date(from).getTime();
+  if (!Number.isFinite(at)) return { ms: 0, label: '—' };
+  const ms = Math.max(0, now - at);
+  const minutes = Math.floor(ms / 60000);
+  if (minutes < 1) return { ms, label: 'Just now' };
+  if (minutes < 60) return { ms, label: minutes === 1 ? '1 minute' : `${minutes} minutes` };
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return { ms, label: hours === 1 ? '1 hour' : `${hours} hours` };
+  const days = Math.floor(hours / 24);
+  return { ms, label: days === 1 ? '1 day' : `${days} days` };
+}
+
+export function toAdminLicenceRow(user: UserEntity, nextTrip: BookingEntity | null, now = Date.now()) {
+  const since = user.licenseVerificationUpdatedAt ?? user.updatedAt ?? null;
+  const age = ageInStatus(since, now);
+  const dates = (nextTrip?.bookingDates ?? {}) as Record<string, unknown>;
+  return {
+    id: user.id,
+    name: fullName(user),
+    status: formatLicenseVerificationStatus(user),
+    ageInStatus: age.label,
+    ageInStatusMs: age.ms,
+    nextBookedTrip: nextTrip
+      ? {
+          id: nextTrip.id,
+          tripNumber: tripNumber(nextTrip.id),
+          status: nextTrip.status,
+          start: parseBookingDate(dates.start),
+          end: parseBookingDate(dates.end),
+        }
+      : null,
+    lastDiditUpdate: user.licenseVerificationUpdatedAt ?? null,
+    diditUrl: diditConsoleSessionUrl(user.diditSessionId),
+    licenceExpiresAt: user.licenseExpiresAt ?? null,
+    licenceDeclineReason: user.licenseDeclineReason ?? null,
   };
 }
 

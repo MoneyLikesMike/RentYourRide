@@ -55,6 +55,16 @@ import { listingDisplayTitle } from '../listings/listing-display-title';
 import { honestHostRating } from '../common/listing-rating';
 import { orderPhotosForGuests } from '../listings/listing-photos';
 
+function clipDeclineReason(reason?: string | null): string | null {
+  if (!reason) return null;
+  const text = reason
+    .replace(/\b(?=[A-Za-z0-9-]*\d)[A-Za-z0-9-]{4,}\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (text.length < 3) return null;
+  return text.slice(0, 512);
+}
+
 @Injectable()
 export class UsersService {
   constructor(
@@ -794,11 +804,11 @@ export class UsersService {
     },
   ) {
     const user = await this.requireById(userId);
+    const enteringApproved =
+      !user.licenseVerified || (user.licenseVerificationStatus || '') !== 'approved';
     if (opts.licenseNumber) user.licenseNumber = opts.licenseNumber;
     if (opts.licenseFirstName) user.licenseFirstName = opts.licenseFirstName.slice(0, 120);
     if (opts.licenseLastName) user.licenseLastName = opts.licenseLastName.slice(0, 120);
-    user.licenseVerified = true;
-    user.licenseVerificationStatus = 'approved';
     if (opts.sessionId) user.diditSessionId = opts.sessionId;
     if (opts.addressLine) user.addressLine = opts.addressLine.slice(0, 512);
     if (opts.addressCity) user.addressCity = opts.addressCity.slice(0, 120);
@@ -808,6 +818,12 @@ export class UsersService {
     if (opts.dateOfBirth) user.dateOfBirth = opts.dateOfBirth.slice(0, 10);
     if (opts.gender) user.gender = opts.gender.slice(0, 16);
     if (opts.licenseExpiresAt) user.licenseExpiresAt = opts.licenseExpiresAt.slice(0, 32);
+    user.licenseVerified = true;
+    user.licenseVerificationStatus = 'approved';
+    user.licenseDeclineReason = null;
+    if (enteringApproved || !user.licenseVerificationUpdatedAt) {
+      user.licenseVerificationUpdatedAt = new Date();
+    }
     await this.repo.save(user);
     return user.toPublicDto();
   }
@@ -816,13 +832,25 @@ export class UsersService {
     userId: string,
     status: string,
     sessionId?: string,
+    declineReason?: string | null,
   ) {
     const user = await this.requireById(userId);
+    const previous = user.licenseVerificationStatus || '';
+    const changed = previous !== status;
     user.licenseVerificationStatus = status;
     if (status === 'expired' || status === 'declined') {
       user.licenseVerified = false;
     }
     if (sessionId) user.diditSessionId = sessionId;
+    if (status === 'declined') {
+      const plain = clipDeclineReason(declineReason);
+      if (plain) user.licenseDeclineReason = plain;
+    } else if (changed) {
+      user.licenseDeclineReason = null;
+    }
+    if (changed || !user.licenseVerificationUpdatedAt) {
+      user.licenseVerificationUpdatedAt = new Date();
+    }
     await this.repo.save(user);
     return user.toPublicDto();
   }

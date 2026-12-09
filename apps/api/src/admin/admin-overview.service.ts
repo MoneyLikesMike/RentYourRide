@@ -16,6 +16,7 @@ import {
   winnipegDayKey,
 } from './admin-overview-period';
 import { rideDisplayName, tripNumber } from './admin.mapper';
+import { AdminPayoutsService } from './admin-payouts.service';
 
 const ON_ROAD_STATUSES = [
   'checkin_pending',
@@ -94,6 +95,7 @@ export class AdminOverviewService {
     private readonly charges: Repository<BookingChargeAttemptEntity>,
     @InjectRepository(SupportCaseEntity)
     private readonly supportCases: Repository<SupportCaseEntity>,
+    private readonly payoutAccounts: AdminPayoutsService,
   ) {}
 
   async getOverview(from?: string, to?: string) {
@@ -127,6 +129,7 @@ export class AdminOverviewService {
       returnsOverdue,
       inspectWaiting,
       requestsExpiring,
+      stripePastDue,
     ] = await Promise.all([
       this.countBookingsInRange(range.startUtc, range.endUtc),
       this.countBookingsInRange(range.previousStartUtc, range.previousEndUtc),
@@ -157,6 +160,7 @@ export class AdminOverviewService {
       this.countReturnsOverdue(nowMs),
       this.countInspectWaiting(nowMs),
       this.countRequestsExpiring(nowMs),
+      this.payoutAccounts.countPastDue(),
     ]);
 
     const chart = await this.dailyChart(range.startUtc, range.endUtc);
@@ -187,7 +191,7 @@ export class AdminOverviewService {
         declinedAfterTripOrExtensionCharges: chargeDeclines,
         breakdownHoldsOpen: breakdownOpen,
         hostPayoutsFailedOrFlagged: payoutIssues,
-        stripeRequirementsPastDue: 0,
+        stripeRequirementsPastDue: stripePastDue,
         newSupportCases: supportNew,
         tripReportsUnhandled: 0,
         licencesStuckOver48h: licenceStuck,
@@ -339,7 +343,7 @@ export class AdminOverviewService {
       .andWhere(
         `LOWER(COALESCE(u.license_verification_status, '')) IN ('pending_review', 'in_progress', 'in_review', 'submitted')`,
       )
-      .andWhere('u.updated_at < :cutoff', { cutoff })
+      .andWhere('COALESCE(u.license_verification_updated_at, u.updated_at) < :cutoff', { cutoff })
       .getCount();
   }
 

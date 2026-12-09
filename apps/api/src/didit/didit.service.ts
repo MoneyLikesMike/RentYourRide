@@ -14,6 +14,7 @@ import { Repository } from 'typeorm';
 import { DiditWebhookEventEntity } from '../entities/didit-webhook-event.entity';
 import { UsersService } from '../users/users.service';
 import { DIDIT_LICENSE_WORKFLOW_ID, DIDIT_VERIFICATION_API } from './didit.constants';
+import { plainLicenceDeclineReason } from './licence-decline-reason';
 import { diditSimulationAllowed } from './didit-simulation';
 import { verifyDiditWebhookSignature } from './didit-webhook.utils';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -116,6 +117,17 @@ type DiditIdVerification = {
   gender?: string;
   extra_fields?: Record<string, unknown>;
   parsed_address?: DiditParsedAddress;
+  document_type?: string;
+  warnings?: DiditWarning[];
+};
+
+type DiditWarning = {
+  short_description?: string;
+  long_description?: string;
+  description?: string;
+  message?: string;
+  feature?: string;
+  risk?: string;
 };
 
 type DiditPoaVerification = {
@@ -129,6 +141,9 @@ type DiditDecision = {
   date_of_birth?: string;
   id_verifications?: DiditIdVerification[];
   poa_verifications?: DiditPoaVerification[];
+  warnings?: DiditWarning[];
+  reasons?: string[];
+  decline_reasons?: string[];
 };
 
 type DiditWebhookPayload = {
@@ -395,6 +410,7 @@ export class DiditService {
         decision?: DiditDecision;
         id_verifications?: DiditDecision['id_verifications'];
         poa_verifications?: DiditDecision['poa_verifications'];
+        warnings?: DiditWarning[];
       };
       return {
         status: body.status,
@@ -403,6 +419,7 @@ export class DiditService {
           date_of_birth: body.decision?.date_of_birth ?? body.date_of_birth,
           id_verifications: body.decision?.id_verifications ?? body.id_verifications,
           poa_verifications: body.decision?.poa_verifications ?? body.poa_verifications,
+          warnings: body.decision?.warnings?.length ? body.decision.warnings : body.warnings,
         },
       };
     } catch (err) {
@@ -518,14 +535,25 @@ export class DiditService {
         await this.savedRequests().releaseAwaitingVerification(userId);
         break;
       }
-      case 'Declined':
-        await this.users.setLicenseVerificationStatus(userId, 'declined', opts.sessionId);
+      case 'Declined': {
+        let decision = opts.decision;
+        if (opts.sessionId) {
+          const full = await this.retrieveSession(opts.sessionId);
+          if (full?.decision) decision = { ...(decision || {}), ...full.decision };
+        }
+        await this.users.setLicenseVerificationStatus(
+          userId,
+          'declined',
+          opts.sessionId,
+          plainLicenceDeclineReason(decision),
+        );
         // Every transition into declined (incl. after a prior approval).
         if (opts.notify !== false && !alreadyDeclined) {
           this.notifications.licenseDenied(userId);
         }
         await this.savedRequests().cancelAwaitingVerification(userId);
         break;
+      }
       case 'In Review':
         await this.users.setLicenseVerificationStatus(userId, 'pending_review', opts.sessionId);
         break;

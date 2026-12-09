@@ -13,6 +13,12 @@ const SENSITIVE_KEYS = new Set([
   'bankAccount',
   'routingNumber',
   'accountNumber',
+  'account_number',
+  'routing_number',
+  'licenseNumber',
+  'license_number',
+  'document_number',
+  'documentNumber',
 ]);
 
 export function sanitizeForAdminAudit(value: unknown): unknown {

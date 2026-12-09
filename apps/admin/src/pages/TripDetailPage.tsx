@@ -497,7 +497,14 @@ export default function TripDetailPage() {
           <Section title="Guest paid">
             {guestPaid ? (
               <>
-                {guestPaid.hasExtension ? (
+                {Array.isArray((guestPaid as { lines?: { label: string; summary: string }[] }).lines) &&
+                (guestPaid as { lines: { label: string; summary: string }[] }).lines.length > 0 ? (
+                  (guestPaid as { lines: { label: string; summary: string }[] }).lines.map(
+                    (line, i) => (
+                      <Line key={i} label={line.label} value={line.summary} />
+                    ),
+                  )
+                ) : guestPaid.hasExtension ? (
                   <>
                     <Line
                       label="Original trip"
@@ -514,31 +521,6 @@ export default function TripDetailPage() {
                     value={`${formatMoneyDollars(Number(guestPaid.pricePerDay))} × ${guestPaid.tripDays} = ${formatMoneyDollars(Number(guestPaid.rateTimesDays))}`}
                   />
                 )}
-                {Number(guestPaid.weeklyDiscount) ? (
-                  <Line
-                    label="Weekly discount"
-                    value={`-${formatMoneyDollars(Number(guestPaid.weeklyDiscount))}`}
-                  />
-                ) : null}
-                {Number(guestPaid.monthlyDiscount) ? (
-                  <Line
-                    label="Monthly discount"
-                    value={`-${formatMoneyDollars(Number(guestPaid.monthlyDiscount))}`}
-                  />
-                ) : null}
-                {Number(guestPaid.delivery) ? (
-                  <Line label="Delivery" value={formatMoneyDollars(Number(guestPaid.delivery))} />
-                ) : null}
-                {Number(guestPaid.extras) ? (
-                  <Line label="Extras" value={formatMoneyDollars(Number(guestPaid.extras))} />
-                ) : null}
-                <Line label="Trip fee" value={formatMoneyDollars(Number(guestPaid.tripFee))} />
-                {Number(guestPaid.credits) ? (
-                  <Line
-                    label="Credits"
-                    value={`-${formatMoneyDollars(Number(guestPaid.credits))}`}
-                  />
-                ) : null}
                 <Line
                   label="Total"
                   value={formatMoneyDollars(Number(guestPaid.total))}
@@ -934,48 +916,45 @@ function PhotoGrid({
     <Box
       display="grid"
       gridTemplateColumns="repeat(auto-fill, minmax(110px, 1fr))"
-      gap={1}
+      gap={1.25}
     >
       {photos.map((p, i) => (
-        <Box
-          key={i}
-          onClick={() => onOpen(i)}
-          sx={{
-            aspectRatio: '4/3',
-            borderRadius: 1.5,
-            overflow: 'hidden',
-            cursor: 'pointer',
-            position: 'relative',
-            bgcolor: colors.page,
-          }}
-        >
-          <Box
-            component="img"
-            src={p.photo}
-            alt={p.step ?? ''}
-            sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
-          />
+        <Box key={i} onClick={() => onOpen(i)} sx={{ cursor: 'pointer', minWidth: 0 }}>
           <Box
             sx={{
-              position: 'absolute',
-              left: 4,
-              right: 4,
-              bottom: 4,
-              bgcolor: 'rgba(254,255,255,0.92)',
-              borderRadius: 1,
-              px: 0.75,
-              py: 0.25,
+              aspectRatio: '4/3',
+              borderRadius: 1.5,
+              overflow: 'hidden',
+              bgcolor: colors.page,
             }}
           >
-            <Typography variant="caption" fontWeight={800} display="block" lineHeight={1.15}>
-              {p.step ?? 'Photo'}
-            </Typography>
-            <Typography variant="caption" fontWeight={700} color="text.secondary" lineHeight={1.15}>
-              {p.takenBy ?? '—'}
-              {' · '}
-              {p.createdAt ? formatWinnipegDateTime(p.createdAt) : '—'}
-            </Typography>
+            <Box
+              component="img"
+              src={p.photo}
+              alt={p.step ?? ''}
+              sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+            />
           </Box>
+          <Typography
+            variant="caption"
+            fontWeight={800}
+            display="block"
+            lineHeight={1.2}
+            sx={{ mt: 0.5 }}
+          >
+            {p.step ?? 'Photo'}
+          </Typography>
+          <Typography
+            variant="caption"
+            fontWeight={700}
+            color="text.secondary"
+            display="block"
+            lineHeight={1.2}
+          >
+            {p.takenBy ?? '—'}
+            {' · '}
+            {p.createdAt ? formatWinnipegDateTime(p.createdAt) : '—'}
+          </Typography>
         </Box>
       ))}
     </Box>
