@@ -39,6 +39,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { MailerliteService } from '../mailerlite/mailerlite.service';
 import { UsersService } from '../users/users.service';
 import { qaAccountEmail, qaToolsAllowed } from './qa-account';
+import { isTestAccountEmail } from '../admin/admin-test-account';
 import { CURRENT_TERMS_VERSION, TERMS_ONBOARDING_PATCH_ID } from './terms';
 
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -128,6 +129,11 @@ export class AuthService implements OnModuleInit {
       );
     }
     const email = body.email.trim().toLowerCase();
+    if (process.env.NODE_ENV === 'production' && isTestAccountEmail(email)) {
+      throw new BadRequestException(
+        'Test sign-ups are not allowed on production. Use a real email address.',
+      );
+    }
     const typoMsg = emailTypoUserMessage(email);
     if (typoMsg) {
       throw new BadRequestException(typoMsg);

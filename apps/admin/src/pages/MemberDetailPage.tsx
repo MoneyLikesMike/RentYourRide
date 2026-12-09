@@ -1,0 +1,467 @@
+import { useState, type ReactNode } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Alert,
+  Avatar,
+  Box,
+  Button,
+  Chip,
+  CircularProgress,
+  Paper,
+  Stack,
+  Tab,
+  Tabs,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
+} from '@mui/material';
+import {
+  addMemberNote,
+  blockMember,
+  deleteMember,
+  fetchMember,
+  fetchMemberBookings,
+  fetchMemberListings,
+  resendVerifyEmail,
+  unblockMember,
+} from '../api/members';
+import ConfirmDialog from '../components/ConfirmDialog';
+import StatusPill from '../components/StatusPill';
+import { colors } from '../constants/brand';
+import {
+  formatMoneyDollars,
+  formatWinnipegDate,
+  formatWinnipegDateTime,
+  tripNumberFromId,
+} from '../utils/format';
+
+export default function MemberDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [tab, setTab] = useState(0);
+  const [noteText, setNoteText] = useState('');
+  const [confirm, setConfirm] = useState<{
+    title: string;
+    description: string;
+    requireReason?: boolean;
+    confirmColor?: 'primary' | 'error';
+    confirmLabel?: string;
+    onConfirm: (reason?: string) => void;
+  } | null>(null);
+  const [deleteReason, setDeleteReason] = useState('');
+
+  const { data, isPending, error } = useQuery({
+    queryKey: ['admin-member', id],
+    queryFn: () => fetchMember(id!),
+    enabled: !!id,
+  });
+
+  const tripsGuest = useQuery({
+    queryKey: ['admin-member-trips', id],
+    queryFn: async () => {
+      const [active, history] = await Promise.all([
+        fetchMemberBookings(id!, 'active'),
+        fetchMemberBookings(id!, 'history'),
+      ]);
+      const byId = new Map<string, (typeof active)[number]>();
+      for (const row of [...active, ...history]) byId.set(row.id, row);
+      return [...byId.values()];
+    },
+    enabled: !!id && tab === 1,
+  });
+
+  const listings = useQuery({
+    queryKey: ['admin-member-listings', id],
+    queryFn: () => fetchMemberListings(id!),
+    enabled: !!id && tab === 2,
+  });
+
+  const invalidate = () => qc.invalidateQueries({ queryKey: ['admin-member', id] });
+
+  const blockMut = useMutation({
+    mutationFn: () => blockMember(id!),
+    onSuccess: invalidate,
+  });
+  const unblockMut = useMutation({
+    mutationFn: () => unblockMember(id!),
+    onSuccess: invalidate,
+  });
+  const verifyMut = useMutation({
+    mutationFn: () => resendVerifyEmail(id!),
+  });
+  const deleteMut = useMutation({
+    mutationFn: () => deleteMember(id!),
+    onSuccess: () => navigate('/members'),
+  });
+  const noteMut = useMutation({
+    mutationFn: () => addMemberNote(id!, noteText.trim()),
+    onSuccess: () => {
+      setNoteText('');
+      invalidate();
+    },
+  });
+
+  if (isPending) {
+    return (
+      <Box display="flex" justifyContent="center" py={10}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  if (error || !data) {
+    return <Alert severity="error">{(error as Error)?.message ?? 'Member not found'}</Alert>;
+  }
+
+  const busy =
+    blockMut.isPending ||
+    unblockMut.isPending ||
+    deleteMut.isPending ||
+    verifyMut.isPending;
+
+  return (
+    <Stack spacing={2.5}>
+      <Paper sx={{ p: 2.5 }}>
+        <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems="flex-start">
+          <Avatar
+            src={data.avatar?.uri}
+            sx={{ width: 64, height: 64, bgcolor: colors.teal, fontWeight: 800 }}
+          >
+            {data.fullName?.[0]}
+          </Avatar>
+          <Box flex={1}>
+            <Typography variant="h1" sx={{ fontSize: '1.75rem' }}>
+              {data.fullName}
+            </Typography>
+            <Typography fontWeight={600} color="text.secondary" mb={1}>
+              Member since {formatWinnipegDate(data.createdAt)}
+            </Typography>
+            <Stack direction="row" gap={0.75} flexWrap="wrap" mb={1}>
+              <Chip
+                size="small"
+                label={data.licenceVerificationStatus}
+                sx={{ fontWeight: 800 }}
+              />
+              {data.isEmailVerified ? (
+                <Chip size="small" label="Email verified" color="success" variant="outlined" />
+              ) : null}
+              {data.isTestAccount ? (
+                <Chip size="small" label="Test account" sx={{ bgcolor: colors.yellow }} />
+              ) : null}
+              <Chip
+                size="small"
+                label={`Credits ${formatMoneyDollars(data.creditsBalance)}`}
+                sx={{ fontWeight: 800 }}
+              />
+            </Stack>
+          </Box>
+          <Stack direction="row" flexWrap="wrap" gap={1}>
+            {data.isBanned ? (
+              <Button
+                variant="contained"
+                onClick={() =>
+                  setConfirm({
+                    title: 'Unblock member?',
+                    description: `Allow ${data.fullName} to sign in again?`,
+                    onConfirm: () => unblockMut.mutate(),
+                  })
+                }
+              >
+                Unblock
+              </Button>
+            ) : (
+              <Button
+                variant="outlined"
+                color="error"
+                onClick={() =>
+                  setConfirm({
+                    title: 'Block member?',
+                    description: `Block ${data.fullName}? They will not be able to sign in.`,
+                    confirmColor: 'error',
+                    onConfirm: () => blockMut.mutate(),
+                  })
+                }
+              >
+                Block
+              </Button>
+            )}
+            <Button
+              variant="outlined"
+              onClick={() =>
+                setConfirm({
+                  title: 'Resend verification email?',
+                  description: `Send a new verification email to ${data.email}?`,
+                  onConfirm: () => verifyMut.mutate(),
+                })
+              }
+            >
+              Resend verification email
+            </Button>
+            <Button
+              variant="outlined"
+              color="error"
+              onClick={() =>
+                setConfirm({
+                  title: 'Delete member?',
+                  description:
+                    'Member must be blocked first. This permanently removes their account.',
+                  requireReason: true,
+                  confirmColor: 'error',
+                  confirmLabel: 'Delete',
+                  onConfirm: () => deleteMut.mutate(),
+                })
+              }
+            >
+              Delete
+            </Button>
+          </Stack>
+        </Stack>
+      </Paper>
+
+      <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ borderBottom: 1, borderColor: 'divider' }}>
+        <Tab label="Overview" sx={{ fontWeight: 800 }} />
+        <Tab label="Trips" sx={{ fontWeight: 800 }} />
+        <Tab label="Rides" sx={{ fontWeight: 800 }} />
+        <Tab label="Credits" sx={{ fontWeight: 800 }} />
+        <Tab label="Devices" sx={{ fontWeight: 800 }} />
+      </Tabs>
+
+      {tab === 0 ? (
+        <Box display="grid" gridTemplateColumns={{ xs: '1fr', md: '1fr 1fr' }} gap={2}>
+          <Card title="Contact">
+            <Kv k="Email" v={data.email} />
+            <Kv k="Phone" v={data.phoneNumber || '—'} />
+            <Kv
+              k="Address"
+              v={
+                data.address
+                  ? `${data.address.address}, ${data.address.city}, ${data.address.province}`
+                  : '—'
+              }
+            />
+            <Kv k="Date of birth" v={data.driverLicenseDateOfBirth || '—'} />
+            <Kv
+              k="Notifications"
+              v={`Text ${data.isTextNotificationsTurnOn ? 'on' : 'off'} · Email ${data.isEmailNotificationsTurnOn ? 'on' : 'off'} · Push ${data.isPushNotificationsTurnOn ? 'on' : 'off'}`}
+            />
+            {data.referralLink ? <Kv k="Referral" v={data.referralLink} /> : null}
+          </Card>
+          <Card title="Licence">
+            <Kv k="Status" v={data.licenceVerificationStatus} />
+            {data.matiDashboardUrl ? (
+              <Button
+                href={data.matiDashboardUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                size="small"
+                sx={{ mt: 1 }}
+              >
+                Open in Didit
+              </Button>
+            ) : null}
+          </Card>
+          <Box gridColumn={{ md: '1 / -1' }}>
+            <Card title="Admin notes">
+              <Stack spacing={1} mb={2}>
+                {(data.receivedNotes ?? []).map((note) => (
+                  <Paper key={note.id} variant="outlined" sx={{ p: 1.5, borderRadius: 2 }}>
+                    <Typography fontWeight={600}>{note.text}</Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {formatWinnipegDateTime(note.createdAt)}
+                    </Typography>
+                  </Paper>
+                ))}
+                {(data.receivedNotes ?? []).length === 0 ? (
+                  <Typography color="text.secondary" fontWeight={600}>
+                    No notes yet.
+                  </Typography>
+                ) : null}
+              </Stack>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  placeholder="Add a note"
+                  value={noteText}
+                  onChange={(e) => setNoteText(e.target.value)}
+                />
+                <Button
+                  variant="contained"
+                  disabled={!noteText.trim()}
+                  onClick={() =>
+                    setConfirm({
+                      title: 'Save note?',
+                      description: 'Add this admin note to the member profile?',
+                      onConfirm: () => noteMut.mutate(),
+                    })
+                  }
+                >
+                  Save note
+                </Button>
+              </Stack>
+            </Card>
+          </Box>
+        </Box>
+      ) : null}
+
+      {tab === 1 ? (
+        <Card title="Trips">
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Trip</TableCell>
+                <TableCell>Vehicle</TableCell>
+                <TableCell>Dates</TableCell>
+                <TableCell>Status</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {(tripsGuest.data ?? []).map((t) => (
+                <TableRow key={t.id} hover component={Link} to={`/trips/${t.id}`} sx={{ textDecoration: 'none' }}>
+                  <TableCell sx={{ fontWeight: 800 }}>
+                    {t.tripNumber ?? tripNumberFromId(t.id)}
+                  </TableCell>
+                  <TableCell>{t.vehicleInfo}</TableCell>
+                  <TableCell>
+                    {formatWinnipegDate(t.requestStart)} – {formatWinnipegDate(t.requestEnd)}
+                  </TableCell>
+                  <TableCell>
+                    {t.status ? <StatusPill status={t.status} /> : '—'}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Card>
+      ) : null}
+
+      {tab === 2 ? (
+        <Card title="Rides">
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Name</TableCell>
+                <TableCell>City</TableCell>
+                <TableCell>Status</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {(listings.data ?? []).map((l) => (
+                <TableRow key={l.id}>
+                  <TableCell sx={{ fontWeight: 700 }}>{l.vehicleInfo ?? l.title}</TableCell>
+                  <TableCell>{l.city ?? '—'}</TableCell>
+                  <TableCell>{l.isVerified ? 'Listed' : 'Hidden'}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Card>
+      ) : null}
+
+      {tab === 3 ? (
+        <Card title="Credits">
+          <Typography fontWeight={800} mb={1}>
+            Balance {formatMoneyDollars(data.credits.balance)}
+          </Typography>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Date</TableCell>
+                <TableCell align="right">Amount</TableCell>
+                <TableCell>Reason</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {data.credits.rows.map((row) => (
+                <TableRow key={row.id}>
+                  <TableCell>{formatWinnipegDateTime(row.createdAt)}</TableCell>
+                  <TableCell align="right" sx={{ fontWeight: 700 }}>
+                    {formatMoneyDollars(row.amount)}
+                  </TableCell>
+                  <TableCell>{row.reason}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Card>
+      ) : null}
+
+      {tab === 4 ? (
+        <Card title="Devices">
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Platform</TableCell>
+                <TableCell>App build</TableCell>
+                <TableCell>Last seen</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {data.devices.map((d) => (
+                <TableRow key={d.id}>
+                  <TableCell>{d.platform}</TableCell>
+                  <TableCell>{d.appBuild ?? '—'}</TableCell>
+                  <TableCell>{formatWinnipegDateTime(d.lastSeen)}</TableCell>
+                </TableRow>
+              ))}
+              {data.devices.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={3}>
+                    <Typography color="text.secondary">No devices registered.</Typography>
+                  </TableCell>
+                </TableRow>
+              ) : null}
+            </TableBody>
+          </Table>
+        </Card>
+      ) : null}
+
+      <ConfirmDialog
+        open={!!confirm}
+        title={confirm?.title ?? ''}
+        description={confirm?.description ?? ''}
+        confirmColor={confirm?.confirmColor}
+        confirmLabel={confirm?.confirmLabel}
+        requireReason={confirm?.requireReason}
+        reason={deleteReason}
+        onReasonChange={setDeleteReason}
+        busy={busy}
+        onClose={() => {
+          setConfirm(null);
+          setDeleteReason('');
+        }}
+        onConfirm={() => {
+          confirm?.onConfirm(deleteReason);
+          setConfirm(null);
+          setDeleteReason('');
+        }}
+      />
+    </Stack>
+  );
+}
+
+function Card({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Paper sx={{ p: 2.5 }}>
+      <Typography fontWeight={800} mb={1.5}>
+        {title}
+      </Typography>
+      {children}
+    </Paper>
+  );
+}
+
+function Kv({ k, v }: { k: string; v: string }) {
+  return (
+    <Stack direction="row" spacing={2} py={0.5}>
+      <Typography sx={{ width: 140, color: 'text.secondary', fontWeight: 600 }}>{k}</Typography>
+      <Typography fontWeight={600}>{v}</Typography>
+    </Stack>
+  );
+}

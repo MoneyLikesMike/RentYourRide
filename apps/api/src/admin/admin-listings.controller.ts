@@ -13,13 +13,19 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AdminGuard } from '../common/admin.guard';
 import { AdminListingsPageOptionsDto } from '../common/pagination.dto';
 import { AdminListingsService } from './admin-listings.service';
+import { AdminAuditService } from './admin-audit.service';
+import { ReqUser } from '../common/req-user.decorator';
+import { UserEntity } from '../entities/user.entity';
 
 @ApiTags('admin/rides')
 @ApiBearerAuth()
 @UseGuards(AuthGuard('jwt'), AdminGuard)
 @Controller('admin/rides')
 export class AdminListingsController {
-  constructor(private readonly listings: AdminListingsService) {}
+  constructor(
+    private readonly listings: AdminListingsService,
+    private readonly audit: AdminAuditService,
+  ) {}
 
   @Get()
   list(
@@ -34,22 +40,62 @@ export class AdminListingsController {
   }
 
   @Patch(':id/verify')
-  verify(@Param('id', ParseUUIDPipe) id: string) {
-    return this.listings.verify(id);
+  async verify(@ReqUser() admin: UserEntity, @Param('id', ParseUUIDPipe) id: string) {
+    const before = await this.listings.getOne(id);
+    const result = await this.listings.verify(id);
+    await this.audit.record({
+      adminUserId: admin.id,
+      action: 'ride_verify',
+      targetType: 'listing',
+      targetId: id,
+      before: { isVerified: before.isVerified, isActivated: before.isActivated },
+      after: { isVerified: result.isVerified, isActivated: result.isActivated },
+    });
+    return result;
   }
 
   @Patch(':id/unverify')
-  unverify(@Param('id', ParseUUIDPipe) id: string) {
-    return this.listings.unverify(id);
+  async unverify(@ReqUser() admin: UserEntity, @Param('id', ParseUUIDPipe) id: string) {
+    const before = await this.listings.getOne(id);
+    const result = await this.listings.unverify(id);
+    await this.audit.record({
+      adminUserId: admin.id,
+      action: 'ride_unverify',
+      targetType: 'listing',
+      targetId: id,
+      before: { isVerified: before.isVerified, isActivated: before.isActivated },
+      after: { isVerified: result.isVerified, isActivated: result.isActivated },
+    });
+    return result;
   }
 
   @Patch(':id/activate')
-  activate(@Param('id', ParseUUIDPipe) id: string) {
-    return this.listings.activate(id);
+  async activate(@ReqUser() admin: UserEntity, @Param('id', ParseUUIDPipe) id: string) {
+    const before = await this.listings.getOne(id);
+    const result = await this.listings.activate(id);
+    await this.audit.record({
+      adminUserId: admin.id,
+      action: 'ride_activate',
+      targetType: 'listing',
+      targetId: id,
+      before: { isVerified: before.isVerified, isActivated: before.isActivated },
+      after: { isVerified: result.isVerified, isActivated: result.isActivated },
+    });
+    return result;
   }
 
   @Patch(':id/deactivate')
-  deactivate(@Param('id', ParseUUIDPipe) id: string) {
-    return this.listings.deactivate(id);
+  async deactivate(@ReqUser() admin: UserEntity, @Param('id', ParseUUIDPipe) id: string) {
+    const before = await this.listings.getOne(id);
+    const result = await this.listings.deactivate(id);
+    await this.audit.record({
+      adminUserId: admin.id,
+      action: 'ride_deactivate',
+      targetType: 'listing',
+      targetId: id,
+      before: { isVerified: before.isVerified, isActivated: before.isActivated },
+      after: { isVerified: result.isVerified, isActivated: result.isActivated },
+    });
+    return result;
   }
 }

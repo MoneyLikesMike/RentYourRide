@@ -24,6 +24,7 @@ export * from './credit-ledger.entity';
 export * from './support-case.entity';
 export * from './user-block.entity';
 export * from './auto-message-send.entity';
+export * from './admin-audit-log.entity';
 
 import { UserEntity } from './user.entity';
 import { RefreshTokenEntity } from './refresh-token.entity';
@@ -51,6 +52,7 @@ import { CreditLedgerEntity } from './credit-ledger.entity';
 import { SupportCaseEntity } from './support-case.entity';
 import { UserBlockEntity } from './user-block.entity';
 import { AutoMessageSendEntity } from './auto-message-send.entity';
+import { AdminAuditLogEntity } from './admin-audit-log.entity';
 
 export const entities = [
   UserEntity,
@@ -79,4 +81,5 @@ export const entities = [
   SupportCaseEntity,
   UserBlockEntity,
   AutoMessageSendEntity,
+  AdminAuditLogEntity,
 ];

@@ -26,6 +26,11 @@ import {
 } from './admin.mapper';
 import { DiditService } from '../didit/didit.service';
 import { findEmailDomainTypo, knownTypoDomains } from '../common/email-domain-typos';
+import { isTestAccountEmail } from './admin-test-account';
+import { CreditLedgerEntity } from '../entities/credit-ledger.entity';
+import { PushDeviceTokenEntity } from '../entities/push-device-token.entity';
+import moment from 'moment-timezone';
+import { ADMIN_OVERVIEW_TZ } from './admin-overview-period';
 
 @Injectable()
 export class AdminUsersService {
@@ -36,6 +41,10 @@ export class AdminUsersService {
     private readonly bookings: Repository<BookingEntity>,
     @InjectRepository(ListingEntity)
     private readonly listings: Repository<ListingEntity>,
+    @InjectRepository(CreditLedgerEntity)
+    private readonly creditLedger: Repository<CreditLedgerEntity>,
+    @InjectRepository(PushDeviceTokenEntity)
+    private readonly deviceTokens: Repository<PushDeviceTokenEntity>,
     private readonly didit: DiditService,
   ) {}
 
@@ -82,6 +91,46 @@ export class AdminUsersService {
       );
     }
 
+    if (opts.blocked) {
+      qb.andWhere('user.is_active = false');
+    }
+    if (opts.deletion) {
+      qb.andWhere('user.deletion_requested_at IS NOT NULL');
+    }
+    if (opts.verified) {
+      qb.andWhere('user.license_verified = true');
+    }
+    if (opts.test) {
+      qb.andWhere(
+        `(LOWER(SPLIT_PART(user.email, '@', 2)) = 'example.com'
+          OR LOWER(user.email) LIKE '%+test%'
+          OR LOWER(SPLIT_PART(user.email, '@', 1)) LIKE 'qa-%')`,
+      );
+    }
+    if (opts.host) {
+      qb.andWhere(
+        `EXISTS (SELECT 1 FROM listings l WHERE l.host_user_id = user.id)
+         OR EXISTS (SELECT 1 FROM bookings b WHERE b.host_user_id = user.id)`,
+      );
+    }
+    if (opts.guest) {
+      qb.andWhere(`EXISTS (SELECT 1 FROM bookings b WHERE b.guest_user_id = user.id)`);
+    }
+    if (opts.signupFrom?.trim()) {
+      const from = moment
+        .tz(opts.signupFrom.trim(), 'YYYY-MM-DD', ADMIN_OVERVIEW_TZ)
+        .startOf('day')
+        .toDate();
+      qb.andWhere('user.created_at >= :signupFrom', { signupFrom: from });
+    }
+    if (opts.signupTo?.trim()) {
+      const to = moment
+        .tz(opts.signupTo.trim(), 'YYYY-MM-DD', ADMIN_OVERVIEW_TZ)
+        .endOf('day')
+        .toDate();
+      qb.andWhere('user.created_at <= :signupTo', { signupTo: to });
+    }
+
     const orderField =
       opts.field === 'email'
         ? 'user.email'
@@ -91,10 +140,84 @@ export class AdminUsersService {
 
     qb.orderBy(orderField, opts.order).skip(opts.skip).take(opts.take);
     const [rows, itemCount] = await qb.getManyAndCount();
+    const counts = await this.memberCounts(rows.map((r) => r.id));
     return new PaginatedDto(
-      rows.map(toDashboardMember),
+      rows.map((user) =>
+        toDashboardMember(user, counts.get(user.id) ?? { tripsCount: 0, ridesCount: 0 }),
+      ),
       new PageMetaDto(opts, itemCount),
     );
+  }
+
+  private async memberCounts(userIds: string[]) {
+    const map = new Map<string, { tripsCount: number; ridesCount: number }>();
+    if (!userIds.length) return map;
+    const tripRows: { userId: string; tripsCount: string }[] = await this.bookings
+      .createQueryBuilder('b')
+      .select('b.guest_user_id', 'userId')
+      .addSelect('COUNT(*)', 'tripsCount')
+      .where('b.guest_user_id IN (:...userIds)', { userIds })
+      .groupBy('b.guest_user_id')
+      .getRawMany();
+    const rideRows: { userId: string; ridesCount: string }[] = await this.listings
+      .createQueryBuilder('l')
+      .select('l.host_user_id', 'userId')
+      .addSelect('COUNT(*)', 'ridesCount')
+      .where('l.host_user_id IN (:...userIds)', { userIds })
+      .groupBy('l.host_user_id')
+      .getRawMany();
+    for (const id of userIds) map.set(id, { tripsCount: 0, ridesCount: 0 });
+    for (const row of tripRows) {
+      const slot = map.get(row.userId) ?? { tripsCount: 0, ridesCount: 0 };
+      slot.tripsCount = Number(row.tripsCount) || 0;
+      map.set(row.userId, slot);
+    }
+    for (const row of rideRows) {
+      const slot = map.get(row.userId) ?? { tripsCount: 0, ridesCount: 0 };
+      slot.ridesCount = Number(row.ridesCount) || 0;
+      map.set(row.userId, slot);
+    }
+    return map;
+  }
+
+  async getCredits(userId: string) {
+    const user = await this.users.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+    const rows = await this.creditLedger.find({
+      where: { userId },
+      order: { createdAt: 'DESC' },
+    });
+    return {
+      balance: user.creditsBalance,
+      rows: rows.map((row) => ({
+        id: row.id,
+        amount: row.amount,
+        reason: row.reason,
+        bookingId: row.bookingId,
+        createdAt: row.createdAt,
+      })),
+    };
+  }
+
+  async getDevices(userId: string) {
+    const user = await this.users.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+    const rows = await this.deviceTokens.find({
+      where: { userId },
+      order: { updatedAt: 'DESC' },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      platform: row.platform,
+      appBuild: row.deviceId,
+      lastSeen: row.updatedAt,
+    }));
+  }
+
+  async getMemberSnapshot(id: string) {
+    const user = await this.users.findOne({ where: { id } });
+    if (!user) throw new NotFoundException('User not found');
+    return toAdminProfile(user);
   }
 
   async getMember(id: string) {
@@ -106,7 +229,17 @@ export class AdminUsersService {
       /* keep stored status if Didit is unreachable */
     }
     const fresh = (await this.users.findOne({ where: { id } })) ?? user;
-    return toAdminProfile(fresh);
+    const [credits, devices] = await Promise.all([
+      this.getCredits(id),
+      this.getDevices(id),
+    ]);
+    return {
+      ...toAdminProfile(fresh),
+      isTestAccount: isTestAccountEmail(fresh.email),
+      creditsBalance: fresh.creditsBalance,
+      credits,
+      devices,
+    };
   }
 
   async getMemberBookings(id: string, phase: BookingPhase) {

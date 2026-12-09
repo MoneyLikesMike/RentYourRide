@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Admin · Trip</title><style>
+@import url('https://fonts.googleapis.com/css2?family=Carter+One&family=Nunito:wght@400;600;700;800&display=swap');
+:root{--night:#17252A;--teal:#3AAFA9;--deep:#2B7A78;--mint:#DEF2F1;--page:#EEF8F8;--white:#FEFFFF;--text2:#687175;--text3:#969D9F;--sep:#E2E5E5;--yellow:#FBAF5D;--err:#C2412D;--errt:#FCE9E5;--warnt:#FDEFDF;--shadow:0 1px 2px rgba(23,37,42,.06),0 10px 28px rgba(23,37,42,.07)}
+*{box-sizing:border-box}body{margin:0;font-family:Nunito,system-ui,sans-serif;color:var(--night);background:var(--page)}
+.app{display:grid;grid-template-columns:240px 1fr;min-height:1000px}
+.side{background:var(--night);color:#fff;padding:22px 14px;display:flex;flex-direction:column;gap:4px}
+.logo{font:400 24px 'Carter One';color:#fff;padding:4px 12px 22px}.logo small{display:block;font:800 11px Nunito;letter-spacing:.12em;color:#9FD9D5;margin-top:2px}
+.nav{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:999px;color:rgba(254,255,255,.78);font:700 15px Nunito;text-decoration:none}
+.nav.on{background:var(--teal);color:#fff}.nav .b{margin-left:auto;background:var(--yellow);color:var(--night);font:800 11px Nunito;border-radius:999px;padding:2px 8px}
+.nav svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2}
+.main{display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:14px;padding:14px 28px;background:var(--white);border-bottom:1px solid var(--sep)}
+.search{flex:1;max-width:520px;display:flex;align-items:center;gap:10px;background:var(--page);border-radius:999px;padding:10px 16px;color:var(--text3);font:600 14px Nunito}
+.env{margin-left:auto;background:var(--errt);color:var(--err);font:800 11px Nunito;letter-spacing:.08em;border-radius:999px;padding:5px 10px}
+.av{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#3AAFA9,#2B7A78);color:#fff;display:grid;place-items:center;font:800 14px Nunito}
+.content{padding:26px 28px 40px;display:flex;flex-direction:column;gap:18px}
+h1{font:400 32px 'Carter One';margin:0}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.chip{background:var(--white);border:1px solid var(--sep);border-radius:999px;padding:7px 14px;font:700 13px Nunito;color:var(--night)}
+.chip.on{background:var(--night);color:#fff;border-color:var(--night)}
+.chip .n{opacity:.6;margin-left:4px}
+.card{background:var(--white);border-radius:20px;box-shadow:var(--shadow);padding:20px}
+.card h2{font:800 16px Nunito;margin:0 0 12px}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+.kpi .l{font:700 12px Nunito;color:var(--text2)}.kpi .v{font:400 28px 'Carter One';margin:6px 0 2px}.kpi .d{font:700 12px Nunito;color:var(--deep)}.kpi .d.down{color:var(--err)}
+table{width:100%;border-collapse:collapse}th{text-align:left;font:800 11px Nunito;letter-spacing:.06em;text-transform:uppercase;color:var(--text2);padding:10px 12px;border-bottom:1px solid var(--sep)}
+td{padding:13px 12px;border-bottom:1px solid var(--sep);font:600 14px Nunito;vertical-align:middle}tr:hover td{background:#F7FBFB}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:var(--text2)}
+.pill{display:inline-block;border-radius:999px;padding:4px 10px;font:800 11.5px Nunito;white-space:nowrap}
+.p-teal{background:var(--mint);color:var(--deep)}.p-dark{background:var(--night);color:#fff}.p-warn{background:var(--warnt);color:#9A5B12}.p-err{background:var(--errt);color:var(--err)}.p-grey{background:#EEF0F0;color:var(--text2)}.p-yel{background:var(--yellow);color:var(--night)}
+.who{display:flex;align-items:center;gap:10px}.mini{width:30px;height:30px;border-radius:50%;background:var(--mint);color:var(--deep);display:grid;place-items:center;font:800 12px Nunito;flex:none}
+.car{width:56px;height:40px;border-radius:10px;background:linear-gradient(135deg,#cfe7e5,#9fc9c6);flex:none}
+.muted{color:var(--text2)}.small{font-size:12.5px}.right{text-align:right}.b800{font-weight:800}
+.grid2{display:grid;grid-template-columns:1.55fr 1fr;gap:18px;align-items:start}
+.att li{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--sep);font:700 14px Nunito}.att{list-style:none;margin:0;padding:0}.att .c{margin-left:auto}
+.bars{display:flex;align-items:flex-end;gap:8px;height:150px;padding-top:10px}.bars div{flex:1;background:var(--mint);border-radius:8px 8px 3px 3px}.bars div.hi{background:var(--teal)}
+.line{display:flex;justify-content:space-between;padding:7px 0;font:600 14px Nunito}.line.t{border-top:1px solid var(--sep);margin-top:6px;padding-top:11px;font-weight:800}
+.tl{list-style:none;margin:0;padding:0}.tl li{display:grid;grid-template-columns:18px 1fr auto;gap:12px;padding:9px 0;font:700 14px Nunito}.dot{width:12px;height:12px;border-radius:50%;background:var(--teal);margin-top:4px}.dot.o{background:var(--sep)}
+.photos{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}.ph{aspect-ratio:4/3;border-radius:12px;background:linear-gradient(135deg,#d6ecea,#a8cfcb);position:relative}.ph span{position:absolute;left:8px;bottom:6px;font:800 11px Nunito;color:var(--night);background:rgba(254,255,255,.85);border-radius:999px;padding:2px 8px}
+.btn{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:10px 18px;font:800 14px Nunito;border:0}.btn.p{background:var(--teal);color:#fff}.btn.s{background:var(--page);color:var(--night)}.btn.d{background:var(--errt);color:var(--err)}
+.tabs{display:flex;gap:6px;border-bottom:1px solid var(--sep);padding-bottom:0}.tab{padding:10px 14px;font:800 14px Nunito;color:var(--text2)}.tab.on{color:var(--night);box-shadow:inset 0 -3px 0 var(--teal)}
+.kv{display:grid;grid-template-columns:160px 1fr;gap:8px 16px;font:600 14px Nunito}.kv div:nth-child(odd){color:var(--text2)}
+</style></head><body>
+<div class="app"><aside class="side"><div class="logo">Rent Your Ride<small>ADMIN</small></div><a class="nav"><svg viewBox="0 0 24 24"><path d="M3 12l9-8 9 8M5 10v10h14V10"/></svg>Overview</a><a class="nav on"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 18v2M17 18v2"/></svg>Trips</a><a class="nav"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 8M22 21c0-3-2-5-4-5.6"/></svg>Members</a><a class="nav"><svg viewBox="0 0 24 24"><path d="M3 13l2-6h14l2 6v5H3z"/><circle cx="7.5" cy="16" r="1.5"/><circle cx="16.5" cy="16" r="1.5"/></svg>Listings</a><a class="nav"><svg viewBox="0 0 24 24"><path d="M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 21h18"/></svg>Payouts</a><a class="nav"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>Support<span class="b">5</span></a><a class="nav"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="12" r="2.5"/><path d="M14 10h4M14 14h4"/></svg>Licences<span class="b">3</span></a><a class="nav"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM8 9h8M8 13h8M8 17h5"/></svg>Content</a></aside>
+<div class="main"><div class="top"><div class="search">⌕&nbsp; Search members, trips (RYR-…), listings</div><span class="env">PRODUCTION</span><div class="av">M</div></div>
+<div class="content"><div class="muted small b800">‹ Trips</div>
+<div class="row"><div class="car" style="width:84px;height:60px"></div><div><h1 style="font-size:28px">2023 Ford F-150</h1><div class="row small"><span class="mono">RYR-680F</span><span class="pill p-dark">On the road</span><span class="chip">Host · Lena K.</span><span class="chip">Guest · Kofi A.</span></div></div><span class="btn s" style="margin-left:auto">Open in Stripe ↗</span></div>
+<div class="grid2"><div style="display:flex;flex-direction:column;gap:18px">
+<div class="card"><h2>Timeline</h2><ul class="tl"><li><span class="dot"></span><span>Requested<br><span class="muted small">Guest wrote: "Moving week, need a truck"</span></span><span class="muted small">Oct 22 · 11:50 AM</span></li><li><span class="dot"></span><span>Accepted by host<br><span class="muted small">Replied in 18 min</span></span><span class="muted small">Oct 22 · 12:08 PM</span></li><li><span class="dot"></span><span>Agreement signed<br><span class="muted small">Host Oct 25 · 11:20 AM · Guest Oct 25 · 11:24 AM</span></span><span class="muted small"></span></li><li><span class="dot"></span><span>Check-in done<br><span class="muted small">10 photos each · fuel 7/8 · 41,220 km</span></span><span class="muted small">Oct 25 · 11:31 AM</span></li><li><span class="dot"></span><span>Extension asked<br><span class="muted small">To Dec 24 · $1,320.00</span></span><span class="muted small">Nov 24 · 5:09 PM</span></li><li><span class="dot o"></span><span>Return<br><span class="muted small">Due Dec 24 · 10:30 PM</span></span><span class="muted small"></span></li><li><span class="dot o"></span><span>Inspection and close<br><span class="muted small"></span></span><span class="muted small"></span></li><li><span class="dot o"></span><span>Host payout<br><span class="muted small">Scheduled the day after the trip ends</span></span><span class="muted small"></span></li></ul></div>
+<div class="card"><div class="row" style="justify-content:space-between"><h2>Check-in photos</h2><div class="tabs"><span class="tab on">Check-in · host</span><span class="tab">Check-in · guest</span><span class="tab">Return</span></div></div>
+<div class="photos"><div class="ph"><span>Front</span></div><div class="ph"><span>Driver side</span></div><div class="ph"><span>Rear</span></div><div class="ph"><span>Passenger side</span></div><div class="ph"><span>Front seats</span></div><div class="ph"><span>Back seats</span></div><div class="ph"><span>Fuel</span></div><div class="ph"><span>Odometer</span></div><div class="ph"><span>Licence front</span></div><div class="ph"><span>Licence back</span></div></div><div class="row muted small" style="margin-top:10px">Taken by Lena K. · Oct 25, 11:26–11:31 AM · Fuel 7/8 · Odometer 41,220 km</div></div>
+<div class="card"><h2>Reports</h2><div class="row"><span class="pill p-warn">Damage</span><b>Scratch on rear bumper</b><span class="muted small">Host · Nov 30 · 2 photos</span><span class="btn s" style="margin-left:auto">Mark handled</span></div></div>
+</div><div style="display:flex;flex-direction:column;gap:18px">
+<div class="card"><h2>Guest paid</h2><div class="line"><span>$55.00 × 61 days</span><span>$3,355.00</span></div><div class="line"><span>Monthly discount (20%)</span><span>−$671.00</span></div><div class="line"><span>Trip fee</span><span>$268.40</span></div><div class="line"><span>Credits used</span><span>$0.00</span></div><div class="line t"><span>Total · Visa •• 4242</span><span>$2,952.40</span></div></div>
+<div class="card"><h2>Charges</h2><table><tr><th>What</th><th class="right">Amount</th><th>Status</th></tr>
+<tr><td>Trip<br><span class="mono">pi_3Q…8fA</span></td><td class="right">$2,952.40</td><td><span class="pill p-teal">Charged</span></td></tr>
+<tr><td>Extension to Dec 24</td><td class="right">$1,320.00</td><td><span class="pill p-yel">Asked</span></td></tr></table></div>
+<div class="card"><h2>Host payout</h2><div class="line"><span>Subtotal</span><span>$2,684.00</span></div><div class="line"><span>RYR fee (25%)</span><span>−$671.00</span></div><div class="line t"><span>Host earns</span><span>$2,013.00</span></div><div class="row small" style="margin-top:8px"><span class="pill p-grey">Scheduled</span><span class="muted">Day after the trip ends · Custom account ••7420</span></div></div>
+<div class="card"><h2>Notifications sent</h2><div class="muted small">Request to host · push + SMS · Oct 22 11:50 AM<br>Accepted to guest · push + email · Oct 22 12:08 PM</div></div>
+</div></div></div></div></div></body></html>

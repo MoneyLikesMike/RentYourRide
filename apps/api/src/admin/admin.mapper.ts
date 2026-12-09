@@ -104,7 +104,10 @@ export function formatLicenseVerificationStatus(user: UserEntity): string {
   }
 }
 
-export function toDashboardMember(user: UserEntity) {
+export function toDashboardMember(
+  user: UserEntity,
+  counts?: { tripsCount?: number; ridesCount?: number },
+) {
   return {
     id: user.id,
     fullName: fullName(user),
@@ -113,6 +116,11 @@ export function toDashboardMember(user: UserEntity) {
     signUpDate: user.createdAt,
     isActive: user.isActive !== false,
     loginsCount: 0,
+    tripsCount: counts?.tripsCount ?? 0,
+    ridesCount: counts?.ridesCount ?? 0,
+    licenceStatus: formatLicenseVerificationStatus(user),
+    deletionRequested: !!user.deletionRequestedAt,
+    isBlocked: user.isActive === false,
   };
 }
 
@@ -288,39 +296,66 @@ function mapBookingExtras(raw: unknown[] | null | undefined) {
     .filter(Boolean) as Array<{ id: number; name: string; price: number }>;
 }
 
-function mapLifecyclePhotos(raw: unknown): Array<{ photo: string; createdAt: Date }> {
+export function tripNumber(bookingId: string): string {
+  const compact = String(bookingId || '').replace(/-/g, '');
+  return compact ? `RYR-${compact.slice(0, 4).toUpperCase()}` : '';
+}
+
+function lifecyclePhotoCreatedAt(raw: unknown): Date | null {
+  if (raw == null || raw === '') return null;
+  if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? null : raw;
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    const d = new Date(raw);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  if (typeof raw === 'string') {
+    const d = new Date(raw);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  return null;
+}
+
+export function mapLifecyclePhotos(
+  raw: unknown,
+): Array<{ photo: string; createdAt: Date | null }> {
   if (!Array.isArray(raw)) return [];
   return raw
     .map((item) => {
       if (typeof item === 'string' && item.trim()) {
-        return { photo: item.trim(), createdAt: new Date() };
+        return {
+          photo: resolveImageUrl(item.trim()),
+          createdAt: null as Date | null,
+        };
       }
       if (item && typeof item === 'object') {
         const row = item as Record<string, unknown>;
-        const photo =
+        const photoRaw =
           (typeof row.photo === 'string' && row.photo) ||
           (typeof row.uri === 'string' && row.uri) ||
           (typeof row.url === 'string' && row.url) ||
           '';
-        if (!photo) return null;
+        if (!photoRaw.trim()) return null;
         const createdAt =
-          row.createdAt != null ? new Date(row.createdAt as string | number) : new Date();
-        return { photo, createdAt };
+          lifecyclePhotoCreatedAt(row.createdAt) ?? lifecyclePhotoCreatedAt(row.at);
+        return {
+          photo: resolveImageUrl(photoRaw.trim()),
+          createdAt,
+        };
       }
       return null;
     })
-    .filter(Boolean) as Array<{ photo: string; createdAt: Date }>;
+    .filter(Boolean) as Array<{ photo: string; createdAt: Date | null }>;
 }
 
-function mapLifecycleRegistration(
+export function mapLifecycleRegistration(
   lifecycle: Record<string, unknown>,
   role: 'host' | 'guest',
   phase: 'checkIn' | 'checkOut',
 ) {
   const rolePrefix = role === 'host' ? 'host' : 'guest';
-  const phaseKey = phase === 'checkIn' ? 'CheckIn' : 'Checkout';
-  const photosKey = `${rolePrefix}${phaseKey}ConditionPhotos`;
-  const notesKey = `${rolePrefix}${phaseKey}DamageNotes`;
+  const legacyPhase = phase === 'checkIn' ? 'CheckIn' : 'Checkout';
+  const photosKey = `${rolePrefix}${legacyPhase}ConditionPhotos`;
+  const notesKey = `${rolePrefix}${legacyPhase}DamageNotes`;
   const fallbackNotesKey =
     role === 'host'
       ? phase === 'checkIn'
@@ -331,9 +366,19 @@ function mapLifecycleRegistration(
         : 'guestCheckoutDamageNotes';
 
   const damageNotes = String(lifecycle[notesKey] ?? lifecycle[fallbackNotesKey] ?? '').trim();
+
+  const personListKey =
+    phase === 'checkIn'
+      ? role === 'host'
+        ? 'hostCheckInPhotos'
+        : 'guestCheckInPhotos'
+      : role === 'host'
+        ? 'hostReturnPhotos'
+        : 'guestReturnPhotos';
+  const sharedKey = phase === 'checkIn' ? 'conditionPhotosPre' : 'conditionPhotosPost';
+
   const photos = mapLifecyclePhotos(
-    lifecycle[photosKey] ??
-      (phase === 'checkIn' ? lifecycle.conditionPhotosPre : lifecycle.conditionPhotosPost),
+    lifecycle[personListKey] ?? lifecycle[photosKey] ?? lifecycle[sharedKey],
   );
 
   if (!damageNotes && !photos.length) return null;
@@ -448,7 +493,7 @@ function stripPercentSuffix(value: unknown): string {
   return String(value).replace(/%/g, '').trim();
 }
 
-function resolveImageUrl(uri: string | undefined): string {
+export function resolveImageUrl(uri: string | undefined): string {
   if (!uri) return '';
   if (/^https?:\/\//i.test(uri)) return uri;
   const base = (process.env.PUBLIC_BASE_URL || 'https://bedev.rentyourride.ca').replace(
@@ -594,6 +639,99 @@ export function toAdminRideDetail(listing: ListingEntity) {
     bookings: [],
     reviews: [],
     availability: listing.availability ?? [],
+  };
+}
+
+export type AdminBookingStatusTab =
+  | 'requests'
+  | 'upcoming'
+  | 'on_road'
+  | 'returning'
+  | 'completed'
+  | 'cancelled'
+  | 'declined'
+  | 'no_show'
+  | 'all';
+
+export function statusesForAdminTab(tab: AdminBookingStatusTab): string[] | null {
+  switch (tab) {
+    case 'requests':
+      return ['pending_host', 'awaiting_verification'];
+    case 'upcoming':
+      return ['confirmed'];
+    case 'on_road':
+      return [
+        'checkin_pending',
+        'active',
+        'extended',
+        'extension_pending',
+        'extension_declined',
+      ];
+    case 'returning':
+      return ['checkout_pending'];
+    case 'completed':
+      return ['completed'];
+    case 'cancelled':
+      return ['cancelled'];
+    case 'declined':
+      return ['declined'];
+    case 'no_show':
+      return ['no_show'];
+    case 'all':
+      return null;
+    default:
+      return null;
+  }
+}
+
+export function listingCoverImageUrl(listing: ListingEntity | null | undefined): string {
+  const photos = Array.isArray(listing?.photos) ? listing!.photos : [];
+  const first = photos.find((p) => typeof p?.uri === 'string' && p.uri.trim());
+  return first?.uri ? resolveImageUrl(first.uri) : '';
+}
+
+export function guestTotalCentsFromPricing(pricing: Record<string, unknown>): number {
+  const n = Number(pricing.grandTotal ?? pricing.guestTotal ?? pricing.total ?? 0);
+  return Number.isFinite(n) ? Math.round(n * 100) : 0;
+}
+
+export function hostPayoutStatusLabel(lifecycle: Record<string, unknown> | null | undefined): string {
+  const status = String(lifecycle?.hostPayoutStatus ?? '').trim();
+  if (!status) return '—';
+  if (status === 'paid') return 'Paid';
+  if (status === 'pending') return 'Waiting';
+  if (status === 'support') return 'Flagged';
+  return status;
+}
+
+export function toAdminBookingListRow(booking: BookingEntity) {
+  const snap = (booking.listingSnapshot ?? {}) as Record<string, unknown>;
+  const pricing = (booking.pricing ?? {}) as Record<string, unknown>;
+  const dates = (booking.bookingDates ?? {}) as Record<string, unknown>;
+  const lifecycle = (booking.lifecycle ?? {}) as Record<string, unknown>;
+  const title = typeof snap.title === 'string' ? snap.title : booking.listing?.title ?? 'Ride';
+  const start = parseBookingDate(dates.start) ?? booking.createdAt;
+  const end = parseBookingDate(dates.end) ?? start;
+  const tripDays =
+    Number(pricing.tripDays) || getTripBillingDays(Number(dates.start), Number(dates.end));
+
+  return {
+    id: booking.id,
+    tripNumber: tripNumber(booking.id),
+    listingId: booking.listingId,
+    listingTitle: title,
+    listingCoverUrl: listingCoverImageUrl(booking.listing ?? null),
+    hostId: booking.hostUserId,
+    hostFullName: fullName(booking.host),
+    guestId: booking.guestUserId,
+    guestFullName: fullName(booking.guest),
+    city: booking.listing?.city ?? (typeof snap.city === 'string' ? snap.city : ''),
+    start,
+    end,
+    tripDays,
+    guestTotalCents: guestTotalCentsFromPricing(pricing),
+    status: booking.status,
+    payoutStatus: hostPayoutStatusLabel(lifecycle),
   };
 }
 

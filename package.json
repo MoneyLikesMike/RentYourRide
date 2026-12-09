@@ -7,6 +7,7 @@
     "start:metro": "bash scripts/update-metro-host.sh && CI=true react-native start",
     "api:deploy:dev": "bash apps/api/scripts/deploy-dev-ec2.sh",
     "api:deploy:prod": "bash apps/api/scripts/deploy-prod-ec2.sh",
+    "admin:deploy:dev": "bash scripts/deploy-admin-dev.sh",
     "admin:deploy:prod": "bash scripts/deploy-admin-prod.sh",
     "go-live": "bash scripts/go-live.sh",
     "stripe:sync-dev": "bash scripts/sync-stripe-dev.sh",

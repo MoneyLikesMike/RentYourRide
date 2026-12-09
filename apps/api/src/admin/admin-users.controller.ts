@@ -24,6 +24,10 @@ import { BookingPhase } from './admin.mapper';
 import { AdminUsersService } from './admin-users.service';
 import { AuthService } from '../auth/auth.service';
 import { DiditService } from '../didit/didit.service';
+import { AdminAuditService } from './admin-audit.service';
+import { ReqUser } from '../common/req-user.decorator';
+import { UserEntity } from '../entities/user.entity';
+import { toAdminProfile } from './admin.mapper';
 
 @ApiTags('admin/users')
 @ApiBearerAuth()
@@ -34,6 +38,7 @@ export class AdminUsersController {
     private readonly users: AdminUsersService,
     private readonly auth: AuthService,
     private readonly didit: DiditService,
+    private readonly audit: AdminAuditService,
   ) {}
 
   @Get('licenses')
@@ -63,6 +68,11 @@ export class AdminUsersController {
     return this.users.getMemberListings(id);
   }
 
+  @Get(':id/credits')
+  memberCredits(@Param('id', ParseUUIDPipe) id: string) {
+    return this.users.getCredits(id);
+  }
+
   @Get(':id')
   getMember(@Param('id', ParseUUIDPipe) id: string) {
     return this.users.getMember(id);
@@ -82,33 +92,83 @@ export class AdminUsersController {
   }
 
   @Patch(':id')
-  updateMember(
+  async updateMember(
+    @ReqUser() admin: UserEntity,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: Record<string, unknown>,
   ) {
-    return this.users.updateMember(id, body as never);
+    const before = await this.users.getMemberSnapshot(id);
+    const result = await this.users.updateMember(id, body as never);
+    await this.audit.record({
+      adminUserId: admin.id,
+      action: 'user_patch',
+      targetType: 'user',
+      targetId: id,
+      before,
+      after: toAdminProfile(result as never),
+    });
+    return result;
   }
 
   @Delete(':id')
-  deleteMember(@Param('id', ParseUUIDPipe) id: string) {
-    return this.users.deleteMember(id);
+  async deleteMember(@ReqUser() admin: UserEntity, @Param('id', ParseUUIDPipe) id: string) {
+    const before = await this.users.getMemberSnapshot(id);
+    const result = await this.users.deleteMember(id);
+    await this.audit.record({
+      adminUserId: admin.id,
+      action: 'user_delete',
+      targetType: 'user',
+      targetId: id,
+      before,
+      after: result,
+    });
+    return result;
   }
 
   @Post('block/:id')
-  blockUser(@Param('id', ParseUUIDPipe) id: string) {
-    return this.users.blockUser(id);
+  async blockUser(@ReqUser() admin: UserEntity, @Param('id', ParseUUIDPipe) id: string) {
+    const before = await this.users.getMemberSnapshot(id);
+    const result = await this.users.blockUser(id);
+    await this.audit.record({
+      adminUserId: admin.id,
+      action: 'user_block',
+      targetType: 'user',
+      targetId: id,
+      before,
+      after: toAdminProfile(result as never),
+    });
+    return result;
   }
 
   @Post('unblock/:id')
-  unblockUser(@Param('id', ParseUUIDPipe) id: string) {
-    return this.users.unblockUser(id);
+  async unblockUser(@ReqUser() admin: UserEntity, @Param('id', ParseUUIDPipe) id: string) {
+    const before = await this.users.getMemberSnapshot(id);
+    const result = await this.users.unblockUser(id);
+    await this.audit.record({
+      adminUserId: admin.id,
+      action: 'user_unblock',
+      targetType: 'user',
+      targetId: id,
+      before,
+      after: toAdminProfile(result as never),
+    });
+    return result;
   }
 
   @Post(':id/verify-email')
   @HttpCode(200)
-  /** Admin "resend verification email" — matches legacy (does not force-verify). */
-  verifyEmail(@Param('id', ParseUUIDPipe) id: string) {
-    return this.auth.resendEmailVerificationAdmin(id);
+  async verifyEmail(@ReqUser() admin: UserEntity, @Param('id', ParseUUIDPipe) id: string) {
+    const before = await this.users.getMemberSnapshot(id);
+    const result = await this.auth.resendEmailVerificationAdmin(id);
+    await this.audit.record({
+      adminUserId: admin.id,
+      action: 'user_verify_email_resend',
+      targetType: 'user',
+      targetId: id,
+      before,
+      after: result,
+    });
+    return result;
   }
 
   @Post(':id/notes')

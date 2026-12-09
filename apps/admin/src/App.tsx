@@ -4,9 +4,10 @@ import { AuthProvider, useAuth } from './auth/AuthContext';
 import AppLayout from './layout/AppLayout';
 import LoginPage from './pages/LoginPage';
 import MembersPage from './pages/MembersPage';
-import MemberProfilePlaceholder from './pages/MemberProfilePlaceholder';
+import MemberDetailPage from './pages/MemberDetailPage';
+import OverviewPage from './pages/OverviewPage';
 import TripsPage from './pages/TripsPage';
-import ValidationPage from './pages/ValidationPage';
+import TripDetailPage from './pages/TripDetailPage';
 
 function RequireAuth({ children }: { children: ReactElement }) {
   const { isAuthenticated } = useAuth();
@@ -28,18 +29,25 @@ function AppRoutes() {
           </RequireAuth>
         }
       >
-        <Route path="/" element={<Navigate to="/members" replace />} />
+        <Route path="/" element={<OverviewPage />} />
+        <Route path="/trips" element={<TripsPage />} />
+        <Route path="/trips/:id" element={<TripDetailPage />} />
         <Route path="/members" element={<MembersPage />} />
+        <Route path="/members/:id" element={<MemberDetailPage />} />
         <Route
           path="/members/profile/info/:id"
-          element={<MemberProfilePlaceholder />}
+          element={<MemberProfileRedirect />}
         />
-        <Route path="/trips" element={<TripsPage />} />
-        <Route path="/validation" element={<ValidationPage />} />
       </Route>
-      <Route path="*" element={<Navigate to="/members" replace />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
+}
+
+function MemberProfileRedirect() {
+  const location = useLocation();
+  const id = location.pathname.split('/').pop();
+  return <Navigate to={`/members/${id}`} replace />;
 }
 
 export default function App() {

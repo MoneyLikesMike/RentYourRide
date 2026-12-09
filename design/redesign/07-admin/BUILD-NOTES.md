@@ -1,0 +1,55 @@
+# 07 · Admin dashboard: build notes (A1)
+
+Branch `admin-rebuild` (worktree `.worktrees/admin-rebuild`). Rebuilds the staff admin in `apps/admin` and retires the legacy CRA (`Admin-old` / `apps/admin-legacy` source). **Live on admindev** (2026-12-09) against **bedev**. Production admin is unchanged until Michael's A4 OK.
+
+## Rollback (before admindev deploy)
+
+Legacy admindev static build saved as:
+
+`s3://prod-ryrbs/deploy/admin-legacy-rollback-20261209.tgz`
+
+`scripts/deploy-admin-legacy-prod.sh` still copies from live admindev, so restore from that tarball before any production legacy redeploy if admindev is on the new UI.
+
+## API (bedev)
+
+All under existing `AdminGuard` (admin role). Responses never include password/OTP/token fields, bank details, or SIN.
+
+| ID | Endpoint | Notes |
+|----|----------|--------|
+| B1 | `GET /v1/admin/overview?from&to` | Winnipeg TZ range, previous-period KPIs, needs-attention counts, daily chart, latest activity |
+| B2 | `GET /v1/admin/bookings` | Tabs incl. declined / no_show / all; filters + sort; `tripNumber` = `RYR-` + first 4 of id |
+| B3 | `GET /v1/admin/bookings/:id/full` | Pricing, charges, extensions, credits, breakdown, cancellation, host payout, timeline, photos, readings, reports, agreement, notifyAttempts, conversation id |
+| B3 | `GET /v1/admin/conversations/:id/messages` | Read-only |
+| B9 | `GET /v1/admin/users` | host/guest/verified/blocked/deletion/test/signup filters; trips/rides counts; licence status |
+| B9 | `GET /v1/admin/users/:id/credits` + devices | Credits ledger; devices with platform, app build, last seen |
+| B10 | Photo fields | Resolved viewable URLs (same media rule as website); real `createdAt` or null — no `new Date()` fallback in `mapLifecyclePhotos` |
+| B11 | `admin_audit_log` + `GET /v1/admin/audit?targetId=` | Every existing admin write audited (notes, block/unblock, verify-email, PATCH, DELETE, ride verify/activate, breakdown + after-trip refund actions) |
+
+Also: production register rejects test-pattern emails (`@example.com`, `+test`, `qa-` local-part) so bedev/prod tests cannot create those accounts on production again.
+
+Tests: `admin-overview-period.spec.ts` (range + compare), `admin-photos.spec.ts` (URL resolve + null times).
+
+## Admin app (`apps/admin`)
+
+- Shell §1: night-road side nav, top search (trip # → Trips, else Members), DEV/PRODUCTION chip, light-teal page, Carter One / Nunito, capsule controls.
+- Nav for A1 only: Overview, Trips, Members. Assisted bookings, Listings, Payouts, Licences, Support, Content stay hidden until built/shipped.
+- Overview §2, Trips list + detail §3, Members list + profile §4 (notes / block / unblock / verify-email / PATCH / DELETE with confirm dialogs).
+- Dates: `Dec 7, 2026 · 6:00 PM` (America/Winnipeg). Money: `$2,952.40`.
+
+## Deviations / follow-ups
+
+- Stripe requirements past due and trip-reports-unhandled KPIs return `0` until A2/A3 wire Stripe events and report handling.
+- Overview “seeded totals” coverage is unit-level (period math + photo mapping); live KPI check is on the Claude QA checklist against bedev.
+- Migration `1765257600000-AdminAuditLog.sql` — bedev uses `TYPEORM_SYNCHRONIZE=1`; apply SQL explicitly on production when approved. On bedev, the older assisted-bookings `admin_audit_log` (`staff_user_id` / `entity_*`) was renamed to `assisted_admin_audit_log` so A1 could create the new table.
+- Deploy helper: `scripts/deploy-admin-dev.sh` (admindev ← `apps/admin`, `VITE_API_ORIGIN=https://bedev.rentyourride.ca`).
+- No production API or `admin.rentyourride.ca` deploy in A1.
+
+## For Michael
+
+1. **Rollback path:** `s3://prod-ryrbs/deploy/admin-legacy-rollback-20261209.tgz`
+2. **Prod test accounts Dec 8** (`w5.payout.409*@example.com`, “Temp Fourohnine”): created by a prior agent registering against production during payout QA — not by Michael. Register now blocks those patterns when `NODE_ENV=production`. Do not delete without his OK.
+3. **Assisted bookings** nav stays hidden until he decides (`feat/assisted-finish-booking` never merged to prod).
+
+## Claude QA
+
+Use the checklist in `SPEC.md` §QA on https://admindev.rentyourride.ca (bedev data). Login: admin email `okoyem@rentyourride.ca`.

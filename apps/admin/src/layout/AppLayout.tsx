@@ -1,117 +1,167 @@
 import { useState } from 'react';
-import { Link as RouterLink, Outlet, useLocation } from 'react-router-dom';
 import {
-  AppBar,
+  Link as RouterLink,
+  Outlet,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
+import {
+  Avatar,
   Box,
-  Divider,
+  Chip,
   Drawer,
   IconButton,
+  InputAdornment,
   List,
   ListItemButton,
   ListItemIcon,
   ListItemText,
-  Toolbar,
+  Menu,
+  MenuItem,
+  TextField,
   Typography,
 } from '@mui/material';
 import MenuIcon from '@mui/icons-material/Menu';
-import PeopleIcon from '@mui/icons-material/People';
+import SearchIcon from '@mui/icons-material/Search';
+import DashboardIcon from '@mui/icons-material/Dashboard';
 import DirectionsCarIcon from '@mui/icons-material/DirectionsCar';
-import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
-import LogoutIcon from '@mui/icons-material/Logout';
+import PeopleIcon from '@mui/icons-material/People';
 import { useAuth } from '../auth/AuthContext';
+import { colors } from '../constants/brand';
+import { envChipLabel } from '../utils/env';
 
 const drawerWidth = 240;
 
 const nav = [
-  { to: '/members', label: 'Members', icon: PeopleIcon },
-  { to: '/trips', label: 'Trips', icon: DirectionsCarIcon },
-  { to: '/validation', label: 'Validation', icon: VerifiedUserIcon },
-];
+  { to: '/', label: 'Overview', icon: DashboardIcon, match: (p: string) => p === '/' },
+  {
+    to: '/trips',
+    label: 'Trips',
+    icon: DirectionsCarIcon,
+    match: (p: string) => p.startsWith('/trips'),
+  },
+  {
+    to: '/members',
+    label: 'Members',
+    icon: PeopleIcon,
+    match: (p: string) => p.startsWith('/members'),
+  },
+] as const;
 
 export default function AppLayout() {
-  const [open, setOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
   const location = useLocation();
+  const navigate = useNavigate();
   const { signOut, user } = useAuth();
 
+  const email =
+    user && typeof user.email === 'string' ? user.email : 'Staff';
+  const initial = (email[0] ?? 'A').toUpperCase();
+  const env = envChipLabel();
+
+  const runSearch = () => {
+    const q = search.trim();
+    if (!q) return;
+    if (/^ryr-/i.test(q)) {
+      navigate(`/trips?q=${encodeURIComponent(q)}`);
+      return;
+    }
+    navigate(`/members?query=${encodeURIComponent(q)}`);
+  };
+
   const drawer = (
-    <Box onClick={() => setOpen(false)} sx={{ textAlign: 'center' }}>
-      <Toolbar sx={{ px: 2 }}>
-        <Typography variant="h2" noWrap sx={{ fontSize: '1rem' }}>
-          RYR Admin
+    <Box
+      sx={{
+        height: '100%',
+        bgcolor: colors.nightRoad,
+        color: '#fff',
+        display: 'flex',
+        flexDirection: 'column',
+        py: 2.5,
+        px: 1.75,
+      }}
+    >
+      <Box sx={{ px: 1.5, pb: 2.5 }}>
+        <Typography
+          sx={{
+            fontFamily: '"Carter One", serif',
+            fontSize: '1.35rem',
+            color: '#fff',
+            lineHeight: 1.1,
+          }}
+        >
+          Rent Your Ride
         </Typography>
-      </Toolbar>
-      <Divider />
-      <List>
+        <Typography
+          sx={{
+            fontWeight: 800,
+            fontSize: '0.65rem',
+            letterSpacing: '0.12em',
+            color: '#9FD9D5',
+            mt: 0.5,
+          }}
+        >
+          ADMIN
+        </Typography>
+      </Box>
+      <List sx={{ flex: 1 }}>
         {nav.map((item) => {
           const Icon = item.icon;
-          const selected =
-            item.to === '/members'
-              ? location.pathname.startsWith('/members')
-              : location.pathname.startsWith(item.to);
+          const selected = item.match(location.pathname);
           return (
             <ListItemButton
               key={item.to}
               component={RouterLink}
               to={item.to}
               selected={selected}
+              onClick={() => setMobileOpen(false)}
+              sx={{
+                borderRadius: 999,
+                mb: 0.5,
+                color: selected ? '#fff' : 'rgba(254,255,255,0.78)',
+                '&.Mui-selected': {
+                  bgcolor: colors.teal,
+                  color: '#fff',
+                  '&:hover': { bgcolor: colors.teal },
+                },
+                '&:hover': {
+                  bgcolor: selected ? colors.teal : 'rgba(255,255,255,0.06)',
+                },
+              }}
             >
-              <ListItemIcon sx={{ minWidth: 40 }}>
+              <ListItemIcon sx={{ minWidth: 36, color: 'inherit' }}>
                 <Icon fontSize="small" />
               </ListItemIcon>
-              <ListItemText primary={item.label} />
+              <ListItemText
+                primary={item.label}
+                primaryTypographyProps={{ fontWeight: 700, fontSize: '0.95rem' }}
+              />
             </ListItemButton>
           );
         })}
       </List>
-      <Divider />
-      <List>
-        <ListItemButton onClick={() => signOut()}>
-          <ListItemIcon sx={{ minWidth: 40 }}>
-            <LogoutIcon fontSize="small" />
-          </ListItemIcon>
-          <ListItemText primary="Sign out" />
-        </ListItemButton>
-      </List>
     </Box>
   );
 
-  const email =
-    user && typeof user.email === 'string' ? user.email : 'Staff';
-
   return (
-    <Box sx={{ display: 'flex', minHeight: '100vh' }}>
-      <AppBar
-        position="fixed"
-        sx={{
-          width: { md: `calc(100% - ${drawerWidth}px)` },
-          ml: { md: `${drawerWidth}px` },
-        }}
+    <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: colors.page }}>
+      <Box
+        component="nav"
+        sx={{ width: { md: drawerWidth }, flexShrink: { md: 0 } }}
       >
-        <Toolbar>
-          <IconButton
-            color="inherit"
-            edge="start"
-            onClick={() => setOpen(true)}
-            sx={{ mr: 2, display: { md: 'none' } }}
-          >
-            <MenuIcon />
-          </IconButton>
-          <Typography variant="h2" component="div" sx={{ flexGrow: 1, fontSize: '1.1rem' }}>
-            {email}
-          </Typography>
-        </Toolbar>
-      </AppBar>
-      <Box component="nav" sx={{ width: { md: drawerWidth }, flexShrink: { md: 0 } }}>
         <Drawer
           variant="temporary"
-          open={open}
-          onClose={() => setOpen(false)}
+          open={mobileOpen}
+          onClose={() => setMobileOpen(false)}
           ModalProps={{ keepMounted: true }}
           sx={{
             display: { xs: 'block', md: 'none' },
             '& .MuiDrawer-paper': {
               boxSizing: 'border-box',
               width: drawerWidth,
+              border: 'none',
             },
           }}
         >
@@ -124,6 +174,7 @@ export default function AppLayout() {
             '& .MuiDrawer-paper': {
               boxSizing: 'border-box',
               width: drawerWidth,
+              border: 'none',
             },
           }}
           open
@@ -131,16 +182,102 @@ export default function AppLayout() {
           {drawer}
         </Drawer>
       </Box>
-      <Box
-        component="main"
-        sx={{
-          flexGrow: 1,
-          p: 3,
-          width: { md: `calc(100% - ${drawerWidth}px)` },
-          mt: 8,
-        }}
-      >
-        <Outlet />
+
+      <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+        <Box
+          component="header"
+          sx={{
+            bgcolor: colors.white,
+            borderBottom: `1px solid ${colors.separator}`,
+            px: { xs: 2, md: 3.5 },
+            py: 1.5,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 2,
+            position: 'sticky',
+            top: 0,
+            zIndex: (t) => t.zIndex.appBar,
+          }}
+        >
+          <IconButton
+            sx={{ display: { md: 'none' } }}
+            onClick={() => setMobileOpen(true)}
+            aria-label="Open menu"
+          >
+            <MenuIcon />
+          </IconButton>
+          <TextField
+            size="small"
+            placeholder="Search members, trips (RYR-…)"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') runSearch();
+            }}
+            sx={{
+              flex: 1,
+              maxWidth: 520,
+              '& .MuiOutlinedInput-root': {
+                borderRadius: 999,
+                bgcolor: colors.page,
+                '& fieldset': { border: 'none' },
+              },
+            }}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon fontSize="small" sx={{ color: colors.textTertiary }} />
+                </InputAdornment>
+              ),
+            }}
+          />
+          <Chip
+            label={env}
+            size="small"
+            sx={{
+              ml: 'auto',
+              fontWeight: 800,
+              letterSpacing: '0.08em',
+              fontSize: '0.65rem',
+              bgcolor: env === 'PRODUCTION' ? colors.errorTint : colors.mint,
+              color: env === 'PRODUCTION' ? colors.error : colors.deepTeal,
+            }}
+          />
+          <IconButton onClick={(e) => setMenuAnchor(e.currentTarget)} size="small">
+            <Avatar
+              sx={{
+                width: 36,
+                height: 36,
+                bgcolor: colors.teal,
+                fontWeight: 800,
+                fontSize: '0.9rem',
+              }}
+            >
+              {initial}
+            </Avatar>
+          </IconButton>
+          <Menu
+            anchorEl={menuAnchor}
+            open={Boolean(menuAnchor)}
+            onClose={() => setMenuAnchor(null)}
+          >
+            <MenuItem disabled sx={{ opacity: 1, fontWeight: 600 }}>
+              {email}
+            </MenuItem>
+            <MenuItem
+              onClick={() => {
+                setMenuAnchor(null);
+                signOut();
+              }}
+            >
+              Log out
+            </MenuItem>
+          </Menu>
+        </Box>
+
+        <Box component="main" sx={{ flex: 1, p: { xs: 2, md: 3.5 }, overflow: 'auto' }}>
+          <Outlet />
+        </Box>
       </Box>
     </Box>
   );
