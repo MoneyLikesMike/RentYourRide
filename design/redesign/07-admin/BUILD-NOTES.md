@@ -2,6 +2,13 @@
 
 Branch `admin-rebuild` (worktree `.worktrees/admin-rebuild`). Rebuilds the staff admin in `apps/admin` and retires the legacy CRA (`Admin-old` / `apps/admin-legacy` source). **Live on admindev** against **bedev**. Production cutover is **A4** (Michael's OK, Dec 9).
 
+## A4.1 — after cutover fixes
+
+- **Legacy service worker:** browsers that used the CRA admin still hit `/service-worker.js`, which nginx was serving as `index.html` (`try_files $uri /index.html`). Ship a real `public/service-worker.js` that `skipWaiting`s, deletes all caches, unregisters, and reloads open windows. Nginx: exact `location = /service-worker.js` (no-cache, `application/javascript`) and `location ~* \.js$ { try_files $uri =404; }` so missing JS never falls back to HTML. New admin also unregisters any SWs + clears caches on load. Deployed to **admin.rentyourride.ca** and **admindev**.
+- Live chat “Last chat” → `Dec 9, 2026 · 1:22 PM` (Winnipeg), not `toLocaleString` with `p.m.`.
+- Member Message in Crisp → Stripe needs info fills `$[x]` from that host’s **not-sent-yet** amount.
+- Trip Message in Crisp → Send to **Guest** or **Host**.
+
 ## A4 — production cutover (Michael's OK, Dec 9)
 
 **Shipped** on production from `main` **`6b4ae5a`** (Claude-signed `c82f050` + A4 dry-run / deploy hardening / RDS SSL migration fix). Small leftovers wait for A4.1. App `CrispSession` is not shipped. Crisp identity verification stays off. Nothing was sent to Crisp on deploy.

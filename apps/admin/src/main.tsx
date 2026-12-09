@@ -5,6 +5,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider, CssBaseline } from '@mui/material';
 import App from './App';
 import { adminTheme } from './theme';
+import { retireLegacyServiceWorkers } from './utils/retireServiceWorkers';
+
+void retireLegacyServiceWorkers();
 
 const queryClient = new QueryClient({
   defaultOptions: {

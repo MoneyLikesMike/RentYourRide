@@ -70,7 +70,7 @@ export default function TripDetailPage() {
     action: () => void;
   } | null>(null);
   const [markReportId, setMarkReportId] = useState<string | null>(null);
-  const [crispGuestOpen, setCrispGuestOpen] = useState(false);
+  const [crispOpen, setCrispOpen] = useState(false);
   const [crispToast, setCrispToast] = useState<{
     message: string;
     severity: 'success' | 'error';
@@ -257,7 +257,7 @@ export default function TripDetailPage() {
             </Stack>
           </Box>
           <Stack direction="row" flexWrap="wrap" gap={1}>
-            <Button variant="contained" onClick={() => setCrispGuestOpen(true)}>
+            <Button variant="contained" onClick={() => setCrispOpen(true)}>
               Message in Crisp
             </Button>
             {stripePiUrl ? (
@@ -889,10 +889,12 @@ export default function TripDetailPage() {
       </Box>
 
       <CrispMessageDialog
-        open={crispGuestOpen}
-        onClose={() => setCrispGuestOpen(false)}
-        userId={summary.guest.id}
-        memberName={summary.guest.fullName}
+        open={crispOpen}
+        onClose={() => setCrispOpen(false)}
+        recipients={[
+          { userId: summary.guest.id, label: `Guest · ${summary.guest.fullName}` },
+          { userId: summary.host.id, label: `Host · ${summary.host.fullName}` },
+        ]}
         defaultTemplate="trip"
         templateData={{ tripNumber: summary.tripNumber }}
         onSent={() => setCrispToast({ message: 'Sent in Crisp', severity: 'success' })}

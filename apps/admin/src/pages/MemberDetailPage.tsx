@@ -36,6 +36,7 @@ import {
   resendVerifyEmail,
   unblockMember,
 } from '../api/members';
+import { fetchPayoutAccounts } from '../api/payouts';
 import CrispMessageDialog from '../components/CrispMessageDialog';
 import ConfirmDialog from '../components/ConfirmDialog';
 import StatusPill from '../components/StatusPill';
@@ -114,6 +115,16 @@ export default function MemberDetailPage() {
     queryKey: ['admin-member-crisp', id],
     queryFn: () => fetchMemberCrisp(id!),
     enabled: !!id && tab === 0,
+  });
+
+  /** Host payout account — used to fill Stripe needs info $[x] with not-sent-yet. */
+  const payoutAccount = useQuery({
+    queryKey: ['admin-member-payout-account', id],
+    queryFn: async () => {
+      const { data: rows } = await fetchPayoutAccounts();
+      return rows.find((row) => row.userId === id) ?? null;
+    },
+    enabled: !!id,
   });
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['admin-member', id] });
@@ -320,10 +331,9 @@ export default function MemberDetailPage() {
                 <Kv
                   k="Last chat"
                   v={
-                    memberCrisp.data?.lastChatLabel ||
-                    (memberCrisp.data?.lastChatAt
+                    memberCrisp.data?.lastChatAt
                       ? formatWinnipegDateTime(memberCrisp.data.lastChatAt)
-                      : '—')
+                      : memberCrisp.data?.lastChatLabel || '—'
                   }
                 />
                 <Kv
@@ -724,6 +734,10 @@ export default function MemberDetailPage() {
         userId={data.id}
         memberName={data.fullName}
         defaultTemplate={crispMessage?.template || 'blank'}
+        templateData={{
+          amountCents: payoutAccount.data?.notSentYetCents ?? null,
+          linkUrl: undefined,
+        }}
         bedevSafety={memberCrisp.data?.bedevSafety}
         isTestAccount={memberCrisp.data?.isTestAccount ?? data.isTestAccount}
         onSent={(result) => {

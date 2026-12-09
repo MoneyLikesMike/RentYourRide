@@ -19,18 +19,25 @@ rm -f /tmp/admin-dist.tgz
 tar -czf /tmp/admin-dist.tgz -C dist .
 aws s3 cp /tmp/admin-dist.tgz "s3://${BUCKET}/${KEY}" --region "$AWS_REGION"
 
+# Ship nginx patch helper with the dist tarball path on S3.
+aws s3 cp "$ROOT/scripts/patch-admin-nginx-spa.sh" "s3://${BUCKET}/deploy/patch-admin-nginx-spa.sh" --region "$AWS_REGION"
+
 PARAMS=$(mktemp)
 cat > "$PARAMS" <<REMOTE
 {
   "commands": [
     "set -e",
     "aws s3 cp s3://${BUCKET}/${KEY} /tmp/admin-dist.tgz --region ${AWS_REGION}",
+    "aws s3 cp s3://${BUCKET}/deploy/patch-admin-nginx-spa.sh /tmp/patch-admin-nginx-spa.sh --region ${AWS_REGION}",
     "rm -rf /tmp/admin-dist && mkdir -p /tmp/admin-dist",
     "tar -xzf /tmp/admin-dist.tgz -C /tmp/admin-dist",
+    "test -f /tmp/admin-dist/service-worker.js",
     "if [ -d /var/www/html ] && [ \"\$(ls -A /var/www/html 2>/dev/null)\" ]; then sudo rm -rf ${ROLLBACK_DIR} && sudo mkdir -p ${ROLLBACK_DIR} && sudo rsync -a /var/www/html/ ${ROLLBACK_DIR}/; fi",
     "sudo rsync -a --delete /tmp/admin-dist/ /var/www/html/",
     "sudo chown -R nginx:nginx /var/www/html/",
+    "sudo bash /tmp/patch-admin-nginx-spa.sh /etc/nginx/nginx.conf",
     "curl -sf http://127.0.0.1/health; echo",
+    "curl -sI http://127.0.0.1/service-worker.js | tr -d '\\r' | head -8",
     "echo ROLLBACK_READY=${ROLLBACK_DIR}"
   ]
 }

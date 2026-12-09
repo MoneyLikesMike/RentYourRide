@@ -53,9 +53,7 @@ export class AdminCrispService {
       bedevSafety: this.crisp.isBedevSafetyOn(),
       ...summary,
       lastChatLabel: summary.lastChatAt
-        ? new Date(summary.lastChatAt).toLocaleString('en-CA', {
-            timeZone: 'America/Winnipeg',
-          })
+        ? formatAdminChatWhen(summary.lastChatAt)
         : null,
     };
   }
@@ -101,4 +99,29 @@ function formatWait(ms: number | null | undefined): string | null {
   if (hours < 48) return rem ? `${hours} h ${rem} min` : `${hours} h`;
   const days = Math.floor(hours / 24);
   return `${days} d`;
+}
+
+/** Match admin UI: "Dec 9, 2026 · 1:22 PM" (America/Winnipeg). */
+function formatAdminChatWhen(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const datePart = d.toLocaleDateString('en-CA', {
+    timeZone: 'America/Winnipeg',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+  const timePart = d
+    .toLocaleTimeString('en-CA', {
+      timeZone: 'America/Winnipeg',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    })
+    .replace(/\u202f/g, ' ')
+    .replace(/\s*a\.?\s*m\.?/i, ' AM')
+    .replace(/\s*p\.?\s*m\.?/i, ' PM')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return `${datePart} · ${timePart}`;
 }

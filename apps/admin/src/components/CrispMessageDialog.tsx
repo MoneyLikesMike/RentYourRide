@@ -24,10 +24,15 @@ import {
   crispTextHasPlaceholders,
 } from '../utils/crispTemplates';
 
+export type CrispRecipient = { userId: string; label: string };
+
 export interface CrispMessageDialogProps {
   open: boolean;
   onClose: () => void;
-  userId: string;
+  /** Single recipient (member / licence / payouts pages). */
+  userId?: string;
+  /** Trip page: Guest or Host. When set, overrides userId. */
+  recipients?: CrispRecipient[];
   /** Where the dialog was opened from — picks the default template. */
   defaultTemplate?: CrispTemplateId;
   /** Extra data used when switching templates. */
@@ -49,6 +54,7 @@ export default function CrispMessageDialog({
   open,
   onClose,
   userId,
+  recipients,
   defaultTemplate = 'blank',
   templateData,
   memberName,
@@ -57,6 +63,10 @@ export default function CrispMessageDialog({
   onSent,
   onError,
 }: CrispMessageDialogProps) {
+  const multi = (recipients?.length ?? 0) > 1;
+  const initialRecipient =
+    recipients?.[0]?.userId || userId || '';
+  const [recipientId, setRecipientId] = useState(initialRecipient);
   const [template, setTemplate] = useState<CrispTemplateId>(defaultTemplate);
   const [text, setText] = useState('');
   const [sentLink, setSentLink] = useState<string | null>(null);
@@ -66,14 +76,23 @@ export default function CrispMessageDialog({
     setTemplate(defaultTemplate);
     setText(crispMessageForTemplate(defaultTemplate, templateData));
     setSentLink(null);
+    setRecipientId(recipients?.[0]?.userId || userId || '');
     // Reset only when the dialog opens or the starting template changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- templateData is snapshotted at open
   }, [open, defaultTemplate]);
 
+  const activeUserId = multi ? recipientId : userId || recipientId;
+  const activeLabel =
+    recipients?.find((r) => r.userId === activeUserId)?.label || memberName;
+
   const blockedNonTest = !!bedevSafety && isTestAccount === false;
   const hasPlaceholders = crispTextHasPlaceholders(text);
   const canSend =
-    text.trim().length > 0 && !hasPlaceholders && !blockedNonTest && !sentLink;
+    !!activeUserId &&
+    text.trim().length > 0 &&
+    !hasPlaceholders &&
+    !blockedNonTest &&
+    !sentLink;
 
   const helper = useMemo(() => {
     if (blockedNonTest) return 'Crisp messages from admindev only go to test accounts';
@@ -83,7 +102,7 @@ export default function CrispMessageDialog({
 
   const send = useMutation({
     mutationFn: () =>
-      sendCrispMessage(userId, {
+      sendCrispMessage(activeUserId!, {
         text: text.trim(),
         template: template === 'blank' ? 'blank' : template,
       }),
@@ -103,7 +122,7 @@ export default function CrispMessageDialog({
   return (
     <Dialog open={open} onClose={send.isPending ? undefined : onClose} maxWidth="sm" fullWidth>
       <DialogTitle sx={{ fontWeight: 800 }}>
-        Message in Crisp{memberName ? ` · ${memberName}` : ''}
+        Message in Crisp{activeLabel ? ` · ${activeLabel}` : ''}
       </DialogTitle>
       <DialogContent>
         {sentLink ? (
@@ -113,6 +132,23 @@ export default function CrispMessageDialog({
               Open conversation
             </Link>
           </Alert>
+        ) : null}
+        {multi ? (
+          <FormControl fullWidth size="small" sx={{ mb: 2 }} disabled={!!sentLink || send.isPending}>
+            <InputLabel id="crisp-recipient-label">Send to</InputLabel>
+            <Select
+              labelId="crisp-recipient-label"
+              label="Send to"
+              value={recipientId}
+              onChange={(e) => setRecipientId(e.target.value)}
+            >
+              {(recipients || []).map((r) => (
+                <MenuItem key={r.userId} value={r.userId}>
+                  {r.label}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
         ) : null}
         <FormControl fullWidth size="small" sx={{ mb: 2 }} disabled={!!sentLink || send.isPending}>
           <InputLabel id="crisp-template-label">Template</InputLabel>
