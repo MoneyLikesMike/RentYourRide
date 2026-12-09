@@ -4,32 +4,29 @@ Branch `admin-rebuild` (worktree `.worktrees/admin-rebuild`). Rebuilds the staff
 
 ## A4 — production cutover (Michael's OK, Dec 9)
 
-Ship Claude-signed admindev `c82f050` (+ A4 dry-run / deploy hardening). Small leftovers wait for A4.1. App `CrispSession` is not shipped. Crisp identity verification stays off. Nothing is sent to Crisp automatically on deploy.
+**Shipped** on production from `main` **`6b4ae5a`** (Claude-signed `c82f050` + A4 dry-run / deploy hardening / RDS SSL migration fix). Small leftovers wait for A4.1. App `CrispSession` is not shipped. Crisp identity verification stays off. Nothing was sent to Crisp on deploy.
 
-### Prepare
-- Merge `admin-rebuild` → `main` (includes website Help / Crisp / studio changes). Do not touch Michael's uncommitted main worktree files.
-- `ADMIN_BOOTSTRAP_DRY_RUN=1` on production API: A2.3 transfer write-back and A3a after-trip help→support_cases import **log counts only** (no writes to existing rows). Stripe events backfill still reads Stripe into the new `stripe_events` table.
-- `scripts/sync-crisp-prod.sh` + `npm run crisp:sync-prod` (AWS_PROFILE=ryr-prod, `ryr-prod-secrets`, `read -s`, test call, never prints values). Michael runs it; does **not** auto-deploy.
-- `scripts/deploy-admin-legacy-prod.sh` refuses unless given `s3://…/deploy/admin-legacy-rollback-*.tgz` (admindev is the new admin).
-- Admin/web prod deploys keep `/var/www/html.prev`.
+### Shipped results
+- RDS snapshot before cutover: **`a4-pre-cutover-20261209`**
+- `/v1/health` → `{"ok":true}`; boot log **`Crisp: configured`**
+- Migrations applied (SQL only, `TYPEORM_SYNCHRONIZE=0`): all five below → `SQL migration complete`
+- Stripe events backfill: read Stripe → inserted **164** rows into new `stripe_events` (no booking row writes)
+- A4 dry-run transfer write-back: **would update 1** booking/extension row (no writes)
+- A4 dry-run after-trip help → support case: **would create 0** (0 `after_trip_charges_help` messages in prod)
+- Admin: https://admin.rentyourride.ca — PRODUCTION chip, API `backend.rentyourride.ca`; prior tree at `/var/www/html.prev`; S3 `admin-legacy-rollback-20261209.tgz` kept
+- Website: https://app.rentyourride.ca — `/var/www/html.prev` kept
 
-### Migrations (TYPEORM_SYNCHRONIZE=0 — SQL only, applied on API deploy)
+### Migrations run
 1. `1764948000000-AdditiveRedesignSchema.sql`
-2. `1765257600000-AdminAuditLog.sql` (`admin_audit_log`; renames assisted-bookings table if present)
-3. `1765300000000-StripeEventsAndLicenseUpdatedAt.sql` (`stripe_events`, `license_verification_updated_at`, `license_decline_reason`)
-4. `1765370000000-SupportCasesStatus.sql` (`support_cases.status` / `handled_at` / `handled_by_user_id` / `admin_note`)
-5. `1765400000000-SupportCasesCrispSession.sql` (`support_cases.crisp_session_id`)
-
-### Deploy order
-1. Michael: `npm run crisp:sync-prod` then approve `ryr-prod` if needed.
-2. `AWS_PROFILE=ryr-prod npm run api:deploy:prod` — health, boot “Crisp: configured”, migrations, dry-run counts.
-3. `npm run admin:deploy:prod` — PRODUCTION chip, API `https://backend.rentyourride.ca`.
-4. `npm run web:deploy:production` — Help markdown, `/studio` → admin content, Message us → Crisp, session data, “We reply in chat”.
+2. `1765257600000-AdminAuditLog.sql`
+3. `1765300000000-StripeEventsAndLicenseUpdatedAt.sql`
+4. `1765370000000-SupportCasesStatus.sql`
+5. `1765400000000-SupportCasesCrispSession.sql`
 
 ### Rollback
-- **API:** redeploy previous Nest tarball / prior git SHA with `api:deploy:prod` (DB migrations are additive — leave columns).
-- **Admin:** `sudo rsync -a --delete /var/www/html.prev/ /var/www/html/` on admin EC2, or `deploy-admin-legacy-prod.sh s3://prod-ryrbs/deploy/admin-legacy-rollback-20261209.tgz`.
-- **Website:** `sudo rsync -a --delete /var/www/html.prev/ /var/www/html/` on the web EC2.
+- **API:** on backend EC2 `i-09d2607ccc3bafef5`, redeploy prior Nest SHA with `AWS_PROFILE=ryr-prod npm run api:deploy:prod` (migrations are additive — leave columns). Snapshot restore only if needed: `a4-pre-cutover-20261209`.
+- **Admin:** on admin EC2 `i-0a68bf9ea1bb7c22f`: `sudo rsync -a --delete /var/www/html.prev/ /var/www/html/` — or `AWS_PROFILE=ryr-prod bash scripts/deploy-admin-legacy-prod.sh s3://prod-ryrbs/deploy/admin-legacy-rollback-20261209.tgz`
+- **Website:** on web EC2 `i-07047e7f4cfb55247`: `sudo rsync -a --delete /var/www/html.prev/ /var/www/html/`
 
 ## A3b.1 (Claude recheck of cd32f0a)
 
