@@ -329,7 +329,9 @@ export interface AdminUserListingRow {
 export interface AdminAuditRow {
   id: string;
   adminUserId: string;
+  adminName?: string;
   action: string;
+  actionLabel?: string;
   targetType: string;
   targetId: string | null;
   beforeJson: Record<string, unknown> | null;

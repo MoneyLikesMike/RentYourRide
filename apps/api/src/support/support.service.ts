@@ -167,6 +167,7 @@ export class SupportService {
       [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.email;
 
     const sessionId = await this.crisp.createSupportConversation({
+      userId: user.id,
       email: user.email,
       nickname,
       phone: user.phone,

@@ -140,6 +140,7 @@ export class CrispService implements OnModuleInit {
    * Returns session_id or null on any failure (never throws).
    */
   async createSupportConversation(input: {
+    userId?: string | null;
     email: string;
     nickname?: string | null;
     phone?: string | null;
@@ -165,6 +166,9 @@ export class CrispService implements OnModuleInit {
         subject,
         segments,
       });
+      if (input.userId) {
+        await this.linkPeopleUserId(input.email, input.userId);
+      }
       const lines = [input.message.trim()];
       const photos = (input.photoUrls || []).filter(Boolean);
       if (photos.length) {
@@ -270,20 +274,50 @@ export class CrispService implements OnModuleInit {
     };
     if (!this.isConfigured()) return empty;
     try {
-      const people = (await this.findPeopleByUserId(input.userId)) ||
+      const people =
+        (await this.findPeopleByUserId(input.userId)) ||
         (input.email ? await this.findPeopleByEmail(input.email) : null);
-      if (!people?.peopleId) return empty;
 
-      const conversations = await this.listPeopleConversations(people.peopleId);
+      if (people?.peopleId && input.userId) {
+        await this.setPeopleUserId(people.peopleId, input.userId);
+      }
+
+      const bySession = new Map<string, CrispConversationRow>();
+      if (people?.peopleId) {
+        for (const row of await this.listPeopleConversations(people.peopleId)) {
+          bySession.set(row.sessionId, row);
+        }
+      }
+      if (input.email) {
+        for (const row of await this.searchConversationsByEmail(input.email)) {
+          bySession.set(row.sessionId, row);
+        }
+        if (bySession.size === 0) {
+          const normalized = input.email.trim().toLowerCase();
+          for (const row of await this.listConversations('unresolved')) {
+            if ((row.email || '').trim().toLowerCase() === normalized) {
+              bySession.set(row.sessionId, row);
+            }
+          }
+          for (const row of await this.listConversations('waiting')) {
+            if ((row.email || '').trim().toLowerCase() === normalized) {
+              bySession.set(row.sessionId, row);
+            }
+          }
+        }
+      }
+
+      const conversations = [...bySession.values()].sort(
+        (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0),
+      );
       let waiting = 0;
-      let last: CrispConversationRow | null = null;
+      let last: CrispConversationRow | null = conversations[0] || null;
       for (const row of conversations) {
         if (row.state === 'pending' || (row.waitingMs != null && row.waitingMs > 0)) waiting += 1;
-        if (!last || (row.updatedAt || 0) > (last.updatedAt || 0)) last = row;
       }
       return {
-        peopleId: people.peopleId,
-        email: people.email || input.email || null,
+        peopleId: people?.peopleId || null,
+        email: people?.email || input.email || null,
         lastChatAt: last?.updatedAt ? new Date(last.updatedAt).toISOString() : null,
         lastSessionId: last?.sessionId || null,
         totalConversations: conversations.length,
@@ -327,7 +361,14 @@ export class CrispService implements OnModuleInit {
           subject,
           segments: this.withBedevSegments(['admin-message']),
         });
+      } else {
+        await this.updateConversationMeta(sessionId, {
+          email: input.email,
+          nickname: input.nickname,
+          phone: input.phone,
+        });
       }
+      await this.linkPeopleUserId(input.email, input.userId);
       const ok = await this.sendMessage(sessionId, {
         from: 'operator',
         content: input.text.trim(),
@@ -375,12 +416,31 @@ export class CrispService implements OnModuleInit {
   }
 
   private async findPeopleByEmail(email: string): Promise<{ peopleId: string; email: string } | null> {
-    const encoded = encodeURIComponent(email.trim().toLowerCase());
-    const data = await this.request<Record<string, unknown>>('GET', `/people/profile/${encoded}`);
-    if (!data) return null;
-    const peopleId = typeof data.people_id === 'string' ? data.people_id : null;
-    if (!peopleId) return null;
-    return { peopleId, email: email.trim().toLowerCase() };
+    const normalized = email.trim().toLowerCase();
+    const candidates = [normalized, `email:${normalized}`];
+    for (const id of candidates) {
+      const data = await this.request<Record<string, unknown>>(
+        'GET',
+        `/people/profile/${encodeURIComponent(id)}`,
+      );
+      if (!data) continue;
+      const peopleId = typeof data.people_id === 'string' ? data.people_id : null;
+      if (!peopleId) continue;
+      return { peopleId, email: normalized };
+    }
+    const search = await this.request<unknown[]>(
+      'GET',
+      `/people/profiles/1?per_page=20&search_text=${encodeURIComponent(normalized)}`,
+    );
+    for (const raw of Array.isArray(search) ? search : []) {
+      if (!raw || typeof raw !== 'object') continue;
+      const row = raw as Record<string, unknown>;
+      const rowEmail = typeof row.email === 'string' ? row.email.trim().toLowerCase() : '';
+      if (rowEmail !== normalized) continue;
+      const peopleId = typeof row.people_id === 'string' ? row.people_id : null;
+      if (peopleId) return { peopleId, email: normalized };
+    }
+    return null;
   }
 
   private async findPeopleByUserId(
@@ -401,6 +461,34 @@ export class CrispService implements OnModuleInit {
       return { peopleId, email };
     }
     return null;
+  }
+
+  private async searchConversationsByEmail(email: string): Promise<CrispConversationRow[]> {
+    const normalized = email.trim().toLowerCase();
+    if (!normalized) return [];
+    const data = await this.request<unknown[]>(
+      'GET',
+      `/conversations/1?per_page=50&include_empty=0&search_type=text&search_query=${encodeURIComponent(normalized)}`,
+    );
+    const rows = Array.isArray(data) ? data : [];
+    return rows
+      .map((raw) => this.mapConversation(raw))
+      .filter((row): row is CrispConversationRow => {
+        if (!row) return false;
+        return (row.email || '').trim().toLowerCase() === normalized;
+      });
+  }
+
+  private async linkPeopleUserId(email: string, userId: string): Promise<void> {
+    const people = await this.findPeopleByEmail(email);
+    if (!people?.peopleId) return;
+    await this.setPeopleUserId(people.peopleId, userId);
+  }
+
+  private async setPeopleUserId(peopleId: string, userId: string): Promise<void> {
+    await this.request('PATCH', `/people/data/${encodeURIComponent(peopleId)}`, {
+      data: { ryr_user_id: userId },
+    });
   }
 
   private async listPeopleConversations(peopleId: string): Promise<CrispConversationRow[]> {

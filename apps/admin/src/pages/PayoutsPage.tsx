@@ -43,8 +43,6 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import StatusPill from '../components/StatusPill';
 import { colors } from '../constants/brand';
 import { formatActivityWhen, formatMoney, formatWinnipegDate, formatWinnipegDateTime } from '../utils/format';
-import { bankCrispText, stripeCrispText } from '../utils/crispTemplates';
-
 const ACCOUNT_FILTERS: { key: PayoutAccountFilter | ''; label: string }[] = [
   { key: '', label: 'All' },
   { key: 'needs_info', label: 'Needs info' },
@@ -832,9 +830,6 @@ function LinkCopy({
 }) {
   const [crispOpen, setCrispOpen] = useState(false);
   const template = preferBankTemplate ? 'bank' : 'stripe';
-  const defaultText = preferBankTemplate
-    ? bankCrispText()
-    : stripeCrispText({ amountCents, linkUrl: url });
   return (
     <>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} mt={1.5} alignItems={{ sm: 'center' }}>
@@ -860,8 +855,8 @@ function LinkCopy({
         userId={userId}
         memberName={hostName}
         defaultTemplate={template}
-        defaultText={defaultText}
-        onSent={() => onNotify('Crisp message sent', 'success')}
+        templateData={{ amountCents, linkUrl: url }}
+        onSent={() => onNotify('Sent in Crisp', 'success')}
         onError={(message) => onNotify(message, 'error')}
       />
     </>

@@ -486,12 +486,13 @@ export default function SupportPage() {
           onSave={() => setSaveConfirm(true)}
           saving={saveCase.isPending}
         />
-      ) : (
+      ) : null}
+      {tab === 'reports' ? (
         <ReportDetailPanel
           report={selectedReport}
           onMarkHandled={() => selectedReport && setMarkReportConfirm(selectedReport)}
         />
-      )}
+      ) : null}
 
       <ConfirmDialog
         open={saveConfirm}

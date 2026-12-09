@@ -1,15 +1,17 @@
 import { formatMoney, formatWinnipegDate } from './format';
 
-export type CrispTemplateId = 'licence' | 'stripe' | 'bank' | 'trip';
+export type CrispTemplateId = 'licence' | 'stripe' | 'bank' | 'trip' | 'blank';
+
+export const CRISP_TEMPLATE_OPTIONS: Array<{ id: CrispTemplateId; label: string }> = [
+  { id: 'licence', label: 'Licence check' },
+  { id: 'stripe', label: 'Stripe needs info' },
+  { id: 'bank', label: 'Payout returned' },
+  { id: 'trip', label: 'About your trip' },
+  { id: 'blank', label: 'Blank' },
+];
 
 export function crispTemplateLabel(id: CrispTemplateId): string {
-  const map: Record<CrispTemplateId, string> = {
-    licence: 'Licence check',
-    stripe: 'Stripe setup',
-    bank: 'Bank returned',
-    trip: 'Trip',
-  };
-  return map[id];
+  return CRISP_TEMPLATE_OPTIONS.find((o) => o.id === id)?.label || id;
 }
 
 export function licenceCrispText(input?: {
@@ -42,7 +44,7 @@ export function bankCrispText(): string {
 }
 
 export function tripCrispText(input?: { tripNumber?: string | null }): string {
-  const num = input?.tripNumber?.trim() || 'RYR-XXXX';
+  const num = input?.tripNumber?.trim() || '[RYR-XXXX]';
   return `About your trip ${num}`;
 }
 
@@ -64,7 +66,13 @@ export function crispMessageForTemplate(
       return bankCrispText();
     case 'trip':
       return tripCrispText(data);
+    case 'blank':
     default:
       return '';
   }
+}
+
+/** True when the message still has an unfilled `[…]` placeholder. */
+export function crispTextHasPlaceholders(text: string): boolean {
+  return /\[[^\]]+\]/.test(text);
 }

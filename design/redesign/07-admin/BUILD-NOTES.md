@@ -2,6 +2,14 @@
 
 Branch `admin-rebuild` (worktree `.worktrees/admin-rebuild`). Rebuilds the staff admin in `apps/admin` and retires the legacy CRA (`Admin-old` / `apps/admin-legacy` source). **Live on admindev** against **bedev**. Production admin is unchanged until Michael's A4 OK.
 
+## A3b.1 (Claude recheck of cd32f0a)
+
+- Member Live chat: match Crisp people by `ryr_user_id` then email (and unresolved/waiting scan); count conversations; **Open in Crisp** opens the latest conversation. Creating/sending links `ryr_user_id` on the people profile.
+- Message in Crisp: template picker (Licence / Stripe / Payout returned / About your trip / Blank) with context defaults; placeholders must be filled before Send; after send shows **Sent in Crisp** + conversation link and refreshes the card; admindev disables Send for non-test members.
+- History: plain action labels (`Sent Crisp message · Licence check`, `Hid listing from search`, `Re-checked licence`…) and the admin’s name.
+- Support Live chat tab no longer shows the leftover Report detail panel.
+- Website Message us confirmation: **Case #4877**. We’ll reply in chat here, and by email at… Help “Still need help?”: We reply in chat. On-a-trip-now card uses `tripPhoto` (`coverUri`) so Quinn’s Section 3 ride image loads.
+
 ## A3b — Crisp connection (B12, SPEC §11)
 
 - **Bedev safety:** create/send only for test accounts (`example.com`, `+test`, `qa-`); refuse others with “Crisp messages from admindev only go to test accounts”. Everything from bedev gets segment `test` and subject prefix `[TEST]`.

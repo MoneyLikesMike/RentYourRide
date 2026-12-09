@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import {
   Alert,
@@ -7,22 +7,41 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControl,
+  InputLabel,
+  Link,
+  MenuItem,
+  Select,
   TextField,
   Typography,
 } from '@mui/material';
 import { sendCrispMessage } from '../api/crisp';
 import { ApiError } from '../api/http';
 import type { CrispTemplateId } from '../utils/crispTemplates';
-import { crispTemplateLabel } from '../utils/crispTemplates';
+import {
+  CRISP_TEMPLATE_OPTIONS,
+  crispMessageForTemplate,
+  crispTextHasPlaceholders,
+} from '../utils/crispTemplates';
 
 export interface CrispMessageDialogProps {
   open: boolean;
   onClose: () => void;
   userId: string;
+  /** Where the dialog was opened from — picks the default template. */
   defaultTemplate?: CrispTemplateId;
-  defaultText: string;
+  /** Extra data used when switching templates. */
+  templateData?: {
+    tripStart?: string | number | Date | null;
+    amountCents?: number | null;
+    linkUrl?: string | null;
+    tripNumber?: string | null;
+  };
   memberName?: string;
-  onSent?: (result: { inboxUrl: string }) => void;
+  /** When true (bedev), Send is disabled for non-test members. */
+  bedevSafety?: boolean;
+  isTestAccount?: boolean;
+  onSent?: (result: { inboxUrl: string; sessionId: string }) => void;
   onError?: (message: string) => void;
 }
 
@@ -30,27 +49,47 @@ export default function CrispMessageDialog({
   open,
   onClose,
   userId,
-  defaultTemplate,
-  defaultText,
+  defaultTemplate = 'blank',
+  templateData,
   memberName,
+  bedevSafety,
+  isTestAccount,
   onSent,
   onError,
 }: CrispMessageDialogProps) {
-  const [text, setText] = useState(defaultText);
+  const [template, setTemplate] = useState<CrispTemplateId>(defaultTemplate);
+  const [text, setText] = useState('');
+  const [sentLink, setSentLink] = useState<string | null>(null);
 
   useEffect(() => {
-    if (open) setText(defaultText);
-  }, [open, defaultText]);
+    if (!open) return;
+    setTemplate(defaultTemplate);
+    setText(crispMessageForTemplate(defaultTemplate, templateData));
+    setSentLink(null);
+    // Reset only when the dialog opens or the starting template changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- templateData is snapshotted at open
+  }, [open, defaultTemplate]);
+
+  const blockedNonTest = !!bedevSafety && isTestAccount === false;
+  const hasPlaceholders = crispTextHasPlaceholders(text);
+  const canSend =
+    text.trim().length > 0 && !hasPlaceholders && !blockedNonTest && !sentLink;
+
+  const helper = useMemo(() => {
+    if (blockedNonTest) return 'Crisp messages from admindev only go to test accounts';
+    if (hasPlaceholders) return 'Fill every [placeholder] before sending';
+    return null;
+  }, [blockedNonTest, hasPlaceholders]);
 
   const send = useMutation({
     mutationFn: () =>
       sendCrispMessage(userId, {
         text: text.trim(),
-        template: defaultTemplate,
+        template: template === 'blank' ? 'blank' : template,
       }),
     onSuccess: (result) => {
+      setSentLink(result.inboxUrl);
       onSent?.(result);
-      onClose();
     },
     onError: (err: Error) => {
       const msg =
@@ -61,19 +100,39 @@ export default function CrispMessageDialog({
     },
   });
 
-  const canSend = text.trim().length > 0;
-
   return (
     <Dialog open={open} onClose={send.isPending ? undefined : onClose} maxWidth="sm" fullWidth>
       <DialogTitle sx={{ fontWeight: 800 }}>
         Message in Crisp{memberName ? ` · ${memberName}` : ''}
       </DialogTitle>
       <DialogContent>
-        {defaultTemplate ? (
-          <Typography variant="body2" color="text.secondary" fontWeight={600} mb={1.5}>
-            Template: {crispTemplateLabel(defaultTemplate)}
-          </Typography>
+        {sentLink ? (
+          <Alert severity="success" sx={{ mb: 2 }}>
+            Sent in Crisp.{' '}
+            <Link href={sentLink} target="_blank" rel="noopener noreferrer" fontWeight={800}>
+              Open conversation
+            </Link>
+          </Alert>
         ) : null}
+        <FormControl fullWidth size="small" sx={{ mb: 2 }} disabled={!!sentLink || send.isPending}>
+          <InputLabel id="crisp-template-label">Template</InputLabel>
+          <Select
+            labelId="crisp-template-label"
+            label="Template"
+            value={template}
+            onChange={(e) => {
+              const next = e.target.value as CrispTemplateId;
+              setTemplate(next);
+              setText(crispMessageForTemplate(next, templateData));
+            }}
+          >
+            {CRISP_TEMPLATE_OPTIONS.map((opt) => (
+              <MenuItem key={opt.id} value={opt.id}>
+                {opt.label}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
         <TextField
           label="Message"
           fullWidth
@@ -81,23 +140,31 @@ export default function CrispMessageDialog({
           minRows={4}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          disabled={send.isPending}
+          disabled={send.isPending || !!sentLink}
         />
-        <Alert severity="info" sx={{ mt: 2 }}>
-          This sends as an operator message in Crisp and is audited on the server.
-        </Alert>
+        {helper ? (
+          <Alert severity="warning" sx={{ mt: 2 }}>
+            {helper}
+          </Alert>
+        ) : (
+          <Typography variant="body2" color="text.secondary" fontWeight={600} mt={2}>
+            Sends as an operator message in Crisp and is audited.
+          </Typography>
+        )}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button onClick={onClose} disabled={send.isPending} variant="outlined" color="inherit">
-          Cancel
+          {sentLink ? 'Close' : 'Cancel'}
         </Button>
-        <Button
-          onClick={() => send.mutate()}
-          disabled={!canSend || send.isPending}
-          variant="contained"
-        >
-          Send message
-        </Button>
+        {!sentLink ? (
+          <Button
+            onClick={() => send.mutate()}
+            disabled={!canSend || send.isPending}
+            variant="contained"
+          >
+            Send message
+          </Button>
+        ) : null}
       </DialogActions>
     </Dialog>
   );

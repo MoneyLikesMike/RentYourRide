@@ -12,6 +12,7 @@ import {
   SUPPORT_EMAIL,
 } from '../../constants/helpTopics';
 import { pickLiveGuestTrip, tripCardTitle } from '../../utils/activeGuestTrip';
+import { tripPhoto } from '../../utils/tripsList';
 import { trackEvent } from '../../utils/analytics';
 import { filterHelpArticles, isPopularHelpArticle } from './helpUtils';
 
@@ -84,10 +85,7 @@ export default function HelpHomePage() {
   const showSearch = debouncedQuery.trim().length > 0;
   const list = showSearch ? searchResults : popular;
 
-  const tripThumb =
-    liveTrip &&
-    (liveTrip.listingSnapshot as { coverPhotoUrl?: string; photos?: string[] } | undefined);
-  const thumbUrl = tripThumb?.coverPhotoUrl || tripThumb?.photos?.[0];
+  const thumbUrl = liveTrip ? tripPhoto(liveTrip as never) : null;
 
   return (
     <PageShell>
@@ -191,7 +189,7 @@ export default function HelpHomePage() {
             <span style={{ flex: 1 }}>
               <strong style={{ display: 'block', font: '800 15px/1.3 var(--ui-font)' }}>Message us</strong>
               <span style={{ font: '600 13px/1.4 var(--ui-font)', color: 'var(--ui-text-2)' }}>
-                We reply by email, usually within a few hours
+                We reply in chat, usually within a few hours
               </span>
             </span>
             <Button

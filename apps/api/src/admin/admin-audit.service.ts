@@ -1,19 +1,23 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { AdminAuditLogEntity } from '../entities/admin-audit-log.entity';
+import { UserEntity } from '../entities/user.entity';
 import {
   AdminAuditPageOptionsDto,
   PaginatedDto,
   PageMetaDto,
 } from '../common/pagination.dto';
 import { sanitizeForAdminAudit } from './admin-sanitize';
+import { auditActionLabel } from './admin-audit-labels';
 
 @Injectable()
 export class AdminAuditService {
   constructor(
     @InjectRepository(AdminAuditLogEntity)
     private readonly audit: Repository<AdminAuditLogEntity>,
+    @InjectRepository(UserEntity)
+    private readonly users: Repository<UserEntity>,
   ) {}
 
   async record(input: {
@@ -41,11 +45,23 @@ export class AdminAuditService {
       qb.andWhere('log.target_id = :targetId', { targetId: opts.targetId.trim() });
     }
     const [rows, itemCount] = await qb.skip(opts.skip).take(opts.take).getManyAndCount();
+    const adminIds = [...new Set(rows.map((r) => r.adminUserId).filter(Boolean))];
+    const admins = adminIds.length
+      ? await this.users.find({ where: { id: In(adminIds) } })
+      : [];
+    const nameById = new Map(
+      admins.map((u) => {
+        const name = [u.firstName, u.lastName].filter(Boolean).join(' ').trim();
+        return [u.id, name || u.email || u.id] as const;
+      }),
+    );
     return new PaginatedDto(
       rows.map((row) => ({
         id: row.id,
         adminUserId: row.adminUserId,
+        adminName: nameById.get(row.adminUserId) || row.adminUserId,
         action: row.action,
+        actionLabel: auditActionLabel(row.action, row.afterJson),
         targetType: row.targetType,
         targetId: row.targetId,
         beforeJson: row.beforeJson,

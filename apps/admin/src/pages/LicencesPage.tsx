@@ -31,8 +31,6 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import StatusPill from '../components/StatusPill';
 import { colors } from '../constants/brand';
 import { formatCalendarDate, formatWinnipegDate, formatWinnipegDateTime } from '../utils/format';
-import { licenceCrispText } from '../utils/crispTemplates';
-
 const GROUPS: { key: LicenceGroup; label: string }[] = [
   { key: 'needs_action', label: 'Needs action' },
   { key: 'in_review', label: 'In review' },
@@ -324,10 +322,8 @@ export default function LicencesPage() {
         userId={crispFor?.id ?? ''}
         memberName={crispFor?.name}
         defaultTemplate="licence"
-        defaultText={licenceCrispText({
-          tripStart: crispFor?.nextBookedTrip?.start ?? null,
-        })}
-        onSent={() => setToast({ message: 'Crisp message sent', severity: 'success' })}
+        templateData={{ tripStart: crispFor?.nextBookedTrip?.start ?? null }}
+        onSent={() => setToast({ message: 'Sent in Crisp', severity: 'success' })}
         onError={(message) => setToast({ message, severity: 'error' })}
       />
       <ConfirmDialog

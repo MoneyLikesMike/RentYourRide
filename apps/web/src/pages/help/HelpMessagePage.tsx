@@ -16,6 +16,13 @@ const TOPIC_LABELS = Object.fromEntries(
 
 type SentState = { caseNumber: string };
 
+function formatCaseNumber(caseNumber: string): string {
+  const digits = String(caseNumber || '')
+    .replace(/^RYR-/i, '')
+    .trim();
+  return digits ? `Case #${digits}` : 'Case';
+}
+
 export default function HelpMessagePage() {
   const { isAuthenticated, user } = useAuth();
   const location = useLocation();
@@ -129,8 +136,13 @@ export default function HelpMessagePage() {
         <div className="mkt">
           <h1 className="mkt__title">Message sent</h1>
           <p className="mkt__lead">
-            Your case number is <strong>{sent.caseNumber}</strong>. We reply by email, usually
-            within a few hours{user?.email ? `, at ${user.email}` : ''}.
+            <strong>{formatCaseNumber(sent.caseNumber)}</strong>. We&apos;ll reply in chat here
+            {user?.email ? (
+              <>
+                , and by email at <strong>{user.email}</strong>
+              </>
+            ) : null}
+            .
           </p>
           <div className="mkt__actions">
             <Button href="/help" variant="secondary">

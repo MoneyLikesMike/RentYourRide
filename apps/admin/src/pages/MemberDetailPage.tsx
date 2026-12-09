@@ -48,7 +48,7 @@ import {
   formatWinnipegDateTime,
   tripNumberFromId,
 } from '../utils/format';
-import { licenceCrispText } from '../utils/crispTemplates';
+import type { CrispTemplateId } from '../utils/crispTemplates';
 
 export default function MemberDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -68,7 +68,10 @@ export default function MemberDetailPage() {
   const [toast, setToast] = useState<{ message: string; severity: 'success' | 'error' } | null>(
     null,
   );
-  const [crispMessageOpen, setCrispMessageOpen] = useState(false);
+  const [crispMessage, setCrispMessage] = useState<{
+    template: CrispTemplateId;
+  } | null>(null);
+  const [sentCrispUrl, setSentCrispUrl] = useState<string | null>(null);
 
   const { data, isPending, error } = useQuery({
     queryKey: ['admin-member', id],
@@ -245,7 +248,7 @@ export default function MemberDetailPage() {
             >
               Resend verification email
             </Button>
-            <Button variant="outlined" onClick={() => setCrispMessageOpen(true)}>
+            <Button variant="outlined" onClick={() => setCrispMessage({ template: 'blank' })}>
               Message in Crisp
             </Button>
             <Button
@@ -332,13 +335,26 @@ export default function MemberDetailPage() {
                     On bedev, admin Crisp messages only go to test accounts.
                   </Alert>
                 ) : null}
+                {sentCrispUrl ? (
+                  <Alert severity="success" sx={{ mt: 1, mb: 1 }}>
+                    Sent in Crisp.{' '}
+                    <Button
+                      href={sentCrispUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      size="small"
+                      sx={{ textTransform: 'none', fontWeight: 800, p: 0, minWidth: 0 }}
+                    >
+                      Open conversation
+                    </Button>
+                  </Alert>
+                ) : null}
                 <Stack direction="row" flexWrap="wrap" gap={1} mt={1.5}>
-                  {memberCrisp.data?.configured &&
-                  (memberCrisp.data.conversationUrl || memberCrisp.data.inboxUrl) ? (
+                  {memberCrisp.data?.configured && memberCrisp.data.conversationUrl ? (
                     <Button
                       size="small"
                       variant="outlined"
-                      href={memberCrisp.data.conversationUrl || memberCrisp.data.inboxUrl}
+                      href={memberCrisp.data.conversationUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                     >
@@ -352,7 +368,7 @@ export default function MemberDetailPage() {
                   <Button
                     size="small"
                     variant="contained"
-                    onClick={() => setCrispMessageOpen(true)}
+                    onClick={() => setCrispMessage({ template: 'blank' })}
                     disabled={!memberCrisp.data?.configured}
                   >
                     Message in Crisp
@@ -393,7 +409,11 @@ export default function MemberDetailPage() {
               >
                 Re-check with Didit
               </Button>
-              <Button size="small" variant="outlined" onClick={() => setCrispMessageOpen(true)}>
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={() => setCrispMessage({ template: 'licence' })}
+              >
                 Message in Crisp
               </Button>
             </Stack>
@@ -658,10 +678,10 @@ export default function MemberDetailPage() {
               {(audit.data?.data ?? []).map((row) => (
                 <TableRow key={row.id}>
                   <TableCell>{formatWinnipegDateTime(row.createdAt)}</TableCell>
-                  <TableCell sx={{ fontWeight: 700 }}>{row.action}</TableCell>
-                  <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem' }}>
-                    {row.adminUserId}
+                  <TableCell sx={{ fontWeight: 700 }}>
+                    {row.actionLabel || row.action}
                   </TableCell>
+                  <TableCell sx={{ fontWeight: 600 }}>{row.adminName || row.adminUserId}</TableCell>
                 </TableRow>
               ))}
               {(audit.data?.data ?? []).length === 0 && !audit.isPending ? (
@@ -699,15 +719,17 @@ export default function MemberDetailPage() {
         }}
       />
       <CrispMessageDialog
-        open={crispMessageOpen}
-        onClose={() => setCrispMessageOpen(false)}
+        open={!!crispMessage}
+        onClose={() => setCrispMessage(null)}
         userId={data.id}
         memberName={data.fullName}
-        defaultTemplate="licence"
-        defaultText={licenceCrispText()}
-        onSent={() => {
+        defaultTemplate={crispMessage?.template || 'blank'}
+        bedevSafety={memberCrisp.data?.bedevSafety}
+        isTestAccount={memberCrisp.data?.isTestAccount ?? data.isTestAccount}
+        onSent={(result) => {
+          setSentCrispUrl(result.inboxUrl);
           qc.invalidateQueries({ queryKey: ['admin-member-crisp', id] });
-          setToast({ message: 'Crisp message sent', severity: 'success' });
+          qc.invalidateQueries({ queryKey: ['admin-member-audit', id] });
         }}
         onError={(message) => setToast({ message, severity: 'error' })}
       />

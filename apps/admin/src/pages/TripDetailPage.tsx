@@ -39,8 +39,6 @@ import {
   formatMoneyDollars,
   formatWinnipegDateTime,
 } from '../utils/format';
-import { tripCrispText } from '../utils/crispTemplates';
-
 type PhotoRow = {
   photo: string;
   createdAt: string | null;
@@ -896,8 +894,8 @@ export default function TripDetailPage() {
         userId={summary.guest.id}
         memberName={summary.guest.fullName}
         defaultTemplate="trip"
-        defaultText={tripCrispText({ tripNumber: summary.tripNumber })}
-        onSent={() => setCrispToast({ message: 'Crisp message sent', severity: 'success' })}
+        templateData={{ tripNumber: summary.tripNumber }}
+        onSent={() => setCrispToast({ message: 'Sent in Crisp', severity: 'success' })}
         onError={(message) => setCrispToast({ message, severity: 'error' })}
       />
       <Snackbar
