@@ -112,6 +112,8 @@ export function toDashboardMember(
     id: user.id,
     fullName: fullName(user),
     email: user.email,
+    phone: user.phone ?? '',
+    phoneNumber: user.phone ?? '',
     emailDomainTypo: emailTypoFlag(user.email),
     signUpDate: user.createdAt,
     isActive: user.isActive !== false,
@@ -240,29 +242,141 @@ export function toLicenseVerificationRow(user: UserEntity) {
   };
 }
 
+export function tidyRideName(text: string): string {
+  const KEEP_UPPER = new Set([
+    'GMC',
+    'BMW',
+    'BYD',
+    'MG',
+    'RAM',
+    'AMC',
+    'FCA',
+    'VW',
+    'CV',
+    'SUV',
+    'XL',
+    'LT',
+    'LX',
+    'EX',
+    'SE',
+    'SL',
+    'SV',
+    'GT',
+  ]);
+  const tidyWord = (word: string) => {
+    if (!word) return word;
+    const bare = word.replace(/[()]/g, '');
+    if (bare !== bare.toUpperCase()) return word;
+    if (/\d/.test(bare)) return word;
+    if (bare.length <= 2 || KEEP_UPPER.has(bare)) return word;
+    const lower = word.toLowerCase();
+    const first = lower.search(/[a-z]/);
+    return first < 0
+      ? word
+      : lower.slice(0, first) + lower.charAt(first).toUpperCase() + lower.slice(first + 1);
+  };
+  return text
+    .trim()
+    .split(/\s+/)
+    .map((w) => w.split('-').map(tidyWord).join('-'))
+    .join(' ');
+}
+
+export function rideDisplayName(input: {
+  title?: string | null;
+  vehicleData?: Record<string, unknown> | null;
+  vehicleType?: string | null;
+}): string {
+  const vd = input.vehicleData ?? {};
+  const str = (v: unknown) =>
+    typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '';
+  const year = str(vd.year);
+  const make = str(vd.make);
+  const model = str(vd.model);
+  const base =
+    make && model
+      ? tidyRideName([year, make, model].filter(Boolean).join(' '))
+      : tidyRideName(input.title || 'Ride');
+  const typeRaw = str(input.vehicleType || vd.vehicleType);
+  if (!typeRaw) return base;
+  const type = tidyRideName(typeRaw);
+  if (!type || base.toLowerCase().includes(type.toLowerCase())) return base;
+  return `${base} (${type})`;
+}
+
+export function listingAdminStatus(listing: ListingEntity): {
+  status: 'draft' | 'listed' | 'snoozed' | 'unpublished';
+  label: string;
+} {
+  const snoozedUntil = listing.snoozedUntil ? new Date(listing.snoozedUntil).getTime() : 0;
+  if (listing.published === true && Number.isFinite(snoozedUntil) && snoozedUntil > Date.now()) {
+    return { status: 'snoozed', label: 'Snoozed' };
+  }
+  if (listing.published === true && listing.active !== false) {
+    return { status: 'listed', label: 'Listed' };
+  }
+  if (listing.draftStep != null && listing.published !== true) {
+    return { status: 'draft', label: 'Draft' };
+  }
+  return { status: 'unpublished', label: 'Unpublished' };
+}
+
 export function toUserListingRow(listing: ListingEntity) {
   const vd = (listing.vehicleData ?? {}) as Record<string, unknown>;
-  const make = typeof vd.make === 'string' ? vd.make : '';
-  const model = typeof vd.model === 'string' ? vd.model : '';
-  const year = vd.year != null ? String(vd.year) : '';
-  const vehicleInfo =
-    make || model || year
-      ? `${make} ${model} ${year}`.trim()
-      : listing.title;
+  const status = listingAdminStatus(listing);
+  const vehicleInfo = rideDisplayName({
+    title: listing.title,
+    vehicleData: vd,
+    vehicleType: listing.vehicleType,
+  });
 
   return {
     id: listing.id,
+    title: listing.title,
     vehicleInfo,
+    city: listing.city ?? '',
+    coverUrl: listingCoverImageUrl(listing),
+    status: status.status,
+    statusLabel: status.label,
     uploadedTime: listing.createdAt,
-    // Member Listings tab: Active only when live on marketplace (active + published).
-    isVerified: listing.active && listing.published,
+    // Keep legacy field for older admin clients.
+    isVerified: status.status === 'listed',
   };
 }
 
-export function toUserBookingRow(booking: BookingEntity) {
+export function toUserBookingRow(booking: BookingEntity, viewerUserId?: string) {
   const row = toAdminBookingRow(booking);
+  const pricing = (booking.pricing ?? {}) as Record<string, unknown>;
+  const snap = (booking.listingSnapshot ?? {}) as Record<string, unknown>;
+  const snapVd =
+    snap.vehicleData && typeof snap.vehicleData === 'object'
+      ? (snap.vehicleData as Record<string, unknown>)
+      : null;
+  const role =
+    viewerUserId && booking.hostUserId === viewerUserId
+      ? 'host'
+      : viewerUserId && booking.guestUserId === viewerUserId
+        ? 'guest'
+        : booking.guestUserId
+          ? 'guest'
+          : 'host';
   return {
     ...row,
+    vehicleInfo: rideDisplayName({
+      title:
+        (typeof snap.title === 'string' && snap.title) ||
+        booking.listing?.title ||
+        row.vehicleInfo,
+      vehicleData: snapVd ?? booking.listing?.vehicleData ?? null,
+      vehicleType:
+        (typeof snap.vehicleType === 'string' && snap.vehicleType) ||
+        booking.listing?.vehicleType ||
+        null,
+    }),
+    status: booking.status,
+    tripNumber: tripNumber(booking.id),
+    role,
+    guestTotalCents: guestTotalCentsFromPricing(pricing),
     // Legacy member profile Trips tab (`UserProfileBookingDTO`).
     requestedDate: row.requestStart,
     submissionDate: booking.createdAt,
@@ -383,11 +497,13 @@ export function mapLifecycleRegistration(
 
   if (!damageNotes && !photos.length) return null;
 
+  const takenBy = role === 'host' ? 'Host' : 'Guest';
   return {
     id: 1,
-    role: role === 'host' ? 'host' : 'renter',
+    role: role === 'host' ? 'host' : 'guest',
+    takenBy,
     damageNotes,
-    conditionPhotos: photos,
+    conditionPhotos: photos.map((p) => ({ ...p, takenBy })),
   };
 }
 
@@ -709,7 +825,21 @@ export function toAdminBookingListRow(booking: BookingEntity) {
   const pricing = (booking.pricing ?? {}) as Record<string, unknown>;
   const dates = (booking.bookingDates ?? {}) as Record<string, unknown>;
   const lifecycle = (booking.lifecycle ?? {}) as Record<string, unknown>;
-  const title = typeof snap.title === 'string' ? snap.title : booking.listing?.title ?? 'Ride';
+  const snapVd =
+    snap.vehicleData && typeof snap.vehicleData === 'object'
+      ? (snap.vehicleData as Record<string, unknown>)
+      : null;
+  const title = rideDisplayName({
+    title:
+      (typeof snap.title === 'string' && snap.title) ||
+      booking.listing?.title ||
+      'Ride',
+    vehicleData: snapVd ?? booking.listing?.vehicleData ?? null,
+    vehicleType:
+      (typeof snap.vehicleType === 'string' && snap.vehicleType) ||
+      booking.listing?.vehicleType ||
+      null,
+  });
   const start = parseBookingDate(dates.start) ?? booking.createdAt;
   const end = parseBookingDate(dates.end) ?? start;
   const tripDays =

@@ -24,16 +24,59 @@ const ON_ROAD_STATUSES = [
 ];
 const REQUEST_STATUSES = ['pending_host', 'awaiting_verification'];
 
-function dollarsCents(pricing: Record<string, unknown>): number {
+export function dollarsCents(pricing: Record<string, unknown>): number {
   const n = Number(pricing.grandTotal ?? pricing.guestTotal ?? pricing.total ?? 0);
   return Number.isFinite(n) ? Math.round(n * 100) : 0;
 }
 
-function ryrRevenueCents(pricing: Record<string, unknown>): number {
+export function ryrRevenueCents(pricing: Record<string, unknown>): number {
   const tripFee = Number(pricing.tripFee ?? pricing.serviceFee ?? 0);
   const tripFeeCents = Number.isFinite(tripFee) ? Math.round(Math.max(0, tripFee) * 100) : 0;
   const hostFee = hostEarningsForPricing(pricing).serviceFeeCents;
   return tripFeeCents + hostFee;
+}
+
+/** Pure helper so overview attention math can be tested without TypeORM. */
+export function isInspectWaitingRow(
+  row: {
+    lifecycle?: Record<string, unknown> | null;
+    updatedAt?: Date | string | null;
+  },
+  nowMs: number,
+): boolean {
+  const life = (row.lifecycle ?? {}) as {
+    hostReturnPhotos?: unknown[];
+    hostCheckedOutAt?: number;
+  };
+  const hasHostReturn =
+    (Array.isArray(life.hostReturnPhotos) && life.hostReturnPhotos.length > 0) ||
+    !!life.hostCheckedOutAt;
+  if (hasHostReturn) return false;
+  const updatedMs =
+    row.updatedAt instanceof Date
+      ? row.updatedAt.getTime()
+      : row.updatedAt
+        ? new Date(row.updatedAt).getTime()
+        : NaN;
+  if (!Number.isFinite(updatedMs)) return false;
+  return nowMs - updatedMs > 24 * 60 * 60 * 1000;
+}
+
+export function overviewTotalsFromSeed(seed: {
+  bookings: Array<{ pricing?: Record<string, unknown> | null }>;
+}): { grossBookingValueCents: number; ryrRevenueCents: number; bookingsMade: number } {
+  let gross = 0;
+  let ryr = 0;
+  for (const row of seed.bookings) {
+    const pricing = (row.pricing ?? {}) as Record<string, unknown>;
+    gross += dollarsCents(pricing);
+    ryr += ryrRevenueCents(pricing);
+  }
+  return {
+    bookingsMade: seed.bookings.length,
+    grossBookingValueCents: gross,
+    ryrRevenueCents: ryr,
+  };
 }
 
 @Injectable()
@@ -170,7 +213,7 @@ export class AdminOverviewService {
   private async sumGrossInRange(start: Date, end: Date): Promise<number> {
     const rows = await this.bookings
       .createQueryBuilder('b')
-      .select(['b.pricing'])
+      .select(['b.id', 'b.pricing'])
       .where('b.created_at >= :start AND b.created_at <= :end', { start, end })
       .getMany();
     return rows.reduce((sum, b) => sum + dollarsCents((b.pricing ?? {}) as Record<string, unknown>), 0);
@@ -179,7 +222,7 @@ export class AdminOverviewService {
   private async sumRyrRevenueInRange(start: Date, end: Date): Promise<number> {
     const rows = await this.bookings
       .createQueryBuilder('b')
-      .select(['b.pricing'])
+      .select(['b.id', 'b.pricing'])
       .where('b.created_at >= :start AND b.created_at <= :end', { start, end })
       .getMany();
     return rows.reduce((sum, b) => sum + ryrRevenueCents((b.pricing ?? {}) as Record<string, unknown>), 0);
@@ -211,7 +254,7 @@ export class AdminOverviewService {
   private async sumHostPayoutsSentInRange(start: Date, end: Date): Promise<number> {
     const rows = await this.bookings
       .createQueryBuilder('b')
-      .select(['b.lifecycle'])
+      .select(['b.id', 'b.lifecycle'])
       .where(`b.lifecycle->>'hostPayoutStatus' = 'paid'`)
       .andWhere('b.updated_at >= :start AND b.updated_at <= :end', { start, end })
       .getMany();
@@ -247,7 +290,7 @@ export class AdminOverviewService {
   private async countBreakdownHoldsOpen(): Promise<number> {
     const rows = await this.bookings
       .createQueryBuilder('b')
-      .select(['b.lifecycle'])
+      .select(['b.id', 'b.lifecycle'])
       .where(`b.lifecycle ? 'breakdownHold'`)
       .getMany();
     const nowMs = Date.now();
@@ -260,7 +303,7 @@ export class AdminOverviewService {
   private async countPayoutAttention(): Promise<number> {
     const rows = await this.bookings
       .createQueryBuilder('b')
-      .select(['b.lifecycle', 'b.status'])
+      .select(['b.id', 'b.lifecycle', 'b.status'])
       .getMany();
     return rows.filter((b) => {
       const life = (b.lifecycle ?? {}) as Record<string, unknown>;
@@ -287,7 +330,7 @@ export class AdminOverviewService {
   private async countReturnsOverdue(nowMs: number): Promise<number> {
     const rows = await this.bookings
       .createQueryBuilder('b')
-      .select(['b.bookingDates', 'b.status'])
+      .select(['b.id', 'b.bookingDates', 'b.status'])
       .where('b.status IN (:...statuses)', { statuses: [...TRIP_IN_PROGRESS_STATUSES, 'checkout_pending'] })
       .getMany();
     return rows.filter((b) => {
@@ -300,18 +343,18 @@ export class AdminOverviewService {
   private async countInspectWaiting(nowMs: number): Promise<number> {
     const rows = await this.bookings
       .createQueryBuilder('b')
-      .select(['b.lifecycle', 'b.status', 'b.updated_at'])
+      .select(['b.id', 'b.lifecycle', 'b.status', 'b.updatedAt'])
       .where('b.status = :status', { status: 'checkout_pending' })
       .getMany();
-    const day = 24 * 60 * 60 * 1000;
-    return rows.filter((b) => {
-      const life = (b.lifecycle ?? {}) as { hostReturnPhotos?: unknown[]; hostCheckedOutAt?: number };
-      const hasHostReturn =
-        (Array.isArray(life.hostReturnPhotos) && life.hostReturnPhotos.length > 0) ||
-        !!life.hostCheckedOutAt;
-      if (hasHostReturn) return false;
-      return nowMs - b.updatedAt.getTime() > day;
-    }).length;
+    return rows.filter((b) =>
+      isInspectWaitingRow(
+        {
+          lifecycle: b.lifecycle,
+          updatedAt: b.updatedAt,
+        },
+        nowMs,
+      ),
+    ).length;
   }
 
   private async countRequestsExpiring(nowMs: number): Promise<number> {
@@ -328,11 +371,12 @@ export class AdminOverviewService {
   private async dailyChart(start: Date, end: Date) {
     const rows = await this.bookings
       .createQueryBuilder('b')
-      .select(['b.created_at', 'b.pricing'])
+      .select(['b.id', 'b.createdAt', 'b.pricing'])
       .where('b.created_at >= :start AND b.created_at <= :end', { start, end })
       .getMany();
     const byDay = new Map<string, { bookings: number; revenueCents: number }>();
     for (const row of rows) {
+      if (!row.createdAt) continue;
       const day = winnipegDayKey(row.createdAt);
       const slot = byDay.get(day) ?? { bookings: 0, revenueCents: 0 };
       slot.bookings += 1;

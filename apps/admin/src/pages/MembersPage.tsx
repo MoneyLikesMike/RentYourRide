@@ -19,6 +19,8 @@ import {
   TableRow,
   TextField,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import { fetchMembers } from '../api/members';
@@ -48,6 +50,8 @@ const FILTERS: { key: FilterKey; label: string }[] = [
 export default function MembersPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
+  const theme = useTheme();
+  const phone = useMediaQuery(theme.breakpoints.down('sm'));
   const [query, setQuery] = useState(params.get('query') ?? '');
   const [pageOpts, setPageOpts] = useState<
     Pick<MemberListQuery, 'order' | 'page' | 'take' | 'field'>
@@ -108,11 +112,6 @@ export default function MembersPage() {
     setPageOpts((o) => ({ ...o, page: 1 }));
   };
 
-  const from = data?.meta ? (data.meta.page - 1) * data.meta.take + 1 : 0;
-  const to = data?.meta
-    ? Math.min(data.meta.page * data.meta.take, data.meta.itemCount)
-    : 0;
-
   return (
     <Stack spacing={2}>
       <Typography variant="h1">Members</Typography>
@@ -162,96 +161,158 @@ export default function MembersPage() {
         </Alert>
       ) : null}
       <Paper>
-        <TableContainer sx={{ maxHeight: 'calc(100vh - 300px)' }}>
-          <Table stickyHeader size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>Name</TableCell>
-                <TableCell>Email</TableCell>
-                <TableCell>Phone</TableCell>
-                <TableCell>Signed up</TableCell>
-                <TableCell align="right">Trips</TableCell>
-                <TableCell align="right">Rides</TableCell>
-                <TableCell>Licence</TableCell>
-                <TableCell>Status</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {isPending ? (
+        {phone ? (
+          <Stack spacing={1.25} p={1.5}>
+            {isPending ? (
+              <Box display="flex" justifyContent="center" py={4}>
+                <CircularProgress size={32} />
+              </Box>
+            ) : data?.data.length === 0 ? (
+              <Typography color="text.secondary" py={2} fontWeight={600}>
+                No members found.
+              </Typography>
+            ) : (
+              data?.data.map((row) => {
+                const status = row.deletionRequested
+                  ? 'Deletion requested'
+                  : row.isBlocked || !row.isActive
+                    ? 'Blocked'
+                    : 'Active';
+                return (
+                  <Paper
+                    key={row.id}
+                    variant="outlined"
+                    sx={{ p: 1.5, borderRadius: 3, cursor: 'pointer' }}
+                    onClick={() => navigate(`/members/${row.id}`)}
+                  >
+                    <Stack direction="row" spacing={1.25} alignItems="center">
+                      <Avatar
+                        sx={{
+                          width: 36,
+                          height: 36,
+                          bgcolor: colors.mint,
+                          color: colors.deepTeal,
+                          fontWeight: 800,
+                        }}
+                      >
+                        {row.fullName?.[0] ?? '?'}
+                      </Avatar>
+                      <Box flex={1} minWidth={0}>
+                        <Typography fontWeight={800} noWrap>
+                          {row.fullName}
+                        </Typography>
+                        <Typography variant="body2" noWrap>
+                          {row.email}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary" fontWeight={700}>
+                          {row.phoneNumber || row.phone || '—'} · {status}
+                        </Typography>
+                      </Box>
+                    </Stack>
+                  </Paper>
+                );
+              })
+            )}
+          </Stack>
+        ) : (
+          <TableContainer sx={{ maxHeight: 'calc(100vh - 300px)' }}>
+            <Table stickyHeader size="small">
+              <TableHead>
                 <TableRow>
-                  <TableCell colSpan={8}>
-                    <Box display="flex" justifyContent="center" py={4}>
-                      <CircularProgress size={32} />
-                    </Box>
-                  </TableCell>
+                  <TableCell>Name</TableCell>
+                  <TableCell>Email</TableCell>
+                  <TableCell>Phone</TableCell>
+                  <TableCell>Signed up</TableCell>
+                  <TableCell align="right">Trips</TableCell>
+                  <TableCell align="right">Rides</TableCell>
+                  <TableCell>Licence</TableCell>
+                  <TableCell>Status</TableCell>
                 </TableRow>
-              ) : data?.data.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={8}>
-                    <Typography variant="body2" color="text.secondary" py={3}>
-                      No members found.
-                    </Typography>
-                  </TableCell>
-                </TableRow>
-              ) : (
-                data?.data.map((row) => {
-                  const status = row.deletionRequested
-                    ? 'Deletion requested'
-                    : row.isBlocked || !row.isActive
-                      ? 'Blocked'
-                      : 'Active';
-                  return (
-                    <TableRow
-                      key={row.id}
-                      hover
-                      sx={{ cursor: 'pointer', height: 52 }}
-                      onClick={() => navigate(`/members/${row.id}`)}
-                    >
-                      <TableCell>
-                        <Stack direction="row" alignItems="center" gap={1}>
-                          <Avatar sx={{ width: 30, height: 30, bgcolor: colors.mint, color: colors.deepTeal, fontWeight: 800, fontSize: '0.75rem' }}>
-                            {row.fullName?.[0] ?? '?'}
-                          </Avatar>
-                          <Typography fontWeight={700}>{row.fullName}</Typography>
-                        </Stack>
-                      </TableCell>
-                      <TableCell>{row.email}</TableCell>
-                      <TableCell>—</TableCell>
-                      <TableCell>{formatWinnipegDate(row.signUpDate)}</TableCell>
-                      <TableCell align="right">{row.tripsCount ?? 0}</TableCell>
-                      <TableCell align="right">{row.ridesCount ?? 0}</TableCell>
-                      <TableCell>{row.licenceStatus ?? '—'}</TableCell>
-                      <TableCell>{status}</TableCell>
-                    </TableRow>
-                  );
-                })
-              )}
-            </TableBody>
-          </Table>
-        </TableContainer>
+              </TableHead>
+              <TableBody>
+                {isPending ? (
+                  <TableRow>
+                    <TableCell colSpan={8}>
+                      <Box display="flex" justifyContent="center" py={4}>
+                        <CircularProgress size={32} />
+                      </Box>
+                    </TableCell>
+                  </TableRow>
+                ) : data?.data.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={8}>
+                      <Typography variant="body2" color="text.secondary" py={3}>
+                        No members found.
+                      </Typography>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  data?.data.map((row) => {
+                    const status = row.deletionRequested
+                      ? 'Deletion requested'
+                      : row.isBlocked || !row.isActive
+                        ? 'Blocked'
+                        : 'Active';
+                    return (
+                      <TableRow
+                        key={row.id}
+                        hover
+                        sx={{ cursor: 'pointer', height: 52 }}
+                        onClick={() => navigate(`/members/${row.id}`)}
+                      >
+                        <TableCell>
+                          <Stack direction="row" alignItems="center" gap={1}>
+                            <Avatar
+                              sx={{
+                                width: 30,
+                                height: 30,
+                                bgcolor: colors.mint,
+                                color: colors.deepTeal,
+                                fontWeight: 800,
+                                fontSize: '0.75rem',
+                              }}
+                            >
+                              {row.fullName?.[0] ?? '?'}
+                            </Avatar>
+                            <Typography fontWeight={700}>{row.fullName}</Typography>
+                          </Stack>
+                        </TableCell>
+                        <TableCell>{row.email}</TableCell>
+                        <TableCell>{row.phoneNumber || row.phone || '—'}</TableCell>
+                        <TableCell>{formatWinnipegDate(row.signUpDate)}</TableCell>
+                        <TableCell align="right">{row.tripsCount ?? 0}</TableCell>
+                        <TableCell align="right">{row.ridesCount ?? 0}</TableCell>
+                        <TableCell>{row.licenceStatus ?? '—'}</TableCell>
+                        <TableCell>{status}</TableCell>
+                      </TableRow>
+                    );
+                  })
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
         {data?.meta ? (
-          <>
-            <Typography variant="caption" sx={{ px: 2, py: 1, display: 'block' }}>
-              {from}–{to} of {data.meta.itemCount.toLocaleString()}
-            </Typography>
-            <TablePagination
-              component="div"
-              count={data.meta.itemCount}
-              page={data.meta.page - 1}
-              onPageChange={(_, p) =>
-                setPageOpts((o) => ({ ...o, page: p + 1 }))
-              }
-              rowsPerPage={data.meta.take}
-              onRowsPerPageChange={(e) =>
-                setPageOpts((o) => ({
-                  ...o,
-                  take: Number.parseInt(e.target.value, 10),
-                  page: 1,
-                }))
-              }
-              rowsPerPageOptions={[10, 25, 50]}
-            />
-          </>
+          <TablePagination
+            component="div"
+            count={data.meta.itemCount}
+            page={data.meta.page - 1}
+            onPageChange={(_, p) =>
+              setPageOpts((o) => ({ ...o, page: p + 1 }))
+            }
+            rowsPerPage={data.meta.take}
+            onRowsPerPageChange={(e) =>
+              setPageOpts((o) => ({
+                ...o,
+                take: Number.parseInt(e.target.value, 10),
+                page: 1,
+              }))
+            }
+            rowsPerPageOptions={[10, 25, 50]}
+            labelDisplayedRows={({ from: f, to: t, count }) =>
+              `${f}–${t} of ${count.toLocaleString()}`
+            }
+          />
         ) : null}
       </Paper>
       {isFetching && !isPending ? (

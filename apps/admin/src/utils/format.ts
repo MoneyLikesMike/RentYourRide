@@ -49,13 +49,24 @@ export function formatWinnipegDateTime(
     day: 'numeric',
     year: 'numeric',
   });
-  const timePart = d.toLocaleTimeString('en-CA', {
-    timeZone: WINNIPEG,
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
+  const timePart = formatAmPm(
+    d.toLocaleTimeString('en-CA', {
+      timeZone: WINNIPEG,
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    }),
+  );
   return `${datePart} · ${timePart}`;
+}
+
+function formatAmPm(timePart: string): string {
+  return timePart
+    .replace(/\u202f/g, ' ')
+    .replace(/\s*a\.?\s*m\.?/i, ' AM')
+    .replace(/\s*p\.?\s*m\.?/i, ' PM')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export function formatWinnipegDate(
@@ -88,12 +99,14 @@ export function formatWinnipegTimeShort(
         ? value
         : new Date(value);
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleTimeString('en-CA', {
-    timeZone: WINNIPEG,
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
+  return formatAmPm(
+    d.toLocaleTimeString('en-CA', {
+      timeZone: WINNIPEG,
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    }),
+  );
 }
 
 export function formatKpiDelta(

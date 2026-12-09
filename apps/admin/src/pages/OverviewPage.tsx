@@ -96,11 +96,25 @@ export default function OverviewPage() {
           tone: 'warn' as const,
         },
         {
+          key: 'stripeRequirementsPastDue',
+          label: 'Stripe requirements past due',
+          count: data.needsAttention.stripeRequirementsPastDue,
+          to: '/members',
+          tone: 'warn' as const,
+        },
+        {
           key: 'newSupportCases',
           label: 'New support cases',
           count: data.needsAttention.newSupportCases,
           to: '/members',
           tone: 'teal' as const,
+        },
+        {
+          key: 'tripReportsUnhandled',
+          label: 'Trip reports unhandled',
+          count: data.needsAttention.tripReportsUnhandled,
+          to: '/trips',
+          tone: 'warn' as const,
         },
         {
           key: 'licencesStuckOver48h',
@@ -109,7 +123,7 @@ export default function OverviewPage() {
           to: '/members?verified=0',
           tone: 'grey' as const,
         },
-      ].filter((row) => row.count > 0)
+      ]
     : [];
 
   const maxChartBookings = Math.max(
@@ -252,45 +266,40 @@ export default function OverviewPage() {
               <Typography fontWeight={800} mb={1.5}>
                 Needs attention
               </Typography>
-              {attention.length === 0 ? (
-                <Typography color="text.secondary" fontWeight={600}>
-                  Nothing flagged right now.
-                </Typography>
-              ) : (
-                <Stack component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
-                  {attention.map((row) => (
-                    <Box
-                      component="li"
-                      key={row.key}
+              <Stack component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+                {attention.map((row) => (
+                  <Box
+                    component="li"
+                    key={row.key}
+                    sx={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 1.5,
+                      py: 1.25,
+                      borderBottom: `1px solid ${colors.separator}`,
+                      opacity: row.count > 0 ? 1 : 0.55,
+                    }}
+                  >
+                    <AttentionPill label={row.label} tone={row.tone} />
+                    <Typography
+                      component={Link}
+                      to={row.to}
                       sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 1.5,
-                        py: 1.25,
-                        borderBottom: `1px solid ${colors.separator}`,
+                        ml: 'auto',
+                        textDecoration: 'none',
+                        color: colors.nightRoad,
+                        fontWeight: 700,
+                        bgcolor: colors.page,
+                        px: 1.25,
+                        py: 0.5,
+                        borderRadius: 999,
                       }}
                     >
-                      <AttentionPill label={row.label} tone={row.tone} />
-                      <Typography
-                        component={Link}
-                        to={row.to}
-                        sx={{
-                          ml: 'auto',
-                          textDecoration: 'none',
-                          color: colors.nightRoad,
-                          fontWeight: 700,
-                          bgcolor: colors.page,
-                          px: 1.25,
-                          py: 0.5,
-                          borderRadius: 999,
-                        }}
-                      >
-                        {row.count}
-                      </Typography>
-                    </Box>
-                  ))}
-                </Stack>
-              )}
+                      {row.count}
+                    </Typography>
+                  </Box>
+                ))}
+              </Stack>
             </Paper>
 
             <Stack spacing={2.25}>

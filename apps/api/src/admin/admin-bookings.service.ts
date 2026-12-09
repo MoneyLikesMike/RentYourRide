@@ -27,6 +27,7 @@ import {
   tripNumber,
   fullName,
   resolveImageUrl,
+  rideDisplayName,
 } from './admin.mapper';
 import { SortOrder } from '../common/pagination.dto';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -84,7 +85,9 @@ export class AdminBookingsService {
   ) {}
 
   async list(opts: AdminBookingsListOptionsDto) {
-    const tab = (opts.status?.trim() || 'all') as AdminBookingStatusTab;
+    const q = opts.q?.trim();
+    // Trip # / text search looks across every status (SPEC A1.1).
+    const tab = (q ? 'all' : opts.status?.trim() || 'all') as AdminBookingStatusTab;
     const statuses = statusesForAdminTab(tab);
     const qb = this.bookings
       .createQueryBuilder('booking')
@@ -96,9 +99,8 @@ export class AdminBookingsService {
       qb.where('booking.status IN (:...statuses)', { statuses });
     }
 
-    const q = opts.q?.trim();
     if (q) {
-      const compact = q.replace(/^ryr-/i, '').toLowerCase();
+      const compact = q.replace(/^ryr-/i, '').replace(/-/g, '').toLowerCase();
       qb.andWhere(
         new Brackets((sub) => {
           sub
@@ -109,7 +111,13 @@ export class AdminBookingsService {
             .orWhere('LOWER(guest.email) LIKE :q', { q: `%${q.toLowerCase()}%` })
             .orWhere('LOWER(host.email) LIKE :q', { q: `%${q.toLowerCase()}%` })
             .orWhere('booking.id::text ILIKE :idq', { idq: `%${q}%` })
-            .orWhere(`REPLACE(booking.id::text, '-', '') ILIKE :compact`, { compact: `%${compact}%` });
+            .orWhere(`REPLACE(booking.id::text, '-', '') ILIKE :compact`, {
+              compact: `%${compact}%`,
+            })
+            .orWhere(
+              `LOWER(LEFT(REPLACE(booking.id::text, '-', ''), 4)) = :tripPrefix`,
+              { tripPrefix: compact.slice(0, 4) },
+            );
         }),
       );
     }
@@ -265,15 +273,32 @@ export class AdminBookingsService {
     });
 
     const registration = toAdminBookingRegistration(booking);
-    const paymentMethod = booking.selectedPaymentMethod as Record<string, unknown> | null;
     const reports = Array.isArray(lifecycle.reports) ? lifecycle.reports : [];
+    const checkInReadings = (lifecycle.checkInReadings ??
+      lifecycle.hostCheckInReadings ??
+      null) as Record<string, unknown> | null;
+    const returnReadings = (lifecycle.returnReadings ??
+      lifecycle.hostReturnReadings ??
+      null) as Record<string, unknown> | null;
+    const listingTitle = rideDisplayName({
+      title:
+        (typeof snap.title === 'string' && snap.title) || booking.listing?.title || '',
+      vehicleData:
+        (snap.vehicleData as Record<string, unknown> | undefined) ??
+        booking.listing?.vehicleData ??
+        null,
+      vehicleType:
+        (typeof snap.vehicleType === 'string' && snap.vehicleType) ||
+        booking.listing?.vehicleType ||
+        null,
+    });
 
     return {
       summary: {
         id: booking.id,
         tripNumber: tripNumber(booking.id),
         status: booking.status,
-        listingTitle: typeof snap.title === 'string' ? snap.title : booking.listing?.title ?? '',
+        listingTitle,
         listingCoverUrl: listingCoverImageUrl(booking.listing),
         host: { id: booking.hostUserId, fullName: fullName(booking.host) },
         guest: { id: booking.guestUserId, fullName: fullName(booking.guest) },
@@ -286,13 +311,9 @@ export class AdminBookingsService {
         hostEarningsDollars: hostNetDollarsForPricing(pricing),
         hostServiceFeeCents: hostEarningsForPricing(pricing).serviceFeeCents,
         tripDays,
+        guestPaid: guestPaidBreakdown(pricing, creditRows),
       },
-      paymentMethod: paymentMethod
-        ? {
-            brand: paymentMethod.brand ?? paymentMethod.cardBrand,
-            last4: paymentMethod.last4 ?? paymentMethod.cardLast4,
-          }
-        : null,
+      paymentMethod: mapPaymentMethod(booking.selectedPaymentMethod),
       chargeAttempts: charges.map((c) => ({
         id: c.id,
         chargeKey: c.chargeKey,
@@ -302,19 +323,26 @@ export class AdminBookingsService {
         paymentIntentId: c.paymentIntentId,
         createdAt: c.createdAt,
         updatedAt: c.updatedAt,
+        canRefund: c.status !== 'refunded' && !!c.chargeKey,
       })),
-      extensions: extensions.map((e) => ({
-        id: e.id,
-        status: e.status,
-        previousEndMs: e.previousEndMs,
-        newEndMs: e.newEndMs,
-        pricing: e.pricing,
-        stripePaymentIntentId: e.stripePaymentIntentId,
-        hostPayoutStatus: e.hostPayoutStatus,
-        hostPayoutCents: e.hostPayoutCents,
-        hostTransferId: e.hostTransferId,
-        createdAt: e.createdAt,
-      })),
+      extensions: extensions.map((e) => {
+        const extPricing = (e.pricing ?? {}) as Record<string, unknown>;
+        const days =
+          Number(extPricing.tripDays) ||
+          getTripBillingDays(Number(e.previousEndMs), Number(e.newEndMs));
+        return {
+          id: e.id,
+          status: e.status,
+          previousEndMs: e.previousEndMs,
+          newEndMs: e.newEndMs,
+          days,
+          priceCents: guestTotalCentsFromPricing(extPricing),
+          hostPayoutStatus: e.hostPayoutStatus,
+          hostPayoutCents: e.hostPayoutCents,
+          hostTransferId: e.hostTransferId,
+          createdAt: e.createdAt,
+        };
+      }),
       creditsUsed: creditRows
         .filter((row) => Number(row.amount) < 0)
         .map((row) => ({
@@ -343,19 +371,26 @@ export class AdminBookingsService {
         supportFlaggedAt: lifecycle.hostPayoutSupportFlaggedAt ?? null,
         nextRetryAt: lifecycle.hostNextPayoutRetryAt ?? null,
       },
-      timeline: buildBookingTimeline(lifecycle, booking),
+      timeline: buildBookingTimeline(lifecycle, booking, extensions),
       checkInAndReturn: {
         hostCheckIn: mapLifecycleRegistration(lifecycle, 'host', 'checkIn'),
         guestCheckIn: mapLifecycleRegistration(lifecycle, 'guest', 'checkIn'),
         hostReturn: mapLifecycleRegistration(lifecycle, 'host', 'checkOut'),
         guestReturn: mapLifecycleRegistration(lifecycle, 'guest', 'checkOut'),
         readings: {
-          checkIn: lifecycle.checkInReadings ?? lifecycle.hostCheckInReadings ?? null,
-          return: lifecycle.returnReadings ?? lifecycle.hostReturnReadings ?? null,
+          checkIn: checkInReadings,
+          return: returnReadings,
+          difference: readingDifference(checkInReadings, returnReadings),
         },
       },
       reports: reports.map((item, index) => sanitizeReport(item, index)),
-      agreement: registration,
+      agreement: {
+        ...registration,
+        hostAgreementSignedAt: msToIso(lifecycle.hostAgreementSignedAt),
+        guestAgreementSignedAt: msToIso(
+          lifecycle.guestAgreementSignedAt ?? lifecycle.agreementSignedAt,
+        ),
+      },
       notifyAttempts,
     };
   }
@@ -367,52 +402,167 @@ function msToIso(value: unknown): string | null {
   return new Date(n).toISOString();
 }
 
+function mapPaymentMethod(
+  raw: Record<string, unknown> | null | undefined,
+): { brand: string; last4: string | null } | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const card =
+    raw.card && typeof raw.card === 'object'
+      ? (raw.card as Record<string, unknown>)
+      : null;
+  let brand = String(raw.brand ?? raw.cardBrand ?? card?.brand ?? '').trim();
+  let last4 = String(raw.last4 ?? raw.cardLast4 ?? card?.last4 ?? '')
+    .replace(/\D/g, '')
+    .slice(-4);
+  // Some older snaps stored "Visa •••• 4242" in brand only.
+  if (!last4 && brand) {
+    const m = brand.match(/(\d{4})\s*$/);
+    if (m) {
+      last4 = m[1]!;
+      brand = brand.replace(/[•·.\s]*\d{4}\s*$/, '').trim();
+    }
+  }
+  if (!brand && !last4 && !raw.id) return null;
+  if (brand) {
+    brand = brand.charAt(0).toUpperCase() + brand.slice(1);
+  } else {
+    brand = 'Card';
+  }
+  return { brand, last4: last4 || null };
+}
+
+function guestPaidBreakdown(
+  pricing: Record<string, unknown>,
+  creditRows: Array<{ amount: number | string }>,
+) {
+  const num = (v: unknown) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const creditsDollars = creditRows
+    .filter((r) => Number(r.amount) < 0)
+    .reduce((sum, r) => sum + Math.abs(Number(r.amount) || 0), 0);
+  const pricePerDay = num(pricing.pricePerDay);
+  const tripDays = num(pricing.tripDays);
+  return {
+    pricePerDay,
+    tripDays,
+    rateTimesDays: pricePerDay * tripDays || num(pricing.subtotal),
+    weeklyDiscount: num(pricing.weeklyDiscountAmount ?? pricing.weeklyDiscount),
+    monthlyDiscount: num(pricing.monthlyDiscountAmount ?? pricing.monthlyDiscount),
+    delivery: num(pricing.deliveryFee ?? pricing.selectedDeliveryFee),
+    extras: num(pricing.extrasTotal ?? pricing.extrasFee),
+    tripFee: num(pricing.tripFee ?? pricing.serviceFee),
+    credits: creditsDollars || num(pricing.creditsApplied ?? pricing.travelCredit),
+    total: num(pricing.grandTotal ?? pricing.guestTotal ?? pricing.total),
+  };
+}
+
+function readingDifference(
+  checkIn: Record<string, unknown> | null,
+  ret: Record<string, unknown> | null,
+) {
+  if (!checkIn && !ret) return null;
+  const fuelIn = checkIn?.fuel ?? checkIn?.fuelLevel ?? null;
+  const fuelOut = ret?.fuel ?? ret?.fuelLevel ?? null;
+  const kmIn = Number(checkIn?.odometer ?? checkIn?.km ?? checkIn?.odometerKm);
+  const kmOut = Number(ret?.odometer ?? ret?.km ?? ret?.odometerKm);
+  return {
+    fuel: { checkIn: fuelIn, return: fuelOut },
+    km: {
+      checkIn: Number.isFinite(kmIn) ? kmIn : null,
+      return: Number.isFinite(kmOut) ? kmOut : null,
+      delta:
+        Number.isFinite(kmIn) && Number.isFinite(kmOut) ? kmOut - kmIn : null,
+    },
+  };
+}
+
 function buildBookingTimeline(
   lifecycle: Record<string, unknown>,
   booking: BookingEntity,
+  extensions: BookingExtensionEntity[],
 ): Array<{ key: string; at: string | null; label: string }> {
   const events: Array<{ key: string; at: string | null; label: string; sort: number }> = [
-    { key: 'requested', at: booking.createdAt.toISOString(), label: 'Requested', sort: 1 },
+    { key: 'requested', at: booking.createdAt.toISOString(), label: 'Requested', sort: 10 },
     {
       key: 'accepted',
       at: msToIso(lifecycle.hostAcceptedAt ?? lifecycle.acceptedAt),
       label: booking.instantBooking ? 'Instant book' : 'Accepted',
-      sort: 2,
+      sort: 20,
+    },
+    {
+      key: 'host_agreement',
+      at: msToIso(lifecycle.hostAgreementSignedAt),
+      label: 'Agreement signed (host)',
+      sort: 30,
+    },
+    {
+      key: 'guest_agreement',
+      at: msToIso(lifecycle.guestAgreementSignedAt ?? lifecycle.agreementSignedAt),
+      label: 'Agreement signed (guest)',
+      sort: 40,
     },
     {
       key: 'host_check_in',
       at: msToIso(lifecycle.hostCheckedInAt),
       label: 'Host check-in',
-      sort: 5,
+      sort: 50,
     },
     {
       key: 'guest_check_in',
       at: msToIso(lifecycle.guestCheckedInAt),
       label: 'Guest check-in',
-      sort: 6,
+      sort: 60,
     },
+  ];
+  let extSort = 70;
+  for (const ext of extensions) {
+    events.push({
+      key: `extension_${ext.id}`,
+      at: ext.createdAt?.toISOString?.() ?? msToIso(ext.createdAt),
+      label: `Extension (${ext.status})`,
+      sort: extSort++,
+    });
+  }
+  events.push(
     {
       key: 'return',
-      at: msToIso(lifecycle.guestReturnedAt ?? lifecycle.returnedAt),
+      at: msToIso(
+        lifecycle.guestReturnedAt ??
+          lifecycle.guestCheckedOutAt ??
+          lifecycle.returnedAt,
+      ),
       label: 'Return',
-      sort: 7,
+      sort: 200,
+    },
+    {
+      key: 'inspection',
+      at: msToIso(lifecycle.hostCheckedOutAt ?? lifecycle.hostCheckoutTripEndedAt),
+      label: 'Inspection',
+      sort: 210,
     },
     {
       key: 'closed',
       at: msToIso(lifecycle.completedAt ?? lifecycle.closedAt),
       label: 'Closed',
-      sort: 8,
+      sort: 220,
     },
     {
       key: 'payout_sent',
-      at: msToIso(lifecycle.hostPayoutSentAt),
+      at: msToIso(lifecycle.hostPayoutSentAt ?? lifecycle.hostTransferredAt),
       label: 'Payout sent',
-      sort: 9,
+      sort: 230,
     },
-  ];
+  );
   return events
     .filter((e) => e.at)
-    .sort((a, b) => a.sort - b.sort)
+    .sort((a, b) => {
+      const ta = new Date(a.at!).getTime();
+      const tb = new Date(b.at!).getTime();
+      if (ta !== tb) return ta - tb;
+      return a.sort - b.sort;
+    })
     .map(({ key, at, label }) => ({ key, at, label }));
 }
 

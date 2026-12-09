@@ -2,6 +2,14 @@
 
 Branch `admin-rebuild` (worktree `.worktrees/admin-rebuild`). Rebuilds the staff admin in `apps/admin` and retires the legacy CRA (`Admin-old` / `apps/admin-legacy` source). **Live on admindev** (2026-12-09) against **bedev**. Production admin is unchanged until Michael's A4 OK.
 
+## A1.1 (Claude live fixes)
+
+- **B1 overview 500:** `countInspectWaiting` selected `b.updated_at` so TypeORM left `updatedAt` undefined and crashed on `.getTime()`. Selects now use entity property names; attention helpers are unit-tested with bedev-like pricing rows.
+- Overview Needs-attention shows every SPEC §2 row (including zeros).
+- Trip detail: two-column layout that stays on-screen at 1280–1600px; full timeline; host/guest photo tabs with lightbox, times and who; readings + delta; extensions as rows (no raw JSON); guest-paid breakdown; card brand/last4 when stored; empty charges = “No extra charges”; breakdown actions only when hold is open.
+- Members phone column from B9; Trips tab status/role/total/links; Rides tab Draft/Listed/Snoozed/Unpublished + city + tidy Year Make Model + cover; Activity + History (audit) tabs.
+- Trip search across all statuses; `11:00 AM` times; tidy car names + thumbnail; single pagination label; trip # stays one line; phone-width trip cards.
+
 ## Rollback (before admindev deploy)
 
 Legacy admindev static build saved as:

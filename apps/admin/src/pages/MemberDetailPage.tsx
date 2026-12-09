@@ -25,6 +25,7 @@ import {
   blockMember,
   deleteMember,
   fetchMember,
+  fetchMemberAudit,
   fetchMemberBookings,
   fetchMemberListings,
   resendVerifyEmail,
@@ -34,6 +35,7 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import StatusPill from '../components/StatusPill';
 import { colors } from '../constants/brand';
 import {
+  formatMoney,
   formatMoneyDollars,
   formatWinnipegDate,
   formatWinnipegDateTime,
@@ -65,12 +67,17 @@ export default function MemberDetailPage() {
   const tripsGuest = useQuery({
     queryKey: ['admin-member-trips', id],
     queryFn: async () => {
-      const [active, history] = await Promise.all([
+      const [requests, active, finished, history, canceled] = await Promise.all([
+        fetchMemberBookings(id!, 'requests'),
         fetchMemberBookings(id!, 'active'),
+        fetchMemberBookings(id!, 'successfullyFinished'),
         fetchMemberBookings(id!, 'history'),
+        fetchMemberBookings(id!, 'canceled'),
       ]);
       const byId = new Map<string, (typeof active)[number]>();
-      for (const row of [...active, ...history]) byId.set(row.id, row);
+      for (const row of [...requests, ...active, ...finished, ...history, ...canceled]) {
+        byId.set(row.id, row);
+      }
       return [...byId.values()];
     },
     enabled: !!id && tab === 1,
@@ -80,6 +87,12 @@ export default function MemberDetailPage() {
     queryKey: ['admin-member-listings', id],
     queryFn: () => fetchMemberListings(id!),
     enabled: !!id && tab === 2,
+  });
+
+  const audit = useQuery({
+    queryKey: ['admin-member-audit', id],
+    queryFn: () => fetchMemberAudit(id!),
+    enabled: !!id && tab === 5,
   });
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['admin-member', id] });
@@ -224,12 +237,18 @@ export default function MemberDetailPage() {
         </Stack>
       </Paper>
 
-      <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ borderBottom: 1, borderColor: 'divider' }}>
+      <Tabs
+        value={tab}
+        onChange={(_, v) => setTab(v)}
+        variant="scrollable"
+        sx={{ borderBottom: 1, borderColor: 'divider' }}
+      >
         <Tab label="Overview" sx={{ fontWeight: 800 }} />
         <Tab label="Trips" sx={{ fontWeight: 800 }} />
         <Tab label="Rides" sx={{ fontWeight: 800 }} />
         <Tab label="Credits" sx={{ fontWeight: 800 }} />
-        <Tab label="Devices" sx={{ fontWeight: 800 }} />
+        <Tab label="Activity" sx={{ fontWeight: 800 }} />
+        <Tab label="History" sx={{ fontWeight: 800 }} />
       </Tabs>
 
       {tab === 0 ? (
@@ -316,26 +335,47 @@ export default function MemberDetailPage() {
             <TableHead>
               <TableRow>
                 <TableCell>Trip</TableCell>
+                <TableCell>Role</TableCell>
                 <TableCell>Vehicle</TableCell>
                 <TableCell>Dates</TableCell>
+                <TableCell align="right">Guest total</TableCell>
                 <TableCell>Status</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
               {(tripsGuest.data ?? []).map((t) => (
-                <TableRow key={t.id} hover component={Link} to={`/trips/${t.id}`} sx={{ textDecoration: 'none' }}>
-                  <TableCell sx={{ fontWeight: 800 }}>
+                <TableRow
+                  key={t.id}
+                  hover
+                  component={Link}
+                  to={`/trips/${t.id}`}
+                  sx={{ textDecoration: 'none' }}
+                >
+                  <TableCell sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}>
                     {t.tripNumber ?? tripNumberFromId(t.id)}
                   </TableCell>
+                  <TableCell sx={{ textTransform: 'capitalize' }}>{t.role ?? '—'}</TableCell>
                   <TableCell>{t.vehicleInfo}</TableCell>
                   <TableCell>
                     {formatWinnipegDate(t.requestStart)} – {formatWinnipegDate(t.requestEnd)}
+                  </TableCell>
+                  <TableCell align="right" sx={{ fontWeight: 700 }}>
+                    {t.guestTotalCents != null ? formatMoney(t.guestTotalCents) : '—'}
                   </TableCell>
                   <TableCell>
                     {t.status ? <StatusPill status={t.status} /> : '—'}
                   </TableCell>
                 </TableRow>
               ))}
+              {(tripsGuest.data ?? []).length === 0 && !tripsGuest.isPending ? (
+                <TableRow>
+                  <TableCell colSpan={6}>
+                    <Typography color="text.secondary" fontWeight={600}>
+                      No trips.
+                    </Typography>
+                  </TableCell>
+                </TableRow>
+              ) : null}
             </TableBody>
           </Table>
         </Card>
@@ -346,19 +386,60 @@ export default function MemberDetailPage() {
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell>Name</TableCell>
+                <TableCell>Ride</TableCell>
                 <TableCell>City</TableCell>
                 <TableCell>Status</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
               {(listings.data ?? []).map((l) => (
-                <TableRow key={l.id}>
-                  <TableCell sx={{ fontWeight: 700 }}>{l.vehicleInfo ?? l.title}</TableCell>
-                  <TableCell>{l.city ?? '—'}</TableCell>
-                  <TableCell>{l.isVerified ? 'Listed' : 'Hidden'}</TableCell>
+                <TableRow key={l.id} hover>
+                  <TableCell>
+                    <Stack direction="row" spacing={1.25} alignItems="center">
+                      {l.coverUrl ? (
+                        <Box
+                          component="img"
+                          src={l.coverUrl}
+                          alt=""
+                          sx={{ width: 52, height: 36, borderRadius: 1, objectFit: 'cover' }}
+                        />
+                      ) : (
+                        <Box
+                          sx={{
+                            width: 52,
+                            height: 36,
+                            borderRadius: 1,
+                            bgcolor: colors.page,
+                          }}
+                        />
+                      )}
+                      <Typography fontWeight={700}>
+                        {l.vehicleInfo ?? l.title}
+                        <Typography
+                          component="span"
+                          variant="caption"
+                          display="block"
+                          color="text.secondary"
+                          fontWeight={600}
+                        >
+                          {l.id}
+                        </Typography>
+                      </Typography>
+                    </Stack>
+                  </TableCell>
+                  <TableCell>{l.city || '—'}</TableCell>
+                  <TableCell>{l.statusLabel || l.status || '—'}</TableCell>
                 </TableRow>
               ))}
+              {(listings.data ?? []).length === 0 && !listings.isPending ? (
+                <TableRow>
+                  <TableCell colSpan={3}>
+                    <Typography color="text.secondary" fontWeight={600}>
+                      No rides.
+                    </Typography>
+                  </TableCell>
+                </TableRow>
+              ) : null}
             </TableBody>
           </Table>
         </Card>
@@ -393,27 +474,74 @@ export default function MemberDetailPage() {
       ) : null}
 
       {tab === 4 ? (
-        <Card title="Devices">
+        <Stack spacing={2}>
+          <Card title="Activity">
+            <Kv
+              k="Last device seen"
+              v={
+                data.devices[0]?.lastSeen
+                  ? formatWinnipegDateTime(data.devices[0].lastSeen)
+                  : '—'
+              }
+            />
+            <Typography fontWeight={800} mt={2} mb={1}>
+              Devices
+            </Typography>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Platform</TableCell>
+                  <TableCell>App build</TableCell>
+                  <TableCell>Last seen</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {data.devices.map((d) => (
+                  <TableRow key={d.id}>
+                    <TableCell>{d.platform}</TableCell>
+                    <TableCell>{d.appBuild ?? '—'}</TableCell>
+                    <TableCell>{formatWinnipegDateTime(d.lastSeen)}</TableCell>
+                  </TableRow>
+                ))}
+                {data.devices.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={3}>
+                      <Typography color="text.secondary">No devices registered.</Typography>
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+              </TableBody>
+            </Table>
+          </Card>
+        </Stack>
+      ) : null}
+
+      {tab === 5 ? (
+        <Card title="History">
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell>Platform</TableCell>
-                <TableCell>App build</TableCell>
-                <TableCell>Last seen</TableCell>
+                <TableCell>When</TableCell>
+                <TableCell>Action</TableCell>
+                <TableCell>Admin</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
-              {data.devices.map((d) => (
-                <TableRow key={d.id}>
-                  <TableCell>{d.platform}</TableCell>
-                  <TableCell>{d.appBuild ?? '—'}</TableCell>
-                  <TableCell>{formatWinnipegDateTime(d.lastSeen)}</TableCell>
+              {(audit.data?.data ?? []).map((row) => (
+                <TableRow key={row.id}>
+                  <TableCell>{formatWinnipegDateTime(row.createdAt)}</TableCell>
+                  <TableCell sx={{ fontWeight: 700 }}>{row.action}</TableCell>
+                  <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem' }}>
+                    {row.adminUserId}
+                  </TableCell>
                 </TableRow>
               ))}
-              {data.devices.length === 0 ? (
+              {(audit.data?.data ?? []).length === 0 && !audit.isPending ? (
                 <TableRow>
                   <TableCell colSpan={3}>
-                    <Typography color="text.secondary">No devices registered.</Typography>
+                    <Typography color="text.secondary" fontWeight={600}>
+                      No audit events for this member yet.
+                    </Typography>
                   </TableCell>
                 </TableRow>
               ) : null}

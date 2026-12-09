@@ -249,11 +249,12 @@ export class AdminUsersService {
       .createQueryBuilder('booking')
       .leftJoinAndSelect('booking.guest', 'guest')
       .leftJoinAndSelect('booking.host', 'host')
+      .leftJoinAndSelect('booking.listing', 'listing')
       .where('booking.status IN (:...statuses)', { statuses })
       .andWhere('(booking.guest_user_id = :id OR booking.host_user_id = :id)', { id })
       .orderBy('booking.created_at', 'DESC')
       .getMany();
-    return rows.map(toUserBookingRow);
+    return rows.map((row) => toUserBookingRow(row, id));
   }
 
   async getMemberListings(id: string) {

@@ -37,6 +37,7 @@ export interface DashboardMember {
   fullName: string;
   email: string;
   phone?: string;
+  phoneNumber?: string;
   emailDomainTypo?: EmailDomainTypoFlag | null;
   signUpDate: string;
   isActive: boolean;
@@ -175,6 +176,7 @@ export interface AdminBookingFull {
     paymentIntentId: string | null;
     createdAt: string;
     updatedAt: string;
+    canRefund?: boolean;
   }>;
   extensions: Array<Record<string, unknown>>;
   creditsUsed: Array<{
@@ -279,6 +281,8 @@ export interface AdminUserBookingRow {
   vehicleInfo?: string;
   requestStart?: string;
   requestEnd?: string;
+  role?: 'guest' | 'host' | string;
+  guestTotalCents?: number;
 }
 
 export interface AdminUserListingRow {
@@ -286,6 +290,19 @@ export interface AdminUserListingRow {
   title?: string;
   vehicleInfo?: string;
   status?: string;
+  statusLabel?: string;
   city?: string;
+  coverUrl?: string;
   isVerified?: boolean;
+}
+
+export interface AdminAuditRow {
+  id: string;
+  adminUserId: string;
+  action: string;
+  targetType: string;
+  targetId: string | null;
+  beforeJson: Record<string, unknown> | null;
+  afterJson: Record<string, unknown> | null;
+  createdAt: string;
 }

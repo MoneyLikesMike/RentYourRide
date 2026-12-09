@@ -1,5 +1,6 @@
 import { apiFetch } from './http';
 import type {
+  AdminAuditRow,
   AdminMemberDetail,
   AdminMemberProfile,
   AdminUserBookingRow,
@@ -131,5 +132,17 @@ export async function deleteMemberNote(
 ): Promise<{ affected: number }> {
   return apiFetch(`v1/admin/users/${id}/notes/${noteId}`, {
     method: 'DELETE',
+  });
+}
+
+export async function fetchMemberAudit(
+  targetId: string,
+): Promise<Paginated<AdminAuditRow>> {
+  const p = new URLSearchParams();
+  p.set('targetId', targetId);
+  p.set('page', '1');
+  p.set('take', '50');
+  return apiFetch<Paginated<AdminAuditRow>>(`v1/admin/audit?${p.toString()}`, {
+    method: 'GET',
   });
 }
