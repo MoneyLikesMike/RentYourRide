@@ -53,6 +53,11 @@ export class SupportCaseEntity {
   @Column({ name: 'admin_note', type: 'text', nullable: true })
   adminNote: string | null;
 
+  /** Crisp conversation session_id when Message us created a chat. */
+  @Index()
+  @Column({ name: 'crisp_session_id', type: 'varchar', length: 64, nullable: true })
+  crispSessionId: string | null;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 }

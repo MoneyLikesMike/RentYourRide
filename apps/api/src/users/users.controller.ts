@@ -28,6 +28,7 @@ import { PushTokenService } from '../notifications/push-token.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { normalizeNotificationSettings } from '../notifications/notification-prefs';
 import { DiditService } from '../didit/didit.service';
+import { CrispService } from '../crisp/crisp.service';
 
 export class PatchMeDto {
   @IsOptional()
@@ -162,7 +163,17 @@ export class UsersController {
     private readonly notifications: NotificationsService,
     @Inject(forwardRef(() => DiditService))
     private readonly didit: DiditService,
+    private readonly crisp: CrispService,
   ) {}
+
+  /** Identity-verification email signature for the Crisp widget. Never returns the secret. */
+  @Get('me/crisp-signature')
+  async crispSignature(@ReqUser() user) {
+    const email = String(user?.email || '').trim().toLowerCase();
+    if (!email) return { email: null, signature: null };
+    const signature = await this.crisp.emailSignature(email);
+    return { email, signature };
+  }
 
   @Get('me')
   async me(@ReqUser() user) {

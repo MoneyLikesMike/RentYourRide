@@ -109,6 +109,12 @@ export class AdminSupportService {
       handledAt: row.handledAt?.toISOString?.() ?? null,
       handledByUserId: row.handledByUserId,
       userEmail: row.userEmail,
+      crispSessionId: row.crispSessionId,
+      crispInboxUrl: row.crispSessionId
+        ? `https://app.crisp.chat/website/${encodeURIComponent(
+            process.env.CRISP_WEBSITE_ID || '',
+          )}/inbox/${encodeURIComponent(row.crispSessionId)}/`
+        : null,
       replyMailto: `mailto:${encodeURIComponent(row.userEmail)}?subject=${encodeURIComponent(
         `Re: ${formatCaseLabel(row.caseNumber)} · ${row.topic}`,
       )}`,
@@ -443,6 +449,7 @@ export class AdminSupportService {
       memberName: member ? fullName(member) : row.userEmail,
       bookingId: row.bookingId,
       tripNumber: row.bookingId ? tripNumber(row.bookingId) : null,
+      crispSessionId: row.crispSessionId || null,
       createdAt:
         row.createdAt instanceof Date
           ? row.createdAt.toISOString()

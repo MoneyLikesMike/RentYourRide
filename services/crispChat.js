@@ -18,16 +18,28 @@ function loadSdk() {
 export function configureCrisp() {
   if (!isCrispConfigured() || configured) return;
   try {
-    const { configure, setSessionSegments } = loadSdk();
+    const { configure } = loadSdk();
     configure(getCrispWebsiteId());
-    setSessionSegments(['mobile-app'], true);
     configured = true;
   } catch (err) {
     console.warn('[Crisp] configure failed', err?.message || err);
   }
 }
 
-export function identifyCrispUser({ id, email, nickname, phone, avatarUrl } = {}) {
+/**
+ * Identify the signed-in member and push §11 session segments/data.
+ * Optional `signature` is the HMAC from GET /v1/users/me/crisp-signature.
+ */
+export function identifyCrispUser({
+  id,
+  email,
+  nickname,
+  phone,
+  avatarUrl,
+  signature,
+  segments,
+  data,
+} = {}) {
   if (!isCrispConfigured()) return;
   // Only identify after a successful configure (Help/chat or explicit call).
   if (!configured) return;
@@ -38,12 +50,35 @@ export function identifyCrispUser({ id, email, nickname, phone, avatarUrl } = {}
       setUserNickname,
       setUserPhone,
       setUserAvatar,
+      setSessionSegments,
+      setSessionString,
     } = loadSdk();
     if (id) setTokenId(String(id));
-    if (email) setUserEmail(String(email).trim());
+    if (email) {
+      const trimmed = String(email).trim();
+      if (signature && typeof setUserEmail === 'function') {
+        try {
+          setUserEmail(trimmed, String(signature));
+        } catch {
+          setUserEmail(trimmed);
+        }
+      } else if (email) {
+        setUserEmail(trimmed);
+      }
+    }
     if (nickname) setUserNickname(String(nickname).trim());
     if (phone) setUserPhone(String(phone).trim());
     if (avatarUrl) setUserAvatar(String(avatarUrl).trim());
+    if (Array.isArray(segments) && segments.length && typeof setSessionSegments === 'function') {
+      setSessionSegments(segments, true);
+    } else if (typeof setSessionSegments === 'function') {
+      setSessionSegments(['mobile-app'], true);
+    }
+    if (data && typeof data === 'object' && typeof setSessionString === 'function') {
+      for (const [key, value] of Object.entries(data)) {
+        if (value != null && value !== '') setSessionString(String(key), String(value));
+      }
+    }
   } catch (err) {
     console.warn('[Crisp] identify failed', err?.message || err);
   }

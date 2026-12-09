@@ -36,6 +36,8 @@ import { AdminPayoutsService } from './admin-payouts.service';
 import { AdminLicencesController } from './admin-licences.controller';
 import { AdminSupportController } from './admin-support.controller';
 import { AdminSupportService } from './admin-support.service';
+import { AdminCrispController } from './admin-crisp.controller';
+import { AdminCrispService } from './admin-crisp.service';
 import { PayoutsModule } from '../payouts/payouts.module';
 
 @Module({
@@ -73,6 +75,7 @@ import { PayoutsModule } from '../payouts/payouts.module';
     AdminPayoutsController,
     AdminLicencesController,
     AdminSupportController,
+    AdminCrispController,
   ],
   providers: [
     AdminUsersService,
@@ -82,8 +85,9 @@ import { PayoutsModule } from '../payouts/payouts.module';
     AdminOverviewService,
     AdminPayoutsService,
     AdminSupportService,
+    AdminCrispService,
     AdminGuard,
   ],
-  exports: [AdminAuditService, AdminSupportService],
+  exports: [AdminAuditService, AdminSupportService, AdminCrispService],
 })
 export class AdminModule {}

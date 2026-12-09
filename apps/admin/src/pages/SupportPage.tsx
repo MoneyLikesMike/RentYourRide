@@ -28,6 +28,7 @@ import {
   useMediaQuery,
   useTheme,
 } from '@mui/material';
+import { fetchConversations, type CrispConversationState } from '../api/crisp';
 import {
   fetchSupportCase,
   fetchSupportCases,
@@ -36,6 +37,7 @@ import {
   patchSupportCase,
 } from '../api/support';
 import type {
+  AdminCrispConversation,
   AdminSupportCaseDetail,
   AdminSupportCaseRow,
   AdminSupportCaseStatus,
@@ -60,6 +62,11 @@ const REPORT_HANDLED: { key: 'open' | 'handled' | ''; label: string }[] = [
   { key: 'handled', label: 'Handled' },
 ];
 const REPORT_HANDLED_KEYS = new Set(REPORT_HANDLED.map((item) => item.key));
+
+const LIVE_STATES: { key: CrispConversationState; label: string }[] = [
+  { key: 'waiting', label: 'Waiting' },
+  { key: 'unresolved', label: 'Unresolved' },
+];
 
 const CASE_STATUS_OPTIONS: { value: AdminSupportCaseStatus; label: string }[] = [
   { value: 'new', label: 'New' },
@@ -107,7 +114,11 @@ export default function SupportPage() {
   const phone = useMediaQuery(theme.breakpoints.down('sm'));
   const qc = useQueryClient();
 
-  const tab = params.get('tab') === 'reports' ? 'reports' : 'cases';
+  const rawTab = params.get('tab');
+  const tab: 'cases' | 'reports' | 'live' =
+    rawTab === 'reports' ? 'reports' : rawTab === 'live' ? 'live' : 'cases';
+  const crispState: CrispConversationState =
+    params.get('state') === 'unresolved' ? 'unresolved' : 'waiting';
   const rawStatus = params.get('status') ?? '';
   const caseStatus: AdminSupportCaseStatus | '' = CASE_STATUS_KEYS.has(
     rawStatus as AdminSupportCaseStatus | '',
@@ -163,6 +174,13 @@ export default function SupportPage() {
     queryKey: ['admin-trip-reports', reportsQueryParams],
     queryFn: () => fetchTripReports(reportsQueryParams),
     enabled: tab === 'reports',
+  });
+
+  const liveQuery = useQuery({
+    queryKey: ['admin-crisp-conversations', crispState],
+    queryFn: () => fetchConversations(crispState),
+    enabled: tab === 'live',
+    refetchInterval: tab === 'live' ? 60_000 : false,
   });
 
   const caseDetailQuery = useQuery({
@@ -230,11 +248,29 @@ export default function SupportPage() {
   const selectedReport =
     reports.find((row) => reportKey(row) === selectedReportKey) ?? null;
 
-  const setTab = (next: 'cases' | 'reports') => {
+  const liveItems = useMemo(() => {
+    const items = [...(liveQuery.data?.items ?? [])];
+    items.sort((a, b) => {
+      const ta = a.updatedAt ? Date.parse(a.updatedAt) : 0;
+      const tb = b.updatedAt ? Date.parse(b.updatedAt) : 0;
+      return tb - ta;
+    });
+    return items;
+  }, [liveQuery.data?.items]);
+
+  const setTab = (next: 'cases' | 'reports' | 'live') => {
     const p = new URLSearchParams(params);
     p.set('tab', next);
+    if (next === 'live' && !p.get('state')) p.set('state', 'waiting');
     setParams(p);
     setPage(1);
+  };
+
+  const setCrispState = (next: CrispConversationState) => {
+    const p = new URLSearchParams(params);
+    p.set('tab', 'live');
+    p.set('state', next);
+    setParams(p);
   };
 
   const setCaseStatus = (next: AdminSupportCaseStatus | '') => {
@@ -277,11 +313,12 @@ export default function SupportPage() {
       <Typography variant="h1">Support</Typography>
       <Tabs
         value={tab}
-        onChange={(_, value: 'cases' | 'reports') => setTab(value)}
+        onChange={(_, value: 'cases' | 'reports' | 'live') => setTab(value)}
         sx={{ borderBottom: 1, borderColor: 'divider' }}
       >
         <Tab value="cases" label="Cases" sx={{ fontWeight: 800 }} />
         <Tab value="reports" label="Trip reports" sx={{ fontWeight: 800 }} />
+        <Tab value="live" label="Live chat" sx={{ fontWeight: 800 }} />
       </Tabs>
 
       {tab === 'cases' ? (
@@ -317,7 +354,7 @@ export default function SupportPage() {
             </Stack>
           ) : null}
         </Stack>
-      ) : (
+      ) : tab === 'reports' ? (
         <Stack direction="row" flexWrap="wrap" gap={0.75}>
           {REPORT_HANDLED.map((item) => (
             <Chip
@@ -329,6 +366,29 @@ export default function SupportPage() {
             />
           ))}
         </Stack>
+      ) : (
+        <Stack direction="row" flexWrap="wrap" gap={0.75} alignItems="center">
+          {LIVE_STATES.map((item) => (
+            <Chip
+              key={item.key}
+              label={item.label}
+              onClick={() => setCrispState(item.key)}
+              variant={crispState === item.key ? 'filled' : 'outlined'}
+              sx={chipSx(crispState === item.key)}
+            />
+          ))}
+          {liveQuery.data?.inboxUrl ? (
+            <Button
+              variant="outlined"
+              href={liveQuery.data.inboxUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              sx={{ ml: { sm: 'auto' } }}
+            >
+              Open Crisp inbox
+            </Button>
+          ) : null}
+        </Stack>
       )}
 
       {tab === 'cases' && casesQuery.error ? (
@@ -336,6 +396,12 @@ export default function SupportPage() {
       ) : null}
       {tab === 'reports' && reportsQuery.error ? (
         <Alert severity="error">{(reportsQuery.error as Error).message}</Alert>
+      ) : null}
+      {tab === 'live' && liveQuery.error ? (
+        <Alert severity="error">{(liveQuery.error as Error).message}</Alert>
+      ) : null}
+      {tab === 'live' && liveQuery.data && !liveQuery.data.configured ? (
+        <Alert severity="warning">Crisp is not configured for this environment.</Alert>
       ) : null}
 
       <Paper>
@@ -355,6 +421,8 @@ export default function SupportPage() {
               onSelect={setSelectedCaseId}
             />
           )
+        ) : tab === 'live' ? (
+          <LiveChatList pending={liveQuery.isPending} rows={liveItems} phone={phone} />
         ) : phone ? (
           <ReportCards
             pending={reportsQuery.isPending}
@@ -473,6 +541,101 @@ export default function SupportPage() {
 
 function reportKey(row: AdminTripReportRow): string {
   return `${row.bookingId}:${row.id}`;
+}
+
+function liveMemberLabel(row: AdminCrispConversation): string {
+  if (row.nickname && row.email) return `${row.nickname} · ${row.email}`;
+  return row.nickname || row.email || 'Visitor';
+}
+
+function LiveChatList({
+  pending,
+  rows,
+  phone,
+}: {
+  pending: boolean;
+  rows: AdminCrispConversation[];
+  phone: boolean;
+}) {
+  if (pending) {
+    return (
+      <Box p={2}>
+        <CenteredSpinner />
+      </Box>
+    );
+  }
+  if (rows.length === 0) {
+    return (
+      <Box p={2}>
+        <EmptyText>No conversations in this queue.</EmptyText>
+      </Box>
+    );
+  }
+  if (phone) {
+    return (
+      <Stack spacing={1.25} p={1.5}>
+        {rows.map((row) => (
+          <Paper
+            key={row.sessionId}
+            component="a"
+            href={row.inboxUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            variant="outlined"
+            sx={{
+              p: 1.5,
+              borderRadius: '16px',
+              textDecoration: 'none',
+              color: 'inherit',
+            }}
+          >
+            <Stack direction="row" justifyContent="space-between" alignItems="center" mb={0.5}>
+              <Typography fontWeight={800}>{liveMemberLabel(row)}</Typography>
+              {row.waitingLabel ? (
+                <Chip size="small" label={row.waitingLabel} sx={{ fontWeight: 800 }} />
+              ) : null}
+            </Stack>
+            <Typography fontWeight={600} color="text.secondary">
+              {row.subject?.trim() || 'No subject'}
+            </Typography>
+          </Paper>
+        ))}
+      </Stack>
+    );
+  }
+  return (
+    <TableContainer sx={{ maxHeight: 'calc(100vh - 420px)' }}>
+      <Table stickyHeader size="small">
+        <TableHead>
+          <TableRow>
+            <TableCell>Waiting</TableCell>
+            <TableCell>Member</TableCell>
+            <TableCell>Subject</TableCell>
+            <TableCell>Updated</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {rows.map((row) => (
+            <TableRow
+              key={row.sessionId}
+              hover
+              sx={{ cursor: 'pointer' }}
+              onClick={() => window.open(row.inboxUrl, '_blank', 'noopener,noreferrer')}
+            >
+              <TableCell sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}>
+                {row.waitingLabel || '—'}
+              </TableCell>
+              <TableCell>{liveMemberLabel(row)}</TableCell>
+              <TableCell>{row.subject?.trim() || '—'}</TableCell>
+              <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                {row.updatedAt ? formatWinnipegDateTime(row.updatedAt) : '—'}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableContainer>
+  );
 }
 
 function CaseTable({
@@ -835,9 +998,20 @@ function CaseDetailPanel({
         <Button variant="contained" disabled={!dirty || saving} onClick={onSave}>
           Save
         </Button>
-        <Button variant="outlined" href={detail.replyMailto}>
-          Reply by email
-        </Button>
+        {detail.crispInboxUrl && detail.crispSessionId ? (
+          <Button
+            variant="outlined"
+            href={detail.crispInboxUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Reply in Crisp
+          </Button>
+        ) : (
+          <Button variant="outlined" href={detail.replyMailto}>
+            Reply by email
+          </Button>
+        )}
         {detail.bookingId ? (
           <Button component={RouterLink} to={`/trips/${detail.bookingId}`} variant="outlined">
             Open trip

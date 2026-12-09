@@ -67,6 +67,14 @@ export async function getMe(): Promise<MeUser> {
   return apiFetch<MeUser>('v1/users/me', { method: 'GET' });
 }
 
+/** Crisp identity-verification signature (HMAC). Never includes the secret. */
+export async function getCrispSignature(): Promise<{
+  email: string | null;
+  signature: string | null;
+}> {
+  return apiFetch('v1/users/me/crisp-signature', { method: 'GET' });
+}
+
 export async function patchMe(body: PatchMeInput): Promise<MeUser> {
   return apiFetch<MeUser>('v1/users/me', { method: 'PATCH', json: body });
 }

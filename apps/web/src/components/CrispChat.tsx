@@ -1,6 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { fetchAllBookings } from '../api/bookings';
+import { payoutsAccountStatus } from '../api/payouts';
+import { getCrispSignature, getMe, type MeUser } from '../api/users';
+import { buildCrispSession } from '../utils/crispSession';
 import '../styles/crisp.css';
 
 declare global {
@@ -89,24 +93,52 @@ export function useCrispAvoidBottomBar(): void {
   }, []);
 }
 
+function applyCrispSession(payload: ReturnType<typeof buildCrispSession>) {
+  if (payload.nickname) {
+    pushCrisp('set', 'user:nickname', [payload.nickname]);
+  }
+  if (payload.email) {
+    if (payload.signature) {
+      pushCrisp('set', 'user:email', [payload.email, payload.signature]);
+    } else {
+      pushCrisp('set', 'user:email', [payload.email]);
+    }
+  }
+  if (payload.avatarUrl) {
+    pushCrisp('set', 'user:avatar', [payload.avatarUrl]);
+  }
+  if (payload.phone) {
+    pushCrisp('set', 'user:phone', [payload.phone]);
+  }
+  pushCrisp('set', 'session:segments', [payload.segments]);
+  for (const [key, value] of Object.entries(payload.data)) {
+    if (value) pushCrisp('set', 'session:data', [key, value]);
+  }
+}
+
+function resetCrispSession() {
+  pushCrisp('do', 'session:reset');
+}
+
 /**
  * Loads the Crisp chat widget once website-wide when VITE_CRISP_WEBSITE_ID is set.
- * Syncs nickname / email for signed-in users.
+ * Syncs §11 session data for signed-in users; resets on log out.
  */
 export default function CrispChat() {
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, refreshProfile } = useAuth();
   const location = useLocation();
   const websiteId = crispWebsiteId();
   const path = location.pathname;
   const onMessages = path === '/messages' || path.startsWith('/messages/');
   const onAccountPhoneSurface =
     path.startsWith('/profile') || path.startsWith('/notifications');
+  const hadSessionRef = useRef(false);
+  const syncKeyRef = useRef('');
 
   useEffect(() => {
     const root = document.documentElement;
     const sync = () => {
       const phone = window.matchMedia('(max-width: 767px)').matches;
-      // Messages always; account + notifications on phones so the launcher never covers the tab bar.
       root.classList.toggle('ryr-hide-crisp', onMessages || (phone && onAccountPhoneSurface));
     };
     sync();
@@ -140,32 +172,77 @@ export default function CrispChat() {
   }, [websiteId]);
 
   useEffect(() => {
-    if (!websiteId || !isAuthenticated || !user) return;
+    if (!websiteId) return;
 
-    const nickname =
-      user.fullName?.trim() ||
-      [user.firstName, user.lastName].filter(Boolean).join(' ').trim();
-    if (nickname) {
-      pushCrisp('set', 'user:nickname', [nickname]);
+    if (!isAuthenticated || !user?.id) {
+      if (hadSessionRef.current) {
+        hadSessionRef.current = false;
+        syncKeyRef.current = '';
+        resetCrispSession();
+      }
+      return;
     }
-    if (user.email) {
-      pushCrisp('set', 'user:email', [user.email]);
-    }
-    if (user.avatarUrl) {
-      pushCrisp('set', 'user:avatar', [user.avatarUrl]);
-    }
-    if (user.phone) {
-      pushCrisp('set', 'user:phone', [user.phone]);
-    }
+
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const [me, bookings, payoutStatus, sig] = await Promise.all([
+          getMe().catch(() => null as MeUser | null),
+          fetchAllBookings().catch(() => []),
+          payoutsAccountStatus().catch(() => null),
+          getCrispSignature().catch(() => ({ email: null, signature: null })),
+        ]);
+        if (cancelled) return;
+        const profile = me || ({
+          id: user.id,
+          email: user.email,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          fullName: user.fullName,
+          role: user.role,
+          phone: user.phone,
+          avatarUrl: user.avatarUrl,
+          licenseVerified: user.licenseVerified,
+        } as MeUser);
+        const payload = buildCrispSession({
+          me: profile,
+          bookings,
+          payoutsEnabled: payoutStatus?.payoutsEnabled ?? null,
+          signature: sig.signature,
+        });
+        const key = JSON.stringify({
+          id: profile.id,
+          email: payload.email,
+          segments: payload.segments,
+          data: payload.data,
+          sig: !!payload.signature,
+        });
+        if (key === syncKeyRef.current) return;
+        syncKeyRef.current = key;
+        hadSessionRef.current = true;
+        applyCrispSession(payload);
+      } catch {
+        /* Crisp session sync is best-effort */
+      }
+    };
+
+    void run();
+    return () => {
+      cancelled = true;
+    };
   }, [
     websiteId,
     isAuthenticated,
+    user?.id,
     user?.email,
+    user?.phone,
+    user?.licenseVerified,
     user?.fullName,
     user?.firstName,
     user?.lastName,
     user?.avatarUrl,
-    user?.phone,
+    location.pathname,
+    refreshProfile,
   ]);
 
   return null;

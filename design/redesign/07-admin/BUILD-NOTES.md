@@ -2,6 +2,14 @@
 
 Branch `admin-rebuild` (worktree `.worktrees/admin-rebuild`). Rebuilds the staff admin in `apps/admin` and retires the legacy CRA (`Admin-old` / `apps/admin-legacy` source). **Live on admindev** against **bedev**. Production admin is unchanged until Michael's A4 OK.
 
+## A3b — Crisp connection (B12, SPEC §11)
+
+- **Bedev safety:** create/send only for test accounts (`example.com`, `+test`, `qa-`); refuse others with “Crisp messages from admindev only go to test accounts”. Everything from bedev gets segment `test` and subject prefix `[TEST]`.
+- **API:** `CrispService` REST (create conversation, meta, operator/user messages, list waiting/unresolved, people by `ryr_user_id` then email, 429/5xx backoff). Help → Message us creates the Crisp chat then stores `crisp_session_id` (migration `1765400000000`); Crisp failure → support@ email + case note “Crisp failed”. Admin: `GET …/crisp/conversations`, `GET/POST …/users/:id/crisp`, `GET /v1/users/me/crisp-signature` (HMAC; leave verification off in Crisp until Michael turns it on). Tokens never logged or returned to the browser.
+- **Admin:** Support Live chat tab + Open Crisp inbox; case “Reply in Crisp”; member Live chat card; Message in Crisp (templates) on members/licences/payouts/trips; payouts “Send in Crisp” (Copy fallback); Overview “Crisp chats waiting” with oldest wait.
+- **Website (fedev):** signed-in session segments + `session:data` (ryr_user_id, role, licence, payouts, next_trip, admin link); reset on log out. Message us already uses `POST /v1/support/cases` (now Crisp-backed).
+- **App:** `CrispSession.js` / `crispChat.js` same session data — for the next app build only; not shipped in this deploy.
+
 ## A3a.2
 
 - Help markdown (website `ArticleBody` + admin preview share `articleMarkdown.ts`): bullet lists may start without a blank line; `*italic*` renders. Spec covers the after-trip charges article body. Fedev website + admindev updated (production website with the next release).

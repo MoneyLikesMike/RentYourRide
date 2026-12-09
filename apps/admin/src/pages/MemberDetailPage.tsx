@@ -23,6 +23,7 @@ import {
   Typography,
 } from '@mui/material';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import { fetchMemberCrisp } from '../api/crisp';
 import { recheckLicence } from '../api/licences';
 import {
   addMemberNote,
@@ -35,6 +36,7 @@ import {
   resendVerifyEmail,
   unblockMember,
 } from '../api/members';
+import CrispMessageDialog from '../components/CrispMessageDialog';
 import ConfirmDialog from '../components/ConfirmDialog';
 import StatusPill from '../components/StatusPill';
 import { colors } from '../constants/brand';
@@ -46,6 +48,7 @@ import {
   formatWinnipegDateTime,
   tripNumberFromId,
 } from '../utils/format';
+import { licenceCrispText } from '../utils/crispTemplates';
 
 export default function MemberDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -65,6 +68,7 @@ export default function MemberDetailPage() {
   const [toast, setToast] = useState<{ message: string; severity: 'success' | 'error' } | null>(
     null,
   );
+  const [crispMessageOpen, setCrispMessageOpen] = useState(false);
 
   const { data, isPending, error } = useQuery({
     queryKey: ['admin-member', id],
@@ -101,6 +105,12 @@ export default function MemberDetailPage() {
     queryKey: ['admin-member-audit', id],
     queryFn: () => fetchMemberAudit(id!),
     enabled: !!id && tab === 5,
+  });
+
+  const memberCrisp = useQuery({
+    queryKey: ['admin-member-crisp', id],
+    queryFn: () => fetchMemberCrisp(id!),
+    enabled: !!id && tab === 0,
   });
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['admin-member', id] });
@@ -235,6 +245,9 @@ export default function MemberDetailPage() {
             >
               Resend verification email
             </Button>
+            <Button variant="outlined" onClick={() => setCrispMessageOpen(true)}>
+              Message in Crisp
+            </Button>
             <Button
               variant="outlined"
               color="error"
@@ -290,6 +303,64 @@ export default function MemberDetailPage() {
             />
             {data.referralLink ? <Kv k="Referral" v={data.referralLink} /> : null}
           </Card>
+          <Card title="Live chat">
+            {memberCrisp.isPending ? (
+              <Box display="flex" justifyContent="center" py={2}>
+                <CircularProgress size={28} />
+              </Box>
+            ) : memberCrisp.error ? (
+              <Alert severity="error" sx={{ mb: 1 }}>
+                {(memberCrisp.error as Error).message}
+              </Alert>
+            ) : (
+              <>
+                <Kv
+                  k="Last chat"
+                  v={
+                    memberCrisp.data?.lastChatLabel ||
+                    (memberCrisp.data?.lastChatAt
+                      ? formatWinnipegDateTime(memberCrisp.data.lastChatAt)
+                      : '—')
+                  }
+                />
+                <Kv
+                  k="Conversations"
+                  v={`${memberCrisp.data?.totalConversations ?? 0} total · ${memberCrisp.data?.waitingConversations ?? 0} waiting`}
+                />
+                {memberCrisp.data?.bedevSafety && !memberCrisp.data.isTestAccount ? (
+                  <Alert severity="warning" sx={{ mt: 1, mb: 1 }}>
+                    On bedev, admin Crisp messages only go to test accounts.
+                  </Alert>
+                ) : null}
+                <Stack direction="row" flexWrap="wrap" gap={1} mt={1.5}>
+                  {memberCrisp.data?.configured &&
+                  (memberCrisp.data.conversationUrl || memberCrisp.data.inboxUrl) ? (
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      href={memberCrisp.data.conversationUrl || memberCrisp.data.inboxUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Open in Crisp
+                    </Button>
+                  ) : (
+                    <Button size="small" variant="outlined" disabled>
+                      Open in Crisp
+                    </Button>
+                  )}
+                  <Button
+                    size="small"
+                    variant="contained"
+                    onClick={() => setCrispMessageOpen(true)}
+                    disabled={!memberCrisp.data?.configured}
+                  >
+                    Message in Crisp
+                  </Button>
+                </Stack>
+              </>
+            )}
+          </Card>
           <Card title="Licence">
             <Kv k="Status" v={data.licenceVerificationStatus} />
             <Kv k="Document" v={data.licenceDocumentType || '—'} />
@@ -321,6 +392,9 @@ export default function MemberDetailPage() {
                 }
               >
                 Re-check with Didit
+              </Button>
+              <Button size="small" variant="outlined" onClick={() => setCrispMessageOpen(true)}>
+                Message in Crisp
               </Button>
             </Stack>
           </Card>
@@ -623,6 +697,19 @@ export default function MemberDetailPage() {
           setConfirm(null);
           setDeleteReason('');
         }}
+      />
+      <CrispMessageDialog
+        open={crispMessageOpen}
+        onClose={() => setCrispMessageOpen(false)}
+        userId={data.id}
+        memberName={data.fullName}
+        defaultTemplate="licence"
+        defaultText={licenceCrispText()}
+        onSent={() => {
+          qc.invalidateQueries({ queryKey: ['admin-member-crisp', id] });
+          setToast({ message: 'Crisp message sent', severity: 'success' });
+        }}
+        onError={(message) => setToast({ message, severity: 'error' })}
       />
       <Snackbar
         open={!!toast}

@@ -100,6 +100,9 @@ export interface AdminOverviewResponse {
     newSupportCases: number;
     tripReportsUnhandled: number;
     licencesStuckOver48h: number;
+    crispChatsWaiting: number;
+    crispOldestWaitingMs: number | null;
+    crispOldestWaitingLabel: string | null;
   };
   chart: Array<{ date: string; bookings: number; revenueCents: number }>;
   latestActivity: Array<Record<string, unknown>>;
@@ -600,6 +603,55 @@ export interface AdminSupportCaseDetail extends AdminSupportCaseRow {
   handledByUserId: string | null;
   userEmail: string;
   replyMailto: string;
+  crispSessionId: string | null;
+  crispInboxUrl: string | null;
+}
+
+export interface AdminCrispConversation {
+  sessionId: string;
+  state: string;
+  subject: string | null;
+  nickname: string | null;
+  email: string | null;
+  segments: string[];
+  updatedAt: string | null;
+  waitingSince: string | null;
+  waitingMs: number | null;
+  waitingLabel: string | null;
+  inboxUrl: string;
+}
+
+export interface AdminCrispConversationsResponse {
+  configured: boolean;
+  inboxUrl: string;
+  state: 'waiting' | 'unresolved';
+  items: AdminCrispConversation[];
+}
+
+export interface AdminMemberCrisp {
+  configured: boolean;
+  isTestAccount: boolean;
+  bedevSafety: boolean;
+  peopleId: string | null;
+  email: string | null;
+  lastChatAt: string | null;
+  lastChatLabel: string | null;
+  lastSessionId: string | null;
+  totalConversations: number;
+  waitingConversations: number;
+  inboxUrl: string;
+  conversationUrl: string | null;
+}
+
+export interface SendCrispMessagePayload {
+  template?: string;
+  text: string;
+}
+
+export interface SendCrispMessageResult {
+  ok: boolean;
+  sessionId: string;
+  inboxUrl: string;
 }
 
 export interface SupportCaseListQuery {

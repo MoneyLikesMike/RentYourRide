@@ -9,6 +9,7 @@ import {
   Dialog,
   IconButton,
   Paper,
+  Snackbar,
   Stack,
   Tab,
   Tabs,
@@ -29,6 +30,7 @@ import {
   refundBreakdown,
 } from '../api/bookings';
 import { markTripReportHandled } from '../api/support';
+import CrispMessageDialog from '../components/CrispMessageDialog';
 import ConfirmDialog from '../components/ConfirmDialog';
 import StatusPill from '../components/StatusPill';
 import { colors } from '../constants/brand';
@@ -37,6 +39,7 @@ import {
   formatMoneyDollars,
   formatWinnipegDateTime,
 } from '../utils/format';
+import { tripCrispText } from '../utils/crispTemplates';
 
 type PhotoRow = {
   photo: string;
@@ -69,6 +72,11 @@ export default function TripDetailPage() {
     action: () => void;
   } | null>(null);
   const [markReportId, setMarkReportId] = useState<string | null>(null);
+  const [crispGuestOpen, setCrispGuestOpen] = useState(false);
+  const [crispToast, setCrispToast] = useState<{
+    message: string;
+    severity: 'success' | 'error';
+  } | null>(null);
 
   const { data, isPending, error } = useQuery({
     queryKey: ['admin-trip', id],
@@ -250,11 +258,16 @@ export default function TripDetailPage() {
               <ChipLink to={`/members/${summary.guest.id}`} label={`Guest · ${summary.guest.fullName}`} />
             </Stack>
           </Box>
-          {stripePiUrl ? (
-            <Button href={stripePiUrl} target="_blank" rel="noopener noreferrer" variant="outlined">
-              Open in Stripe
+          <Stack direction="row" flexWrap="wrap" gap={1}>
+            <Button variant="contained" onClick={() => setCrispGuestOpen(true)}>
+              Message in Crisp
             </Button>
-          ) : null}
+            {stripePiUrl ? (
+              <Button href={stripePiUrl} target="_blank" rel="noopener noreferrer" variant="outlined">
+                Open in Stripe
+              </Button>
+            ) : null}
+          </Stack>
         </Stack>
       </Paper>
 
@@ -877,6 +890,28 @@ export default function TripDetailPage() {
         </Stack>
       </Box>
 
+      <CrispMessageDialog
+        open={crispGuestOpen}
+        onClose={() => setCrispGuestOpen(false)}
+        userId={summary.guest.id}
+        memberName={summary.guest.fullName}
+        defaultTemplate="trip"
+        defaultText={tripCrispText({ tripNumber: summary.tripNumber })}
+        onSent={() => setCrispToast({ message: 'Crisp message sent', severity: 'success' })}
+        onError={(message) => setCrispToast({ message, severity: 'error' })}
+      />
+      <Snackbar
+        open={!!crispToast}
+        autoHideDuration={4000}
+        onClose={() => setCrispToast(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        {crispToast ? (
+          <Alert severity={crispToast.severity} variant="filled" onClose={() => setCrispToast(null)}>
+            {crispToast.message}
+          </Alert>
+        ) : undefined}
+      </Snackbar>
       <ConfirmDialog
         open={!!confirm}
         title={confirm?.title ?? ''}

@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { CrispService } from '../crisp/crisp.service';
 import { SupportCaseEntity } from '../entities/support-case.entity';
 import { PinpointService } from '../notifications/pinpoint.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -49,6 +50,7 @@ export class SupportService {
     private readonly bookings: Repository<BookingEntity>,
     private readonly pinpoint: PinpointService,
     private readonly notifications: NotificationsService,
+    private readonly crisp: CrispService,
   ) {}
 
   async create(user: UserEntity, body: CreateSupportCaseInput) {
@@ -105,6 +107,7 @@ export class SupportService {
       adminNote: null,
       handledAt: null,
       handledByUserId: null,
+      crispSessionId: null,
     });
     await this.cases.save(row);
     if (booking && isBreakdownSupportCase(topic, message)) {
@@ -139,6 +142,7 @@ export class SupportService {
       adminNote: input.messageId ? `__msg:${input.messageId}` : null,
       handledAt: null,
       handledByUserId: null,
+      crispSessionId: null,
     });
     await this.cases.save(row);
     return row;
@@ -154,7 +158,67 @@ export class SupportService {
     photoUrls: string[],
     kind: string | null,
   ) {
+    const digits = String(row.caseNumber || '')
+      .replace(/^RYR-/i, '')
+      .trim();
+    const caseLabel = digits ? `Case #${digits}` : 'Case';
+    const topicLabel = kind === 'no_show_dispute' ? 'No-show dispute' : topic;
+    const nickname =
+      [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.email;
 
+    const sessionId = await this.crisp.createSupportConversation({
+      email: user.email,
+      nickname,
+      phone: user.phone,
+      subject: `${caseLabel} · ${topicLabel}`,
+      segments: ['support-form', this.crisp.topicSegment(topicLabel)],
+      message,
+      photoUrls,
+    });
+
+    if (sessionId) {
+      row.crispSessionId = sessionId;
+      await this.cases.save(row);
+      return {
+        caseNumber: row.caseNumber,
+        bookingId,
+        bookingLabel,
+        crispSessionId: sessionId,
+      };
+    }
+
+    row.adminNote = row.adminNote?.trim() ? row.adminNote : 'Crisp failed';
+    await this.cases.save(row);
+    await this.sendSupportEmailFallback(
+      row,
+      user,
+      topic,
+      message,
+      bookingId,
+      bookingLabel,
+      photoUrls,
+      kind,
+    );
+
+    return {
+      caseNumber: row.caseNumber,
+      bookingId,
+      bookingLabel,
+      crispSessionId: null,
+      crispFailed: true,
+    };
+  }
+
+  private async sendSupportEmailFallback(
+    row: SupportCaseEntity,
+    user: UserEntity,
+    topic: string,
+    message: string,
+    bookingId: string | null,
+    bookingLabel: string,
+    photoUrls: string[],
+    kind: string | null,
+  ) {
     const subject = `[${row.caseNumber}] ${kind === 'no_show_dispute' ? 'No-show dispute' : topic} — message from ${user.email}`;
     const lines = [
       `Case: ${row.caseNumber}`,
@@ -162,6 +226,7 @@ export class SupportService {
       `Topic: ${topic}`,
       ...(kind === 'no_show_dispute' ? ['Kind: No-show dispute'] : []),
       bookingId ? `Trip ID: ${bookingId}${bookingLabel ? ` (${bookingLabel})` : ''}` : 'Trip: (none)',
+      'Note: Crisp failed — emailed to support@',
       '',
       message,
     ];
@@ -170,12 +235,6 @@ export class SupportService {
       photoUrls.forEach((url) => lines.push(`- ${url}`));
     }
     await this.pinpoint.sendSimpleEmail(SUPPORT_INBOX, subject, lines.join('\n'), user.email);
-
-    return {
-      caseNumber: row.caseNumber,
-      bookingId,
-      bookingLabel,
-    };
   }
 
   /** A breakdown or unsafe-car case during the trip holds the host's final payout. */

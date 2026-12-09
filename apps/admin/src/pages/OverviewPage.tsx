@@ -117,6 +117,15 @@ export default function OverviewPage() {
           tone: 'teal' as const,
         },
         {
+          key: 'crispChatsWaiting',
+          label: data.needsAttention.crispOldestWaitingLabel
+            ? `Crisp chats waiting · oldest ${data.needsAttention.crispOldestWaitingLabel}`
+            : 'Crisp chats waiting',
+          count: data.needsAttention.crispChatsWaiting ?? 0,
+          to: '/support?tab=live&state=waiting',
+          tone: 'teal' as const,
+        },
+        {
           key: 'tripReportsUnhandled',
           label: 'Trip reports unhandled',
           count: data.needsAttention.tripReportsUnhandled,

@@ -38,10 +38,12 @@ import type {
   AdminStripeEvent,
   PayoutAccountFilter,
 } from '../api/types';
+import CrispMessageDialog from '../components/CrispMessageDialog';
 import ConfirmDialog from '../components/ConfirmDialog';
 import StatusPill from '../components/StatusPill';
 import { colors } from '../constants/brand';
 import { formatActivityWhen, formatMoney, formatWinnipegDate, formatWinnipegDateTime } from '../utils/format';
+import { bankCrispText, stripeCrispText } from '../utils/crispTemplates';
 
 const ACCOUNT_FILTERS: { key: PayoutAccountFilter | ''; label: string }[] = [
   { key: '', label: 'All' },
@@ -566,6 +568,7 @@ export default function PayoutsPage() {
             linkUrl={selectedAccount ? links[selectedAccount.userId] : undefined}
             onCreateLink={() => selectedAccount && setLinkFor(selectedAccount.userId)}
             onCopy={(url) => copyLink(url)}
+            onNotify={(message, severity) => setToast({ message, severity })}
           />
         ) : (
           <PayoutPanel
@@ -576,6 +579,7 @@ export default function PayoutsPage() {
             linkUrl={selectedPayout ? links[selectedPayout.hostId] : undefined}
             onCreateLink={() => selectedPayout && setLinkFor(selectedPayout.hostId)}
             onCopy={(url) => copyLink(url)}
+            onNotify={(message, severity) => setToast({ message, severity })}
           />
         )}
         <EventsFeed events={events} pending={eventsQuery.isPending} error={eventsQuery.error} />
@@ -644,11 +648,13 @@ function AccountPanel({
   linkUrl,
   onCreateLink,
   onCopy,
+  onNotify,
 }: {
   account: AdminPayoutAccount | null;
   linkUrl?: string;
   onCreateLink: () => void;
   onCopy: (url: string) => void;
+  onNotify: (message: string, severity: 'success' | 'error') => void;
 }) {
   if (!account) {
     return (
@@ -712,7 +718,15 @@ function AccountPanel({
             : 'Stripe is not available for this account.'}
         </Typography>
       ) : null}
-      <LinkCopy url={linkUrl} onCopy={onCopy} />
+      <LinkCopy
+        userId={account.userId}
+        hostName={account.hostName}
+        url={linkUrl}
+        onCopy={onCopy}
+        amountCents={account.notSentYetCents ?? account.lastPayout?.amountCents}
+        preferBankTemplate={!!account.lastPayout?.failureMessage}
+        onNotify={onNotify}
+      />
     </Paper>
   );
 }
@@ -723,12 +737,14 @@ function PayoutPanel({
   linkUrl,
   onCreateLink,
   onCopy,
+  onNotify,
 }: {
   payout: AdminPayoutRow | null;
   stripeAccountId: string | null;
   linkUrl?: string;
   onCreateLink: () => void;
   onCopy: (url: string) => void;
+  onNotify: (message: string, severity: 'success' | 'error') => void;
 }) {
   if (!payout) {
     return (
@@ -784,20 +800,71 @@ function PayoutPanel({
           </Button>
         ) : null}
       </Stack>
-      <LinkCopy url={linkUrl} onCopy={onCopy} />
+      <LinkCopy
+        userId={payout.hostId}
+        hostName={payout.hostName}
+        url={linkUrl}
+        onCopy={onCopy}
+        amountCents={payout.amountCents}
+        preferBankTemplate={returned != null || !!payout.failureReason}
+        onNotify={onNotify}
+      />
     </Paper>
   );
 }
 
-function LinkCopy({ url, onCopy }: { url?: string; onCopy: (url: string) => void }) {
-  if (!url) return null;
+function LinkCopy({
+  userId,
+  hostName,
+  url,
+  onCopy,
+  amountCents,
+  preferBankTemplate,
+  onNotify,
+}: {
+  userId: string;
+  hostName: string;
+  url?: string;
+  onCopy: (url: string) => void;
+  amountCents?: number | null;
+  preferBankTemplate?: boolean;
+  onNotify: (message: string, severity: 'success' | 'error') => void;
+}) {
+  const [crispOpen, setCrispOpen] = useState(false);
+  const template = preferBankTemplate ? 'bank' : 'stripe';
+  const defaultText = preferBankTemplate
+    ? bankCrispText()
+    : stripeCrispText({ amountCents, linkUrl: url });
   return (
-    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} mt={1.5} alignItems={{ sm: 'center' }}>
-      <TextField size="small" fullWidth value={url} InputProps={{ readOnly: true }} />
-      <Button variant="contained" onClick={() => onCopy(url)} sx={{ flexShrink: 0 }}>
-        Copy
-      </Button>
-    </Stack>
+    <>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} mt={1.5} alignItems={{ sm: 'center' }}>
+        <Button variant="contained" onClick={() => setCrispOpen(true)} sx={{ flexShrink: 0 }}>
+          Send in Crisp
+        </Button>
+        {url ? (
+          <>
+            <TextField size="small" fullWidth value={url} InputProps={{ readOnly: true }} />
+            <Button variant="outlined" onClick={() => onCopy(url)} sx={{ flexShrink: 0 }}>
+              Copy
+            </Button>
+          </>
+        ) : (
+          <Typography variant="body2" color="text.secondary" fontWeight={600}>
+            Create a setup link to include in the message.
+          </Typography>
+        )}
+      </Stack>
+      <CrispMessageDialog
+        open={crispOpen}
+        onClose={() => setCrispOpen(false)}
+        userId={userId}
+        memberName={hostName}
+        defaultTemplate={template}
+        defaultText={defaultText}
+        onSent={() => onNotify('Crisp message sent', 'success')}
+        onError={(message) => onNotify(message, 'error')}
+      />
+    </>
   );
 }
 

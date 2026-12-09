@@ -16,6 +16,7 @@ import {
   winnipegDayKey,
 } from './admin-overview-period';
 import { rideDisplayName, tripNumber } from './admin.mapper';
+import { CrispService } from '../crisp/crisp.service';
 import { AdminPayoutsService } from './admin-payouts.service';
 import { AdminSupportService } from './admin-support.service';
 import {
@@ -116,6 +117,7 @@ export class AdminOverviewService {
     private readonly supportCases: Repository<SupportCaseEntity>,
     private readonly payoutAccounts: AdminPayoutsService,
     private readonly adminSupport: AdminSupportService,
+    private readonly crisp: CrispService,
   ) {}
 
   async getOverview(from?: string, to?: string) {
@@ -149,6 +151,7 @@ export class AdminOverviewService {
       requestsExpiring,
       stripePastDue,
       payoutRows,
+      crispWaiting,
     ] = await Promise.all([
       this.countBookingsInRange(range.startUtc, range.endUtc),
       this.countBookingsInRange(range.previousStartUtc, range.previousEndUtc),
@@ -179,6 +182,7 @@ export class AdminOverviewService {
       this.countRequestsExpiring(nowMs),
       this.payoutAccounts.countPastDue(),
       this.payoutAccounts.buildPayoutRows(),
+      this.crisp.oldestWaitingMs().catch(() => ({ count: 0, oldestWaitingMs: null })),
     ]);
 
     const payoutIssues = payoutRows.filter((row) => isAdminPayoutAttention(row.status)).length;
@@ -229,6 +233,9 @@ export class AdminOverviewService {
         newSupportCases: supportNew,
         tripReportsUnhandled: reportsUnhandled,
         licencesStuckOver48h: licenceStuck,
+        crispChatsWaiting: crispWaiting.count,
+        crispOldestWaitingMs: crispWaiting.oldestWaitingMs,
+        crispOldestWaitingLabel: formatCrispWait(crispWaiting.oldestWaitingMs),
       },
       chart,
       latestActivity,
@@ -483,4 +490,14 @@ export class AdminOverviewService {
     items.sort((a, b) => new Date(String(b.at)).getTime() - new Date(String(a.at)).getTime());
     return items.slice(0, 20);
   }
+}
+function formatCrispWait(ms: number | null | undefined): string | null {
+  if (ms == null || !Number.isFinite(ms) || ms < 0) return null;
+  const minutes = Math.floor(ms / 60000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rem = minutes % 60;
+  if (hours < 48) return rem ? `${hours} h ${rem} min` : `${hours} h`;
+  return `${Math.floor(hours / 24)} d`;
 }

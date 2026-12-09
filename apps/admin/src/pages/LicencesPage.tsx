@@ -26,10 +26,12 @@ import {
 import SearchIcon from '@mui/icons-material/Search';
 import { fetchLicenceCount, fetchLicences, recheckLicence } from '../api/licences';
 import type { AdminLicenceRow, LicenceGroup } from '../api/types';
+import CrispMessageDialog from '../components/CrispMessageDialog';
 import ConfirmDialog from '../components/ConfirmDialog';
 import StatusPill from '../components/StatusPill';
 import { colors } from '../constants/brand';
 import { formatCalendarDate, formatWinnipegDate, formatWinnipegDateTime } from '../utils/format';
+import { licenceCrispText } from '../utils/crispTemplates';
 
 const GROUPS: { key: LicenceGroup; label: string }[] = [
   { key: 'needs_action', label: 'Needs action' },
@@ -64,6 +66,7 @@ export default function LicencesPage() {
   const [page, setPage] = useState(1);
   const [take, setTake] = useState(25);
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const [crispFor, setCrispFor] = useState<AdminLicenceRow | null>(null);
   const [toast, setToast] = useState<{ message: string; severity: 'success' | 'error' } | null>(
     null,
   );
@@ -203,6 +206,9 @@ export default function LicencesPage() {
                       <RecheckButton onClick={() => setPendingId(row.id)} />
                     ) : null}
                     <DiditLink url={row.diditUrl} hasSession={hasDiditSession(row)} />
+                    <Button size="small" variant="outlined" onClick={() => setCrispFor(row)}>
+                      Message in Crisp
+                    </Button>
                   </Stack>
                 </Paper>
               ))
@@ -268,11 +274,16 @@ export default function LicencesPage() {
                         <DiditLink url={row.diditUrl} hasSession={hasDiditSession(row)} />
                       </TableCell>
                       <TableCell onClick={(e) => e.stopPropagation()}>
-                        {hasDiditSession(row) ? (
-                          <RecheckButton onClick={() => setPendingId(row.id)} />
-                        ) : (
-                          <Typography color="text.secondary">—</Typography>
-                        )}
+                        <Stack direction="row" spacing={0.5} flexWrap="wrap">
+                          {hasDiditSession(row) ? (
+                            <RecheckButton onClick={() => setPendingId(row.id)} />
+                          ) : (
+                            <Typography color="text.secondary">—</Typography>
+                          )}
+                          <Button size="small" variant="outlined" onClick={() => setCrispFor(row)}>
+                            Message in Crisp
+                          </Button>
+                        </Stack>
                       </TableCell>
                     </TableRow>
                   ))
@@ -307,6 +318,18 @@ export default function LicencesPage() {
           Updating…
         </Typography>
       ) : null}
+      <CrispMessageDialog
+        open={!!crispFor}
+        onClose={() => setCrispFor(null)}
+        userId={crispFor?.id ?? ''}
+        memberName={crispFor?.name}
+        defaultTemplate="licence"
+        defaultText={licenceCrispText({
+          tripStart: crispFor?.nextBookedTrip?.start ?? null,
+        })}
+        onSent={() => setToast({ message: 'Crisp message sent', severity: 'success' })}
+        onError={(message) => setToast({ message, severity: 'error' })}
+      />
       <ConfirmDialog
         open={!!target}
         title="Re-check with Didit?"
