@@ -31,6 +31,7 @@ tar -czf /tmp/admin-dist.tgz -C dist .
 aws s3 cp /tmp/admin-dist.tgz "s3://${BUCKET}/${KEY}" --region "$AWS_REGION"
 
 aws s3 cp "$ROOT/scripts/patch-admin-nginx-spa.sh" "s3://${BUCKET}/deploy/patch-admin-nginx-spa.sh" --region "$AWS_REGION"
+aws s3 cp "$ROOT/scripts/admin-nginx.conf.template" "s3://${BUCKET}/deploy/admin-nginx.conf.template" --region "$AWS_REGION"
 
 PARAMS=$(mktemp)
 cat > "$PARAMS" <<REMOTE
@@ -39,16 +40,23 @@ cat > "$PARAMS" <<REMOTE
     "set -e",
     "aws s3 cp s3://${BUCKET}/${KEY} /tmp/admin-dist.tgz --region ${AWS_REGION}",
     "aws s3 cp s3://${BUCKET}/deploy/patch-admin-nginx-spa.sh /tmp/patch-admin-nginx-spa.sh --region ${AWS_REGION}",
+    "aws s3 cp s3://${BUCKET}/deploy/admin-nginx.conf.template /tmp/admin-nginx.conf.template --region ${AWS_REGION}",
     "rm -rf /tmp/admin-dist && mkdir -p /tmp/admin-dist",
     "tar -xzf /tmp/admin-dist.tgz -C /tmp/admin-dist",
     "test -f /tmp/admin-dist/service-worker.js",
     "sudo mkdir -p /var/www/html.prev",
     "if [ ! -f /var/www/html.prev/.rollback-marker ]; then sudo rsync -a /var/www/html/ /var/www/html.prev/ && sudo touch /var/www/html.prev/.rollback-marker; fi",
     "sudo rsync -a --delete /tmp/admin-dist/ /var/www/html/",
+    "sudo rm -rf /var/www/html/static",
     "sudo chown -R nginx:nginx /var/www/html/ || sudo chown -R www-data:www-data /var/www/html/ || true",
-    "sudo bash /tmp/patch-admin-nginx-spa.sh /etc/nginx/nginx.conf",
+    "sudo ADMIN_NGINX_TEMPLATE=/tmp/admin-nginx.conf.template bash /tmp/patch-admin-nginx-spa.sh /etc/nginx/nginx.conf",
     "curl -sf http://127.0.0.1/ >/dev/null && echo ok || echo serve-check-failed",
-    "curl -sI http://127.0.0.1/service-worker.js | tr -d '\\r' | head -8"
+    "curl -sI http://127.0.0.1/ | tr -d '\\r' | head -12",
+    "curl -sI http://127.0.0.1/trips | tr -d '\\r' | head -12",
+    "ASSET=$(ls /var/www/html/assets/*.js 2>/dev/null | head -1)",
+    "echo ASSET=$ASSET",
+    "curl -sI http://127.0.0.1/assets/$(basename $ASSET) | tr -d '\\r' | head -12",
+    "test ! -d /var/www/html/static && echo NO_LEGACY_STATIC=1"
   ]
 }
 REMOTE

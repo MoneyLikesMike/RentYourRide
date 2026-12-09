@@ -143,6 +143,8 @@ rm -f /tmp/web-dist.tgz
 tar -czf /tmp/web-dist.tgz -C dist .
 aws s3 cp /tmp/web-dist.tgz "s3://${BUCKET}/${KEY}" --region "$AWS_REGION"
 
+aws s3 cp "$ROOT/scripts/patch-web-nginx-cache.sh" "s3://${BUCKET}/deploy/patch-web-nginx-cache.sh" --region "$AWS_REGION"
+
 PARAMS=$(mktemp)
 # Keep the previous /var/www/html tree so a bad deploy can be rolled back in minutes.
 ROLLBACK_DIR="/var/www/html.prev"
@@ -151,11 +153,13 @@ cat > "$PARAMS" <<REMOTE
   "commands": [
     "set -e",
     "aws s3 cp s3://${BUCKET}/${KEY} /tmp/web-dist.tgz --region ${AWS_REGION}",
+    "aws s3 cp s3://${BUCKET}/deploy/patch-web-nginx-cache.sh /tmp/patch-web-nginx-cache.sh --region ${AWS_REGION}",
     "rm -rf /tmp/web-dist && mkdir -p /tmp/web-dist",
     "tar -xzf /tmp/web-dist.tgz -C /tmp/web-dist",
     "if [ -d /var/www/html ] && [ \"\$(ls -A /var/www/html 2>/dev/null)\" ]; then sudo rm -rf ${ROLLBACK_DIR} && sudo mkdir -p ${ROLLBACK_DIR} && sudo rsync -a /var/www/html/ ${ROLLBACK_DIR}/; fi",
     "sudo rsync -a --delete /tmp/web-dist/ /var/www/html/",
     "sudo chown -R nginx:nginx /var/www/html/ || sudo chown -R ec2-user:ec2-user /var/www/html/",
+    "sudo bash /tmp/patch-web-nginx-cache.sh",
     "curl -sf -o /dev/null -w '%{http_code}' http://127.0.0.1/ || true; echo",
     "echo ROLLBACK_READY=${ROLLBACK_DIR}"
   ]
