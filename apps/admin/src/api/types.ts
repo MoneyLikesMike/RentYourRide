@@ -220,8 +220,14 @@ export interface AdminBookingFull {
 export interface LifecycleRegistration {
   id: number;
   role: string;
+  takenBy?: string;
   damageNotes: string;
-  conditionPhotos: Array<{ photo: string; createdAt: string | null }>;
+  conditionPhotos: Array<{
+    photo: string;
+    createdAt: string | null;
+    takenBy?: string;
+    step?: string;
+  }>;
 }
 
 export interface AdminMemberProfile {

@@ -116,15 +116,21 @@ export function readingView(raw: Record<string, unknown> | null) {
 export function readingsPayload(lifecycle: Record<string, unknown>) {
   const checkIn = pickReadings(lifecycle, 'checkIn');
   const ret = pickReadings(lifecycle, 'return');
-  const primaryIn = readingView(checkIn.primary);
-  const primaryOut = readingView(ret.primary);
+  const guestIn = readingView(checkIn.guest);
+  const hostIn = readingView(checkIn.host);
+  const guestOut = readingView(ret.guest);
+  const hostOut = readingView(ret.host);
+  const primaryIn = guestIn ?? hostIn;
+  const primaryOut = guestOut ?? hostOut;
   const kmIn = primaryIn?.odometerKm ?? null;
   const kmOut = primaryOut?.odometerKm ?? null;
+  const kmDelta = kmIn != null && kmOut != null ? kmOut - kmIn : null;
+  const returnLower = kmDelta != null && kmDelta < 0;
   return {
-    guestCheckIn: readingView(checkIn.guest),
-    hostCheckIn: readingView(checkIn.host),
-    guestReturn: readingView(ret.guest),
-    hostReturn: readingView(ret.host),
+    guestCheckIn: guestIn,
+    hostCheckIn: hostIn,
+    guestReturn: guestOut,
+    hostReturn: hostOut,
     /** Preferred pair for difference (guest first). */
     checkIn: primaryIn,
     return: primaryOut,
@@ -132,21 +138,95 @@ export function readingsPayload(lifecycle: Record<string, unknown>) {
       fuel: {
         checkIn: primaryIn?.fuel ?? null,
         return: primaryOut?.fuel ?? null,
+        guestCheckIn: guestIn?.fuel ?? null,
+        hostCheckIn: hostIn?.fuel ?? null,
+        guestReturn: guestOut?.fuel ?? null,
+        hostReturn: hostOut?.fuel ?? null,
         label: fuelDifferenceLabel(primaryIn?.fuel, primaryOut?.fuel),
       },
       km: {
         checkIn: kmIn,
         return: kmOut,
+        guestCheckIn: guestIn?.odometerKm ?? null,
+        hostCheckIn: hostIn?.odometerKm ?? null,
+        guestReturn: guestOut?.odometerKm ?? null,
+        hostReturn: hostOut?.odometerKm ?? null,
+        guestCheckInLabel: guestIn?.odometerLabel ?? null,
+        hostCheckInLabel: hostIn?.odometerLabel ?? null,
+        guestReturnLabel: guestOut?.odometerLabel ?? null,
+        hostReturnLabel: hostOut?.odometerLabel ?? null,
         checkInLabel: formatKm(kmIn),
         returnLabel: formatKm(kmOut),
-        delta: kmIn != null && kmOut != null ? kmOut - kmIn : null,
+        delta: kmDelta,
         deltaLabel:
-          kmIn != null && kmOut != null
-            ? `${kmOut - kmIn > 0 ? '+' : ''}${Math.round(kmOut - kmIn).toLocaleString('en-CA')} km`
+          kmDelta != null
+            ? `${kmDelta > 0 ? '+' : ''}${Math.round(kmDelta).toLocaleString('en-CA')} km`
             : null,
+        returnLower,
+        warning: returnLower ? 'Return reading is lower — check' : null,
       },
     },
   };
+}
+
+/** Car / licence step titles in shoot order (guest check-in has 10). */
+export const PHOTO_STEP_TITLES = [
+  'Front',
+  'Driver side',
+  'Rear',
+  'Passenger side',
+  'Front seats',
+  'Back seats',
+  'Fuel gauge',
+  'Odometer',
+  'Licence front',
+  'Licence back',
+] as const;
+
+export function photoStepTitle(index: number, phase: 'checkIn' | 'checkOut'): string {
+  if (phase === 'checkOut' && index >= 8) return `Extra ${index - 7}`;
+  return PHOTO_STEP_TITLES[index] ?? `Photo ${index + 1}`;
+}
+
+/** Pull epoch ms from `/uploads/condition/<ms>-slug.jpg` when the row has no createdAt. */
+export function createdAtFromUploadUrl(url: string): number | null {
+  const m = String(url).match(/(?:^|\/)(\d{12,13})[-_./]/);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+export function earliestPhotoMs(raw: unknown): number | null {
+  if (!Array.isArray(raw) || !raw.length) return null;
+  let min: number | null = null;
+  for (const item of raw) {
+    let at: number | null = null;
+    if (typeof item === 'string') {
+      at = createdAtFromUploadUrl(item);
+    } else if (item && typeof item === 'object') {
+      const row = item as Record<string, unknown>;
+      at =
+        toEpochMs(row.createdAt) ??
+        toEpochMs(row.at) ??
+        createdAtFromUploadUrl(
+          String(row.photo ?? row.uri ?? row.url ?? ''),
+        );
+    }
+    if (at != null && (min == null || at < min)) min = at;
+  }
+  return min;
+}
+
+function readingAtMs(raw: unknown): number | null {
+  if (!raw || typeof raw !== 'object') return null;
+  return toEpochMs((raw as Record<string, unknown>).at);
+}
+
+function firstMs(...values: Array<number | null | undefined>): number | null {
+  for (const v of values) {
+    if (v != null && Number.isFinite(v) && v > 0) return v;
+  }
+  return null;
 }
 
 export function chargeKeyLabel(chargeKey: string | null | undefined): string {
@@ -225,6 +305,32 @@ export function buildBookingTimeline(
   booking: BookingEntity,
   extensions: BookingExtensionEntity[] = [],
 ): Array<{ key: string; at: string | null; label: string }> {
+  const hostCheckInMs = firstMs(
+    toEpochMs(lifecycle.hostCheckedInAt),
+    readingAtMs(lifecycle.hostCheckInReadings),
+    earliestPhotoMs(lifecycle.hostCheckInPhotos),
+  );
+  const guestCheckInMs = firstMs(
+    toEpochMs(lifecycle.guestCheckedInAt),
+    readingAtMs(lifecycle.guestCheckInReadings),
+    earliestPhotoMs(lifecycle.guestCheckInPhotos),
+  );
+  const tripStartedMs = firstMs(
+    toEpochMs(lifecycle.tripStartedAt),
+    guestCheckInMs,
+  );
+  const guestEndedMs = firstMs(
+    toEpochMs(lifecycle.guestEndedAt),
+    toEpochMs(lifecycle.guestCheckedOutAt),
+    readingAtMs(lifecycle.guestReturnReadings),
+    earliestPhotoMs(lifecycle.guestReturnPhotos),
+  );
+  const hostReturnMs = firstMs(
+    toEpochMs(lifecycle.hostReturnEndedAt),
+    readingAtMs(lifecycle.hostReturnReadings),
+    earliestPhotoMs(lifecycle.hostReturnPhotos),
+  );
+
   const events: Array<{ key: string; at: string | null; label: string }> = [
     { key: 'requested', at: booking.createdAt.toISOString(), label: 'Requested' },
     {
@@ -249,17 +355,17 @@ export function buildBookingTimeline(
     },
     {
       key: 'host_check_in',
-      at: msToIso(lifecycle.hostCheckedInAt),
+      at: msToIso(hostCheckInMs),
       label: 'Host check-in',
     },
     {
       key: 'guest_check_in',
-      at: msToIso(lifecycle.guestCheckedInAt),
+      at: msToIso(guestCheckInMs),
       label: 'Guest check-in',
     },
     {
       key: 'trip_started',
-      at: msToIso(lifecycle.tripStartedAt),
+      at: msToIso(tripStartedMs),
       label: 'Trip started',
     },
   ];
@@ -275,12 +381,12 @@ export function buildBookingTimeline(
   events.push(
     {
       key: 'guest_ended',
-      at: msToIso(lifecycle.guestEndedAt),
+      at: msToIso(guestEndedMs),
       label: 'Guest ended trip',
     },
     {
       key: 'host_return',
-      at: msToIso(lifecycle.hostReturnEndedAt),
+      at: msToIso(hostReturnMs),
       label: 'Host return',
     },
     {
@@ -390,4 +496,82 @@ export function formatCardLabel(pm: { brand?: string | null; last4?: string | nu
   brand = brand.charAt(0).toUpperCase() + brand.slice(1);
   if (pm.last4) return `${brand} •••• ${pm.last4}`;
   return brand;
+}
+
+function shortWinnipegDate(ms: unknown): string | null {
+  const n = toEpochMs(ms);
+  if (n == null) return null;
+  return new Date(n).toLocaleDateString('en-CA', {
+    timeZone: 'America/Winnipeg',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+/** Plain-language host payout for trip detail. */
+export function hostPayoutPlainLabel(input: {
+  status?: string | null;
+  transferId?: string | null;
+  transferredAt?: unknown;
+  nextRetryAt?: unknown;
+  supportFlaggedAt?: unknown;
+  scheduledAt?: unknown;
+}): string {
+  const status = String(input.status ?? '').toLowerCase();
+  const paidDate = shortWinnipegDate(input.transferredAt);
+  const retryDate = shortWinnipegDate(input.nextRetryAt);
+  const scheduledDate = shortWinnipegDate(input.scheduledAt);
+  const transfer =
+    typeof input.transferId === 'string' && input.transferId.trim()
+      ? input.transferId.trim()
+      : null;
+
+  if (status === 'paid' || transfer) {
+    const when = paidDate ? ` ${paidDate}` : '';
+    return transfer ? `Paid${when} · ${transfer}` : `Paid${when}`.trim();
+  }
+  if (status === 'support' || input.supportFlaggedAt) {
+    return retryDate
+      ? `Charges payout failed — retrying ${retryDate}`
+      : 'Charges payout failed — flagged for support';
+  }
+  if (input.nextRetryAt || status === 'failed') {
+    return retryDate
+      ? `Charges payout failed — retrying ${retryDate}`
+      : 'Charges payout failed — retrying';
+  }
+  if (status === 'scheduled' || status === 'pending') {
+    // Pending with a retry clock is a failed attempt waiting to try again.
+    if (retryDate) return `Charges payout failed — retrying ${retryDate}`;
+    return scheduledDate ? `Scheduled ${scheduledDate}` : 'Scheduled';
+  }
+  if (!status) return '—';
+  return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+export function guestPaidSplit(pricing: Record<string, unknown>, extensionDays = 0) {
+  const num = (v: unknown) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const pricePerDay = num(pricing.pricePerDay);
+  const tripDays = num(pricing.tripDays);
+  const extensionTotal = num(pricing.extensionTotal);
+  const grandTotal = num(pricing.grandTotal ?? pricing.guestTotal ?? pricing.total);
+  const hasExtension = extensionTotal > 0 || extensionDays > 0;
+  const extDays = extensionDays > 0 ? extensionDays : hasExtension ? 1 : 0;
+  const originalDays = hasExtension ? Math.max(0, tripDays - extDays) : tripDays;
+  const originalTotal = hasExtension
+    ? Math.round((grandTotal - extensionTotal) * 100) / 100
+    : grandTotal;
+  return {
+    hasExtension,
+    pricePerDay,
+    originalDays,
+    extensionDays: extDays,
+    originalRateTimesDays: pricePerDay * originalDays || null,
+    originalTotal,
+    extensionTotal: hasExtension ? extensionTotal : 0,
+    grandTotal,
+  };
 }

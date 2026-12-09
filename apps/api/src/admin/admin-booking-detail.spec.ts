@@ -6,11 +6,13 @@ import {
   fuelDifferenceLabel,
   formatCardLabel,
   formatKm,
+  hostPayoutPlainLabel,
   notifyChannelLabel,
   pickReadings,
   readingsPayload,
   toEpochMs,
 } from './admin-booking-detail';
+import { rideDisplayName } from './admin.mapper';
 import { BookingEntity } from '../entities/booking.entity';
 import { BookingExtensionEntity } from '../entities/booking-extension.entity';
 
@@ -148,5 +150,82 @@ describe('admin booking detail helpers', () => {
     assert.equal(notifyChannelLabel('inbox'), 'In-app');
     assert.equal(notifyChannelLabel('sms'), 'SMS');
     assert.equal(formatCardLabel({ brand: 'visa', last4: '0341' }), 'Visa •••• 0341');
+  });
+
+  it('fills 72A8-style timeline from readings and photo URL timestamps', () => {
+    // Real bedev RYR-72A8 shape: photos/readings exist, but lifecycle lacks
+    // hostCheckedInAt / guestCheckedInAt / tripStartedAt / guestEndedAt.
+    const lifecycle = {
+      acceptedAt: 1796616000000,
+      paymentCapturedAt: 1796616100000,
+      guestAgreementSignedAt: 1796616200000,
+      hostCheckInReadings: { at: 1796616370582, odometerKm: 48200, fuel: 'F' },
+      guestCheckInReadings: { at: 1796616630327, odometerKm: 48230, fuel: 'F' },
+      hostCheckInPhotos: [
+        'https://bedev.rentyourride.ca/v1/uploads/condition/1796616362374-a.jpg',
+      ],
+      guestCheckInPhotos: [
+        'https://bedev.rentyourride.ca/v1/uploads/condition/1796616614359-b.jpg',
+      ],
+      guestReturnReadings: { at: 1796618911877, odometerKm: 48420, fuel: '1/2' },
+      guestReturnPhotos: [
+        'https://bedev.rentyourride.ca/v1/uploads/condition/1796618903320-c.jpg',
+      ],
+      guestCheckedOutAt: 1796618916928,
+      hostCheckoutTripEndedAt: 1796655204032,
+      hostPayoutStatus: 'pending',
+      hostNextPayoutRetryAt: 1796828400743,
+    };
+    const events = buildBookingTimeline(
+      lifecycle,
+      bookingStub({
+        id: '72a8e980-50dd-4bc5-a775-dad14e1d6a39',
+        createdAt: new Date(1796615000000),
+      }),
+    );
+    const byKey = Object.fromEntries(events.map((e) => [e.key, e.label]));
+    assert.equal(byKey.host_check_in, 'Host check-in');
+    assert.equal(byKey.guest_check_in, 'Guest check-in');
+    assert.equal(byKey.trip_started, 'Trip started');
+    assert.equal(byKey.guest_ended, 'Guest ended trip');
+    assert.equal(byKey.trip_ended, 'Trip ended');
+    assert.ok(events.find((e) => e.key === 'host_check_in')?.at);
+    assert.ok(events.find((e) => e.key === 'guest_ended')?.at);
+  });
+
+  it('flags return odometer lower than check-in', () => {
+    const payload = readingsPayload({
+      guestCheckInReadings: { odometerKm: 51002, fuel: '1/2', at: 1 },
+      guestReturnReadings: { odometerKm: 48420, fuel: '1/4', at: 2 },
+    });
+    assert.equal(payload.difference.km.returnLower, true);
+    assert.equal(payload.difference.km.warning, 'Return reading is lower — check');
+    assert.equal(payload.difference.km.deltaLabel, '-2,582 km');
+  });
+
+  it('keeps SUV acronym casing and plain payout wording', () => {
+    assert.equal(
+      rideDisplayName({ title: 'Section 3 QA Ride', vehicleType: 'SUV' }),
+      'Section 3 QA Ride (SUV)',
+    );
+    assert.equal(
+      rideDisplayName({ title: 'Section 3 QA Ride (Suv)', vehicleType: null }),
+      'Section 3 QA Ride (SUV)',
+    );
+    assert.match(
+      hostPayoutPlainLabel({
+        status: 'pending',
+        nextRetryAt: Date.parse('2026-12-09T18:00:00.000Z'),
+      }),
+      /Charges payout failed — retrying/,
+    );
+    assert.match(
+      hostPayoutPlainLabel({
+        status: 'paid',
+        transferredAt: Date.parse('2026-12-04T18:00:00.000Z'),
+        transferId: 'tr_123',
+      }),
+      /Paid .* · tr_123/,
+    );
   });
 });

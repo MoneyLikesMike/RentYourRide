@@ -8,7 +8,9 @@ import { BookingChargeAttemptEntity } from '../entities/booking-charge-attempt.e
 import { SupportCaseEntity } from '../entities/support-case.entity';
 import { hostEarningsForPricing } from '../bookings/host-earnings';
 import { breakdownHoldOpen, TRIP_IN_PROGRESS_STATUSES } from '../bookings/host-payout-schedule';
+import moment from 'moment-timezone';
 import {
+  ADMIN_OVERVIEW_TZ,
   comparePeriod,
   overviewRangeFromQuery,
   winnipegDayKey,
@@ -389,6 +391,12 @@ export class AdminOverviewService {
       .where('b.created_at >= :start AND b.created_at <= :end', { start, end })
       .getMany();
     const byDay = new Map<string, { bookings: number; revenueCents: number }>();
+    // Fill every Winnipeg calendar day in the range (including today with zeros).
+    const startDay = moment(start).tz(ADMIN_OVERVIEW_TZ).startOf('day');
+    const endDay = moment(end).tz(ADMIN_OVERVIEW_TZ).startOf('day');
+    for (let d = startDay.clone(); d.isSameOrBefore(endDay, 'day'); d.add(1, 'day')) {
+      byDay.set(d.format('YYYY-MM-DD'), { bookings: 0, revenueCents: 0 });
+    }
     for (const row of rows) {
       if (!row.createdAt) continue;
       const day = winnipegDayKey(row.createdAt);
@@ -451,9 +459,10 @@ export class AdminOverviewService {
     }
     for (const l of recentListings) {
       items.push({
-        type: 'listing_created',
+        type: l.published ? 'listing_published' : 'listing_created',
         at: l.createdAt,
         listingId: l.id,
+        published: !!l.published,
         title: rideDisplayName({
           title: l.title,
           vehicleData: l.vehicleData,

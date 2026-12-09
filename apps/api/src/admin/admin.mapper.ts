@@ -7,6 +7,7 @@ import { publicWebUrl } from '../common/public-web-origin';
 import { hostEarningsForPricing, hostNetDollarsForPricing } from '../bookings/host-earnings';
 import { getTripBillingDays } from '../bookings/trip-billing-days';
 import { agreementSections } from '../notifications/booking-context';
+import { createdAtFromUploadUrl, photoStepTitle } from './admin-booking-detail';
 
 export function fullName(user: UserEntity | null | undefined): string {
   if (!user) return '';
@@ -266,9 +267,14 @@ export function tidyRideName(text: string): string {
   const tidyWord = (word: string) => {
     if (!word) return word;
     const bare = word.replace(/[()]/g, '');
+    const upperBare = bare.toUpperCase();
+    // Keep brand/body acronyms even when previously title-cased ("Suv" → "SUV").
+    if (KEEP_UPPER.has(upperBare)) {
+      return word.replace(bare, upperBare);
+    }
     if (bare !== bare.toUpperCase()) return word;
     if (/\d/.test(bare)) return word;
-    if (bare.length <= 2 || KEEP_UPPER.has(bare)) return word;
+    if (bare.length <= 2) return word;
     const lower = word.toLowerCase();
     const first = lower.search(/[a-z]/);
     return first < 0
@@ -309,8 +315,22 @@ export function rideDisplayName(input: {
   }
   let type = tidyRideName(typeRaw);
   // Prefer a short body class when the raw type is "4dr Pickup" etc.
-  const short = type.match(/\b(Pickup|SUV|Sedan|Coupe|Hatchback|Van|Wagon|Convertible|Truck|Minivan)\b/i);
-  if (short) type = short[1]!.charAt(0).toUpperCase() + short[1]!.slice(1).toLowerCase();
+  const short = type.match(
+    /\b(Pickup|SUV|Sedan|Coupe|Hatchback|Van|Wagon|Convertible|Truck|Minivan|RAM|BMW|GMC)\b/i,
+  );
+  if (short) {
+    const word = short[1]!;
+    const upper = word.toUpperCase();
+    type =
+      upper === 'SUV' ||
+      upper === 'RAM' ||
+      upper === 'BMW' ||
+      upper === 'GMC' ||
+      upper === 'BYD' ||
+      upper.length <= 3
+        ? upper
+        : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+  }
   if (!type || base.toLowerCase().includes(type.toLowerCase())) return base;
   return `${base} (${type})`;
 }
@@ -443,14 +463,21 @@ function lifecyclePhotoCreatedAt(raw: unknown): Date | null {
 
 export function mapLifecyclePhotos(
   raw: unknown,
-): Array<{ photo: string; createdAt: Date | null }> {
+  opts?: { phase?: 'checkIn' | 'checkOut' },
+): Array<{ photo: string; createdAt: Date | null; step?: string; stepIndex?: number }> {
   if (!Array.isArray(raw)) return [];
+  const phase = opts?.phase ?? 'checkIn';
   return raw
-    .map((item) => {
+    .map((item, index) => {
+      const step = photoStepTitle(index, phase);
       if (typeof item === 'string' && item.trim()) {
+        const photo = resolveImageUrl(item.trim());
+        const fromUrl = createdAtFromUploadUrl(item.trim());
         return {
-          photo: resolveImageUrl(item.trim()),
-          createdAt: null as Date | null,
+          photo,
+          createdAt: fromUrl != null ? new Date(fromUrl) : (null as Date | null),
+          step,
+          stepIndex: index,
         };
       }
       if (item && typeof item === 'object') {
@@ -462,15 +489,32 @@ export function mapLifecyclePhotos(
           '';
         if (!photoRaw.trim()) return null;
         const createdAt =
-          lifecyclePhotoCreatedAt(row.createdAt) ?? lifecyclePhotoCreatedAt(row.at);
+          lifecyclePhotoCreatedAt(row.createdAt) ??
+          lifecyclePhotoCreatedAt(row.at) ??
+          (() => {
+            const ms = createdAtFromUploadUrl(photoRaw.trim());
+            return ms != null ? new Date(ms) : null;
+          })();
+        const named =
+          (typeof row.step === 'string' && row.step) ||
+          (typeof row.label === 'string' && row.label) ||
+          (typeof row.slot === 'string' && row.slot) ||
+          step;
         return {
           photo: resolveImageUrl(photoRaw.trim()),
           createdAt,
+          step: tidyRideName(String(named).replace(/_/g, ' ')),
+          stepIndex: index,
         };
       }
       return null;
     })
-    .filter(Boolean) as Array<{ photo: string; createdAt: Date | null }>;
+    .filter(Boolean) as Array<{
+    photo: string;
+    createdAt: Date | null;
+    step?: string;
+    stepIndex?: number;
+  }>;
 }
 
 export function mapLifecycleRegistration(
@@ -501,11 +545,10 @@ export function mapLifecycleRegistration(
       : role === 'host'
         ? 'hostReturnPhotos'
         : 'guestReturnPhotos';
-  const sharedKey = phase === 'checkIn' ? 'conditionPhotosPre' : 'conditionPhotosPost';
-
-  const photos = mapLifecyclePhotos(
-    lifecycle[personListKey] ?? lifecycle[photosKey] ?? lifecycle[sharedKey],
-  );
+  // Prefer the person-specific list. Shared pre/post keys mix host+guest and break "who".
+  const photos = mapLifecyclePhotos(lifecycle[personListKey] ?? lifecycle[photosKey], {
+    phase,
+  });
 
   if (!damageNotes && !photos.length) return null;
 

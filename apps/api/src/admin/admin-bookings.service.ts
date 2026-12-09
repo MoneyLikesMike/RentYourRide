@@ -46,6 +46,8 @@ import {
   buildBookingTimeline,
   chargeKeyLabel,
   formatCardLabel,
+  guestPaidSplit,
+  hostPayoutPlainLabel,
   mapPaymentMethodSnapshot,
   msToIso,
   notifyChannelLabel,
@@ -318,6 +320,16 @@ export class AdminBookingsService {
 
     const paymentMethod = await this.resolvePaymentMethod(booking);
     const showCancellation = ['cancelled', 'declined', 'no_show'].includes(booking.status);
+    const approvedExtensionDays = extensions
+      .filter((e) => e.status === 'approved')
+      .reduce((sum, e) => {
+        const extPricing = (e.pricing ?? {}) as Record<string, unknown>;
+        const days =
+          Number(extPricing.tripDays) ||
+          getTripBillingDays(toEpochMs(e.previousEndMs) ?? 0, toEpochMs(e.newEndMs) ?? 0);
+        return sum + (Number.isFinite(days) ? days : 0);
+      }, 0);
+    const paidSplit = guestPaidSplit(pricing, approvedExtensionDays);
 
     return {
       summary: {
@@ -337,7 +349,10 @@ export class AdminBookingsService {
         hostEarningsDollars: hostNetDollarsForPricing(pricing),
         hostServiceFeeCents: hostEarningsForPricing(pricing).serviceFeeCents,
         tripDays,
-        guestPaid: guestPaidBreakdown(pricing, creditRows),
+        guestPaid: {
+          ...guestPaidBreakdown(pricing, creditRows, paidSplit),
+          split: paidSplit,
+        },
       },
       paymentMethod: paymentMethod
         ? {
@@ -401,6 +416,17 @@ export class AdminBookingsService {
         : null,
       hostPayout: {
         status: lifecycle.hostPayoutStatus ?? null,
+        label: hostPayoutPlainLabel({
+          status: lifecycle.hostPayoutStatus as string | null,
+          transferId: (lifecycle.hostTransferId as string | null) ?? null,
+          transferredAt: lifecycle.hostTransferredAt ?? lifecycle.hostPayoutSentAt,
+          nextRetryAt: lifecycle.hostNextPayoutRetryAt,
+          supportFlaggedAt: lifecycle.hostPayoutSupportFlaggedAt,
+          scheduledAt:
+            lifecycle.hostPayoutScheduledAt ??
+            lifecycle.hostPayoutPendingSince ??
+            lifecycle.hostNextPayoutRetryAt,
+        }),
         schedule,
         parts: lifecycle.hostPayoutParts ?? [],
         transferId: lifecycle.hostTransferId ?? null,
@@ -446,14 +472,20 @@ export class AdminBookingsService {
       conversation: conversation
         ? {
             id: conversation.id,
-            messages: conversationMessages.map((m) => ({
-              id: m.id,
-              text: m.text,
-              type: m.type,
-              createdAt: m.createdAt,
-              senderUserId: m.senderUserId,
-              senderFullName: fullName(m.sender),
-            })),
+            messages: conversationMessages.map((m) => {
+              const automatic =
+                m.type === 'system' ||
+                !m.senderUserId ||
+                /^(system|ryr|rent\s*your\s*ride)$/i.test(fullName(m.sender) || '');
+              return {
+                id: m.id,
+                text: m.text,
+                type: m.type,
+                createdAt: m.createdAt,
+                senderUserId: m.senderUserId,
+                senderFullName: automatic ? 'Rent Your Ride' : fullName(m.sender) || 'Member',
+              };
+            }),
           }
         : null,
       notifyAttempts: notifyAttempts.map((row) => ({
@@ -522,6 +554,7 @@ export class AdminBookingsService {
 function guestPaidBreakdown(
   pricing: Record<string, unknown>,
   creditRows: Array<{ amount: number | string }>,
+  split?: ReturnType<typeof guestPaidSplit>,
 ) {
   const num = (v: unknown) => {
     const n = Number(v);
@@ -531,17 +564,22 @@ function guestPaidBreakdown(
     .filter((r) => Number(r.amount) < 0)
     .reduce((sum, r) => sum + Math.abs(Number(r.amount) || 0), 0);
   const pricePerDay = num(pricing.pricePerDay);
-  const tripDays = num(pricing.tripDays);
+  const tripDays = split?.hasExtension ? split.originalDays : num(pricing.tripDays);
   return {
     pricePerDay,
     tripDays,
-    rateTimesDays: pricePerDay * tripDays || num(pricing.subtotal),
+    rateTimesDays:
+      (split?.hasExtension ? split.originalRateTimesDays : null) ??
+      (pricePerDay * tripDays || num(pricing.subtotal)),
     weeklyDiscount: num(pricing.weeklyDiscountAmount ?? pricing.weeklyDiscount),
     monthlyDiscount: num(pricing.monthlyDiscountAmount ?? pricing.monthlyDiscount),
     delivery: num(pricing.deliveryFee ?? pricing.selectedDeliveryFee),
     extras: num(pricing.extrasTotal ?? pricing.extrasFee),
     tripFee: num(pricing.tripFee ?? pricing.serviceFee),
     credits: creditsDollars || num(pricing.creditsApplied ?? pricing.travelCredit),
+    extensionTotal: split?.hasExtension ? split.extensionTotal : 0,
+    hasExtension: !!split?.hasExtension,
+    originalTotal: split?.originalTotal ?? null,
     total: num(pricing.grandTotal ?? pricing.guestTotal ?? pricing.total),
   };
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -7,6 +7,7 @@ import {
   Button,
   CircularProgress,
   Dialog,
+  IconButton,
   Paper,
   Stack,
   Tab,
@@ -18,6 +19,9 @@ import {
   TableRow,
   Typography,
 } from '@mui/material';
+import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import CloseIcon from '@mui/icons-material/Close';
 import {
   declineBreakdown,
   fetchBookingFull,
@@ -33,12 +37,17 @@ import {
   formatWinnipegDateTime,
 } from '../utils/format';
 
-type PhotoRow = { photo: string; createdAt: string | null; takenBy?: string };
+type PhotoRow = {
+  photo: string;
+  createdAt: string | null;
+  takenBy?: string;
+  step?: string;
+};
 
 export default function TripDetailPage() {
   const { id } = useParams<{ id: string }>();
   const qc = useQueryClient();
-  const [lightbox, setLightbox] = useState<string | null>(null);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [photoTab, setPhotoTab] = useState(0);
   const [confirm, setConfirm] = useState<{
     title: string;
@@ -72,12 +81,57 @@ export default function TripDetailPage() {
   const photoTabs = useMemo(() => {
     if (!data) return [];
     return [
-      { key: 'hostCheckIn', label: 'Host check-in', reg: data.checkInAndReturn.hostCheckIn },
-      { key: 'guestCheckIn', label: 'Guest check-in', reg: data.checkInAndReturn.guestCheckIn },
-      { key: 'hostReturn', label: 'Host return', reg: data.checkInAndReturn.hostReturn },
-      { key: 'guestReturn', label: 'Guest return', reg: data.checkInAndReturn.guestReturn },
+      {
+        key: 'hostCheckIn',
+        label: 'Host check-in',
+        who: 'Host',
+        reg: data.checkInAndReturn.hostCheckIn,
+      },
+      {
+        key: 'guestCheckIn',
+        label: 'Guest check-in',
+        who: 'Guest',
+        reg: data.checkInAndReturn.guestCheckIn,
+      },
+      {
+        key: 'hostReturn',
+        label: 'Host return',
+        who: 'Host',
+        reg: data.checkInAndReturn.hostReturn,
+      },
+      {
+        key: 'guestReturn',
+        label: 'Guest return',
+        who: 'Guest',
+        reg: data.checkInAndReturn.guestReturn,
+      },
     ];
   }, [data]);
+
+  const activeWho = photoTabs[photoTab]?.who ?? 'Guest';
+  const activePhotos = useMemo(() => {
+    const rows = photoTabs[photoTab]?.reg?.conditionPhotos ?? [];
+    return rows
+      .filter((p) => typeof p.photo === 'string' && p.photo.trim())
+      .map((p) => ({ ...p, takenBy: activeWho })) as PhotoRow[];
+  }, [photoTabs, photoTab, activeWho]);
+
+  useEffect(() => {
+    if (lightboxIndex == null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxIndex(null);
+      if (e.key === 'ArrowRight') {
+        setLightboxIndex((i) =>
+          i == null ? i : Math.min(activePhotos.length - 1, i + 1),
+        );
+      }
+      if (e.key === 'ArrowLeft') {
+        setLightboxIndex((i) => (i == null ? i : Math.max(0, i - 1)));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightboxIndex, activePhotos.length]);
 
   if (isPending) {
     return (
@@ -94,7 +148,7 @@ export default function TripDetailPage() {
   }
 
   const { summary, pricing, paymentMethod } = data;
-  const guestPaid = (pricing.guestPaid ?? null) as Record<string, number> | null;
+  const guestPaid = (pricing.guestPaid ?? null) as Record<string, unknown> | null;
   const pi = summary.stripePaymentIntentId;
   const stripePiUrl = pi ? `https://dashboard.stripe.com/payments/${pi}` : null;
   const holdOpen = !!data.breakdown.holdOpen;
@@ -106,7 +160,15 @@ export default function TripDetailPage() {
     guestReturn?: Record<string, unknown> | null;
     hostReturn?: Record<string, unknown> | null;
     difference?: {
-      fuel?: { checkIn?: unknown; return?: unknown; label?: string | null };
+      fuel?: {
+        checkIn?: unknown;
+        return?: unknown;
+        label?: string | null;
+        guestCheckIn?: unknown;
+        hostCheckIn?: unknown;
+        guestReturn?: unknown;
+        hostReturn?: unknown;
+      };
       km?: {
         checkIn?: number | null;
         return?: number | null;
@@ -114,6 +176,12 @@ export default function TripDetailPage() {
         checkInLabel?: string | null;
         returnLabel?: string | null;
         deltaLabel?: string | null;
+        guestCheckInLabel?: string | null;
+        hostCheckInLabel?: string | null;
+        guestReturnLabel?: string | null;
+        hostReturnLabel?: string | null;
+        returnLower?: boolean;
+        warning?: string | null;
       };
     } | null;
   };
@@ -131,12 +199,8 @@ export default function TripDetailPage() {
     }>;
   } | null;
 
-  const activePhotos = (photoTabs[photoTab]?.reg?.conditionPhotos ?? []).filter(
-    (p) => typeof p.photo === 'string' && p.photo.trim(),
-  );
-
-  const showHostGuestReadingRows =
-    !!(readings.guestCheckIn || readings.hostCheckIn || readings.guestReturn || readings.hostReturn);
+  const lightboxPhoto =
+    lightboxIndex != null ? activePhotos[lightboxIndex] ?? null : null;
 
   return (
     <Stack spacing={2.5} sx={{ maxWidth: 1400, width: '100%', mx: 'auto' }}>
@@ -240,7 +304,10 @@ export default function TripDetailPage() {
               ))}
             </Tabs>
             {activePhotos.length ? (
-              <PhotoGrid photos={activePhotos as PhotoRow[]} onOpen={setLightbox} />
+              <PhotoGrid
+                photos={activePhotos}
+                onOpen={(i) => setLightboxIndex(i)}
+              />
             ) : (
               <Typography color="text.secondary" fontWeight={600}>
                 No photos in this tab.
@@ -265,46 +332,18 @@ export default function TripDetailPage() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {showHostGuestReadingRows ? (
-                  <>
-                    <ReadingPairRow
-                      label="Guest fuel"
-                      checkIn={readingFuel(readings.guestCheckIn)}
-                      ret={readingFuel(readings.guestReturn)}
-                    />
-                    <ReadingPairRow
-                      label="Host fuel"
-                      checkIn={readingFuel(readings.hostCheckIn)}
-                      ret={readingFuel(readings.hostReturn)}
-                    />
-                    <ReadingPairRow
-                      label="Guest odometer"
-                      checkIn={readingKm(readings.guestCheckIn)}
-                      ret={readingKm(readings.guestReturn)}
-                    />
-                    <ReadingPairRow
-                      label="Host odometer"
-                      checkIn={readingKm(readings.hostCheckIn)}
-                      ret={readingKm(readings.hostReturn)}
-                    />
-                  </>
-                ) : null}
                 <TableRow>
                   <TableCell sx={{ fontWeight: 700 }}>Fuel</TableCell>
                   <TableCell>
-                    {String(
-                      readings.difference?.fuel?.checkIn ??
-                        readings.checkIn?.fuelLabel ??
-                        readings.checkIn?.fuel ??
-                        '—',
+                    {sideBySideReading(
+                      readings.difference?.fuel?.guestCheckIn ?? readings.guestCheckIn?.fuel,
+                      readings.difference?.fuel?.hostCheckIn ?? readings.hostCheckIn?.fuel,
                     )}
                   </TableCell>
                   <TableCell>
-                    {String(
-                      readings.difference?.fuel?.return ??
-                        readings.return?.fuelLabel ??
-                        readings.return?.fuel ??
-                        '—',
+                    {sideBySideReading(
+                      readings.difference?.fuel?.guestReturn ?? readings.guestReturn?.fuel,
+                      readings.difference?.fuel?.hostReturn ?? readings.hostReturn?.fuel,
                     )}
                   </TableCell>
                   <TableCell>{readings.difference?.fuel?.label ?? '—'}</TableCell>
@@ -312,16 +351,47 @@ export default function TripDetailPage() {
                 <TableRow>
                   <TableCell sx={{ fontWeight: 700 }}>Odometer</TableCell>
                   <TableCell>
-                    {readings.difference?.km?.checkInLabel ??
-                      readings.checkIn?.odometerLabel ??
-                      '—'}
+                    {sideBySideReading(
+                      readings.difference?.km?.guestCheckInLabel ??
+                        readingKm(readings.guestCheckIn),
+                      readings.difference?.km?.hostCheckInLabel ??
+                        readingKm(readings.hostCheckIn),
+                    )}
                   </TableCell>
-                  <TableCell>
-                    {readings.difference?.km?.returnLabel ??
-                      readings.return?.odometerLabel ??
-                      '—'}
+                  <TableCell
+                    sx={
+                      readings.difference?.km?.returnLower
+                        ? { color: 'error.main', fontWeight: 800 }
+                        : undefined
+                    }
+                  >
+                    {sideBySideReading(
+                      readings.difference?.km?.guestReturnLabel ??
+                        readingKm(readings.guestReturn),
+                      readings.difference?.km?.hostReturnLabel ??
+                        readingKm(readings.hostReturn),
+                    )}
                   </TableCell>
-                  <TableCell>{readings.difference?.km?.deltaLabel ?? '—'}</TableCell>
+                  <TableCell
+                    sx={
+                      readings.difference?.km?.returnLower
+                        ? { color: 'error.main', fontWeight: 800 }
+                        : undefined
+                    }
+                  >
+                    {readings.difference?.km?.deltaLabel ?? '—'}
+                    {readings.difference?.km?.warning ? (
+                      <Typography
+                        component="span"
+                        display="block"
+                        variant="caption"
+                        color="error"
+                        fontWeight={800}
+                      >
+                        {readings.difference.km.warning}
+                      </Typography>
+                    ) : null}
+                  </TableCell>
                 </TableRow>
               </TableBody>
             </Table>
@@ -427,27 +497,53 @@ export default function TripDetailPage() {
           <Section title="Guest paid">
             {guestPaid ? (
               <>
+                {guestPaid.hasExtension ? (
+                  <>
+                    <Line
+                      label="Original trip"
+                      value={`${formatMoneyDollars(Number(guestPaid.pricePerDay))} × ${guestPaid.tripDays} = ${formatMoneyDollars(Number(guestPaid.rateTimesDays))}`}
+                    />
+                    <Line
+                      label="Extension"
+                      value={formatMoneyDollars(Number(guestPaid.extensionTotal))}
+                    />
+                  </>
+                ) : (
+                  <Line
+                    label="Rate × days"
+                    value={`${formatMoneyDollars(Number(guestPaid.pricePerDay))} × ${guestPaid.tripDays} = ${formatMoneyDollars(Number(guestPaid.rateTimesDays))}`}
+                  />
+                )}
+                {Number(guestPaid.weeklyDiscount) ? (
+                  <Line
+                    label="Weekly discount"
+                    value={`-${formatMoneyDollars(Number(guestPaid.weeklyDiscount))}`}
+                  />
+                ) : null}
+                {Number(guestPaid.monthlyDiscount) ? (
+                  <Line
+                    label="Monthly discount"
+                    value={`-${formatMoneyDollars(Number(guestPaid.monthlyDiscount))}`}
+                  />
+                ) : null}
+                {Number(guestPaid.delivery) ? (
+                  <Line label="Delivery" value={formatMoneyDollars(Number(guestPaid.delivery))} />
+                ) : null}
+                {Number(guestPaid.extras) ? (
+                  <Line label="Extras" value={formatMoneyDollars(Number(guestPaid.extras))} />
+                ) : null}
+                <Line label="Trip fee" value={formatMoneyDollars(Number(guestPaid.tripFee))} />
+                {Number(guestPaid.credits) ? (
+                  <Line
+                    label="Credits"
+                    value={`-${formatMoneyDollars(Number(guestPaid.credits))}`}
+                  />
+                ) : null}
                 <Line
-                  label="Rate × days"
-                  value={`${formatMoneyDollars(guestPaid.pricePerDay)} × ${guestPaid.tripDays} = ${formatMoneyDollars(guestPaid.rateTimesDays)}`}
+                  label="Total"
+                  value={formatMoneyDollars(Number(guestPaid.total))}
+                  bold
                 />
-                {guestPaid.weeklyDiscount ? (
-                  <Line label="Weekly discount" value={`-${formatMoneyDollars(guestPaid.weeklyDiscount)}`} />
-                ) : null}
-                {guestPaid.monthlyDiscount ? (
-                  <Line label="Monthly discount" value={`-${formatMoneyDollars(guestPaid.monthlyDiscount)}`} />
-                ) : null}
-                {guestPaid.delivery ? (
-                  <Line label="Delivery" value={formatMoneyDollars(guestPaid.delivery)} />
-                ) : null}
-                {guestPaid.extras ? (
-                  <Line label="Extras" value={formatMoneyDollars(guestPaid.extras)} />
-                ) : null}
-                <Line label="Trip fee" value={formatMoneyDollars(guestPaid.tripFee)} />
-                {guestPaid.credits ? (
-                  <Line label="Credits" value={`-${formatMoneyDollars(guestPaid.credits)}`} />
-                ) : null}
-                <Line label="Total" value={formatMoneyDollars(guestPaid.total)} bold />
               </>
             ) : (
               <Line label="Guest total" value={formatMoney(pricing.guestTotalCents)} bold />
@@ -613,22 +709,15 @@ export default function TripDetailPage() {
           <Section title="Host payout">
             <Line
               label="Status"
-              value={String((data.hostPayout as { status?: string }).status ?? '—')}
+              value={String(
+                (data.hostPayout as { label?: string; status?: string }).label ??
+                  (data.hostPayout as { status?: string }).status ??
+                  '—',
+              )}
             />
             <Line
               label="Host earnings"
               value={formatMoneyDollars(pricing.hostEarningsDollars)}
-            />
-            <Line
-              label="Transfer"
-              value={String((data.hostPayout as { transferId?: string }).transferId ?? '—')}
-              mono
-            />
-            <Line
-              label="Next retry"
-              value={formatWinnipegDateTime(
-                (data.hostPayout as { nextRetryAt?: string | number }).nextRetryAt,
-              )}
             />
           </Section>
 
@@ -659,14 +748,84 @@ export default function TripDetailPage() {
         }}
       />
 
-      <Dialog open={!!lightbox} onClose={() => setLightbox(null)} maxWidth="lg">
-        {lightbox ? (
-          <Box
-            component="img"
-            src={lightbox}
-            alt=""
-            sx={{ maxWidth: '100%', maxHeight: '90vh' }}
-          />
+      <Dialog
+        open={lightboxPhoto != null}
+        onClose={() => setLightboxIndex(null)}
+        maxWidth={false}
+        PaperProps={{
+          sx: {
+            m: 1,
+            bgcolor: '#0b1214',
+            maxWidth: 'min(96vw, 1200px)',
+            width: '96vw',
+          },
+        }}
+      >
+        {lightboxPhoto ? (
+          <Box sx={{ position: 'relative', p: 1.5 }}>
+            <IconButton
+              onClick={() => setLightboxIndex(null)}
+              sx={{ position: 'absolute', top: 8, right: 8, color: '#fff', zIndex: 2 }}
+              aria-label="Close"
+            >
+              <CloseIcon />
+            </IconButton>
+            <IconButton
+              disabled={lightboxIndex === 0}
+              onClick={() => setLightboxIndex((i) => (i == null ? i : Math.max(0, i - 1)))}
+              sx={{
+                position: 'absolute',
+                left: 8,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: '#fff',
+                zIndex: 2,
+              }}
+              aria-label="Previous"
+            >
+              <ChevronLeftIcon fontSize="large" />
+            </IconButton>
+            <IconButton
+              disabled={lightboxIndex === activePhotos.length - 1}
+              onClick={() =>
+                setLightboxIndex((i) =>
+                  i == null ? i : Math.min(activePhotos.length - 1, i + 1),
+                )
+              }
+              sx={{
+                position: 'absolute',
+                right: 8,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: '#fff',
+                zIndex: 2,
+              }}
+              aria-label="Next"
+            >
+              <ChevronRightIcon fontSize="large" />
+            </IconButton>
+            <Box
+              component="img"
+              src={lightboxPhoto.photo}
+              alt={lightboxPhoto.step ?? ''}
+              sx={{
+                display: 'block',
+                mx: 'auto',
+                maxWidth: '100%',
+                maxHeight: '78vh',
+                objectFit: 'contain',
+              }}
+            />
+            <Typography color="#fff" fontWeight={800} mt={1.25} textAlign="center">
+              {lightboxPhoto.step ?? 'Photo'}
+              {' · '}
+              {lightboxPhoto.takenBy ?? '—'}
+              {' · '}
+              {lightboxPhoto.createdAt
+                ? formatWinnipegDateTime(lightboxPhoto.createdAt)
+                : '—'}
+            </Typography>
+          </Box>
         ) : null}
       </Dialog>
     </Stack>
@@ -685,34 +844,21 @@ function agreementLine(
   return parts.join(' · ');
 }
 
-function readingFuel(row: Record<string, unknown> | null | undefined): string {
-  if (!row) return '—';
-  return String(row.fuelLabel ?? row.fuel ?? '—');
-}
-
 function readingKm(row: Record<string, unknown> | null | undefined): string {
   if (!row) return '—';
   return String(row.odometerLabel ?? '—');
 }
 
-function ReadingPairRow({
-  label,
-  checkIn,
-  ret,
-}: {
-  label: string;
-  checkIn: string;
-  ret: string;
-}) {
-  if (checkIn === '—' && ret === '—') return null;
-  return (
-    <TableRow>
-      <TableCell sx={{ fontWeight: 700 }}>{label}</TableCell>
-      <TableCell>{checkIn}</TableCell>
-      <TableCell>{ret}</TableCell>
-      <TableCell>—</TableCell>
-    </TableRow>
-  );
+function sideBySideReading(guest: unknown, host: unknown): string {
+  const g = guest == null || guest === '' || guest === '—' ? null : String(guest);
+  const h = host == null || host === '' || host === '—' ? null : String(host);
+  if (g && h) {
+    if (g === h) return g;
+    return `Guest ${g} · Host ${h}`;
+  }
+  if (g) return `Guest ${g}`;
+  if (h) return `Host ${h}`;
+  return '—';
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -782,7 +928,7 @@ function PhotoGrid({
   onOpen,
 }: {
   photos: PhotoRow[];
-  onOpen: (url: string) => void;
+  onOpen: (index: number) => void;
 }) {
   return (
     <Box
@@ -793,7 +939,7 @@ function PhotoGrid({
       {photos.map((p, i) => (
         <Box
           key={i}
-          onClick={() => onOpen(p.photo)}
+          onClick={() => onOpen(i)}
           sx={{
             aspectRatio: '4/3',
             borderRadius: 1.5,
@@ -806,7 +952,7 @@ function PhotoGrid({
           <Box
             component="img"
             src={p.photo}
-            alt=""
+            alt={p.step ?? ''}
             sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
           />
           <Box
@@ -815,16 +961,18 @@ function PhotoGrid({
               left: 4,
               right: 4,
               bottom: 4,
-              bgcolor: 'rgba(254,255,255,0.9)',
+              bgcolor: 'rgba(254,255,255,0.92)',
               borderRadius: 1,
               px: 0.75,
               py: 0.25,
             }}
           >
-            <Typography variant="caption" fontWeight={800} display="block" lineHeight={1.2}>
-              {p.takenBy ?? '—'}
+            <Typography variant="caption" fontWeight={800} display="block" lineHeight={1.15}>
+              {p.step ?? 'Photo'}
             </Typography>
-            <Typography variant="caption" fontWeight={700} color="text.secondary" lineHeight={1.2}>
+            <Typography variant="caption" fontWeight={700} color="text.secondary" lineHeight={1.15}>
+              {p.takenBy ?? '—'}
+              {' · '}
               {p.createdAt ? formatWinnipegDateTime(p.createdAt) : '—'}
             </Typography>
           </Box>

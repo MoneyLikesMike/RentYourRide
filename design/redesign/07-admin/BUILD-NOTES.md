@@ -2,6 +2,17 @@
 
 Branch `admin-rebuild` (worktree `.worktrees/admin-rebuild`). Rebuilds the staff admin in `apps/admin` and retires the legacy CRA (`Admin-old` / `apps/admin-legacy` source). **Live on admindev** (2026-12-09) against **bedev**. Production admin is unchanged until Michael's A4 OK.
 
+## A1.3 (Claude recheck on RYR-CFE5 / RYR-72A8)
+
+- Timeline fills host/guest check-in, trip started, guest ended, host return from readings.`at` and photo URL timestamps when lifecycle keys are missing (72A8 shape unit-tested).
+- Photo tiles: step name + who + time; guest tabs label Guest; lightbox fits the screen with step/who/time and ←/→.
+- Readings: Fuel and Odometer rows with guest/host side by side; red warning when return km is lower (CFE5 −2,582 km).
+- Car type acronyms stay upper (SUV / RAM / BMW), not “Suv”.
+- Host payout plain words (“Paid Dec 4 · tr_…”, “Scheduled …”, “Charges payout failed — retrying …”).
+- Guest paid splits Original trip vs Extension when `extensionTotal` is present (72A8 Stripe: original PI $102.60 + extension PI $63.80 = $166.40).
+- Automatic conversation messages show as “Rent Your Ride”.
+- Overview: whole Needs-attention row is a link; listing activity says created vs published; chart days “Dec 2” and include today.
+
 ## A1.2 (Claude live recheck fixes)
 
 - Readings: guestCheckIn/Return first then host*; show both rows; `20,000 km` + fuel diff (`½ tank less`).

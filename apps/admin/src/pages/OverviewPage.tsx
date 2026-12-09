@@ -269,7 +269,8 @@ export default function OverviewPage() {
               <Stack component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
                 {attention.map((row) => (
                   <Box
-                    component="li"
+                    component={Link}
+                    to={row.to}
                     key={row.key}
                     sx={{
                       display: 'flex',
@@ -278,15 +279,15 @@ export default function OverviewPage() {
                       py: 1.25,
                       borderBottom: `1px solid ${colors.separator}`,
                       opacity: row.count > 0 ? 1 : 0.55,
+                      textDecoration: 'none',
+                      color: 'inherit',
+                      '&:hover': { bgcolor: colors.page },
                     }}
                   >
                     <AttentionPill label={row.label} tone={row.tone} />
                     <Typography
-                      component={Link}
-                      to={row.to}
                       sx={{
                         ml: 'auto',
-                        textDecoration: 'none',
                         color: colors.nightRoad,
                         fontWeight: 700,
                         bgcolor: colors.page,
@@ -338,7 +339,7 @@ export default function OverviewPage() {
                       color="text.secondary"
                       fontWeight={600}
                     >
-                      {day.date.slice(5)}
+                      {chartDayLabel(day.date)}
                     </Typography>
                   ))}
                 </Box>
@@ -435,6 +436,12 @@ function AttentionPill({
   );
 }
 
+function chartDayLabel(ymd: string): string {
+  const d = new Date(`${ymd}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return ymd;
+  return d.toLocaleDateString('en-CA', { month: 'short', day: 'numeric' });
+}
+
 function activityLine(item: Record<string, unknown>): string {
   const type = String(item.type ?? '');
   if (type === 'booking_created') {
@@ -444,8 +451,11 @@ function activityLine(item: Record<string, unknown>): string {
   if (type === 'member_joined') {
     return `New member · ${item.email ?? item.userId}`;
   }
-  if (type === 'listing_created') {
+  if (type === 'listing_published') {
     return `Listing published · ${item.title ?? item.listingId}`;
+  }
+  if (type === 'listing_created') {
+    return `Listing created · ${item.title ?? item.listingId}`;
   }
   if (type === 'booking_cancelled') {
     return `Trip ${item.status} · ${item.tripNumber ?? item.bookingId}`;
