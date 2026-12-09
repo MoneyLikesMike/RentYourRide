@@ -53,9 +53,9 @@ cat > "$PARAMS" <<REMOTE
     "curl -sf http://127.0.0.1/ >/dev/null && echo ok || echo serve-check-failed",
     "curl -sI http://127.0.0.1/ | tr -d '\\r' | head -12",
     "curl -sI http://127.0.0.1/trips | tr -d '\\r' | head -12",
-    "ASSET=\\$(ls /var/www/html/assets/*.js 2>/dev/null | head -1)",
-    "echo ASSET=\\$ASSET",
-    "curl -sI http://127.0.0.1/assets/\\$(basename \\$ASSET) | tr -d '\\r' | head -12",
+    "ASSET=\$(ls /var/www/html/assets/*.js 2>/dev/null | head -1)",
+    "echo ASSET=\$ASSET",
+    "curl -sI http://127.0.0.1/assets/\$(basename \$ASSET) | tr -d '\\r' | head -12",
     "test ! -d /var/www/html/static && echo NO_LEGACY_STATIC=1"
   ]
 }
