@@ -3,14 +3,15 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
 import { ListingEntity } from '../entities/listing.entity';
 import { BookingEntity } from '../entities/booking.entity';
+import { ListingViewEntity } from '../entities/listing-view.entity';
 import { NotificationsService } from '../notifications/notifications.service';
-import { ListingsService } from '../listings/listings.service';
 import {
   AdminListingsPageOptionsDto,
   PaginatedDto,
   PageMetaDto,
 } from '../common/pagination.dto';
 import { toAdminListingRow, toAdminRideDetail, toAdminRideTrip } from './admin.mapper';
+import { listingTimeZone, ymdInZone } from '../bookings/booking-time';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -39,8 +40,9 @@ export class AdminListingsService {
     private readonly listings: Repository<ListingEntity>,
     @InjectRepository(BookingEntity)
     private readonly bookings: Repository<BookingEntity>,
+    @InjectRepository(ListingViewEntity)
+    private readonly listingViews: Repository<ListingViewEntity>,
     private readonly notifications: NotificationsService,
-    private readonly listingStats: ListingsService,
   ) {}
 
   async list(opts: AdminListingsPageOptionsDto) {
@@ -91,19 +93,11 @@ export class AdminListingsService {
       qb.andWhere('listing.host_user_id = :hostId', { hostId });
     }
 
-    qb.orderBy('listing.created_at', opts.order).skip(opts.skip).take(opts.take);
+    qb.orderBy('listing.createdAt', opts.order).skip(opts.skip).take(opts.take);
     const [rows, itemCount] = await qb.getManyAndCount();
-    const views = await Promise.all(
-      rows.map(async (row) => {
-        try {
-          return await this.listingStats.viewsThisWeek(row);
-        } catch {
-          return 0;
-        }
-      }),
-    );
+    const viewsById = await this.viewsThisWeekFor(rows);
     return new PaginatedDto(
-      rows.map((row, index) => toAdminListingRow(row, { viewsThisWeek: views[index] ?? 0 })),
+      rows.map((row) => toAdminListingRow(row, { viewsThisWeek: viewsById.get(row.id) ?? 0 })),
       new PageMetaDto(opts, itemCount),
     );
   }
@@ -155,6 +149,34 @@ export class AdminListingsService {
     listing.published = false;
     await this.listings.save(listing);
     return toAdminRideDetail(listing);
+  }
+
+  private async viewsThisWeekFor(rows: ListingEntity[]): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    if (!rows.length) return out;
+    // Batch by civil-day window in America/Winnipeg (listing TZ falls back there).
+    // Avoid per-row ListingsService calls (circular module risk + N+1).
+    try {
+      const ids = rows.map((row) => row.id);
+      const sampleTz = listingTimeZone(rows[0]!);
+      const today = ymdInZone(Date.now(), sampleTz);
+      const [year, month, day] = today.split('-').map(Number);
+      const start = new Date(Date.UTC(year!, month! - 1, day! - 6)).toISOString().slice(0, 10);
+      const raw = (await this.listingViews.query(
+        `SELECT listing_id AS id, COALESCE(SUM(count), 0)::int AS views
+         FROM listing_views
+         WHERE listing_id = ANY($1::uuid[]) AND day >= $2 AND day <= $3
+         GROUP BY listing_id`,
+        [ids, start, today],
+      )) as Array<{ id: string; views: number }>;
+      for (const row of raw) out.set(row.id, Number(row.views) || 0);
+    } catch {
+      // listing_views may be missing on a fresh DB — treat as zero.
+    }
+    for (const row of rows) {
+      if (!out.has(row.id)) out.set(row.id, 0);
+    }
+    return out;
   }
 
   private async requireListing(id: string) {

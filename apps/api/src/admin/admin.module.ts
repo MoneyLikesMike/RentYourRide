@@ -12,6 +12,7 @@ import { PushDeviceTokenEntity } from '../entities/push-device-token.entity';
 import { SupportCaseEntity } from '../entities/support-case.entity';
 import { AdminAuditLogEntity } from '../entities/admin-audit-log.entity';
 import { StripeEventEntity } from '../entities/stripe-event.entity';
+import { ListingViewEntity } from '../entities/listing-view.entity';
 import { AdminUsersController } from './admin-users.controller';
 import { AdminUsersService } from './admin-users.service';
 import { AdminBookingsController } from './admin-bookings.controller';
@@ -33,7 +34,6 @@ import { AdminConversationsController } from './admin-conversations.controller';
 import { AdminPayoutsController } from './admin-payouts.controller';
 import { AdminPayoutsService } from './admin-payouts.service';
 import { AdminLicencesController } from './admin-licences.controller';
-import { ListingsModule } from '../listings/listings.module';
 import { PayoutsModule } from '../payouts/payouts.module';
 
 @Module({
@@ -42,6 +42,7 @@ import { PayoutsModule } from '../payouts/payouts.module';
       UserEntity,
       BookingEntity,
       ListingEntity,
+      ListingViewEntity,
       BookingChargeAttemptEntity,
       BookingExtensionEntity,
       ConversationEntity,
@@ -57,7 +58,6 @@ import { PayoutsModule } from '../payouts/payouts.module';
     CityRequestsModule,
     BookingsModule,
     PaymentsModule,
-    ListingsModule,
     PayoutsModule,
   ],
   controllers: [

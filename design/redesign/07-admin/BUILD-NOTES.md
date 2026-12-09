@@ -2,6 +2,15 @@
 
 Branch `admin-rebuild` (worktree `.worktrees/admin-rebuild`). Rebuilds the staff admin in `apps/admin` and retires the legacy CRA (`Admin-old` / `apps/admin-legacy` source). **Live on admindev** against **bedev**. Production admin is unchanged until Michael's A4 OK.
 
+## A2.1 (Claude recheck of 7d77839)
+
+- List endpoints: listings / payouts tab / licences no longer 500 on bedev-shaped data. Payouts list uses CASE-guarded `jsonb_array_length` (PG does not short-circuit AND). Licences `needs_action` only CASTs numeric booking end epochs (ISO strings were blowing up). Listings drop the ListingsModule inject and batch `listing_views` instead. Spec: `admin-a2-lists.spec.ts`.
+- Confirm migration `1765300000000-StripeEventsAndLicenseUpdatedAt.sql` (bedev also has `TYPEORM_SYNCHRONIZE=1` for the same columns/table).
+- Accounts: `requirementRows()` gives each Stripe key a plain name (Date of birth, Home address, ID document, SIN last digits…) and dedupes by label — no more 13× “Stripe needs more information”.
+- Accounts columns: **Not sent yet** (scheduled RYR trip/extension payouts for that host) and **Stripe balance** (Connect available+pending).
+- Recent Stripe events: one-time backfill of the last 30 days (`account.updated`, `payout.*`) into `stripe_events` on boot / empty feed; webhook keeps it current.
+- Trip › Guest paid: each charge’s rate × days, trip fee, credits, and subtotal on their own rows, then Total.
+
 ## A2 — Listings, Payouts + Stripe, Licences + Didit
 
 - **A1 leftovers:** Guest paid lines always sum to the total (Original trip + Extension each with their own trip fee/credits; RYR-72A8 unit-tested). Overview “Returns overdue” / “Awaiting inspection 24 h+” / “Licences stuck” deep-link to filtered lists (`attention=` / `group=stuck`). Photo tile labels sit under the image.

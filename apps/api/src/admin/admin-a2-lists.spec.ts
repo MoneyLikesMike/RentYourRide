@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+  BOOKING_END_MS_SQL,
+  bookingHasPayoutSignalSql,
+  HOST_PAYOUT_PARTS_NONEMPTY_SQL,
+} from './admin-list-queries';
+import { toAdminListingRow, toAdminLicenceRow, listingAdminStatus } from './admin.mapper';
+import { guestPaidSplit } from './admin-booking-detail';
+import { plainRequirementLabel, requirementRows } from '../payouts/payout-requirements';
+import { ListingEntity } from '../entities/listing.entity';
+import { UserEntity } from '../entities/user.entity';
+
+describe('admin A2.1 list query safety (bedev-shaped)', () => {
+  it('never uses bare jsonb_array_length on hostPayoutParts', () => {
+    assert.match(HOST_PAYOUT_PARTS_NONEMPTY_SQL, /CASE/);
+    assert.match(HOST_PAYOUT_PARTS_NONEMPTY_SQL, /jsonb_typeof/);
+    assert.doesNotMatch(
+      bookingHasPayoutSignalSql('booking'),
+      /jsonb_typeof\([^)]+\) = 'array'\s+AND\s+jsonb_array_length/,
+    );
+  });
+
+  it('only CASTs numeric booking end epochs (ISO dates would 500)', () => {
+    assert.match(BOOKING_END_MS_SQL, /\^\[0-9\]\+/);
+    assert.match(BOOKING_END_MS_SQL, /ELSE NULL/);
+  });
+
+  it('maps a bedev-shaped listing row without throwing', () => {
+    const listing = {
+      id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+      hostUserId: '11111111-2222-3333-4444-555555555555',
+      title: 'Section 3 QA Ride',
+      city: 'Winnipeg',
+      vehicleType: 'SUV',
+      pricePerDay: '58.00',
+      published: true,
+      active: true,
+      draftStep: null,
+      snoozedUntil: null,
+      hostTrips: 2,
+      guestReviews: [{ rating: 5 }],
+      smartPricing: { enabled: false, belowPct: 10, minDaily: null, maxDaily: null },
+      instantBooking: true,
+      photos: [{ uri: 'https://cdn.example/car.jpg' }],
+      vehicleData: { year: 2019, make: 'Ford', model: 'Escape' },
+      createdAt: new Date('2026-11-01T12:00:00.000Z'),
+      host: {
+        id: '11111111-2222-3333-4444-555555555555',
+        firstName: 'Dana',
+        lastName: 'Host',
+        email: 'dana@example.com',
+      },
+    } as unknown as ListingEntity;
+    assert.equal(listingAdminStatus(listing).status, 'listed');
+    const row = toAdminListingRow(listing, { viewsThisWeek: 7 });
+    assert.equal(row.status, 'listed');
+    assert.equal(row.viewsThisWeek, 7);
+    assert.match(row.name, /Ford Escape/);
+    assert.equal(row.hostName, 'Dana Host');
+  });
+
+  it('maps a bedev-shaped licence row without throwing', () => {
+    const user = {
+      id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+      firstName: 'Bea',
+      lastName: 'Guest',
+      email: 'bea@example.com',
+      licenseVerified: false,
+      licenseVerificationStatus: 'pending_review',
+      licenseVerificationUpdatedAt: new Date(Date.now() - 3 * 60 * 60 * 1000),
+      licenseExpiresAt: '2027-06-01',
+      licenseDeclineReason: null,
+      diditSessionId: 'sess_test',
+      updatedAt: new Date(),
+    } as unknown as UserEntity;
+    const row = toAdminLicenceRow(user, null);
+    assert.equal(row.status, 'In review');
+    assert.ok(row.ageInStatusMs > 0);
+    assert.ok(row.diditUrl);
+  });
+
+  it('guest paid lines expose fields for multi-row UI and still sum', () => {
+    const split = guestPaidSplit(
+      {
+        pricePerDay: 58,
+        tripDays: 3,
+        tripFee: 17.4,
+        extensionTotal: 63.8,
+        grandTotal: 166.4,
+        creditsApplied: 25,
+      },
+      { extensionDays: 1, creditsDollars: 25 },
+    );
+    assert.equal(split.linesSum, 166.4);
+    for (const line of split.lines) {
+      assert.ok(line.label);
+      assert.equal(typeof line.rateTimesDays, 'number');
+      assert.equal(typeof line.tripFee, 'number');
+      assert.equal(typeof line.total, 'number');
+    }
+  });
+});
+
+describe('requirementRows plain labels (A2.1)', () => {
+  it('does not repeat a generic Stripe needs more information line', () => {
+    const keys = [
+      'individual.dob.day',
+      'individual.dob.month',
+      'individual.dob.year',
+      'individual.address.line1',
+      'individual.address.city',
+      'individual.address.state',
+      'individual.address.postal_code',
+      'individual.verification.document',
+      'individual.ssn_last_4',
+      'individual.verification.proof_of_liveness',
+      'business_profile.url',
+      'tos_acceptance.date',
+      'external_account',
+    ];
+    const rows = requirementRows(keys, keys);
+    const labels = rows.map((row) => row.label);
+    assert.ok(!labels.includes('Stripe needs more information'));
+    assert.equal(new Set(labels).size, labels.length);
+    assert.ok(labels.includes('Date of birth'));
+    assert.ok(labels.includes('Home address'));
+    assert.ok(labels.includes('SIN last digits') || labels.includes('Social Insurance Number'));
+  });
+
+  it('tidies unknown keys instead of a repeated generic', () => {
+    assert.equal(plainRequirementLabel('individual.unknown_widget'), 'Unknown widget');
+    const rows = requirementRows(
+      ['individual.unknown_widget', 'individual.unknown_widget', 'foo.bar_baz'],
+      [],
+    );
+    assert.equal(rows.length, 2);
+    assert.deepEqual(
+      rows.map((row) => row.label).sort(),
+      ['Bar baz', 'Unknown widget'],
+    );
+  });
+});

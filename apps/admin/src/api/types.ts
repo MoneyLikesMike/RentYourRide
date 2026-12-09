@@ -457,6 +457,11 @@ export interface AdminPayoutAccount {
   disabledReason: string | null;
   bankName: string | null;
   bankLast4: string | null;
+  /** Stripe Connect available+pending balance */
+  stripeBalanceCents?: number;
+  /** RYR trip/extension payouts still scheduled for this host */
+  notSentYetCents?: number;
+  /** @deprecated prefer stripeBalanceCents */
   balanceWaitingCents: number;
   lastPayout: {
     amountCents: number;

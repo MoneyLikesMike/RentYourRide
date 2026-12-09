@@ -3,6 +3,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -24,6 +25,7 @@ import {
 import { hostPayoutPlainLabel } from './admin-booking-detail';
 import { fullName, tripNumber } from './admin.mapper';
 import { classifyAdminPayout, normalizeAdminPayoutStatus, type AdminPayoutBucket } from './admin-payout-status';
+import { bookingHasPayoutSignalSql } from './admin-list-queries';
 
 const CACHE_MS = 10 * 60 * 1000;
 
@@ -142,9 +144,10 @@ async function mapPool<T, R>(items: T[], limit: number, fn: (item: T) => Promise
 }
 
 @Injectable()
-export class AdminPayoutsService {
+export class AdminPayoutsService implements OnModuleInit {
   private readonly log = new Logger(AdminPayoutsService.name);
   private readonly stripe: Stripe | null;
+  private backfillStarted = false;
 
   constructor(
     private readonly config: ConfigService,
@@ -162,6 +165,13 @@ export class AdminPayoutsService {
     this.stripe = key ? new Stripe(key) : null;
   }
 
+  onModuleInit() {
+    // Fire-and-forget: fill stripe_events from the last 30 days once per boot if empty.
+    void this.backfillRecentStripeEvents().catch((err) => {
+      this.log.warn(`Stripe events backfill failed: ${err instanceof Error ? err.message : err}`);
+    });
+  }
+
   async listAccounts(filter?: string) {
     const wanted = (filter || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
     if (wanted && !['needs_info', 'disabled', 'not_custom', 'past_due'].includes(wanted)) {
@@ -170,13 +180,15 @@ export class AdminPayoutsService {
     const hosts = await this.users
       .createQueryBuilder('user')
       .where(`NULLIF(user.stripe_connect_account_id, '') IS NOT NULL`)
-      .orderBy('user.created_at', 'ASC')
+      .orderBy('user.createdAt', 'ASC')
       .getMany();
+    const notSentByHost = await this.notSentYetByHost(hosts.map((host) => host.id));
     const rows = await mapPool(hosts, 4, async (host) => {
       const accountId = host.stripeConnectAccountId!.trim();
       const snap = await this.snapshot(accountId);
       const currentlyDue = snap ? requirementRows(snap.currentlyDue, []).map((row) => row.label) : [];
       const pastDue = snap ? requirementRows([], snap.pastDue).map((row) => row.label) : [];
+      const stripeBalanceCents = snap?.balanceWaitingCents ?? 0;
       return {
         userId: host.id,
         hostName: fullName(host),
@@ -189,7 +201,10 @@ export class AdminPayoutsService {
         disabledReason: snap?.disabledReason ?? null,
         bankName: snap?.bankName ?? null,
         bankLast4: snap?.bankLast4 ?? null,
-        balanceWaitingCents: snap?.balanceWaitingCents ?? 0,
+        /** @deprecated use stripeBalanceCents — kept for older admin builds */
+        balanceWaitingCents: stripeBalanceCents,
+        stripeBalanceCents,
+        notSentYetCents: notSentByHost.get(host.id) ?? 0,
         lastPayout: snap?.lastPayout ?? null,
         stripeUnavailable: !snap,
       };
@@ -237,27 +252,16 @@ export class AdminPayoutsService {
       this.bookings
         .createQueryBuilder('booking')
         .leftJoinAndSelect('booking.host', 'host')
-        .where(
-          `(
-            NULLIF(booking.lifecycle->>'hostPayoutStatus', '') IS NOT NULL
-            OR NULLIF(booking.lifecycle->>'hostTransferId', '') IS NOT NULL
-            OR NULLIF(booking.lifecycle->>'hostPayoutSupportFlaggedAt', '') IS NOT NULL
-            OR NULLIF(booking.lifecycle->>'hostNextPayoutRetryAt', '') IS NOT NULL
-            OR (
-              jsonb_typeof(booking.lifecycle->'hostPayoutParts') = 'array'
-              AND jsonb_array_length(booking.lifecycle->'hostPayoutParts') > 0
-            )
-          )`,
-        )
-        .orderBy('booking.updated_at', 'DESC')
+        .where(bookingHasPayoutSignalSql('booking'))
+        .orderBy('booking.updatedAt', 'DESC')
         .take(400)
         .getMany(),
       this.extensions
         .createQueryBuilder('ext')
         .innerJoinAndSelect('ext.booking', 'booking')
         .leftJoinAndSelect('booking.host', 'host')
-        .where('ext.host_payout_status IS NOT NULL')
-        .orderBy('ext.updated_at', 'DESC')
+        .where('ext.hostPayoutStatus IS NOT NULL')
+        .orderBy('ext.updatedAt', 'DESC')
         .take(400)
         .getMany(),
     ]);
@@ -279,6 +283,12 @@ export class AdminPayoutsService {
   }
 
   async listEvents(take = 40) {
+    const existing = await this.events.count();
+    if (existing === 0) {
+      await this.backfillRecentStripeEvents().catch((err) => {
+        this.log.warn(`Stripe events backfill on read failed: ${err instanceof Error ? err.message : err}`);
+      });
+    }
     const limit = Math.min(Math.max(Number(take) || 40, 1), 100);
     const rows = await this.events.find({
       order: { createdAt: 'DESC' },
@@ -387,6 +397,131 @@ export class AdminPayoutsService {
        WHERE jsonb_array_length(COALESCE(latest.payload->'pastDue', '[]'::jsonb)) > 0`,
     );
     return Number(raw?.[0]?.n) || 0;
+  }
+
+  /**
+   * One-shot fill of stripe_events from Stripe (last 30 days). Idempotent via
+   * unique stripe_event_id. Webhook keeps the table current afterward.
+   */
+  async backfillRecentStripeEvents(): Promise<{ inserted: number }> {
+    if (!this.stripe) return { inserted: 0 };
+    if (this.backfillStarted) return { inserted: 0 };
+    this.backfillStarted = true;
+    const existing = await this.events.count();
+    if (existing > 0) return { inserted: 0 };
+
+    const since = Math.floor((Date.now() - 30 * 24 * 60 * 60 * 1000) / 1000);
+    const types = [
+      'account.updated',
+      'payout.created',
+      'payout.updated',
+      'payout.paid',
+      'payout.failed',
+      'payout.canceled',
+    ];
+    let inserted = 0;
+    let startingAfter: string | undefined;
+    for (;;) {
+      const page = await this.stripe.events.list({
+        types,
+        created: { gte: since },
+        limit: 100,
+        starting_after: startingAfter,
+      });
+      for (const event of page.data) {
+        const ok = await this.upsertStripeEventFromApi(event);
+        if (ok) inserted += 1;
+      }
+      if (!page.has_more || !page.data.length) break;
+      startingAfter = page.data[page.data.length - 1]!.id;
+    }
+    this.log.log(`Stripe events backfill inserted ${inserted} rows`);
+    return { inserted };
+  }
+
+  private async upsertStripeEventFromApi(event: Stripe.Event): Promise<boolean> {
+    const payout = event.type.startsWith('payout.') ? (event.data.object as Stripe.Payout) : null;
+    const account = event.type === 'account.updated' ? (event.data.object as Stripe.Account) : null;
+    const connectAccount =
+      typeof (event as { account?: string }).account === 'string'
+        ? (event as { account: string }).account
+        : null;
+    const accountId = account?.id || connectAccount || null;
+    const amountCents = payout && typeof payout.amount === 'number' ? payout.amount : null;
+    const status = payout
+      ? payout.status || null
+      : account?.requirements?.disabled_reason ||
+        (account?.payouts_enabled ? 'enabled' : 'restricted');
+    const payload = account
+      ? {
+          accountType: account.type ?? null,
+          payoutsEnabled: account.payouts_enabled === true,
+          currentlyDue: account.requirements?.currently_due ?? [],
+          pastDue: account.requirements?.past_due ?? [],
+          disabledReason: account.requirements?.disabled_reason ?? null,
+        }
+      : payout
+        ? {
+            payoutId: payout.id,
+            status: payout.status ?? null,
+            amountCents,
+            currency: payout.currency ?? null,
+            failureCode: payout.failure_code ?? null,
+            failureMessage: scrubPlain(payout.failure_message),
+          }
+        : null;
+    try {
+      await this.events.query(
+        `INSERT INTO stripe_events
+           (id, stripe_event_id, type, account_id, amount_cents, status, payload, created_at)
+         VALUES
+           (gen_random_uuid(), $1, $2, $3, $4, $5, $6::jsonb, to_timestamp($7))
+         ON CONFLICT (stripe_event_id) DO NOTHING`,
+        [
+          event.id,
+          event.type,
+          accountId,
+          amountCents,
+          status,
+          payload ? JSON.stringify(payload) : null,
+          event.created,
+        ],
+      );
+      return true;
+    } catch (err) {
+      this.log.warn(`stripe_events upsert ${event.id}: ${err instanceof Error ? err.message : err}`);
+      return false;
+    }
+  }
+
+  /** RYR trip/extension payouts still scheduled (not transferred) per host. */
+  private async notSentYetByHost(hostIds: string[]): Promise<Map<string, number>> {
+    const map = new Map<string, number>();
+    if (!hostIds.length) return map;
+    const [tripRows, extensionRows] = await Promise.all([
+      this.bookings
+        .createQueryBuilder('booking')
+        .where('booking.host_user_id IN (:...hostIds)', { hostIds })
+        .andWhere(bookingHasPayoutSignalSql('booking'))
+        .getMany(),
+      this.extensions
+        .createQueryBuilder('ext')
+        .innerJoinAndSelect('ext.booking', 'booking')
+        .where('booking.host_user_id IN (:...hostIds)', { hostIds })
+        .andWhere('ext.hostPayoutStatus IS NOT NULL')
+        .getMany(),
+    ]);
+    for (const booking of tripRows) {
+      const row = this.tripPayoutRow(booking);
+      if (row.status !== 'scheduled') continue;
+      map.set(row.hostId, (map.get(row.hostId) ?? 0) + Math.max(0, row.amountCents));
+    }
+    for (const ext of extensionRows) {
+      const row = this.extensionPayoutRow(ext);
+      if (row.status !== 'scheduled') continue;
+      map.set(row.hostId, (map.get(row.hostId) ?? 0) + Math.max(0, row.amountCents));
+    }
+    return map;
   }
 
   private tripPayoutRow(booking: BookingEntity): AdminPayoutRow {

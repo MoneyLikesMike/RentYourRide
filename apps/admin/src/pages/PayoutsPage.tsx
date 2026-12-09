@@ -280,20 +280,21 @@ export default function PayoutsPage() {
                     <TableCell>Payouts</TableCell>
                     <TableCell>What Stripe needs</TableCell>
                     <TableCell>Bank</TableCell>
-                    <TableCell align="right">Waiting</TableCell>
+                    <TableCell align="right">Not sent yet</TableCell>
+                    <TableCell align="right">Stripe balance</TableCell>
                     <TableCell>Last payout</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
                   {accountsQuery.isPending ? (
                     <TableRow>
-                      <TableCell colSpan={7}>
+                      <TableCell colSpan={8}>
                         <CenteredSpinner />
                       </TableCell>
                     </TableRow>
                   ) : accountPage.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={7}>
+                      <TableCell colSpan={8}>
                         <EmptyText>No payout accounts in this filter.</EmptyText>
                       </TableCell>
                     </TableRow>
@@ -324,7 +325,10 @@ export default function PayoutsPage() {
                         <TableCell>{requirementSummary(row)}</TableCell>
                         <TableCell sx={{ whiteSpace: 'nowrap' }}>{bankLabel(row)}</TableCell>
                         <TableCell align="right" sx={{ fontWeight: 800 }}>
-                          {formatMoney(row.balanceWaitingCents)}
+                          {formatMoney(row.notSentYetCents ?? 0)}
+                        </TableCell>
+                        <TableCell align="right" sx={{ fontWeight: 800 }}>
+                          {formatMoney(row.stripeBalanceCents ?? row.balanceWaitingCents)}
                         </TableCell>
                         <TableCell>{lastPayoutLabel(row)}</TableCell>
                       </TableRow>
@@ -554,7 +558,8 @@ function AccountSummary({ row }: { row: AdminPayoutAccount }) {
         {requirementSummary(row)}
       </Typography>
       <Typography variant="body2">
-        {bankLabel(row)} · Waiting {formatMoney(row.balanceWaitingCents)}
+        {bankLabel(row)} · Not sent {formatMoney(row.notSentYetCents ?? 0)} · Stripe{' '}
+        {formatMoney(row.stripeBalanceCents ?? row.balanceWaitingCents)}
       </Typography>
       <Typography variant="caption" color="text.secondary" fontWeight={700}>
         Last payout {lastPayoutLabel(row)}
@@ -599,7 +604,11 @@ function AccountPanel({
       <DetailRow k="Currently due" v={listOrNone(account.currentlyDue)} />
       <DetailRow k="Past due" v={listOrNone(account.pastDue)} />
       <DetailRow k="Bank" v={bankLabel(account)} />
-      <DetailRow k="Waiting" v={formatMoney(account.balanceWaitingCents)} />
+      <DetailRow k="Not sent yet" v={formatMoney(account.notSentYetCents ?? 0)} />
+      <DetailRow
+        k="Stripe balance"
+        v={formatMoney(account.stripeBalanceCents ?? account.balanceWaitingCents)}
+      />
       <DetailRow k="Last payout" v={lastPayoutLabel(account)} />
       {account.lastPayout?.failureMessage ? (
         <DetailRow k="Returned" v={account.lastPayout.failureMessage} />

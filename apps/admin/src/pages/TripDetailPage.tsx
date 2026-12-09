@@ -497,13 +497,12 @@ export default function TripDetailPage() {
           <Section title="Guest paid">
             {guestPaid ? (
               <>
-                {Array.isArray((guestPaid as { lines?: { label: string; summary: string }[] }).lines) &&
-                (guestPaid as { lines: { label: string; summary: string }[] }).lines.length > 0 ? (
-                  (guestPaid as { lines: { label: string; summary: string }[] }).lines.map(
-                    (line, i) => (
-                      <Line key={i} label={line.label} value={line.summary} />
-                    ),
-                  )
+                {Array.isArray(
+                  (guestPaid as { lines?: GuestPaidLine[] }).lines,
+                ) && (guestPaid as { lines: GuestPaidLine[] }).lines.length > 0 ? (
+                  (guestPaid as { lines: GuestPaidLine[] }).lines.map((line, i) => (
+                    <GuestPaidLineBlock key={i} line={line} />
+                  ))
                 ) : guestPaid.hasExtension ? (
                   <>
                     <Line
@@ -851,6 +850,46 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       </Typography>
       {children}
     </Paper>
+  );
+}
+
+type GuestPaidLine = {
+  label: string;
+  pricePerDay?: number;
+  days?: number;
+  rateTimesDays?: number;
+  tripFee?: number;
+  credits?: number;
+  total?: number;
+  summary?: string;
+};
+
+function GuestPaidLineBlock({ line }: { line: GuestPaidLine }) {
+  const rate =
+    line.pricePerDay != null && line.days != null
+      ? `${formatMoneyDollars(Number(line.pricePerDay))} × ${line.days} = ${formatMoneyDollars(Number(line.rateTimesDays ?? 0))}`
+      : formatMoneyDollars(Number(line.rateTimesDays ?? 0));
+  return (
+    <Stack spacing={0} sx={{ py: 0.5 }}>
+      <Typography fontWeight={800} sx={{ mb: 0.25 }}>
+        {line.label}
+      </Typography>
+      <Line label="Rate × days" value={rate} />
+      {Number(line.tripFee) ? (
+        <Line label="Trip fee" value={formatMoneyDollars(Number(line.tripFee))} />
+      ) : null}
+      {Number(line.credits) ? (
+        <Line
+          label="Credits"
+          value={`−${formatMoneyDollars(Number(line.credits))}`}
+        />
+      ) : null}
+      <Line
+        label="Subtotal"
+        value={formatMoneyDollars(Number(line.total ?? 0))}
+        bold
+      />
+    </Stack>
   );
 }
 

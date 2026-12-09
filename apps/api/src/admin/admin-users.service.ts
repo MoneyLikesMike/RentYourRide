@@ -33,6 +33,7 @@ import { CreditLedgerEntity } from '../entities/credit-ledger.entity';
 import { PushDeviceTokenEntity } from '../entities/push-device-token.entity';
 import moment from 'moment-timezone';
 import { ADMIN_OVERVIEW_TZ } from './admin-overview-period';
+import { BOOKING_END_MS_SQL } from './admin-list-queries';
 
 @Injectable()
 export class AdminUsersService {
@@ -376,9 +377,14 @@ export class AdminUsersService {
     }
 
     if (group === 'expiring') {
-      qb.orderBy('user.license_expires_at', 'ASC');
+      qb.orderBy('user.licenseExpiresAt', 'ASC');
     } else {
-      qb.orderBy('COALESCE(user.license_verification_updated_at, user.updated_at)', 'ASC');
+      qb
+        .addSelect(
+          'COALESCE(user.license_verification_updated_at, user.updated_at)',
+          'licence_age_sort',
+        )
+        .orderBy('licence_age_sort', 'ASC');
     }
     qb.skip(opts.skip).take(opts.take);
     const [rows, itemCount] = await qb.getManyAndCount();
@@ -423,7 +429,8 @@ export class AdminUsersService {
       WHERE b.guest_user_id = user.id
         AND b.status NOT IN ('cancelled', 'declined', 'no_show')
         AND user.license_expires_at ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
-        AND CAST(NULLIF(b.booking_dates->>'end', '') AS BIGINT) >
+        AND ${BOOKING_END_MS_SQL} IS NOT NULL
+        AND ${BOOKING_END_MS_SQL} >
           (EXTRACT(EPOCH FROM ((LEFT(user.license_expires_at, 10))::date + INTERVAL '1 day')) * 1000)
     )`;
 
