@@ -700,6 +700,51 @@ export default function TripDetailPage() {
               label="Host earnings"
               value={formatMoneyDollars(pricing.hostEarningsDollars)}
             />
+            {(data.hostPayout as { summaryLabel?: string }).summaryLabel ? (
+              <Line
+                label="Parts"
+                value={String((data.hostPayout as { summaryLabel?: string }).summaryLabel)}
+              />
+            ) : null}
+            {Array.isArray((data.hostPayout as { slices?: unknown[] }).slices) &&
+            ((data.hostPayout as { slices: Array<Record<string, unknown>> }).slices.length >
+              0) ? (
+              <Box mt={1}>
+                {(
+                  data.hostPayout as {
+                    slices: Array<{
+                      label?: string;
+                      amountCents?: number;
+                      statusLabel?: string;
+                      transferId?: string | null;
+                    }>;
+                  }
+                ).slices.map((slice, index) => (
+                  <Box
+                    key={`${slice.label}-${index}`}
+                    sx={{
+                      py: 0.75,
+                      borderTop: index === 0 ? 'none' : `1px solid ${colors.separator}`,
+                    }}
+                  >
+                    <Typography fontWeight={800}>
+                      {slice.label} · {formatMoney(Number(slice.amountCents) || 0)}
+                    </Typography>
+                    <Typography variant="body2" fontWeight={600}>
+                      {slice.statusLabel || '—'}
+                    </Typography>
+                    {slice.transferId ? (
+                      <Typography
+                        variant="caption"
+                        sx={{ fontFamily: 'ui-monospace, Menlo, monospace' }}
+                      >
+                        {slice.transferId}
+                      </Typography>
+                    ) : null}
+                  </Box>
+                ))}
+              </Box>
+            ) : null}
           </Section>
 
           {data.cancellation ? (

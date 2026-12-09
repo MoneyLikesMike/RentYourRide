@@ -8,6 +8,7 @@ import {
   formatKm,
   guestPaidSplit,
   hostPayoutPlainLabel,
+  hostPayoutSlices,
   notifyChannelLabel,
   pickReadings,
   readingsPayload,
@@ -264,5 +265,51 @@ describe('admin booking detail helpers', () => {
       }),
       /Paid .* · tr_123/,
     );
+  });
+
+  it('splits RYR-72A8 trip vs after-trip when hostTransferId is the charges transfer', () => {
+    const { slices, summaryLabel } = hostPayoutSlices({
+      tripAmountCents: 13050,
+      lifecycle: {
+        hostPayoutStatus: 'pending',
+        hostTransferId: 'tr_3Uk3I6BeaPQAEbXm0after',
+        hostTransferredAt: Date.parse('2026-12-07T21:00:00.000Z'),
+        hostPayoutParts: [
+          {
+            n: 1,
+            kind: 'final',
+            amountCents: 13050,
+            transferId: null,
+            sentAt: null,
+          },
+        ],
+        afterTripCharges: {
+          status: 'charged',
+          hostCents: 19000,
+          transferId: 'tr_3Uk3I6BeaPQAEbXm0after',
+          transferredAt: Date.parse('2026-12-07T21:00:00.000Z'),
+        },
+      },
+      extensions: [
+        {
+          id: 'ext-72a8',
+          hostPayoutStatus: 'scheduled',
+          hostPayoutCents: 4350,
+          hostTransferId: null,
+        },
+      ],
+    });
+    assert.equal(slices.length, 3);
+    assert.equal(slices[0]!.kind, 'trip');
+    assert.equal(slices[0]!.amountCents, 13050);
+    assert.equal(slices[0]!.transferId, null);
+    assert.equal(slices[1]!.kind, 'charges');
+    assert.equal(slices[1]!.amountCents, 19000);
+    assert.equal(slices[1]!.transferId, 'tr_3Uk3I6BeaPQAEbXm0after');
+    assert.equal(slices[2]!.kind, 'extension');
+    assert.equal(slices[2]!.amountCents, 4350);
+    assert.match(summaryLabel, /Trip \$130\.50/);
+    assert.match(summaryLabel, /After-trip charges \$190\.00/);
+    assert.match(summaryLabel, /Extension \$43\.50/);
   });
 });

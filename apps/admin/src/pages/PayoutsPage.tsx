@@ -55,6 +55,7 @@ const PAYOUT_STATUSES: { key: AdminPayoutStatus | ''; label: string }[] = [
   { key: '', label: 'All' },
   { key: 'failed', label: 'Failed' },
   { key: 'flagged', label: 'Flagged' },
+  { key: 'overdue_or_held', label: 'Overdue + Held' },
   { key: 'overdue', label: 'Overdue' },
   { key: 'held', label: 'Held' },
   { key: 'no_account', label: 'No payout account' },
@@ -133,6 +134,7 @@ export default function PayoutsPage() {
 
   const accounts = accountsQuery.data?.data ?? [];
   const payouts = payoutsQuery.data?.data ?? [];
+  const unmatchedTransfers = payoutsQuery.data?.unmatchedTransfers ?? [];
   const events = eventsQuery.data?.data ?? [];
 
   useEffect(() => {
@@ -368,9 +370,9 @@ export default function PayoutsPage() {
                   <Typography fontWeight={700}>{row.hostName}</Typography>
                   <Stack direction="row" spacing={1} alignItems="center" mt={0.75}>
                     <StatusPill status={row.status} label={row.statusLabel} />
-                    {row.kind === 'extension' ? (
+                    {row.partLabel && row.partLabel !== 'Trip' ? (
                       <Typography variant="caption" fontWeight={800}>
-                        Extension
+                        {row.partLabel}
                       </Typography>
                     ) : null}
                   </Stack>
@@ -436,9 +438,9 @@ export default function PayoutsPage() {
                         >
                           {row.tripNumber}
                         </RouterLink>
-                        {row.kind === 'extension' ? (
+                        {row.partLabel && row.partLabel !== 'Trip' ? (
                           <Typography variant="caption" display="block" color="text.secondary">
-                            Extension
+                            {row.partLabel}
                           </Typography>
                         ) : null}
                       </TableCell>
@@ -490,6 +492,58 @@ export default function PayoutsPage() {
           />
         ) : null}
       </Paper>
+
+      {tab === 'payouts' && unmatchedTransfers.length > 0 ? (
+        <Paper sx={{ p: 2.5 }}>
+          <Typography fontWeight={800} mb={1}>
+            Unmatched transfers
+          </Typography>
+          <Typography variant="body2" color="text.secondary" fontWeight={600} mb={1.5}>
+            Stripe transfers with booking/extension metadata that did not attach to a payout row.
+          </Typography>
+          <Stack spacing={1.25}>
+            {unmatchedTransfers.map((transfer) => (
+              <Box
+                key={transfer.id}
+                sx={{
+                  borderBottom: `1px solid ${colors.separator}`,
+                  pb: 1,
+                }}
+              >
+                <Stack direction="row" justifyContent="space-between" gap={1} flexWrap="wrap">
+                  <Typography fontWeight={800}>{formatMoney(transfer.amountCents)}</Typography>
+                  <Typography variant="body2" fontWeight={700}>
+                    {formatWinnipegDateTime(transfer.createdAt)}
+                  </Typography>
+                </Stack>
+                <Typography
+                  sx={{ fontFamily: 'ui-monospace, Menlo, monospace', fontSize: '0.75rem' }}
+                >
+                  {transfer.id}
+                </Typography>
+                <Typography variant="body2" fontWeight={600}>
+                  {[
+                    transfer.partKind && transfer.partKind !== 'unknown'
+                      ? `part: ${transfer.partKind}`
+                      : null,
+                    transfer.kind ? `kind: ${transfer.kind}` : null,
+                    transfer.part ? `meta.part: ${transfer.part}` : null,
+                    transfer.bookingId ? `booking: ${transfer.bookingId}` : null,
+                    transfer.extensionId ? `extension: ${transfer.extensionId}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || 'No metadata'}
+                </Typography>
+                {transfer.description ? (
+                  <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                    {transfer.description}
+                  </Typography>
+                ) : null}
+              </Box>
+            ))}
+          </Stack>
+        </Paper>
+      ) : null}
 
       <Box display="grid" gridTemplateColumns={{ xs: '1fr', md: '1.4fr 1fr' }} gap={2}>
         {tab === 'accounts' ? (
@@ -686,6 +740,7 @@ function PayoutPanel({
         {payout.hostName} · {payout.tripNumber}
       </Typography>
       <DetailRow k="Status" v={ourStatus} />
+      <DetailRow k="Part" v={payout.partLabel || titleCase(String(payout.kind || 'trip'))} />
       <DetailRow k="Amount" v={formatMoney(payout.amountCents)} />
       {stripeSays ? <DetailRow k="Stripe says" v={stripeSays} /> : null}
       <DetailRow k="Since" v={sinceLabel(payout)} />

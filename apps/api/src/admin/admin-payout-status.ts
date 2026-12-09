@@ -25,10 +25,25 @@ export function normalizeAdminPayoutStatus(raw?: string | null): AdminPayoutBuck
     .toLowerCase()
     .replace(/[\s-]+/g, '_');
   if (!status) return null;
+  if (status === 'overdue_or_held') return null; // multi-bucket — use parseAdminPayoutStatusFilter
   if (status === 'overdue_not_sent') return 'overdue';
   if (status === 'held_payouts_paused') return 'held';
   if (status === 'no_payout_account') return 'no_account';
   return BUCKETS.has(status as AdminPayoutBucket) ? (status as AdminPayoutBucket) : null;
+}
+
+/** Single bucket or Overview’s overdue+held combo. */
+export function parseAdminPayoutStatusFilter(
+  raw?: string | null,
+): { buckets: AdminPayoutBucket[] } | null {
+  const status = String(raw ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+  if (!status) return null;
+  if (status === 'overdue_or_held') return { buckets: ['overdue', 'held'] };
+  const one = normalizeAdminPayoutStatus(raw);
+  return one ? { buckets: [one] } : null;
 }
 
 function present(value: unknown): boolean {

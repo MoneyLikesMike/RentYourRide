@@ -2,6 +2,14 @@
 
 Branch `admin-rebuild` (worktree `.worktrees/admin-rebuild`). Rebuilds the staff admin in `apps/admin` and retires the legacy CRA (`Admin-old` / `apps/admin-legacy` source). **Live on admindev** against **bedev**. Production admin is unchanged until Michael's A4 OK.
 
+## A2.4 (Claude recheck of 8d274e3)
+
+- Payouts: match Stripe transfers by **metadata + description part** (trip / charges / extension / late-cancel / weekly part N) — never by amount. RYR-72A8 after-trip `tr_3Uk3I6…` ($190) no longer paints the trip row as Paid; trip stays $130.50 with its own status; extension $43.50 is its own row.
+- Payouts tab lists **parts** (Trip, After-trip charges, Extension, Late cancel) and an **Unmatched transfers** panel (id, amount, time, metadata) for anything that still doesn’t attach.
+- Spec covers the four bedev feed orphans Claude listed ($130.50 / $43.50 / $63.50 / $50.00) matching the right bookings by metadata, not Held $130.50 rows like RYR-7BA2.
+- Trip detail Host payout shows the same part slices + summary (`Trip $130.50 + After-trip charges $190.00 + …`).
+- Overview **Payouts overdue or held** links to `/payouts?tab=payouts&status=overdue_or_held` (Overdue + Held filter).
+
 ## A2.3 (Claude recheck of 99c434e)
 
 - Licences Needs action: `syntax error at or near "."` from (1) TypeORM eating Postgres `::date` as a `:date` bind and (2) raw SQL alias `user` (Postgres reserved). Alias is now `member`; all casts are `CAST(... AS …)` + CASE-guarded; booking ends accept bedev’s decimal epoch (`1791817200000.000000`). Spec covers the bedev-shaped SQL.

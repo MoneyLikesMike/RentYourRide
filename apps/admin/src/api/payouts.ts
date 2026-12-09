@@ -1,9 +1,8 @@
 import { apiFetch } from './http';
 import type {
   AdminPayoutAccount,
-  AdminPayoutRow,
   AdminStripeEvent,
-  Paginated,
+  PaginatedPayouts,
   PayoutAccountFilter,
   PayoutListQuery,
 } from './types';
@@ -29,10 +28,8 @@ export async function fetchPayoutAccounts(
   );
 }
 
-export async function fetchPayouts(
-  q: PayoutListQuery,
-): Promise<Paginated<AdminPayoutRow>> {
-  return apiFetch<Paginated<AdminPayoutRow>>(`v1/admin/payouts?${toSearchParams(q)}`, {
+export async function fetchPayouts(q: PayoutListQuery): Promise<PaginatedPayouts> {
+  return apiFetch<PaginatedPayouts>(`v1/admin/payouts?${toSearchParams(q)}`, {
     method: 'GET',
   });
 }

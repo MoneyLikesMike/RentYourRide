@@ -549,6 +549,190 @@ export function hostPayoutPlainLabel(input: {
   return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
+export type HostPayoutSlice = {
+  kind: 'trip' | 'charges' | 'late_cancel' | 'extension';
+  label: string;
+  amountCents: number;
+  status: string | null;
+  statusLabel: string;
+  transferId: string | null;
+  sentAt: string | null;
+};
+
+/**
+ * Split host payout into trip / after-trip / late-cancel slices so admin never
+ * conflates an after-trip transfer with trip earnings (e.g. RYR-72A8).
+ */
+export function hostPayoutSlices(input: {
+  lifecycle: Record<string, unknown>;
+  tripAmountCents: number;
+  extensions?: Array<{
+    id: string;
+    hostPayoutStatus?: string | null;
+    hostPayoutCents?: number | null;
+    hostTransferId?: string | null;
+    updatedAt?: Date | string | null;
+  }>;
+}): { slices: HostPayoutSlice[]; summaryLabel: string } {
+  const life = input.lifecycle || {};
+  const after = (life.afterTripCharges ?? null) as Record<string, unknown> | null;
+  const afterTransfer =
+    typeof after?.transferId === 'string' && after.transferId.trim()
+      ? after.transferId.trim()
+      : null;
+  const hostTransferRaw =
+    typeof life.hostTransferId === 'string' && life.hostTransferId.trim()
+      ? life.hostTransferId.trim()
+      : null;
+  const tripTransfer =
+    hostTransferRaw && hostTransferRaw !== afterTransfer ? hostTransferRaw : null;
+
+  const parts = Array.isArray(life.hostPayoutParts)
+    ? (life.hostPayoutParts as Array<Record<string, unknown>>)
+    : [];
+  const slices: HostPayoutSlice[] = [];
+
+  if (parts.length) {
+    for (const part of parts) {
+      const partTransfer =
+        typeof part.transferId === 'string' && part.transferId.trim()
+          ? part.transferId.trim()
+          : null;
+      const transferId = partTransfer || (parts.length === 1 ? tripTransfer : null);
+      const amountCents = Math.max(0, Math.round(Number(part.amountCents) || 0));
+      const statusLabel = hostPayoutPlainLabel({
+        status: typeof life.hostPayoutStatus === 'string' ? life.hostPayoutStatus : null,
+        transferId,
+        transferredAt: part.sentAt ?? (transferId ? life.hostTransferredAt : null),
+        scheduledAt: part.payoutPendingSince ?? life.hostPayoutScheduledAt,
+        nextRetryAt: part.nextPayoutRetryAt ?? life.hostNextPayoutRetryAt,
+        supportFlaggedAt: life.hostPayoutSupportFlaggedAt,
+      });
+      slices.push({
+        kind: 'trip',
+        label: parts.length > 1 ? `Trip · part ${Number(part.n) || 1}` : 'Trip',
+        amountCents: amountCents || input.tripAmountCents,
+        status: typeof life.hostPayoutStatus === 'string' ? life.hostPayoutStatus : null,
+        statusLabel,
+        transferId,
+        sentAt: msToIso(part.sentAt) || (transferId ? msToIso(life.hostTransferredAt) : null),
+      });
+    }
+  } else if (input.tripAmountCents > 0 || tripTransfer) {
+    const statusLabel = hostPayoutPlainLabel({
+      status: typeof life.hostPayoutStatus === 'string' ? life.hostPayoutStatus : null,
+      transferId: tripTransfer,
+      transferredAt: tripTransfer ? life.hostTransferredAt ?? life.hostPayoutSentAt : null,
+      scheduledAt: life.hostPayoutScheduledAt ?? life.hostPayoutPendingSince,
+      nextRetryAt: life.hostNextPayoutRetryAt,
+      supportFlaggedAt: life.hostPayoutSupportFlaggedAt,
+    });
+    slices.push({
+      kind: 'trip',
+      label: 'Trip',
+      amountCents: input.tripAmountCents,
+      status: typeof life.hostPayoutStatus === 'string' ? life.hostPayoutStatus : null,
+      statusLabel,
+      transferId: tripTransfer,
+      sentAt: tripTransfer
+        ? msToIso(life.hostTransferredAt ?? life.hostPayoutSentAt)
+        : null,
+    });
+  }
+
+  const chargesStatus = String(after?.status || '');
+  const chargesCentsDirect = Number(after?.hostCents);
+  const chargesItems = Array.isArray(after?.items) ? after!.items : [];
+  const chargesCents =
+    chargesStatus === 'none' || chargesStatus === 'refunded' || chargesStatus === 'declined'
+      ? 0
+      : Number.isFinite(chargesCentsDirect) && chargesCentsDirect > 0
+        ? Math.round(chargesCentsDirect)
+        : chargesItems.reduce(
+            (sum, item) =>
+              sum +
+              Math.max(
+                0,
+                Math.round(Number((item as { hostCents?: number })?.hostCents) || 0),
+              ),
+            0,
+          );
+  if (chargesCents > 0 || afterTransfer) {
+    const statusLabel = hostPayoutPlainLabel({
+      status: afterTransfer ? 'paid' : null,
+      transferId: afterTransfer,
+      transferredAt: after?.transferredAt ?? after?.chargedAt,
+    });
+    slices.push({
+      kind: 'charges',
+      label: 'After-trip charges',
+      amountCents: chargesCents,
+      status: afterTransfer ? 'sent' : chargesStatus || null,
+      statusLabel,
+      transferId: afterTransfer,
+      sentAt: msToIso(after?.transferredAt) || (afterTransfer ? msToIso(after?.chargedAt) : null),
+    });
+  }
+
+  const late = (life.lateCancel ?? null) as Record<string, unknown> | null;
+  const lateCents = Math.max(0, Math.round(Number(late?.hostCents) || 0));
+  const lateTransfer =
+    typeof late?.transferId === 'string' && late.transferId.trim()
+      ? late.transferId.trim()
+      : null;
+  if (lateCents > 0) {
+    slices.push({
+      kind: 'late_cancel',
+      label: 'Late cancel',
+      amountCents: lateCents,
+      status: typeof late?.hostPayoutStatus === 'string' ? late.hostPayoutStatus : null,
+      statusLabel: hostPayoutPlainLabel({
+        status: typeof late?.hostPayoutStatus === 'string' ? late.hostPayoutStatus : null,
+        transferId: lateTransfer,
+        transferredAt: late?.transferredAt,
+      }),
+      transferId: lateTransfer,
+      sentAt: msToIso(late?.transferredAt),
+    });
+  }
+
+  for (const ext of input.extensions || []) {
+    const cents = Math.max(0, Math.round(Number(ext.hostPayoutCents) || 0));
+    if (!cents && !ext.hostTransferId && !ext.hostPayoutStatus) continue;
+    slices.push({
+      kind: 'extension',
+      label: 'Extension',
+      amountCents: cents,
+      status: ext.hostPayoutStatus ?? null,
+      statusLabel: hostPayoutPlainLabel({
+        status: ext.hostPayoutStatus,
+        transferId: ext.hostTransferId,
+        transferredAt: ext.hostTransferId ? ext.updatedAt : null,
+      }),
+      transferId: ext.hostTransferId ?? null,
+      sentAt: ext.hostTransferId
+        ? ext.updatedAt instanceof Date
+          ? ext.updatedAt.toISOString()
+          : ext.updatedAt
+            ? String(ext.updatedAt)
+            : null
+        : null,
+    });
+  }
+
+  const moneyBits = slices
+    .filter((s) => s.amountCents > 0)
+    .map((s) => `${s.label} $${(s.amountCents / 100).toFixed(2)}`);
+  const summaryLabel =
+    moneyBits.length > 1
+      ? `${moneyBits.join(' + ')} = $${(
+          slices.reduce((sum, s) => sum + Math.max(0, s.amountCents), 0) / 100
+        ).toFixed(2)}`
+      : moneyBits[0] || '—';
+
+  return { slices, summaryLabel };
+}
+
 function money2(n: number): number {
   return Math.round(n * 100) / 100;
 }

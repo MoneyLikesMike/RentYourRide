@@ -99,7 +99,7 @@ export default function OverviewPage() {
           key: 'hostPayoutsOverdueOrHeld',
           label: 'Payouts overdue or held',
           count: data.needsAttention.hostPayoutsOverdueOrHeld ?? 0,
-          to: '/payouts?tab=payouts',
+          to: '/payouts?tab=payouts&status=overdue_or_held',
           tone: 'warn' as const,
         },
         {

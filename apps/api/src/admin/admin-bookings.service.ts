@@ -48,6 +48,7 @@ import {
   formatCardLabel,
   guestPaidSplit,
   hostPayoutPlainLabel,
+  hostPayoutSlices,
   mapPaymentMethodSnapshot,
   msToIso,
   notifyChannelLabel,
@@ -448,25 +449,46 @@ export class AdminBookingsService {
             refundCents: lifecycle.cancelRefundCents ?? null,
           }
         : null,
-      hostPayout: {
-        status: lifecycle.hostPayoutStatus ?? null,
-        label: hostPayoutPlainLabel({
-          status: lifecycle.hostPayoutStatus as string | null,
-          transferId: (lifecycle.hostTransferId as string | null) ?? null,
-          transferredAt: lifecycle.hostTransferredAt ?? lifecycle.hostPayoutSentAt,
-          nextRetryAt: lifecycle.hostNextPayoutRetryAt,
-          supportFlaggedAt: lifecycle.hostPayoutSupportFlaggedAt,
-          scheduledAt:
-            lifecycle.hostPayoutScheduledAt ??
-            lifecycle.hostPayoutPendingSince ??
-            lifecycle.hostNextPayoutRetryAt,
-        }),
-        schedule,
-        parts: lifecycle.hostPayoutParts ?? [],
-        transferId: lifecycle.hostTransferId ?? null,
-        supportFlaggedAt: lifecycle.hostPayoutSupportFlaggedAt ?? null,
-        nextRetryAt: lifecycle.hostNextPayoutRetryAt ?? null,
-      },
+      hostPayout: (() => {
+        const after = (lifecycle.afterTripCharges ?? null) as {
+          transferId?: string;
+        } | null;
+        const afterTransfer = after?.transferId?.trim() || null;
+        const hostTransferRaw =
+          typeof lifecycle.hostTransferId === 'string'
+            ? lifecycle.hostTransferId.trim()
+            : '';
+        const tripTransfer =
+          hostTransferRaw && hostTransferRaw !== afterTransfer ? hostTransferRaw : null;
+        const payoutSlices = hostPayoutSlices({
+          lifecycle,
+          tripAmountCents: figures.hostNetCents,
+          extensions,
+        });
+        return {
+          status: lifecycle.hostPayoutStatus ?? null,
+          label: hostPayoutPlainLabel({
+            status: lifecycle.hostPayoutStatus as string | null,
+            transferId: tripTransfer,
+            transferredAt: tripTransfer
+              ? lifecycle.hostTransferredAt ?? lifecycle.hostPayoutSentAt
+              : null,
+            nextRetryAt: lifecycle.hostNextPayoutRetryAt,
+            supportFlaggedAt: lifecycle.hostPayoutSupportFlaggedAt,
+            scheduledAt:
+              lifecycle.hostPayoutScheduledAt ??
+              lifecycle.hostPayoutPendingSince ??
+              lifecycle.hostNextPayoutRetryAt,
+          }),
+          summaryLabel: payoutSlices.summaryLabel,
+          slices: payoutSlices.slices,
+          schedule,
+          parts: lifecycle.hostPayoutParts ?? [],
+          transferId: tripTransfer,
+          supportFlaggedAt: lifecycle.hostPayoutSupportFlaggedAt ?? null,
+          nextRetryAt: lifecycle.hostNextPayoutRetryAt ?? null,
+        };
+      })(),
       timeline: buildBookingTimeline(lifecycle, booking, extensions),
       checkInAndReturn: {
         hostCheckIn: mapLifecycleRegistration(lifecycle, 'host', 'checkIn'),

@@ -95,7 +95,7 @@ export interface AdminOverviewResponse {
     declinedAfterTripOrExtensionCharges: number;
     breakdownHoldsOpen: number;
     hostPayoutsFailedOrFlagged: number;
-    hostPayoutsOverdueOrHeld?: number;
+    hostPayoutsOverdueOrHeld: number;
     stripeRequirementsPastDue: number;
     newSupportCases: number;
     tripReportsUnhandled: number;
@@ -458,6 +458,7 @@ export type AdminPayoutStatus =
   | 'scheduled'
   | 'overdue'
   | 'held'
+  | 'overdue_or_held'
   | 'no_account'
   | 'sent'
   | 'in_bank'
@@ -494,7 +495,10 @@ export interface AdminPayoutAccount {
 
 export interface AdminPayoutRow {
   id: string;
-  kind?: 'trip' | 'extension';
+  kind?: 'trip' | 'charges' | 'extension' | 'late_cancel';
+  partKind?: string;
+  partLabel?: string | null;
+  partNumber?: number | null;
   bookingId: string;
   tripId?: string;
   extensionId?: string | null;
@@ -516,10 +520,27 @@ export interface AdminPayoutRow {
   amountReturnedCents?: number | null;
 }
 
+export interface UnmatchedAdminTransfer {
+  id: string;
+  amountCents: number;
+  createdAt: string;
+  bookingId: string | null;
+  extensionId: string | null;
+  kind: string | null;
+  part: string | null;
+  partKind: string;
+  description: string | null;
+  destination: string | null;
+}
+
 export interface PayoutListQuery {
   page: number;
   take: number;
   status?: AdminPayoutStatus | '';
+}
+
+export interface PaginatedPayouts extends Paginated<AdminPayoutRow> {
+  unmatchedTransfers?: UnmatchedAdminTransfer[];
 }
 
 export interface AdminStripeEvent {
