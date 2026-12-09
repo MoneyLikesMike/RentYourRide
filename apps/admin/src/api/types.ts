@@ -469,7 +469,9 @@ export type AdminPayoutStatus =
   | 'sent'
   | 'in_bank'
   | 'failed'
-  | 'flagged';
+  | 'flagged'
+  | 'amount_mismatch'
+  | 'failed_or_flagged';
 
 export interface AdminPayoutAccount {
   userId: string;
@@ -511,6 +513,8 @@ export interface AdminPayoutRow {
   status: AdminPayoutStatus | string;
   statusLabel?: string;
   amountCents: number;
+  /** Present on amount_mismatch — Stripe transfer amount vs row amountCents. */
+  transferAmountCents?: number | null;
   hostId: string;
   hostName: string;
   tripNumber: string;

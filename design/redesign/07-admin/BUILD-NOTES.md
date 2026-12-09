@@ -2,6 +2,15 @@
 
 Branch `admin-rebuild` (worktree `.worktrees/admin-rebuild`). Rebuilds the staff admin in `apps/admin` and retires the legacy CRA (`Admin-old` / `apps/admin-legacy` source). **Live on admindev** against **bedev**. Production cutover is **A4** (Michael's OK, Dec 9).
 
+## A4.3 — transfer amount must match (within $0.01)
+
+- Matching still keys on booking/extension + part — never amount alone. Among hits for the same part, prefer the transfer whose amount matches the payout row (within 1¢), so a GLC adjustment cannot steal the trip slot (RYR-F542: $405 trip vs $95 adjustment).
+- Booking/part hit with a different amount → status **Amount mismatch** (red) on the Payouts tab and trip Host payout slices; shows both row and transfer amounts. Counted in Overview **Payout failed or flagged**. Never write that transfer back onto the booking/extension.
+- RYR-F542 investigation (read-only, no write-back): host earnings $405 are correct (`hostReceiveTotal`); Stripe already paid `tr_…1Xej6R0u` ($405) plus GLC adjustment `tr_…17DnkaSe` ($95). Em is not owed another $405 — lifecycle was still `pending` because ids were never written back. Do not attach the $95 transfer to the $405 part.
+- **Trip payout label:** trip / extension / late-cancel slices say “Trip payout …” (etc.); only after-trip charge parts say “Charges …”.
+- **captureOrChargeBooking:** credit path must not refund an already-kept `booking_capture` and create another. Reuse a non-refunded capture for the same preauth; idempotency key `booking_capture_{preauthId}_{amount}`. (F542 booking pointed at a later duplicate PI that Stripe refunded; the kept `pi_…URLJP…` still holds the $594.)
+- F542 retries paused on prod (`hostPayoutStatus: paused`) — Nest was retrying against the refunded duplicate charge. Write-back of the $405 transfer + PI repoint still pending Michael OK.
+
 ## A4.2 — HTML cache headers (old admin was browser cache, not a service worker)
 
 Legacy CRA called `serviceWorker.unregister()` — the cutover issue was **stale `index.html`** (nginx sent HTML with no `Cache-Control`, so Chrome kept the old shell for `/` and `/trips`).

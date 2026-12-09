@@ -92,7 +92,7 @@ export default function OverviewPage() {
           key: 'hostPayoutsFailedOrFlagged',
           label: 'Payout failed or flagged',
           count: data.needsAttention.hostPayoutsFailedOrFlagged,
-          to: '/payouts?tab=payouts&status=failed',
+          to: '/payouts?tab=payouts&status=failed_or_flagged',
           tone: 'warn' as const,
         },
         {

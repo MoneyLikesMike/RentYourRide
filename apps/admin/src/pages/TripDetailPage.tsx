@@ -841,7 +841,9 @@ export default function TripDetailPage() {
                       label?: string;
                       amountCents?: number;
                       statusLabel?: string;
+                      status?: string | null;
                       transferId?: string | null;
+                      transferAmountCents?: number | null;
                     }>;
                   }
                 ).slices.map((slice, index) => (
@@ -855,9 +857,22 @@ export default function TripDetailPage() {
                     <Typography fontWeight={800}>
                       {slice.label} · {formatMoney(Number(slice.amountCents) || 0)}
                     </Typography>
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography
+                      variant="body2"
+                      fontWeight={600}
+                      color={
+                        slice.status === 'amount_mismatch' ? colors.error : undefined
+                      }
+                    >
                       {slice.statusLabel || '—'}
                     </Typography>
+                    {slice.status === 'amount_mismatch' &&
+                    slice.transferAmountCents != null ? (
+                      <Typography variant="body2" fontWeight={700} color={colors.error}>
+                        Row {formatMoney(Number(slice.amountCents) || 0)} · Transfer{' '}
+                        {formatMoney(Number(slice.transferAmountCents) || 0)}
+                      </Typography>
+                    ) : null}
                     {slice.transferId ? (
                       <Typography
                         variant="caption"

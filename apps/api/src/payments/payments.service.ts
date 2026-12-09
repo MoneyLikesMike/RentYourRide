@@ -674,6 +674,10 @@ export class PaymentsService {
    * Legacy parity on host approve:
    * - credit: refund/cancel $1 hold, then charge full amount
    * - debit: capture the existing hold
+   *
+   * Never refund an already-kept booking_capture and create another (F542: three
+   * capture PIs, booking pointed at a duplicate that Stripe refunded). Reuse the
+   * non-refunded capture when one already exists for this preauth.
    */
   async captureOrChargeBooking(opts: {
     paymentIntentId: string;
@@ -686,7 +690,7 @@ export class PaymentsService {
     }
     const fullAmountCents = Math.round(Number(opts.fullAmountCents));
     const pi = await this.stripe.paymentIntents.retrieve(opts.paymentIntentId, {
-      expand: ['payment_method'],
+      expand: ['payment_method', 'latest_charge'],
     });
 
     const funding =
@@ -696,11 +700,23 @@ export class PaymentsService {
       pi.metadata?.funding ||
       null;
 
+    const purpose = String(pi.metadata?.purpose || '');
+    if (pi.status === 'succeeded' && purpose === 'booking_capture') {
+      const kept = await this.keptCaptureResult(pi, funding);
+      if (kept) return kept;
+    }
+
+    const existingCapture = await this.findKeptBookingCaptureForPreauth(pi.id, fullAmountCents);
+    if (existingCapture) return existingCapture;
+
     if (funding === 'credit') {
-      if (pi.status === 'requires_capture') {
-        await this.stripe.paymentIntents.cancel(pi.id);
-      } else if (pi.status === 'succeeded') {
-        await this.stripe.refunds.create({ payment_intent: pi.id });
+      // Only cancel/refund a preauth (or other non-capture) hold — never a final capture.
+      if (purpose !== 'booking_capture') {
+        if (pi.status === 'requires_capture') {
+          await this.stripe.paymentIntents.cancel(pi.id);
+        } else if (pi.status === 'succeeded') {
+          await this.stripe.refunds.create({ payment_intent: pi.id });
+        }
       }
 
       const customerId =
@@ -715,21 +731,25 @@ export class PaymentsService {
         throw new BadRequestException('Missing payment method for capture');
       }
 
-      const charged = await this.stripe.paymentIntents.create({
-        amount: fullAmountCents,
-        currency: 'cad',
-        customer: customerId,
-        payment_method: paymentMethodId,
-        confirm: true,
-        off_session: true,
-        capture_method: 'automatic',
-        description: opts.description,
-        metadata: {
-          ...(pi.metadata || {}),
-          purpose: 'booking_capture',
-          replacedPreauth: pi.id,
+      const idempotencyKey = `booking_capture_${pi.id}_${fullAmountCents}`;
+      const charged = await this.stripe.paymentIntents.create(
+        {
+          amount: fullAmountCents,
+          currency: 'cad',
+          customer: customerId,
+          payment_method: paymentMethodId,
+          confirm: true,
+          off_session: true,
+          capture_method: 'automatic',
+          description: opts.description,
+          metadata: {
+            ...(pi.metadata || {}),
+            purpose: 'booking_capture',
+            replacedPreauth: pi.id,
+          },
         },
-      });
+        { idempotencyKey },
+      );
       if (charged.status !== 'succeeded') {
         throw new BadRequestException('Could not charge payment method');
       }
@@ -764,6 +784,58 @@ export class PaymentsService {
       };
     }
     throw new BadRequestException(`Cannot capture payment in status ${pi.status}`);
+  }
+
+  /** Return a succeeded booking_capture that still has funds (not fully refunded). */
+  private async keptCaptureResult(
+    pi: Stripe.PaymentIntent,
+    funding: string | null,
+  ): Promise<BookingPaymentResult | null> {
+    const charge =
+      typeof pi.latest_charge === 'object' && pi.latest_charge && !('deleted' in pi.latest_charge)
+        ? pi.latest_charge
+        : pi.latest_charge
+          ? await this.stripe!.charges.retrieve(String(pi.latest_charge))
+          : null;
+    if (!charge) return null;
+    if (charge.refunded || (charge.amount_refunded || 0) >= (charge.amount || 0)) {
+      return null;
+    }
+    return {
+      paymentIntentId: pi.id,
+      chargeId: charge.id,
+      amountCents: pi.amount_received || pi.amount,
+      funding,
+    };
+  }
+
+  /**
+   * If a prior captureOrChargeBooking already created a kept booking_capture for
+   * this preauth, reuse it instead of charging again (idempotent retries / double accept).
+   */
+  private async findKeptBookingCaptureForPreauth(
+    preauthId: string,
+    fullAmountCents: number,
+  ): Promise<BookingPaymentResult | null> {
+    if (!this.stripe || !preauthId?.trim()) return null;
+    try {
+      const found = await this.stripe.paymentIntents.search({
+        query: `metadata["replacedPreauth"]:"${preauthId.trim()}" AND metadata["purpose"]:"booking_capture"`,
+        limit: 20,
+      });
+      const matches = found.data
+        .filter((row) => row.status === 'succeeded' && row.amount === fullAmountCents)
+        .sort((a, b) => a.created - b.created);
+      for (const row of matches) {
+        const kept = await this.keptCaptureResult(row, row.metadata?.funding || null);
+        if (kept) return kept;
+      }
+    } catch (err) {
+      this.log.warn(
+        `findKeptBookingCaptureForPreauth failed: ${err instanceof Error ? err.message : err}`,
+      );
+    }
+    return null;
   }
 
   async updatePaymentIntentDescription(

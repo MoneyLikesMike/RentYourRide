@@ -53,8 +53,10 @@ const ACCOUNT_FILTERS: { key: PayoutAccountFilter | ''; label: string }[] = [
 
 const PAYOUT_STATUSES: { key: AdminPayoutStatus | ''; label: string }[] = [
   { key: '', label: 'All' },
+  { key: 'failed_or_flagged', label: 'Failed + Flagged' },
   { key: 'failed', label: 'Failed' },
   { key: 'flagged', label: 'Flagged' },
+  { key: 'amount_mismatch', label: 'Amount mismatch' },
   { key: 'overdue_or_held', label: 'Overdue + Held' },
   { key: 'overdue', label: 'Overdue' },
   { key: 'held', label: 'Held' },
@@ -149,7 +151,12 @@ export default function PayoutsPage() {
   useEffect(() => {
     if (tab !== 'payouts' || payouts.length === 0) return;
     if (selectedPayoutKey && payouts.some((row) => payoutKey(row) === selectedPayoutKey)) return;
-    const hot = payouts.find((row) => row.status === 'failed' || row.status === 'flagged');
+    const hot = payouts.find(
+      (row) =>
+        row.status === 'failed' ||
+        row.status === 'flagged' ||
+        row.status === 'amount_mismatch',
+    );
     setSelectedPayoutKey(hot ? payoutKey(hot) : null);
   }, [payouts, selectedPayoutKey, tab]);
 
@@ -365,7 +372,20 @@ export default function PayoutsPage() {
                 >
                   <Stack direction="row" justifyContent="space-between" alignItems="center">
                     <Typography fontWeight={800}>{row.tripNumber}</Typography>
-                    <Typography fontWeight={800}>{formatMoney(row.amountCents)}</Typography>
+                    <Typography fontWeight={800} textAlign="right">
+                      {formatMoney(row.amountCents)}
+                      {row.status === 'amount_mismatch' && row.transferAmountCents != null ? (
+                        <Typography
+                          component="span"
+                          display="block"
+                          variant="caption"
+                          fontWeight={800}
+                          color={colors.error}
+                        >
+                          vs {formatMoney(row.transferAmountCents)}
+                        </Typography>
+                      ) : null}
+                    </Typography>
                   </Stack>
                   <Typography fontWeight={700}>{row.hostName}</Typography>
                   <Stack direction="row" spacing={1} alignItems="center" mt={0.75}>
@@ -420,6 +440,17 @@ export default function PayoutsPage() {
                       </TableCell>
                       <TableCell align="right" sx={{ fontWeight: 800 }}>
                         {formatMoney(row.amountCents)}
+                        {row.status === 'amount_mismatch' && row.transferAmountCents != null ? (
+                          <Typography
+                            component="span"
+                            display="block"
+                            variant="caption"
+                            fontWeight={800}
+                            color={colors.error}
+                          >
+                            vs transfer {formatMoney(row.transferAmountCents)}
+                          </Typography>
+                        ) : null}
                       </TableCell>
                       <TableCell>
                         <RouterLink
@@ -751,17 +782,24 @@ function PayoutPanel({
           Payout
         </Typography>
         <Typography color="text.secondary" fontWeight={600}>
-          Failed and flagged payouts open here.
+          Failed, flagged, and amount-mismatch payouts open here.
         </Typography>
       </Paper>
     );
   }
-  const hot = payout.status === 'failed' || payout.status === 'flagged';
+  const hot =
+    payout.status === 'failed' ||
+    payout.status === 'flagged' ||
+    payout.status === 'amount_mismatch';
   const returned = payout.amountReturnedCents ?? payout.amountReturned;
   const ourStatus =
     payout.statusLabel ||
     titleCase(String(payout.status).replace(/_/g, ' '));
   const stripeSays = stripeSaysLabel(payout);
+  const transferAmt =
+    payout.transferAmountCents != null && Number.isFinite(payout.transferAmountCents)
+      ? Number(payout.transferAmountCents)
+      : null;
   return (
     <Paper sx={{ p: 2.5 }}>
       <Typography fontWeight={800} mb={1.5}>
@@ -770,6 +808,9 @@ function PayoutPanel({
       <DetailRow k="Status" v={ourStatus} />
       <DetailRow k="Part" v={payout.partLabel || titleCase(String(payout.kind || 'trip'))} />
       <DetailRow k="Amount" v={formatMoney(payout.amountCents)} />
+      {payout.status === 'amount_mismatch' && transferAmt != null ? (
+        <DetailRow k="Transfer amount" v={formatMoney(transferAmt)} />
+      ) : null}
       {stripeSays ? <DetailRow k="Stripe says" v={stripeSays} /> : null}
       <DetailRow k="Since" v={sinceLabel(payout)} />
       {hot && (payout.nextRetry || payout.nextRetryAt) ? (

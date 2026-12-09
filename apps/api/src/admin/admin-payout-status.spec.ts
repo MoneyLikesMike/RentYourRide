@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { classifyAdminPayout, normalizeAdminPayoutStatus } from './admin-payout-status';
+import {
+  adminPayoutStatusLabel,
+  classifyAdminPayout,
+  isAdminPayoutAttention,
+  normalizeAdminPayoutStatus,
+} from './admin-payout-status';
 
 describe('classifyAdminPayout', () => {
   it('puts support ahead of a transfer; past schedule without Stripe failure is overdue', () => {
@@ -67,5 +72,13 @@ describe('classifyAdminPayout', () => {
     assert.equal(sent, 'sent');
     assert.equal(bank, 'in_bank');
     assert.notEqual(sent, bank);
+  });
+
+  it('labels amount mismatch and counts it as Overview attention', () => {
+    assert.equal(adminPayoutStatusLabel('amount_mismatch'), 'Amount mismatch');
+    assert.equal(normalizeAdminPayoutStatus('amount_mismatch'), 'amount_mismatch');
+    assert.equal(isAdminPayoutAttention('amount_mismatch'), true);
+    assert.equal(isAdminPayoutAttention('failed'), true);
+    assert.equal(isAdminPayoutAttention('sent'), false);
   });
 });

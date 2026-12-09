@@ -34,6 +34,7 @@ const STATUS_STYLES: Record<string, { bg: string; color: string }> = {
   declined: { bg: colors.errorTint, color: colors.error },
   no_show: { bg: colors.errorTint, color: colors.error },
   failed: { bg: colors.errorTint, color: colors.error },
+  amount_mismatch: { bg: colors.errorTint, color: colors.error },
   expired: { bg: colors.errorTint, color: colors.error },
 };
 
@@ -42,6 +43,7 @@ const STATUS_LABELS: Record<string, string> = {
   held: 'Held — payouts paused',
   no_account: 'No payout account',
   in_bank: 'In bank',
+  amount_mismatch: 'Amount mismatch',
 };
 
 function humanize(status: string): string {

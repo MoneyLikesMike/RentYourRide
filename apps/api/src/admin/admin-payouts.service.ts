@@ -88,12 +88,13 @@ const DISABLED_REASON: Record<string, string> = {
 const PAYOUT_RANK: Record<AdminPayoutBucket, number> = {
   failed: 0,
   flagged: 1,
-  overdue: 2,
-  held: 3,
-  no_account: 4,
-  scheduled: 5,
-  sent: 6,
-  in_bank: 7,
+  amount_mismatch: 2,
+  overdue: 3,
+  held: 4,
+  no_account: 5,
+  scheduled: 6,
+  sent: 7,
+  in_bank: 8,
 };
 
 type AdminPayoutRow = {
@@ -107,6 +108,8 @@ type AdminPayoutRow = {
   status: AdminPayoutBucket;
   statusLabel: string;
   amountCents: number;
+  /** Stripe transfer amount when status is amount_mismatch (row amount differs). */
+  transferAmountCents: number | null;
   hostId: string;
   hostName: string;
   tripNumber: string;
@@ -322,10 +325,14 @@ export class AdminPayoutsService implements OnModuleInit {
     return (await this.buildPayoutRowsWithUnmatched()).rows;
   }
 
-  async buildPayoutRowsWithUnmatched(): Promise<{
+  async buildPayoutRowsWithUnmatched(opts?: {
+    /** When false, never persist matched transfer ids (trip detail overlay). Default true. */
+    allowWriteBack?: boolean;
+  }): Promise<{
     rows: AdminPayoutRow[];
     unmatched: UnmatchedAdminTransfer[];
   }> {
+    const allowWriteBack = opts?.allowWriteBack !== false;
     const [tripRows, extensionRows, transfers] = await Promise.all([
       this.bookings
         .createQueryBuilder('booking')
@@ -463,6 +470,7 @@ export class AdminPayoutsService implements OnModuleInit {
               status,
               statusLabel: adminPayoutStatusLabel(status),
               amountCents: amountCents || tripAmountFallback,
+              transferAmountCents: null,
               hostId: booking.hostUserId,
               hostName,
               tripNumber: number,
@@ -487,6 +495,7 @@ export class AdminPayoutsService implements OnModuleInit {
               bookingId: booking.id,
               partKind: 'trip',
               partNumber,
+              expectedAmountCents: amountCents || tripAmountFallback,
               existingTransferId: transferId,
             });
           }
@@ -517,10 +526,8 @@ export class AdminPayoutsService implements OnModuleInit {
             extensionId: null,
             status,
             statusLabel: adminPayoutStatusLabel(status),
-            amountCents:
-              Number(life.hostTransferAmountCents) > 0 && !afterTransfer
-                ? Math.round(Number(life.hostTransferAmountCents))
-                : tripAmountFallback,
+            amountCents: tripAmountFallback,
+            transferAmountCents: null,
             hostId: booking.hostUserId,
             hostName,
             tripNumber: number,
@@ -544,6 +551,7 @@ export class AdminPayoutsService implements OnModuleInit {
             bookingId: booking.id,
             partKind: 'trip',
             partNumber: 1,
+            expectedAmountCents: tripAmountFallback,
             existingTransferId: hostTransferId,
           });
         }
@@ -570,6 +578,7 @@ export class AdminPayoutsService implements OnModuleInit {
           status,
           statusLabel: adminPayoutStatusLabel(status),
           amountCents: chargesCents || 0,
+          transferAmountCents: null,
           hostId: booking.hostUserId,
           hostName,
           tripNumber: number,
@@ -587,6 +596,7 @@ export class AdminPayoutsService implements OnModuleInit {
           key,
           bookingId: booking.id,
           partKind: 'charges',
+          expectedAmountCents: chargesCents || 0,
           existingTransferId: afterTransfer,
         });
       }
@@ -620,6 +630,7 @@ export class AdminPayoutsService implements OnModuleInit {
           status,
           statusLabel: adminPayoutStatusLabel(status),
           amountCents: lateCents,
+          transferAmountCents: null,
           hostId: booking.hostUserId,
           hostName,
           tripNumber: number,
@@ -636,6 +647,7 @@ export class AdminPayoutsService implements OnModuleInit {
           key,
           bookingId: booking.id,
           partKind: 'late_cancel',
+          expectedAmountCents: lateCents,
           existingTransferId: lateTransfer || hostTransferId,
         });
       }
@@ -675,6 +687,7 @@ export class AdminPayoutsService implements OnModuleInit {
         status,
         statusLabel: adminPayoutStatusLabel(status),
         amountCents: ext.hostPayoutCents ?? 0,
+        transferAmountCents: null,
         hostId,
         hostName: fullName(ext.booking?.host),
         tripNumber: tripNumber(ext.booking?.id || ext.bookingId),
@@ -694,19 +707,37 @@ export class AdminPayoutsService implements OnModuleInit {
         bookingId: ext.bookingId,
         extensionId: ext.id,
         partKind: 'extension',
+        expectedAmountCents: ext.hostPayoutCents ?? 0,
         existingTransferId: transferId,
       });
     }
 
-    const { byTargetKey, unmatched: matchedUnmatched } = matchTransfersToTargets(
-      transfers,
-      targets,
-    );
+    const {
+      byTargetKey,
+      amountMismatches,
+      unmatched: matchedUnmatched,
+    } = matchTransfersToTargets(transfers, targets);
     const unmatched = [...matchedUnmatched];
     const writeBacks: Promise<void>[] = [];
     const dryRun = adminBootstrapDryRun((key) => this.config.get<string>(key));
 
-    for (const row of draftRows) {
+      for (const row of draftRows) {
+      const mismatch = amountMismatches.get(row.id);
+      if (mismatch) {
+        if (row.status !== 'flagged' && row.status !== 'failed') {
+          row.status = 'amount_mismatch';
+          row.statusLabel = adminPayoutStatusLabel('amount_mismatch');
+          row.sentAt = null;
+          row.reason = `Amount mismatch · row $${(row.amountCents / 100).toFixed(2)} · transfer $${(
+            mismatch.amountCents / 100
+          ).toFixed(2)}`;
+        }
+        row.transferId = row.transferId || mismatch.id;
+        row.transferAmountCents = mismatch.amountCents;
+        // Never write back a mismatched transfer.
+        continue;
+      }
+
       const hit = byTargetKey.get(row.id);
       if (!hit) continue;
       if (!row.transferId) {
@@ -719,10 +750,13 @@ export class AdminPayoutsService implements OnModuleInit {
         });
         row.statusLabel = adminPayoutStatusLabel(row.status);
         row.reason = row.statusLabel;
+        row.transferAmountCents = hit.amountCents;
         if (!(row.amountCents > 0) && hit.amountCents > 0) {
           row.amountCents = hit.amountCents;
         }
-        if (dryRun) {
+        if (!allowWriteBack) {
+          // In-memory status only (e.g. trip detail).
+        } else if (dryRun) {
           writeBacks.push(Promise.resolve());
         } else {
           writeBacks.push(this.writeBackMatchedTransfer(row, hit));

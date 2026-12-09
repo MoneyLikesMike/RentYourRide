@@ -33,6 +33,7 @@ import {
 import { SortOrder } from '../common/pagination.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PaymentsService } from '../payments/payments.service';
+import { AdminPayoutsService } from './admin-payouts.service';
 import { ADMIN_OVERVIEW_TZ } from './admin-overview-period';
 import {
   hostPayoutScheduleForBooking,
@@ -104,6 +105,7 @@ export class AdminBookingsService {
     private readonly credits: Repository<CreditLedgerEntity>,
     private readonly notifications: NotificationsService,
     private readonly payments: PaymentsService,
+    private readonly payouts: AdminPayoutsService,
   ) {}
 
   async list(opts: AdminBookingsListOptionsDto) {
@@ -449,7 +451,7 @@ export class AdminBookingsService {
             refundCents: lifecycle.cancelRefundCents ?? null,
           }
         : null,
-      hostPayout: (() => {
+      hostPayout: await (async () => {
         const after = (lifecycle.afterTripCharges ?? null) as {
           transferId?: string;
         } | null;
@@ -465,23 +467,63 @@ export class AdminBookingsService {
           tripAmountCents: figures.hostNetCents,
           extensions,
         });
+        let slices = payoutSlices.slices;
+        let label = hostPayoutPlainLabel({
+          kind: 'trip',
+          status: lifecycle.hostPayoutStatus as string | null,
+          transferId: tripTransfer,
+          transferredAt: tripTransfer
+            ? lifecycle.hostTransferredAt ?? lifecycle.hostPayoutSentAt
+            : null,
+          nextRetryAt: lifecycle.hostNextPayoutRetryAt,
+          supportFlaggedAt: lifecycle.hostPayoutSupportFlaggedAt,
+          scheduledAt:
+            lifecycle.hostPayoutScheduledAt ??
+            lifecycle.hostPayoutPendingSince ??
+            lifecycle.hostNextPayoutRetryAt,
+        });
+        try {
+          const built = await this.payouts.buildPayoutRowsWithUnmatched({
+            allowWriteBack: false,
+          });
+          const forBooking = built.rows.filter((row) => row.bookingId === booking.id);
+          const mismatchRows = forBooking.filter((row) => row.status === 'amount_mismatch');
+          if (mismatchRows.length) {
+            slices = slices.map((slice) => {
+              const match = mismatchRows.find((row) => {
+                if (row.kind !== slice.kind) return false;
+                if (slice.kind === 'trip' && row.partNumber != null) {
+                  const partMatch = /part\s+(\d+)/i.exec(slice.label || '');
+                  const slicePart = partMatch ? Number(partMatch[1]) : 1;
+                  return row.partNumber === slicePart;
+                }
+                return true;
+              });
+              if (!match) return slice;
+              return {
+                ...slice,
+                status: 'amount_mismatch',
+                statusLabel:
+                  match.reason ||
+                  `Amount mismatch · row $${(slice.amountCents / 100).toFixed(2)} · transfer $${(
+                    (match.transferAmountCents ?? 0) / 100
+                  ).toFixed(2)}`,
+                transferId: match.transferId,
+                transferAmountCents: match.transferAmountCents ?? null,
+              };
+            });
+            label = mismatchRows[0]!.reason || 'Amount mismatch';
+          }
+        } catch {
+          // Trip detail still renders lifecycle payout if Stripe match fails.
+        }
         return {
-          status: lifecycle.hostPayoutStatus ?? null,
-          label: hostPayoutPlainLabel({
-            status: lifecycle.hostPayoutStatus as string | null,
-            transferId: tripTransfer,
-            transferredAt: tripTransfer
-              ? lifecycle.hostTransferredAt ?? lifecycle.hostPayoutSentAt
-              : null,
-            nextRetryAt: lifecycle.hostNextPayoutRetryAt,
-            supportFlaggedAt: lifecycle.hostPayoutSupportFlaggedAt,
-            scheduledAt:
-              lifecycle.hostPayoutScheduledAt ??
-              lifecycle.hostPayoutPendingSince ??
-              lifecycle.hostNextPayoutRetryAt,
-          }),
+          status: slices.some((s) => s.status === 'amount_mismatch')
+            ? 'amount_mismatch'
+            : (lifecycle.hostPayoutStatus ?? null),
+          label,
           summaryLabel: payoutSlices.summaryLabel,
-          slices: payoutSlices.slices,
+          slices,
           schedule,
           parts: lifecycle.hostPayoutParts ?? [],
           transferId: tripTransfer,

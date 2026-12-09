@@ -508,6 +508,23 @@ function shortWinnipegDate(ms: unknown): string | null {
   });
 }
 
+/** Which payout slice the plain label describes. */
+export type HostPayoutLabelKind = 'trip' | 'charges' | 'extension' | 'late_cancel';
+
+function payoutSliceNoun(kind: HostPayoutLabelKind | null | undefined): string {
+  switch (kind) {
+    case 'charges':
+      return 'Charges';
+    case 'extension':
+      return 'Extension';
+    case 'late_cancel':
+      return 'Late-cancel';
+    case 'trip':
+    default:
+      return 'Trip';
+  }
+}
+
 /** Plain-language host payout for trip detail. */
 export function hostPayoutPlainLabel(input: {
   status?: string | null;
@@ -516,6 +533,8 @@ export function hostPayoutPlainLabel(input: {
   nextRetryAt?: unknown;
   supportFlaggedAt?: unknown;
   scheduledAt?: unknown;
+  /** Trip vs after-trip charges vs extension — never say "Charges" for a trip part. */
+  kind?: HostPayoutLabelKind | null;
 }): string {
   const status = String(input.status ?? '').toLowerCase();
   const paidDate = shortWinnipegDate(input.transferredAt);
@@ -525,24 +544,28 @@ export function hostPayoutPlainLabel(input: {
     typeof input.transferId === 'string' && input.transferId.trim()
       ? input.transferId.trim()
       : null;
+  const noun = payoutSliceNoun(input.kind);
 
   if (status === 'paid' || transfer) {
     const when = paidDate ? ` ${paidDate}` : '';
     return transfer ? `Paid${when} · ${transfer}` : `Paid${when}`.trim();
   }
+  if (status === 'paused') {
+    return `${noun} payout paused`;
+  }
   if (status === 'support' || input.supportFlaggedAt) {
     return retryDate
-      ? `Charges payout failed — retrying ${retryDate}`
-      : 'Charges payout failed — flagged for support';
+      ? `${noun} payout failed — retrying ${retryDate}`
+      : `${noun} payout failed — flagged for support`;
   }
   if (input.nextRetryAt || status === 'failed') {
     return retryDate
-      ? `Charges payout failed — retrying ${retryDate}`
-      : 'Charges payout failed — retrying';
+      ? `${noun} payout failed — retrying ${retryDate}`
+      : `${noun} payout failed — retrying`;
   }
   if (status === 'scheduled' || status === 'pending') {
     // Pending with a retry clock is a failed attempt waiting to try again.
-    if (retryDate) return `Charges payout failed — retrying ${retryDate}`;
+    if (retryDate) return `${noun} payout failed — retrying ${retryDate}`;
     return scheduledDate ? `Scheduled ${scheduledDate}` : 'Scheduled';
   }
   if (!status) return '—';
@@ -557,6 +580,8 @@ export type HostPayoutSlice = {
   statusLabel: string;
   transferId: string | null;
   sentAt: string | null;
+  /** Set when status is amount_mismatch — Stripe transfer amount. */
+  transferAmountCents?: number | null;
 };
 
 /**
@@ -601,6 +626,7 @@ export function hostPayoutSlices(input: {
       const transferId = partTransfer || (parts.length === 1 ? tripTransfer : null);
       const amountCents = Math.max(0, Math.round(Number(part.amountCents) || 0));
       const statusLabel = hostPayoutPlainLabel({
+        kind: 'trip',
         status: typeof life.hostPayoutStatus === 'string' ? life.hostPayoutStatus : null,
         transferId,
         transferredAt: part.sentAt ?? (transferId ? life.hostTransferredAt : null),
@@ -620,6 +646,7 @@ export function hostPayoutSlices(input: {
     }
   } else if (input.tripAmountCents > 0 || tripTransfer) {
     const statusLabel = hostPayoutPlainLabel({
+      kind: 'trip',
       status: typeof life.hostPayoutStatus === 'string' ? life.hostPayoutStatus : null,
       transferId: tripTransfer,
       transferredAt: tripTransfer ? life.hostTransferredAt ?? life.hostPayoutSentAt : null,
@@ -659,6 +686,7 @@ export function hostPayoutSlices(input: {
           );
   if (chargesCents > 0 || afterTransfer) {
     const statusLabel = hostPayoutPlainLabel({
+      kind: 'charges',
       status: afterTransfer ? 'paid' : null,
       transferId: afterTransfer,
       transferredAt: after?.transferredAt ?? after?.chargedAt,
@@ -687,6 +715,7 @@ export function hostPayoutSlices(input: {
       amountCents: lateCents,
       status: typeof late?.hostPayoutStatus === 'string' ? late.hostPayoutStatus : null,
       statusLabel: hostPayoutPlainLabel({
+        kind: 'late_cancel',
         status: typeof late?.hostPayoutStatus === 'string' ? late.hostPayoutStatus : null,
         transferId: lateTransfer,
         transferredAt: late?.transferredAt,
@@ -705,6 +734,7 @@ export function hostPayoutSlices(input: {
       amountCents: cents,
       status: ext.hostPayoutStatus ?? null,
       statusLabel: hostPayoutPlainLabel({
+        kind: 'extension',
         status: ext.hostPayoutStatus,
         transferId: ext.hostTransferId,
         transferredAt: ext.hostTransferId ? ext.updatedAt : null,

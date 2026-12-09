@@ -252,6 +252,15 @@ describe('admin booking detail helpers', () => {
     );
     assert.match(
       hostPayoutPlainLabel({
+        kind: 'trip',
+        status: 'pending',
+        nextRetryAt: Date.parse('2026-12-09T18:00:00.000Z'),
+      }),
+      /Trip payout failed — retrying/,
+    );
+    assert.match(
+      hostPayoutPlainLabel({
+        kind: 'charges',
         status: 'pending',
         nextRetryAt: Date.parse('2026-12-09T18:00:00.000Z'),
       }),

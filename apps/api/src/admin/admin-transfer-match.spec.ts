@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   BEDEV_FOUR_TRANSFERS,
+  amountsMatchCents,
   assertTransfersAccountedFor,
   classifyTransferPart,
   matchTransfersToTargets,
@@ -206,36 +207,141 @@ describe('admin-transfer-match', () => {
 
   it('accounts for every stripe_events transfer on a row or in Unmatched', () => {
     const eventIds = BEDEV_FOUR_TRANSFERS.map((t) => t.id);
-    const { byTargetKey, unmatched } = matchTransfersToTargets(BEDEV_FOUR_TRANSFERS, [
-      {
-        key: '7e87:trip:1',
-        bookingId: '7e87c236-f835-4f10-8c73-3172d2ef3bf5',
-        partKind: 'trip',
-        partNumber: 1,
-      },
-      {
-        key: '78a7:trip:1',
-        bookingId: '78a754b4-8442-4169-aa42-52f93eaf92a4',
-        partKind: 'trip',
-        partNumber: 1,
-      },
-      {
-        key: '5523:trip:1',
-        bookingId: '552373e1-c33d-46d7-9e90-c0c4d3336882',
-        partKind: 'trip',
-        partNumber: 1,
-      },
-      {
-        key: '635e:charges',
-        bookingId: '635ea96d-9b98-4577-a1f0-2f1d4a5bbd50',
-        partKind: 'charges',
-      },
-    ]);
+    const { byTargetKey, amountMismatches, unmatched } = matchTransfersToTargets(
+      BEDEV_FOUR_TRANSFERS,
+      [
+        {
+          key: '7e87:trip:1',
+          bookingId: '7e87c236-f835-4f10-8c73-3172d2ef3bf5',
+          partKind: 'trip',
+          partNumber: 1,
+          expectedAmountCents: 13050,
+        },
+        {
+          key: '78a7:trip:1',
+          bookingId: '78a754b4-8442-4169-aa42-52f93eaf92a4',
+          partKind: 'trip',
+          partNumber: 1,
+          expectedAmountCents: 4350,
+        },
+        {
+          key: '5523:trip:1',
+          bookingId: '552373e1-c33d-46d7-9e90-c0c4d3336882',
+          partKind: 'trip',
+          partNumber: 1,
+          expectedAmountCents: 6350,
+        },
+        {
+          key: '635e:charges',
+          bookingId: '635ea96d-9b98-4577-a1f0-2f1d4a5bbd50',
+          partKind: 'charges',
+          expectedAmountCents: 5000,
+        },
+      ],
+    );
     const { missing } = assertTransfersAccountedFor(
       eventIds,
-      [...byTargetKey.values()].map((h) => h.id),
+      [...byTargetKey.values(), ...amountMismatches.values()].map((h) => h.id),
       unmatched.map((h) => h.id),
     );
     assert.deepEqual(missing, []);
+  });
+
+  it('amountsMatchCents allows a 1¢ tolerance', () => {
+    assert.equal(amountsMatchCents(40500, 40500), true);
+    assert.equal(amountsMatchCents(40500, 40501), true);
+    assert.equal(amountsMatchCents(40500, 40499), true);
+    assert.equal(amountsMatchCents(40500, 9500), false);
+    assert.equal(amountsMatchCents(0, 9500), true);
+  });
+
+  it('prefers the amount-matching transfer over a GLC adjustment (F542)', () => {
+    const bookingId = 'f5427086-df94-46a4-ba15-f9ac87c95849';
+    const trip = {
+      id: 'tr_main405',
+      amountCents: 40500,
+      createdAt: '2026-10-17T20:08:20.000Z',
+      bookingId,
+      description: `RentYourRide host payout · booking ${bookingId}`,
+    };
+    const adjustment = {
+      id: 'tr_adj95',
+      amountCents: 9500,
+      createdAt: '2026-10-18T00:49:13.000Z',
+      bookingId,
+      description: `RentYourRide host payout adjustment · GLC +CA$95 · booking ${bookingId}`,
+      metadata: { note: 'additional_adjustment' },
+    };
+    const { byTargetKey, amountMismatches, unmatched } = matchTransfersToTargets(
+      [adjustment, trip],
+      [
+        {
+          key: `${bookingId}:trip:1`,
+          bookingId,
+          partKind: 'trip',
+          partNumber: 1,
+          expectedAmountCents: 40500,
+        },
+      ],
+    );
+    assert.equal(byTargetKey.get(`${bookingId}:trip:1`)?.id, 'tr_main405');
+    assert.equal(amountMismatches.size, 0);
+    assert.equal(unmatched.length, 1);
+    assert.equal(unmatched[0]!.id, 'tr_adj95');
+  });
+
+  it('flags Amount mismatch when an existing transfer id has the wrong amount', () => {
+    const bookingId = 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff';
+    const { byTargetKey, amountMismatches, unmatched } = matchTransfersToTargets(
+      [
+        {
+          id: 'tr_stored_wrong',
+          amountCents: 9500,
+          createdAt: '2026-10-18T00:49:13.000Z',
+          bookingId,
+          description: `RentYourRide host payout · booking ${bookingId}`,
+        },
+      ],
+      [
+        {
+          key: `${bookingId}:trip:1`,
+          bookingId,
+          partKind: 'trip',
+          partNumber: 1,
+          expectedAmountCents: 40500,
+          existingTransferId: 'tr_stored_wrong',
+        },
+      ],
+    );
+    assert.equal(byTargetKey.size, 0);
+    assert.equal(amountMismatches.get(`${bookingId}:trip:1`)?.id, 'tr_stored_wrong');
+    assert.equal(unmatched.length, 0);
+  });
+
+  it('flags Amount mismatch when only a wrong-amount transfer fits', () => {
+    const bookingId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    const { byTargetKey, amountMismatches, unmatched } = matchTransfersToTargets(
+      [
+        {
+          id: 'tr_wrong',
+          amountCents: 9500,
+          createdAt: '2026-10-18T00:49:13.000Z',
+          bookingId,
+          description: `RentYourRide host payout · booking ${bookingId}`,
+        },
+      ],
+      [
+        {
+          key: `${bookingId}:trip:1`,
+          bookingId,
+          partKind: 'trip',
+          partNumber: 1,
+          expectedAmountCents: 40500,
+        },
+      ],
+    );
+    assert.equal(byTargetKey.size, 0);
+    assert.equal(amountMismatches.get(`${bookingId}:trip:1`)?.id, 'tr_wrong');
+    assert.equal(unmatched.length, 0);
   });
 });

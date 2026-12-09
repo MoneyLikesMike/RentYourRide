@@ -6,7 +6,8 @@ export type AdminPayoutBucket =
   | 'sent'
   | 'in_bank'
   | 'failed'
-  | 'flagged';
+  | 'flagged'
+  | 'amount_mismatch';
 
 const BUCKETS = new Set<AdminPayoutBucket>([
   'scheduled',
@@ -17,6 +18,7 @@ const BUCKETS = new Set<AdminPayoutBucket>([
   'in_bank',
   'failed',
   'flagged',
+  'amount_mismatch',
 ]);
 
 export function normalizeAdminPayoutStatus(raw?: string | null): AdminPayoutBucket | null {
@@ -42,6 +44,9 @@ export function parseAdminPayoutStatusFilter(
     .replace(/[\s-]+/g, '_');
   if (!status) return null;
   if (status === 'overdue_or_held') return { buckets: ['overdue', 'held'] };
+  if (status === 'failed_or_flagged') {
+    return { buckets: ['failed', 'flagged', 'amount_mismatch'] };
+  }
   const one = normalizeAdminPayoutStatus(raw);
   return one ? { buckets: [one] } : null;
 }
@@ -91,6 +96,8 @@ export function adminPayoutStatusLabel(bucket: AdminPayoutBucket): string {
       return 'Flagged';
     case 'failed':
       return 'Failed';
+    case 'amount_mismatch':
+      return 'Amount mismatch';
     case 'sent':
       return 'Sent';
     case 'scheduled':
@@ -152,7 +159,7 @@ export function classifyAdminPayout(input: {
 
 /** True when Overview "failed or flagged" should count this row. */
 export function isAdminPayoutAttention(bucket: AdminPayoutBucket): boolean {
-  return bucket === 'failed' || bucket === 'flagged';
+  return bucket === 'failed' || bucket === 'flagged' || bucket === 'amount_mismatch';
 }
 
 /** True when Overview "Payouts overdue or held" should count this row. */
