@@ -4,6 +4,9 @@ import {
   BOOKING_END_MS_SQL,
   bookingHasPayoutSignalSql,
   HOST_PAYOUT_PARTS_NONEMPTY_SQL,
+  licenceExpiringWindowSql,
+  licenceTripAfterExpirySql,
+  sqlHasTypeOrmUnsafeCast,
 } from './admin-list-queries';
 import { toAdminListingRow, toAdminLicenceRow, listingAdminStatus } from './admin.mapper';
 import { guestPaidSplit } from './admin-booking-detail';
@@ -11,11 +14,13 @@ import {
   bookingAppearsOnPayoutsTab,
   classifyAdminPayout,
 } from './admin-payout-status';
+import { collapseStripeEvents, plainStripeEventLabel } from './admin-stripe-events';
 import { plainRequirementLabel, requirementRows } from '../payouts/payout-requirements';
 import { ListingEntity } from '../entities/listing.entity';
 import { UserEntity } from '../entities/user.entity';
+import { ymdInZone } from '../bookings/booking-time';
 
-describe('admin A2.2 list query safety (bedev-shaped)', () => {
+describe('admin A2.3 list query safety (bedev-shaped)', () => {
   it('never uses bare jsonb_array_length on hostPayoutParts', () => {
     assert.match(HOST_PAYOUT_PARTS_NONEMPTY_SQL, /CASE/);
     assert.match(HOST_PAYOUT_PARTS_NONEMPTY_SQL, /jsonb_typeof/);
@@ -25,9 +30,19 @@ describe('admin A2.2 list query safety (bedev-shaped)', () => {
     );
   });
 
-  it('only CASTs numeric booking end epochs (ISO dates would 500)', () => {
-    assert.match(BOOKING_END_MS_SQL, /\^\[0-9\]\+/);
+  it('guards booking-end and licence-expiry casts (bedev decimal epochs + TypeORM ::date)', () => {
+    // Real bedev shape that blows bare CAST(... AS BIGINT): "1791817200000.000000"
+    assert.match(BOOKING_END_MS_SQL, /\^\[0-9\]\+\(\[\.\]\[0-9\]\+\)\?\$/);
+    assert.match(BOOKING_END_MS_SQL, /FLOOR\(CAST/);
     assert.match(BOOKING_END_MS_SQL, /ELSE NULL/);
+    const tripAfter = licenceTripAfterExpirySql('member');
+    const expiring = licenceExpiringWindowSql('member');
+    assert.equal(sqlHasTypeOrmUnsafeCast(BOOKING_END_MS_SQL), false);
+    assert.equal(sqlHasTypeOrmUnsafeCast(tripAfter), false);
+    assert.equal(sqlHasTypeOrmUnsafeCast(expiring), false);
+    assert.match(tripAfter, /CAST\(LEFT\(member\.license_expires_at, 10\) AS date\)/);
+    assert.match(expiring, /CAST\(LEFT\(member\.license_expires_at, 10\) AS date\)/);
+    assert.doesNotMatch(tripAfter, /\buser\./);
   });
 
   it('maps a bedev-shaped listing row without throwing', () => {
@@ -86,8 +101,7 @@ describe('admin A2.2 list query safety (bedev-shaped)', () => {
     assert.equal(row.hasDiditSession, true);
   });
 
-  it('needs_action SQL only CASTs numeric booking ends and licence rows fall back without Didit', () => {
-    assert.match(BOOKING_END_MS_SQL, /\^\[0-9\]\+/);
+  it('licence rows fall back without Didit; calendar days use Winnipeg not UTC', () => {
     const bare = {
       id: 'bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee',
       firstName: 'No',
@@ -105,9 +119,15 @@ describe('admin A2.2 list query safety (bedev-shaped)', () => {
     assert.equal(row.hasDiditSession, false);
     assert.equal(row.diditUrl, null);
     assert.equal(row.lastDiditUpdate, null);
+    // RYR-5DB6-shaped: UTC midnight "Dec 28" is still Dec 27 in Winnipeg —
+    // admin calendar must emit the Winnipeg day, then format as a calendar date.
+    const utcMidnight = Date.parse('2026-12-28T00:00:00.000Z');
+    assert.equal(ymdInZone(utcMidnight, 'America/Winnipeg'), '2026-12-27');
+    const localMorning = Date.parse('2026-12-28T16:00:00.000Z'); // 10 AM Winnipeg
+    assert.equal(ymdInZone(localMorning, 'America/Winnipeg'), '2026-12-28');
   });
 
-  it('hides cancelled trips with nothing owed from Payouts and classifies overdue vs failed', () => {
+  it('hides cancelled no-owe payouts; transfer wins over held; no Connect → no_account', () => {
     assert.equal(
       bookingAppearsOnPayoutsTab({
         bookingStatus: 'cancelled',
@@ -124,6 +144,54 @@ describe('admin A2.2 list query safety (bedev-shaped)', () => {
       }),
       'overdue',
     );
+    assert.equal(
+      classifyAdminPayout({
+        status: 'pending',
+        payoutsPaused: true,
+        transferId: 'tr_matched',
+      }),
+      'sent',
+    );
+    assert.equal(
+      classifyAdminPayout({
+        status: 'pending',
+        noPayoutAccount: true,
+        payoutsPaused: true,
+      }),
+      'no_account',
+    );
+  });
+
+  it('plain Stripe event labels and collapses redundant payout.updated', () => {
+    assert.equal(plainStripeEventLabel('transfer.created'), 'Transfer sent');
+    assert.equal(plainStripeEventLabel('payout.created'), 'Bank payout created');
+    assert.equal(plainStripeEventLabel('payout.paid'), 'Bank payout paid');
+    assert.equal(
+      plainStripeEventLabel('account.updated', null, { pastDue: ['individual.ssn_last_4'] }),
+      'Account needs info: past due',
+    );
+    const collapsed = collapseStripeEvents([
+      {
+        type: 'payout.updated',
+        status: 'paid',
+        createdAt: '2026-12-09T00:43:07.000Z',
+        payload: { payoutId: 'po_1', status: 'paid' },
+      },
+      {
+        type: 'payout.paid',
+        status: 'paid',
+        createdAt: '2026-12-09T00:43:07.000Z',
+        payload: { payoutId: 'po_1', status: 'paid' },
+      },
+      {
+        type: 'payout.created',
+        status: 'in_transit',
+        createdAt: '2026-12-09T00:38:07.000Z',
+        payload: { payoutId: 'po_1' },
+      },
+    ]);
+    assert.equal(collapsed.length, 2);
+    assert.ok(!collapsed.some((row) => row.type === 'payout.updated'));
   });
 
   it('guest paid lines expose fields for multi-row UI and still sum', () => {

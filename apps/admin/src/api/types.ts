@@ -95,6 +95,7 @@ export interface AdminOverviewResponse {
     declinedAfterTripOrExtensionCharges: number;
     breakdownHoldsOpen: number;
     hostPayoutsFailedOrFlagged: number;
+    hostPayoutsOverdueOrHeld?: number;
     stripeRequirementsPastDue: number;
     newSupportCases: number;
     tripReportsUnhandled: number;
@@ -457,6 +458,7 @@ export type AdminPayoutStatus =
   | 'scheduled'
   | 'overdue'
   | 'held'
+  | 'no_account'
   | 'sent'
   | 'in_bank'
   | 'failed'
@@ -523,6 +525,7 @@ export interface PayoutListQuery {
 export interface AdminStripeEvent {
   id: string;
   type: string;
+  label?: string;
   accountId: string | null;
   userId: string | null;
   hostName: string | null;

@@ -57,6 +57,7 @@ const PAYOUT_STATUSES: { key: AdminPayoutStatus | ''; label: string }[] = [
   { key: 'flagged', label: 'Flagged' },
   { key: 'overdue', label: 'Overdue' },
   { key: 'held', label: 'Held' },
+  { key: 'no_account', label: 'No payout account' },
   { key: 'scheduled', label: 'Scheduled' },
   { key: 'sent', label: 'Sent' },
   { key: 'in_bank', label: 'In bank' },
@@ -766,15 +767,10 @@ function EventsFeed({
               </Typography>
               <Box>
                 <Typography fontWeight={700}>
-                  {eventLabel(event.type)}
+                  {event.label || eventLabel(event.type)}
                   {event.hostName ? ` · ${event.hostName}` : ''}
                   {event.amountCents != null ? ` · ${formatMoney(event.amountCents)}` : ''}
                 </Typography>
-                {event.status ? (
-                  <Typography variant="caption" color="text.secondary" fontWeight={700}>
-                    {titleCase(event.status.replace(/_/g, ' '))}
-                  </Typography>
-                ) : null}
               </Box>
             </Stack>
           ))}
@@ -929,10 +925,14 @@ function nextRetryLabel(row: AdminPayoutRow): string {
 
 function eventLabel(type: string): string {
   const known: Record<string, string> = {
-    'payout.paid': 'Payout paid',
-    'payout.failed': 'Payout failed',
-    'payout.canceled': 'Payout canceled',
-    'payout.updated': 'Payout updated',
+    'payout.created': 'Bank payout created',
+    'payout.paid': 'Bank payout paid',
+    'payout.failed': 'Bank payout failed',
+    'payout.canceled': 'Bank payout canceled',
+    'payout.updated': 'Bank payout updated',
+    'transfer.created': 'Transfer sent',
+    'transfer.updated': 'Transfer sent',
+    'transfer.reversed': 'Transfer reversed',
     'account.updated': 'Account updated',
   };
   return known[type] ?? titleCase(type.replace(/[._]/g, ' '));

@@ -32,6 +32,7 @@ import {
 } from './admin-payout-status';
 import { bookingHasPayoutSignalSql } from './admin-list-queries';
 import { plainRequirementLabel } from '../payouts/payout-requirements';
+import { collapseStripeEvents, plainStripeEventLabel } from './admin-stripe-events';
 
 const CACHE_MS = 10 * 60 * 1000;
 
@@ -78,9 +79,18 @@ const PAYOUT_RANK: Record<AdminPayoutBucket, number> = {
   flagged: 1,
   overdue: 2,
   held: 3,
-  scheduled: 4,
-  sent: 5,
-  in_bank: 6,
+  no_account: 4,
+  scheduled: 5,
+  sent: 6,
+  in_bank: 7,
+};
+
+type MatchedTransfer = {
+  id: string;
+  createdAt: string;
+  amountCents: number;
+  bookingId: string | null;
+  extensionId: string | null;
 };
 
 type AdminPayoutRow = {
@@ -264,7 +274,15 @@ export class AdminPayoutsService implements OnModuleInit {
       throw new BadRequestException('Unknown payout status');
     }
 
-    const [tripRows, extensionRows] = await Promise.all([
+    const rows = await this.buildPayoutRows();
+    const filtered = statusFilter ? rows.filter((row) => row.status === statusFilter) : rows;
+    const page = filtered.slice(opts.skip, opts.skip + opts.take);
+    return new PaginatedDto(page, new PageMetaDto(opts, filtered.length));
+  }
+
+  /** Same classify + transfer matching as the Payouts tab (Overview counts). */
+  async buildPayoutRows(): Promise<AdminPayoutRow[]> {
+    const [tripRows, extensionRows, transfers] = await Promise.all([
       this.bookings
         .createQueryBuilder('booking')
         .leftJoinAndSelect('booking.host', 'host')
@@ -280,56 +298,102 @@ export class AdminPayoutsService implements OnModuleInit {
         .orderBy('ext.updatedAt', 'DESC')
         .take(400)
         .getMany(),
+      this.loadTransferMatches(),
     ]);
 
-    const pausedByHost = await this.payoutsPausedByHost([
+    const hostIds = [
       ...tripRows.map((b) => b.hostUserId),
       ...(extensionRows.map((e) => e.booking?.hostUserId).filter(Boolean) as string[]),
+    ];
+    const [pausedByHost, accountByHost] = await Promise.all([
+      this.payoutsPausedByHost(hostIds),
+      this.connectAccountByHost(hostIds),
     ]);
+
+    const writeBacks: Promise<void>[] = [];
     const rows: AdminPayoutRow[] = [
       ...tripRows
         .filter((booking) => {
           const life = (booking.lifecycle ?? {}) as Record<string, unknown>;
+          const matched = transfers.byBookingId.get(booking.id) ?? null;
+          const transferId =
+            (typeof life.hostTransferId === 'string' && life.hostTransferId) ||
+            matched?.id ||
+            null;
           return bookingAppearsOnPayoutsTab({
             bookingStatus: booking.status,
             hostPayoutStatus:
               typeof life.hostPayoutStatus === 'string' ? life.hostPayoutStatus : null,
-            transferId:
-              typeof life.hostTransferId === 'string' ? life.hostTransferId : null,
+            transferId,
             amountCents: hostNetCentsForPricing(booking.pricing as Record<string, unknown>),
             supportFlaggedAt: life.hostPayoutSupportFlaggedAt,
             nextRetryAt: life.hostNextPayoutRetryAt,
           });
         })
-        .map((booking) =>
-          this.tripPayoutRow(booking, pausedByHost.get(booking.hostUserId) === true),
-        ),
+        .map((booking) => {
+          const matched = transfers.byBookingId.get(booking.id) ?? null;
+          const life = (booking.lifecycle ?? {}) as Record<string, unknown>;
+          if (matched && !(typeof life.hostTransferId === 'string' && life.hostTransferId)) {
+            writeBacks.push(this.writeBackBookingTransfer(booking, matched));
+          }
+          return this.tripPayoutRow(booking, {
+            payoutsPaused: pausedByHost.get(booking.hostUserId) === true,
+            noPayoutAccount: !accountByHost.get(booking.hostUserId),
+            matched,
+          });
+        }),
       ...extensionRows
-        .filter((ext) =>
-          bookingAppearsOnPayoutsTab({
+        .filter((ext) => {
+          const matched = transfers.byExtensionId.get(ext.id) ?? null;
+          const transferId = ext.hostTransferId || matched?.id || null;
+          return bookingAppearsOnPayoutsTab({
             bookingStatus: ext.booking?.status,
             hostPayoutStatus: ext.hostPayoutStatus,
-            transferId: ext.hostTransferId,
+            transferId,
             amountCents: ext.hostPayoutCents ?? 0,
-          }),
-        )
-        .map((ext) =>
-          this.extensionPayoutRow(
-            ext,
-            pausedByHost.get(ext.booking?.hostUserId || '') === true,
-          ),
-        ),
+          });
+        })
+        .map((ext) => {
+          const matched = transfers.byExtensionId.get(ext.id) ?? null;
+          if (matched && !ext.hostTransferId) {
+            writeBacks.push(this.writeBackExtensionTransfer(ext, matched));
+          }
+          const hostId = ext.booking?.hostUserId || '';
+          return this.extensionPayoutRow(ext, {
+            payoutsPaused: pausedByHost.get(hostId) === true,
+            noPayoutAccount: !accountByHost.get(hostId),
+            matched,
+          });
+        }),
     ];
-    const filtered = statusFilter ? rows.filter((row) => row.status === statusFilter) : rows;
-    filtered.sort((a, b) => {
+
+    if (writeBacks.length) {
+      void Promise.all(writeBacks).catch((err) => {
+        this.log.warn(`Transfer write-back failed: ${err instanceof Error ? err.message : err}`);
+      });
+    }
+
+    rows.sort((a, b) => {
       const rank = PAYOUT_RANK[a.status] - PAYOUT_RANK[b.status];
       if (rank) return rank;
       const aTime = Date.parse(a.sentAt || a.scheduledAt || '') || 0;
       const bTime = Date.parse(b.sentAt || b.scheduledAt || '') || 0;
       return bTime - aTime;
     });
-    const page = filtered.slice(opts.skip, opts.skip + opts.take);
-    return new PaginatedDto(page, new PageMetaDto(opts, filtered.length));
+    return rows;
+  }
+
+  async sumHostPayoutsSentInRange(start: Date, end: Date): Promise<number> {
+    const startMs = start.getTime();
+    const endMs = end.getTime();
+    const rows = await this.buildPayoutRows();
+    let cents = 0;
+    for (const row of rows) {
+      if (row.status !== 'sent' && row.status !== 'in_bank') continue;
+      const when = Date.parse(row.sentAt || '') || 0;
+      if (when >= startMs && when <= endMs) cents += Math.max(0, row.amountCents);
+    }
+    return cents;
   }
 
   async listEvents(take = 20) {
@@ -343,22 +407,28 @@ export class AdminPayoutsService implements OnModuleInit {
       });
     }
     const limit = Math.min(Math.max(Number(take) || 20, 1), 100);
+    // Fetch extra so we can collapse redundant payout.updated rows.
     const rows = await this.events.find({
       order: { createdAt: 'DESC' },
-      take: limit,
+      take: Math.min(limit * 3, 100),
     });
-    const accountIds = [...new Set(rows.map((row) => row.accountId).filter(Boolean))] as string[];
+    const collapsed = collapseStripeEvents(rows).slice(0, limit);
+    const accountIds = [
+      ...new Set(collapsed.map((row) => row.accountId).filter(Boolean)),
+    ] as string[];
     const hosts = accountIds.length
       ? await this.users.find({ where: { stripeConnectAccountId: In(accountIds) } })
       : [];
     const byAccount = new Map(hosts.map((host) => [host.stripeConnectAccountId, host]));
     return {
-      data: rows.map((row) => {
+      data: collapsed.map((row) => {
         const host = row.accountId ? byAccount.get(row.accountId) : undefined;
+        const payload = (row.payload ?? null) as Record<string, unknown> | null;
         return {
           id: row.id,
           stripeEventId: row.stripeEventId,
           type: row.type,
+          label: plainStripeEventLabel(row.type, row.status, payload),
           accountId: row.accountId,
           userId: host?.id ?? null,
           hostName: host ? fullName(host) : null,
@@ -591,6 +661,8 @@ export class AdminPayoutsService implements OnModuleInit {
               destination:
                 typeof transfer.destination === 'string' ? transfer.destination : null,
               reversed: transfer.reversed === true,
+              bookingId: transfer.metadata?.bookingId?.trim() || null,
+              extensionId: transfer.metadata?.extensionId?.trim() || null,
             }
           : null;
     try {
@@ -621,32 +693,11 @@ export class AdminPayoutsService implements OnModuleInit {
   private async notSentYetByHost(hostIds: string[]): Promise<Map<string, number>> {
     const map = new Map<string, number>();
     if (!hostIds.length) return map;
-    const pausedByHost = await this.payoutsPausedByHost(hostIds);
-    const [tripRows, extensionRows] = await Promise.all([
-      this.bookings
-        .createQueryBuilder('booking')
-        .where('booking.host_user_id IN (:...hostIds)', { hostIds })
-        .andWhere(bookingHasPayoutSignalSql('booking'))
-        .getMany(),
-      this.extensions
-        .createQueryBuilder('ext')
-        .innerJoinAndSelect('ext.booking', 'booking')
-        .where('booking.host_user_id IN (:...hostIds)', { hostIds })
-        .andWhere('ext.hostPayoutStatus IS NOT NULL')
-        .getMany(),
-    ]);
-    const open = new Set(['scheduled', 'overdue', 'held']);
-    for (const booking of tripRows) {
-      const row = this.tripPayoutRow(booking, pausedByHost.get(booking.hostUserId) === true);
-      if (!open.has(row.status)) continue;
-      map.set(row.hostId, (map.get(row.hostId) ?? 0) + Math.max(0, row.amountCents));
-    }
-    for (const ext of extensionRows) {
-      const row = this.extensionPayoutRow(
-        ext,
-        pausedByHost.get(ext.booking?.hostUserId || '') === true,
-      );
-      if (!open.has(row.status)) continue;
+    const rows = await this.buildPayoutRows();
+    const open = new Set(['scheduled', 'overdue', 'held', 'no_account']);
+    const wanted = new Set(hostIds);
+    for (const row of rows) {
+      if (!wanted.has(row.hostId) || !open.has(row.status)) continue;
       map.set(row.hostId, (map.get(row.hostId) ?? 0) + Math.max(0, row.amountCents));
     }
     return map;
@@ -669,7 +720,141 @@ export class AdminPayoutsService implements OnModuleInit {
     return map;
   }
 
-  private tripPayoutRow(booking: BookingEntity, payoutsPaused = false): AdminPayoutRow {
+  private async connectAccountByHost(hostIds: string[]): Promise<Map<string, string>> {
+    const map = new Map<string, string>();
+    const unique = [...new Set(hostIds.filter(Boolean))];
+    if (!unique.length) return map;
+    const hosts = await this.users.find({ where: { id: In(unique) } });
+    for (const host of hosts) {
+      const accountId = host.stripeConnectAccountId?.trim();
+      if (accountId) map.set(host.id, accountId);
+    }
+    return map;
+  }
+
+  /**
+   * Match Stripe transfers to booking/extension ids via metadata (and stripe_events
+   * payloads that already stored those ids).
+   */
+  private async loadTransferMatches(): Promise<{
+    byBookingId: Map<string, MatchedTransfer>;
+    byExtensionId: Map<string, MatchedTransfer>;
+  }> {
+    const byBookingId = new Map<string, MatchedTransfer>();
+    const byExtensionId = new Map<string, MatchedTransfer>();
+    const remember = (hit: MatchedTransfer) => {
+      if (hit.extensionId && !byExtensionId.has(hit.extensionId)) {
+        byExtensionId.set(hit.extensionId, hit);
+      }
+      if (hit.bookingId && !hit.extensionId && !byBookingId.has(hit.bookingId)) {
+        byBookingId.set(hit.bookingId, hit);
+      }
+      if (hit.bookingId && hit.extensionId && !byBookingId.has(hit.bookingId)) {
+        // Extension transfers also name the parent booking — don't steal the trip row.
+      }
+    };
+
+    const eventRows = await this.events.find({
+      where: { type: In(['transfer.created', 'transfer.updated']) },
+      order: { createdAt: 'DESC' },
+      take: 300,
+    });
+    for (const row of eventRows) {
+      const payload = (row.payload ?? null) as Record<string, unknown> | null;
+      const transferId =
+        (typeof payload?.transferId === 'string' && payload.transferId) ||
+        (typeof row.status === 'string' && row.status.startsWith('tr_') ? row.status : null);
+      if (!transferId) continue;
+      const bookingId =
+        typeof payload?.bookingId === 'string' && payload.bookingId.trim()
+          ? payload.bookingId.trim()
+          : null;
+      const extensionId =
+        typeof payload?.extensionId === 'string' && payload.extensionId.trim()
+          ? payload.extensionId.trim()
+          : null;
+      if (!bookingId && !extensionId) continue;
+      remember({
+        id: transferId,
+        createdAt:
+          row.createdAt instanceof Date
+            ? row.createdAt.toISOString()
+            : String(row.createdAt || ''),
+        amountCents: Number(row.amountCents) || Number(payload?.amountCents) || 0,
+        bookingId,
+        extensionId,
+      });
+    }
+
+    if (this.stripe) {
+      const since = Math.floor((Date.now() - 60 * 24 * 60 * 60 * 1000) / 1000);
+      let startingAfter: string | undefined;
+      for (let pageNum = 0; pageNum < 5; pageNum += 1) {
+        const page = await this.stripe.transfers.list({
+          limit: 100,
+          created: { gte: since },
+          starting_after: startingAfter,
+        });
+        for (const transfer of page.data) {
+          const bookingId = transfer.metadata?.bookingId?.trim() || null;
+          const extensionId = transfer.metadata?.extensionId?.trim() || null;
+          if (!bookingId && !extensionId) continue;
+          remember({
+            id: transfer.id,
+            createdAt: new Date(transfer.created * 1000).toISOString(),
+            amountCents: transfer.amount || 0,
+            bookingId,
+            extensionId,
+          });
+        }
+        if (!page.has_more || !page.data.length) break;
+        startingAfter = page.data[page.data.length - 1]!.id;
+      }
+    }
+
+    return { byBookingId, byExtensionId };
+  }
+
+  private async writeBackBookingTransfer(
+    booking: BookingEntity,
+    transfer: MatchedTransfer,
+  ): Promise<void> {
+    const life = { ...((booking.lifecycle ?? {}) as Record<string, unknown>) };
+    if (typeof life.hostTransferId === 'string' && life.hostTransferId) return;
+    life.hostTransferId = transfer.id;
+    life.hostTransferredAt = Date.parse(transfer.createdAt) || Date.now();
+    if (!(Number(life.hostTransferAmountCents) > 0) && transfer.amountCents > 0) {
+      life.hostTransferAmountCents = transfer.amountCents;
+    }
+    const status = String(life.hostPayoutStatus || '').toLowerCase();
+    if (status !== 'paid') life.hostPayoutStatus = 'sent';
+    booking.lifecycle = life;
+    await this.bookings.save(booking);
+  }
+
+  private async writeBackExtensionTransfer(
+    ext: BookingExtensionEntity,
+    transfer: MatchedTransfer,
+  ): Promise<void> {
+    if (ext.hostTransferId) return;
+    ext.hostTransferId = transfer.id;
+    if (!(Number(ext.hostPayoutCents) > 0) && transfer.amountCents > 0) {
+      ext.hostPayoutCents = transfer.amountCents;
+    }
+    if (String(ext.hostPayoutStatus || '').toLowerCase() !== 'paid') {
+      ext.hostPayoutStatus = 'sent';
+    }
+    await this.extensions.save(ext);
+  }
+
+  private tripPayoutRow(
+    booking: BookingEntity,
+    opts: {
+      payoutsPaused?: boolean;
+      noPayoutAccount?: boolean;
+      matched?: MatchedTransfer | null;
+    } = {},
+  ): AdminPayoutRow {
     const life = (booking.lifecycle ?? {}) as Record<string, unknown>;
     const parts = Array.isArray(life.hostPayoutParts)
       ? (life.hostPayoutParts as Array<Record<string, unknown>>)
@@ -680,6 +865,7 @@ export class AdminPayoutsService implements OnModuleInit {
     const transferId =
       (typeof life.hostTransferId === 'string' && life.hostTransferId) ||
       (typeof partTransfer?.transferId === 'string' ? partTransfer.transferId : '') ||
+      opts.matched?.id ||
       null;
     const scheduledAt =
       epochIso(life.hostPayoutScheduledAt) ||
@@ -699,7 +885,8 @@ export class AdminPayoutsService implements OnModuleInit {
       scheduledAt: life.hostPayoutScheduledAt ?? life.hostPayoutPendingSince,
       pendingSince: life.hostPayoutPendingSince,
       stripeFailure,
-      payoutsPaused,
+      payoutsPaused: opts.payoutsPaused === true,
+      noPayoutAccount: opts.noPayoutAccount === true,
     });
     const partSent = parts
       .map((part) => epochIso(part.sentAt))
@@ -713,9 +900,15 @@ export class AdminPayoutsService implements OnModuleInit {
         ? Math.round(direct)
         : partSum > 0
           ? partSum
-          : hostNetCentsForPricing(booking.pricing as Record<string, unknown>);
+          : opts.matched?.amountCents && opts.matched.amountCents > 0
+            ? opts.matched.amountCents
+            : hostNetCentsForPricing(booking.pricing as Record<string, unknown>);
     const sentAt =
-      epochIso(life.hostTransferredAt) || epochIso(life.hostPayoutSentAt) || partSent || null;
+      epochIso(life.hostTransferredAt) ||
+      epochIso(life.hostPayoutSentAt) ||
+      partSent ||
+      opts.matched?.createdAt ||
+      null;
     const failureCode =
       typeof life.hostPayoutFailureCode === 'string' ? life.hostPayoutFailureCode : null;
     return {
@@ -739,16 +932,27 @@ export class AdminPayoutsService implements OnModuleInit {
     };
   }
 
-  private extensionPayoutRow(ext: BookingExtensionEntity, payoutsPaused = false): AdminPayoutRow {
+  private extensionPayoutRow(
+    ext: BookingExtensionEntity,
+    opts: {
+      payoutsPaused?: boolean;
+      noPayoutAccount?: boolean;
+      matched?: MatchedTransfer | null;
+    } = {},
+  ): AdminPayoutRow {
     const booking = ext.booking;
+    const transferId = ext.hostTransferId || opts.matched?.id || null;
     const status = classifyAdminPayout({
       status: ext.hostPayoutStatus,
-      transferId: ext.hostTransferId,
+      transferId,
       scheduledAt: ext.hostPayoutScheduledAt,
-      payoutsPaused,
+      payoutsPaused: opts.payoutsPaused === true,
+      noPayoutAccount: opts.noPayoutAccount === true,
     });
     const sent =
-      status === 'sent' || status === 'in_bank' ? ext.updatedAt?.toISOString?.() ?? null : null;
+      status === 'sent' || status === 'in_bank'
+        ? opts.matched?.createdAt || ext.updatedAt?.toISOString?.() || null
+        : null;
     return {
       id: ext.id,
       kind: 'extension',
@@ -756,13 +960,13 @@ export class AdminPayoutsService implements OnModuleInit {
       extensionId: ext.id,
       status,
       statusLabel: adminPayoutStatusLabel(status),
-      amountCents: ext.hostPayoutCents ?? 0,
+      amountCents: ext.hostPayoutCents ?? opts.matched?.amountCents ?? 0,
       hostId: booking?.hostUserId ?? '',
       hostName: fullName(booking?.host),
       tripNumber: tripNumber(booking?.id || ext.bookingId),
       scheduledAt: ext.hostPayoutScheduledAt?.toISOString?.() ?? null,
       sentAt: sent,
-      transferId: ext.hostTransferId,
+      transferId,
       reason: adminPayoutStatusLabel(status),
       failureReason: null,
       failureAt: null,

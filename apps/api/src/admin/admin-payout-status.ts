@@ -2,6 +2,7 @@ export type AdminPayoutBucket =
   | 'scheduled'
   | 'overdue'
   | 'held'
+  | 'no_account'
   | 'sent'
   | 'in_bank'
   | 'failed'
@@ -11,6 +12,7 @@ const BUCKETS = new Set<AdminPayoutBucket>([
   'scheduled',
   'overdue',
   'held',
+  'no_account',
   'sent',
   'in_bank',
   'failed',
@@ -25,6 +27,7 @@ export function normalizeAdminPayoutStatus(raw?: string | null): AdminPayoutBuck
   if (!status) return null;
   if (status === 'overdue_not_sent') return 'overdue';
   if (status === 'held_payouts_paused') return 'held';
+  if (status === 'no_payout_account') return 'no_account';
   return BUCKETS.has(status as AdminPayoutBucket) ? (status as AdminPayoutBucket) : null;
 }
 
@@ -65,6 +68,8 @@ export function adminPayoutStatusLabel(bucket: AdminPayoutBucket): string {
       return 'Overdue — not sent';
     case 'held':
       return 'Held — payouts paused';
+    case 'no_account':
+      return 'No payout account';
     case 'in_bank':
       return 'In bank';
     case 'flagged':
@@ -83,9 +88,11 @@ export function adminPayoutStatusLabel(bucket: AdminPayoutBucket): string {
 /**
  * One status function for Overview attention + Payouts tab.
  *
- * Failed = Stripe/status failure (or support retry after a real fail flag).
+ * A row with a Stripe transfer is Sent (Held only when no transfer exists).
+ * Failed = Stripe/status failure.
  * Overdue = scheduled/pending past its send time with no Stripe failure.
- * Held = host Connect payouts paused / requirements past due.
+ * Held = host Connect payouts paused / requirements past due (and no transfer).
+ * No payout account = host has no Connect account (and no transfer).
  */
 export function classifyAdminPayout(input: {
   status?: string | null;
@@ -96,6 +103,7 @@ export function classifyAdminPayout(input: {
   pendingSince?: unknown;
   stripeFailure?: string | null;
   payoutsPaused?: boolean;
+  noPayoutAccount?: boolean;
   nowMs?: number;
 }): AdminPayoutBucket {
   const now = input.nowMs ?? Date.now();
@@ -111,6 +119,7 @@ export function classifyAdminPayout(input: {
   if (status === 'paid' || status === 'in_bank') return 'in_bank';
   if (transfer || status === 'sent') return 'sent';
 
+  if (input.noPayoutAccount) return 'no_account';
   if (input.payoutsPaused) return 'held';
 
   const dueAt =
@@ -123,6 +132,11 @@ export function classifyAdminPayout(input: {
 /** True when Overview "failed or flagged" should count this row. */
 export function isAdminPayoutAttention(bucket: AdminPayoutBucket): boolean {
   return bucket === 'failed' || bucket === 'flagged';
+}
+
+/** True when Overview "Payouts overdue or held" should count this row. */
+export function isAdminPayoutOverdueOrHeld(bucket: AdminPayoutBucket): boolean {
+  return bucket === 'overdue' || bucket === 'held';
 }
 
 /**

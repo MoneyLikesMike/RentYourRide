@@ -2,6 +2,14 @@
 
 Branch `admin-rebuild` (worktree `.worktrees/admin-rebuild`). Rebuilds the staff admin in `apps/admin` and retires the legacy CRA (`Admin-old` / `apps/admin-legacy` source). **Live on admindev** against **bedev**. Production admin is unchanged until Michael's A4 OK.
 
+## A2.3 (Claude recheck of 99c434e)
+
+- Licences Needs action: `syntax error at or near "."` from (1) TypeORM eating Postgres `::date` as a `:date` bind and (2) raw SQL alias `user` (Postgres reserved). Alias is now `member`; all casts are `CAST(... AS …)` + CASE-guarded; booking ends accept bedev’s decimal epoch (`1791817200000.000000`). Spec covers the bedev-shaped SQL.
+- Payouts: match Stripe transfers (metadata booking/extension id + `stripe_events` / Transfers API) before classify; a matched transfer is **Sent** (id + time shown) and written back when missing. **Held** only with no transfer. Hosts with no Connect account → **No payout account**.
+- Overview: **Payouts overdue or held** next to failed/flagged (same `classifyAdminPayout` + transfer match). Host payouts sent uses those transfer times.
+- Listing calendar: America/Winnipeg day keys (not UTC ISO); cancelled / declined / no-show left out of Booked.
+- Stripe events: plain labels (“Bank payout created/paid”, “Transfer sent”, “Account needs info: past due”); collapse `payout.updated` when it only repeats `payout.paid`.
+
 ## A2.2 (Claude recheck of f3f5e97)
 
 - Redeployed `apps/admin` to admindev so A2.1 UI (Guest paid multi-row, Accounts Not sent yet / Stripe balance) is live.

@@ -18,6 +18,7 @@ const STATUS_STYLES: Record<string, { bg: string; color: string }> = {
   scheduled: { bg: colors.warningTint, color: '#9A5B12' },
   overdue: { bg: colors.warningTint, color: '#9A5B12' },
   held: { bg: colors.warningTint, color: '#9A5B12' },
+  no_account: { bg: '#EEF0F0', color: colors.textSecondary },
   in_review: { bg: colors.warningTint, color: '#9A5B12' },
   in_progress: { bg: colors.warningTint, color: '#9A5B12' },
   awaiting_user: { bg: colors.warningTint, color: '#9A5B12' },
@@ -37,6 +38,7 @@ const STATUS_STYLES: Record<string, { bg: string; color: string }> = {
 const STATUS_LABELS: Record<string, string> = {
   overdue: 'Overdue — not sent',
   held: 'Held — payouts paused',
+  no_account: 'No payout account',
   in_bank: 'In bank',
 };
 

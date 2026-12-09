@@ -17,6 +17,9 @@ const STORED_STRIPE_EVENTS = new Set([
   'payout.paid',
   'payout.failed',
   'payout.canceled',
+  'transfer.created',
+  'transfer.updated',
+  'transfer.reversed',
 ]);
 
 @Controller()
@@ -112,17 +115,32 @@ export class StripeWebhookController {
     if (!STORED_STRIPE_EVENTS.has(event.type)) return;
     try {
       const payout = event.type.startsWith('payout.') ? (event.data.object as Stripe.Payout) : null;
+      const transfer = event.type.startsWith('transfer.')
+        ? (event.data.object as Stripe.Transfer)
+        : null;
       const account = event.type === 'account.updated' ? (event.data.object as Stripe.Account) : null;
       const connectAccount =
         typeof (event as { account?: string }).account === 'string'
           ? (event as { account: string }).account
           : null;
-      const accountId = account?.id || connectAccount;
-      const amountCents = payout && typeof payout.amount === 'number' ? payout.amount : null;
+      const accountId =
+        account?.id ||
+        connectAccount ||
+        (transfer && typeof transfer.destination === 'string' ? transfer.destination : null);
+      const amountCents =
+        payout && typeof payout.amount === 'number'
+          ? payout.amount
+          : transfer && typeof transfer.amount === 'number'
+            ? transfer.amount
+            : null;
       const status = payout
         ? payout.status || null
-        : account?.requirements?.disabled_reason ||
-          (account?.payouts_enabled ? 'enabled' : 'restricted');
+        : transfer
+          ? transfer.reversed
+            ? 'reversed'
+            : 'paid'
+          : account?.requirements?.disabled_reason ||
+            (account?.payouts_enabled ? 'enabled' : 'restricted');
       const payload = account
         ? {
             accountType: account.type ?? null,
@@ -140,7 +158,18 @@ export class StripeWebhookController {
               failureMessage: scrubStripeText(payout.failure_message),
               arrivalDate: payout.arrival_date ?? null,
             }
-          : null;
+          : transfer
+            ? {
+                transferId: transfer.id,
+                amountCents,
+                currency: transfer.currency ?? null,
+                destination:
+                  typeof transfer.destination === 'string' ? transfer.destination : null,
+                reversed: transfer.reversed === true,
+                bookingId: transfer.metadata?.bookingId?.trim() || null,
+                extensionId: transfer.metadata?.extensionId?.trim() || null,
+              }
+            : null;
       await this.stripeEvents.query(
         `INSERT INTO stripe_events
            (id, stripe_event_id, type, account_id, amount_cents, status, payload, created_at)

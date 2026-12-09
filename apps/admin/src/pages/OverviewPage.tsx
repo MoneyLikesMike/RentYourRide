@@ -92,7 +92,14 @@ export default function OverviewPage() {
           key: 'hostPayoutsFailedOrFlagged',
           label: 'Payout failed or flagged',
           count: data.needsAttention.hostPayoutsFailedOrFlagged,
-          to: '/trips?status=completed&payout=flagged',
+          to: '/payouts?tab=payouts&status=failed',
+          tone: 'warn' as const,
+        },
+        {
+          key: 'hostPayoutsOverdueOrHeld',
+          label: 'Payouts overdue or held',
+          count: data.needsAttention.hostPayoutsOverdueOrHeld ?? 0,
+          to: '/payouts?tab=payouts',
           tone: 'warn' as const,
         },
         {

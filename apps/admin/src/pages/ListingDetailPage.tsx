@@ -21,7 +21,12 @@ import type { AdminRideDetail, AdminRideSettings } from '../api/types';
 import ConfirmDialog from '../components/ConfirmDialog';
 import StatusPill from '../components/StatusPill';
 import { colors } from '../constants/brand';
-import { formatMoney, formatMoneyDollars, formatWinnipegDate } from '../utils/format';
+import {
+  formatCalendarDate,
+  formatMoney,
+  formatMoneyDollars,
+  formatWinnipegDate,
+} from '../utils/format';
 
 const EXTRA_NAMES: Record<string, string> = {
   PrePaidFuel: 'Prepaid fuel',
@@ -164,8 +169,8 @@ export default function ListingDetailPage() {
                   fontWeight={700}
                 >
                   {range.kind === 'booked'
-                    ? `Booked${range.tripNumber ? ` ${range.tripNumber}` : ''} · ${formatWinnipegDate(range.start)} – ${formatWinnipegDate(range.end)}`
-                    : `Blocked · ${formatWinnipegDate(range.start)} – ${formatWinnipegDate(range.end)}`}
+                    ? `Booked${range.tripNumber ? ` ${range.tripNumber}` : ''} · ${formatCalendarDate(range.start)} – ${formatCalendarDate(range.end)}`
+                    : `Blocked · ${formatCalendarDate(range.start)} – ${formatCalendarDate(range.end)}`}
                 </Typography>
               ))}
               {calendarRows.length > 16 ? (

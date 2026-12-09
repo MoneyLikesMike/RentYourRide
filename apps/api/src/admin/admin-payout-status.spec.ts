@@ -29,6 +29,14 @@ describe('classifyAdminPayout', () => {
       classifyAdminPayout({ status: 'scheduled', payoutsPaused: true }),
       'held',
     );
+    assert.equal(
+      classifyAdminPayout({ status: 'pending', transferId: 'tr_1', payoutsPaused: true }),
+      'sent',
+    );
+    assert.equal(
+      classifyAdminPayout({ status: 'pending', noPayoutAccount: true }),
+      'no_account',
+    );
   });
 
   it('maps paid, sent, and scheduled', () => {

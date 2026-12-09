@@ -33,7 +33,10 @@ import { CreditLedgerEntity } from '../entities/credit-ledger.entity';
 import { PushDeviceTokenEntity } from '../entities/push-device-token.entity';
 import moment from 'moment-timezone';
 import { ADMIN_OVERVIEW_TZ } from './admin-overview-period';
-import { BOOKING_END_MS_SQL } from './admin-list-queries';
+import {
+  licenceExpiringWindowSql,
+  licenceTripAfterExpirySql,
+} from './admin-list-queries';
 
 @Injectable()
 export class AdminUsersService {
@@ -361,7 +364,8 @@ export class AdminUsersService {
     ]);
     if (!allowed.has(group)) throw new BadRequestException('Unknown licence group');
 
-    const qb = this.users.createQueryBuilder('user');
+    // Alias `member` — Postgres treats bare `user` as a reserved function.
+    const qb = this.users.createQueryBuilder('member');
     this.applyLicenceGroup(qb, group);
 
     if (opts.query?.trim()) {
@@ -369,19 +373,19 @@ export class AdminUsersService {
       qb.andWhere(
         new Brackets((sub) => {
           sub
-            .where('LOWER(user.first_name) LIKE :q', { q })
-            .orWhere('LOWER(user.last_name) LIKE :q', { q })
-            .orWhere('LOWER(user.email) LIKE :q', { q });
+            .where('LOWER(member.first_name) LIKE :q', { q })
+            .orWhere('LOWER(member.last_name) LIKE :q', { q })
+            .orWhere('LOWER(member.email) LIKE :q', { q });
         }),
       );
     }
 
     if (group === 'expiring') {
-      qb.orderBy('user.licenseExpiresAt', 'ASC');
+      qb.orderBy('member.licenseExpiresAt', 'ASC');
     } else {
       // Raw ORDER BY — avoid addSelect + getManyAndCount (TypeORM count breaks).
       qb.orderBy(
-        'COALESCE(user.license_verification_updated_at, user.updated_at)',
+        'COALESCE(member.license_verification_updated_at, member.updated_at)',
         'ASC',
       );
     }
@@ -426,7 +430,8 @@ export class AdminUsersService {
     qb: ReturnType<Repository<UserEntity>['createQueryBuilder']>,
     group: string,
   ) {
-    const norm = `LOWER(REPLACE(REPLACE(COALESCE(user.license_verification_status, ''), ' ', '_'), '-', '_'))`;
+    const alias = 'member';
+    const norm = `LOWER(REPLACE(REPLACE(COALESCE(${alias}.license_verification_status, ''), ' ', '_'), '-', '_'))`;
     const inReview = ['pending_review', 'in_review', 'submitted', 'resubmitted'];
     const notFinished = ['in_progress', 'awaiting_user', 'abandoned'];
     const stuckStatuses = [...inReview, ...notFinished];
@@ -442,31 +447,19 @@ export class AdminUsersService {
       'checkout_pending',
     ];
     const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000);
-    const expiryWindow = `(
-      user.license_expires_at ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
-      AND (LEFT(user.license_expires_at, 10))::date >= CURRENT_DATE
-      AND (LEFT(user.license_expires_at, 10))::date <= (CURRENT_DATE + INTERVAL '30 days')
-    )`;
     const liveTrip = `EXISTS (
       SELECT 1 FROM bookings b
-      WHERE b.guest_user_id = user.id AND b.status IN (:...liveStatuses)
+      WHERE b.guest_user_id = ${alias}.id AND b.status IN (:...liveStatuses)
     )`;
-    const tripAfterExpiry = `EXISTS (
-      SELECT 1 FROM bookings b
-      WHERE b.guest_user_id = user.id
-        AND b.status NOT IN ('cancelled', 'declined', 'no_show')
-        AND user.license_expires_at ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
-        AND ${BOOKING_END_MS_SQL} IS NOT NULL
-        AND ${BOOKING_END_MS_SQL} >
-          (EXTRACT(EPOCH FROM ((LEFT(user.license_expires_at, 10))::date + INTERVAL '1 day')) * 1000)
-    )`;
+    const tripAfterExpiry = licenceTripAfterExpirySql(alias);
+    const expiringWindow = licenceExpiringWindowSql(alias);
 
     if (group === 'in_review') {
       qb.andWhere(`${norm} IN (:...inReview)`, { inReview });
       return;
     }
     if (group === 'not_finished') {
-      qb.andWhere('user.license_verified = false').andWhere(`${norm} IN (:...notFinished)`, {
+      qb.andWhere(`${alias}.license_verified = false`).andWhere(`${norm} IN (:...notFinished)`, {
         notFinished,
       });
       return;
@@ -476,32 +469,34 @@ export class AdminUsersService {
       return;
     }
     if (group === 'expiring') {
-      qb.andWhere(expiryWindow);
+      qb.andWhere(expiringWindow);
       return;
     }
     if (group === 'stuck') {
-      qb.andWhere('user.license_verified = false')
+      qb.andWhere(`${alias}.license_verified = false`)
         .andWhere(`${norm} IN (:...stuckStatuses)`, { stuckStatuses })
-        .andWhere('COALESCE(user.license_verification_updated_at, user.updated_at) < :cutoff', {
-          cutoff,
-        });
+        .andWhere(
+          `COALESCE(${alias}.license_verification_updated_at, ${alias}.updated_at) < :cutoff`,
+          { cutoff },
+        );
       return;
     }
 
     // Single parameter bag — nested liveTrip must not re-bind :liveStatuses.
+    // tripAfterExpiry uses CASE-guarded casts only (no Postgres ::type — TypeORM-safe).
     qb.andWhere(
       new Brackets((sub) => {
         sub
           .where(`${norm} = 'declined'`)
           .orWhere(`${norm} IN (:...inReview)`)
           .orWhere(
-            `(user.license_verified = false AND ${norm} IN (:...notFinished) AND ${liveTrip})`,
+            `(${alias}.license_verified = false AND ${norm} IN (:...notFinished) AND ${liveTrip})`,
           )
           .orWhere(
-            `(user.license_verified = false AND ${norm} IN ('', 'not_started') AND ${liveTrip})`,
+            `(${alias}.license_verified = false AND ${norm} IN ('', 'not_started') AND ${liveTrip})`,
           )
           .orWhere(
-            `(user.license_verified = false AND ${norm} IN (:...stuckStatuses) AND COALESCE(user.license_verification_updated_at, user.updated_at) < :cutoff)`,
+            `(${alias}.license_verified = false AND ${norm} IN (:...stuckStatuses) AND COALESCE(${alias}.license_verification_updated_at, ${alias}.updated_at) < :cutoff)`,
           )
           .orWhere(tripAfterExpiry);
       }),

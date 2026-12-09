@@ -121,15 +121,21 @@ export class AdminListingsService {
       take: 80,
     });
     const detail = toAdminRideDetail(listing);
+    // Admin calendar days are America/Winnipeg (not UTC ISO), matching trip list dates.
+    const calendarTz = 'America/Winnipeg';
     const booked = trips
       .map((booking) => {
+        const status = String(booking.status || '').toLowerCase();
+        if (status === 'cancelled' || status === 'declined' || status === 'no_show') {
+          return null;
+        }
         const dates = (booking.bookingDates ?? {}) as { start?: unknown; end?: unknown };
         const start = Number(dates.start);
         const end = Number(dates.end);
         if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return null;
         return {
-          start: new Date(start).toISOString().slice(0, 10),
-          end: new Date(end).toISOString().slice(0, 10),
+          start: ymdInZone(start, calendarTz),
+          end: ymdInZone(end, calendarTz),
           kind: 'booked' as const,
           tripNumber: toAdminRideTrip(booking).tripNumber,
           bookingId: booking.id,

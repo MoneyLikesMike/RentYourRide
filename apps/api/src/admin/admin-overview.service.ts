@@ -17,11 +17,9 @@ import {
 } from './admin-overview-period';
 import { rideDisplayName, tripNumber } from './admin.mapper';
 import { AdminPayoutsService } from './admin-payouts.service';
-import { bookingHasPayoutSignalSql } from './admin-list-queries';
 import {
-  bookingAppearsOnPayoutsTab,
-  classifyAdminPayout,
   isAdminPayoutAttention,
+  isAdminPayoutOverdueOrHeld,
 } from './admin-payout-status';
 
 const ON_ROAD_STATUSES = [
@@ -32,6 +30,20 @@ const ON_ROAD_STATUSES = [
   'extension_declined',
 ];
 const REQUEST_STATUSES = ['pending_host', 'awaiting_verification'];
+
+function sumSentPayoutCents(
+  rows: Array<{ status: string; sentAt: string | null; amountCents: number }>,
+  startMs: number,
+  endMs: number,
+): number {
+  let cents = 0;
+  for (const row of rows) {
+    if (row.status !== 'sent' && row.status !== 'in_bank') continue;
+    const when = Date.parse(row.sentAt || '') || 0;
+    if (when >= startMs && when <= endMs) cents += Math.max(0, row.amountCents);
+  }
+  return cents;
+}
 
 export function dollarsCents(pricing: Record<string, unknown>): number {
   const n = Number(pricing.grandTotal ?? pricing.guestTotal ?? pricing.total ?? 0);
@@ -124,18 +136,16 @@ export class AdminOverviewService {
       licencesCurrent,
       licencesPrevious,
       onRoadNow,
-      payoutsSentCurrent,
-      payoutsSentPrevious,
       payoutsWaiting,
       chargeDeclines,
       breakdownOpen,
-      payoutIssues,
       licenceStuck,
       supportNew,
       returnsOverdue,
       inspectWaiting,
       requestsExpiring,
       stripePastDue,
+      payoutRows,
     ] = await Promise.all([
       this.countBookingsInRange(range.startUtc, range.endUtc),
       this.countBookingsInRange(range.previousStartUtc, range.previousEndUtc),
@@ -155,19 +165,32 @@ export class AdminOverviewService {
         .createQueryBuilder('b')
         .where('b.status IN (:...onRoad)', { onRoad: ON_ROAD_STATUSES })
         .getCount(),
-      this.sumHostPayoutsSentInRange(range.startUtc, range.endUtc),
-      this.sumHostPayoutsSentInRange(range.previousStartUtc, range.previousEndUtc),
       this.countPayoutsWaiting(),
       this.countChargeAttention(),
       this.countBreakdownHoldsOpen(),
-      this.countPayoutAttention(),
       this.countLicenceStuck(),
       this.supportCases.count(),
       this.countReturnsOverdue(nowMs),
       this.countInspectWaiting(nowMs),
       this.countRequestsExpiring(nowMs),
       this.payoutAccounts.countPastDue(),
+      this.payoutAccounts.buildPayoutRows(),
     ]);
+
+    const payoutIssues = payoutRows.filter((row) => isAdminPayoutAttention(row.status)).length;
+    const payoutOverdueHeld = payoutRows.filter((row) =>
+      isAdminPayoutOverdueOrHeld(row.status),
+    ).length;
+    const payoutsSentCurrent = sumSentPayoutCents(
+      payoutRows,
+      range.startUtc.getTime(),
+      range.endUtc.getTime(),
+    );
+    const payoutsSentPrevious = sumSentPayoutCents(
+      payoutRows,
+      range.previousStartUtc.getTime(),
+      range.previousEndUtc.getTime(),
+    );
 
     const chart = await this.dailyChart(range.startUtc, range.endUtc);
     const latestActivity = await this.latestActivity();
@@ -197,6 +220,7 @@ export class AdminOverviewService {
         declinedAfterTripOrExtensionCharges: chargeDeclines,
         breakdownHoldsOpen: breakdownOpen,
         hostPayoutsFailedOrFlagged: payoutIssues,
+        hostPayoutsOverdueOrHeld: payoutOverdueHeld,
         stripeRequirementsPastDue: stripePastDue,
         newSupportCases: supportNew,
         tripReportsUnhandled: 0,
@@ -275,26 +299,6 @@ export class AdminOverviewService {
       .getCount();
   }
 
-  private async sumHostPayoutsSentInRange(start: Date, end: Date): Promise<number> {
-    const rows = await this.bookings
-      .createQueryBuilder('b')
-      .select(['b.id', 'b.lifecycle'])
-      .where(`b.lifecycle->>'hostPayoutStatus' = 'paid'`)
-      .andWhere('b.updated_at >= :start AND b.updated_at <= :end', { start, end })
-      .getMany();
-    let cents = 0;
-    for (const row of rows) {
-      const life = (row.lifecycle ?? {}) as Record<string, unknown>;
-      const parts = Array.isArray(life.hostPayoutParts) ? life.hostPayoutParts : [];
-      for (const part of parts) {
-        if (!part || typeof part !== 'object') continue;
-        const p = part as { amountCents?: number; sentAt?: number | null };
-        if (p.sentAt) cents += Number(p.amountCents) || 0;
-      }
-    }
-    return cents;
-  }
-
   private async countPayoutsWaiting(): Promise<number> {
     return this.bookings
       .createQueryBuilder('b')
@@ -322,46 +326,6 @@ export class AdminOverviewService {
       const hold = (b.lifecycle as { breakdownHold?: unknown } | null)?.breakdownHold;
       return breakdownHoldOpen(hold as never, nowMs);
     }).length;
-  }
-
-  private async countPayoutAttention(): Promise<number> {
-    // Same classifyAdminPayout rules as the Payouts tab — failed + flagged only.
-    const rows = await this.bookings
-      .createQueryBuilder('b')
-      .select(['b.id', 'b.status', 'b.lifecycle', 'b.pricing'])
-      .where(bookingHasPayoutSignalSql('b'))
-      .getMany();
-    let n = 0;
-    for (const booking of rows) {
-      const life = (booking.lifecycle ?? {}) as Record<string, unknown>;
-      if (
-        !bookingAppearsOnPayoutsTab({
-          bookingStatus: booking.status,
-          hostPayoutStatus:
-            typeof life.hostPayoutStatus === 'string' ? life.hostPayoutStatus : null,
-          transferId: typeof life.hostTransferId === 'string' ? life.hostTransferId : null,
-          amountCents: Number(life.hostTransferAmountCents) || 0,
-          supportFlaggedAt: life.hostPayoutSupportFlaggedAt,
-          nextRetryAt: life.hostNextPayoutRetryAt,
-        })
-      ) {
-        continue;
-      }
-      const bucket = classifyAdminPayout({
-        status: typeof life.hostPayoutStatus === 'string' ? life.hostPayoutStatus : null,
-        transferId: typeof life.hostTransferId === 'string' ? life.hostTransferId : null,
-        supportFlaggedAt: life.hostPayoutSupportFlaggedAt,
-        nextRetryAt: life.hostNextPayoutRetryAt,
-        scheduledAt: life.hostPayoutScheduledAt ?? life.hostPayoutPendingSince,
-        pendingSince: life.hostPayoutPendingSince,
-        stripeFailure:
-          typeof life.hostPayoutFailureMessage === 'string'
-            ? life.hostPayoutFailureMessage
-            : null,
-      });
-      if (isAdminPayoutAttention(bucket)) n += 1;
-    }
-    return n;
   }
 
   private async countLicenceStuck(): Promise<number> {
