@@ -33,7 +33,9 @@ import {
 import { bookingHasPayoutSignalSql } from './admin-list-queries';
 import { collapseStripeEvents, plainStripeEventLabel } from './admin-stripe-events';
 import {
+  assertTransfersAccountedFor,
   bookingIdFromDescription,
+  enrichTransfer,
   matchTransfersToTargets,
   transferFromStripeObject,
   type MatchedTransferHit,
@@ -661,7 +663,11 @@ export class AdminPayoutsService implements OnModuleInit {
       });
     }
 
-    const { byTargetKey, unmatched } = matchTransfersToTargets(transfers, targets);
+    const { byTargetKey, unmatched: matchedUnmatched } = matchTransfersToTargets(
+      transfers,
+      targets,
+    );
+    const unmatched = [...matchedUnmatched];
     const writeBacks: Promise<void>[] = [];
 
     for (const row of draftRows) {
@@ -691,6 +697,25 @@ export class AdminPayoutsService implements OnModuleInit {
       });
     }
 
+    // Every loaded transfer must sit on a row (same transferId) or in Unmatched.
+    const onRows = new Set(
+      draftRows.map((row) => (row.transferId || '').trim()).filter(Boolean),
+    );
+    const unmatchedIds = new Set(unmatched.map((hit) => hit.id));
+    const byId = new Map(transfers.map((t) => [t.id, t]));
+    const { missing } = assertTransfersAccountedFor(
+      transfers.map((t) => t.id),
+      [...onRows],
+      [...unmatchedIds],
+    );
+    for (const id of missing) {
+      if (unmatchedIds.has(id) || onRows.has(id)) continue;
+      const raw = byId.get(id);
+      if (!raw) continue;
+      unmatched.push(enrichTransfer(raw));
+      unmatchedIds.add(id);
+    }
+
     draftRows.sort((a, b) => {
       const rank = PAYOUT_RANK[a.status] - PAYOUT_RANK[b.status];
       if (rank) return rank;
@@ -698,6 +723,8 @@ export class AdminPayoutsService implements OnModuleInit {
       const bTime = Date.parse(b.sentAt || b.scheduledAt || '') || 0;
       return bTime - aTime;
     });
+
+    unmatched.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 
     const bookingIds = [
       ...new Set(
@@ -1099,7 +1126,7 @@ export class AdminPayoutsService implements OnModuleInit {
     const eventRows = await this.events.find({
       where: { type: In(['transfer.created', 'transfer.updated']) },
       order: { createdAt: 'DESC' },
-      take: 500,
+      take: 2000,
     });
     for (const row of eventRows) {
       const payload = (row.payload ?? null) as Record<string, unknown> | null;
@@ -1134,9 +1161,9 @@ export class AdminPayoutsService implements OnModuleInit {
     }
 
     if (this.stripe) {
-      const since = Math.floor((Date.now() - 60 * 24 * 60 * 60 * 1000) / 1000);
+      const since = Math.floor((Date.now() - 90 * 24 * 60 * 60 * 1000) / 1000);
       let startingAfter: string | undefined;
-      for (let pageNum = 0; pageNum < 5; pageNum += 1) {
+      for (let pageNum = 0; pageNum < 10; pageNum += 1) {
         const page = await this.stripe.transfers.list({
           limit: 100,
           created: { gte: since },

@@ -10,7 +10,12 @@ export function helpTopicFromSummary(summary: string | undefined): HelpTopicId |
 
 export function articleBlurb(article: Article): string | null {
   const s = article.summary?.trim() || '';
-  if (!s || s.startsWith('help-topic:')) return null;
+  if (!s) return null;
+  if (s.startsWith('help-topic:')) {
+    // Optional blurb on following lines: help-topic:damage[ · popular]\nSummary text
+    const rest = s.split(/\n/).slice(1).join('\n').trim();
+    return rest || null;
+  }
   return s;
 }
 

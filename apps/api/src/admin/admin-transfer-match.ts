@@ -134,14 +134,16 @@ export function matchTransfersToTargets(
   const enriched = transfers.map(enrichTransfer);
   const byTransferId = new Map(enriched.map((hit) => [hit.id, hit]));
 
-  // 1) Rows that already name a transfer claim it (so a second transfer for the
-  // same booking/part stays unmatched instead of disappearing).
+  // 1) Rows that already name a transfer claim that slot. Even when the named
+  // transfer is missing from the feed, the slot stays closed so a different
+  // transfer cannot "match" then disappear (not written back, not unmatched).
   for (const target of targets) {
     const existing = (target.existingTransferId || '').trim();
     if (!existing) continue;
-    const hit = byTransferId.get(existing);
-    if (!hit || usedTransferIds.has(existing)) continue;
     usedTargets.add(target.key);
+    if (usedTransferIds.has(existing)) continue;
+    const hit = byTransferId.get(existing);
+    if (!hit) continue;
     usedTransferIds.add(existing);
     byTargetKey.set(target.key, hit);
   }
@@ -152,6 +154,7 @@ export function matchTransfersToTargets(
 
     const candidates = targets.filter((target) => {
       if (usedTargets.has(target.key)) return false;
+      if ((target.existingTransferId || '').trim()) return false;
       if (hit.extensionId) {
         return target.extensionId === hit.extensionId && target.partKind === 'extension';
       }

@@ -158,6 +158,52 @@ describe('admin-transfer-match', () => {
     assert.equal(unmatched[0]!.id, 'tr_orphan13050');
   });
 
+  it('lists a transfer as unmatched when the row already names a different missing id', () => {
+    // Row claims tr_stale (not in feed). Live transfer must not vanish from Unmatched.
+    const live = {
+      id: 'tr_live13050',
+      amountCents: 13050,
+      createdAt: '2026-12-07T22:00:00.000Z',
+      bookingId: '7e87c236-f835-4f10-8c73-3172d2ef3bf5',
+      kind: 'final',
+      part: '1',
+      description:
+        'RentYourRide host payout · booking 7e87c236-f835-4f10-8c73-3172d2ef3bf5 · part 1',
+    };
+    const { byTargetKey, unmatched } = matchTransfersToTargets([live], [
+      {
+        key: '7e87:trip:1',
+        bookingId: live.bookingId!,
+        partKind: 'trip',
+        partNumber: 1,
+        existingTransferId: 'tr_stale_missing',
+      },
+    ]);
+    assert.equal(byTargetKey.has('7e87:trip:1'), false);
+    assert.equal(unmatched.length, 1);
+    assert.equal(unmatched[0]!.id, 'tr_live13050');
+  });
+
+  it('lists transfers with no booking metadata as unmatched', () => {
+    const bare = {
+      id: 'tr_nobooking',
+      amountCents: 13050,
+      createdAt: '2026-12-07T22:00:00.000Z',
+      bookingId: null,
+      description: null,
+    };
+    const { unmatched } = matchTransfersToTargets([bare], [
+      {
+        key: 'other:trip:1',
+        bookingId: '00000000-0000-4000-8000-000000000000',
+        partKind: 'trip',
+        partNumber: 1,
+      },
+    ]);
+    assert.equal(unmatched.length, 1);
+    assert.equal(unmatched[0]!.id, 'tr_nobooking');
+  });
+
   it('accounts for every stripe_events transfer on a row or in Unmatched', () => {
     const eventIds = BEDEV_FOUR_TRANSFERS.map((t) => t.id);
     const { byTargetKey, unmatched } = matchTransfersToTargets(BEDEV_FOUR_TRANSFERS, [

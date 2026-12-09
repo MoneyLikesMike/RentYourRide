@@ -110,7 +110,7 @@ export class AdminSupportService {
       handledByUserId: row.handledByUserId,
       userEmail: row.userEmail,
       replyMailto: `mailto:${encodeURIComponent(row.userEmail)}?subject=${encodeURIComponent(
-        `Re: ${row.caseNumber} · ${row.topic}`,
+        `Re: ${formatCaseLabel(row.caseNumber)} · ${row.topic}`,
       )}`,
     };
   }
@@ -245,14 +245,19 @@ export class AdminSupportService {
     userEmail: string;
     bookingId: string;
     messageId?: string | null;
+    askedAt?: Date | null;
   }): Promise<SupportCaseEntity> {
     const caseNumber = await this.nextCaseNumber();
+    const askedAt =
+      input.askedAt instanceof Date && !Number.isNaN(input.askedAt.getTime())
+        ? input.askedAt
+        : new Date();
     const row = this.cases.create({
       caseNumber,
       userId: input.userId,
       userEmail: input.userEmail,
       topic: 'After-trip charges help',
-      message: 'The guest asked for help with the after-trip charges.',
+      message: AFTER_TRIP_HELP_MESSAGE,
       bookingId: input.bookingId,
       kind: 'after_trip_help',
       photoUrls: null,
@@ -260,19 +265,32 @@ export class AdminSupportService {
       adminNote: input.messageId ? `__msg:${input.messageId}` : null,
       handledAt: null,
       handledByUserId: null,
+      createdAt: askedAt,
     });
-    return this.cases.save(row);
+    const saved = await this.cases.save(row);
+    // CreateDateColumn can ignore an explicit value on insert — force ask time.
+    if (Math.abs(saved.createdAt.getTime() - askedAt.getTime()) > 1000) {
+      await this.cases
+        .createQueryBuilder()
+        .update(SupportCaseEntity)
+        .set({ createdAt: askedAt })
+        .where('id = :id', { id: saved.id })
+        .execute();
+      saved.createdAt = askedAt;
+    }
+    return saved;
   }
 
   /**
    * Turn conversation after-trip help messages into support cases so 72A8-style
    * help requests appear in Support, not only in chat.
+   * Created = when the member asked (message time). Dedupe on booking + time + message.
    */
   async syncAfterTripHelpCases(): Promise<number> {
     const rows = await this.messages
       .createQueryBuilder('m')
       .where(`m.metadata->>'event' = :event`, { event: 'after_trip_charges_help' })
-      .orderBy('m.createdAt', 'DESC')
+      .orderBy('m.createdAt', 'ASC')
       .take(200)
       .getMany();
     if (!rows.length) return 0;
@@ -281,15 +299,12 @@ export class AdminSupportService {
       where: { kind: 'after_trip_help' },
       take: 400,
     });
-    const byMsg = new Set(
-      existing
-        .map((c) => {
-          const note = String(c.adminNote || '');
-          const match = note.match(/^__msg:([0-9a-f-]{36})/i);
-          return match?.[1] || null;
-        })
-        .filter(Boolean),
-    );
+    const byMsg = new Map<string, SupportCaseEntity>();
+    for (const c of existing) {
+      for (const id of messageIdsFromNote(c.adminNote)) {
+        byMsg.set(id, c);
+      }
+    }
 
     const convIds = [...new Set(rows.map((m) => m.conversationId))];
     const convs = convIds.length
@@ -309,6 +324,30 @@ export class AdminSupportService {
       : [];
     const byGuest = new Map(guests.map((u) => [u.id, u]));
 
+    // Fix Created on already-imported cases to the member's ask time.
+    const toSave: SupportCaseEntity[] = [];
+    for (const msg of rows) {
+      const linked = byMsg.get(msg.id);
+      if (!linked) continue;
+      const askedAt = msg.createdAt instanceof Date ? msg.createdAt : new Date(msg.createdAt);
+      if (
+        Number.isNaN(askedAt.getTime()) ||
+        Math.abs(linked.createdAt.getTime() - askedAt.getTime()) < 1000
+      ) {
+        continue;
+      }
+      linked.createdAt = askedAt;
+      toSave.push(linked);
+    }
+    if (toSave.length) await this.cases.save(toSave);
+
+    const dedupeKeys = new Set<string>();
+    for (const c of existing) {
+      dedupeKeys.add(
+        afterTripDedupeKey(c.bookingId, c.createdAt, c.message || AFTER_TRIP_HELP_MESSAGE),
+      );
+    }
+
     let inserted = 0;
     for (const msg of rows) {
       if (byMsg.has(msg.id)) continue;
@@ -317,17 +356,74 @@ export class AdminSupportService {
       if (!bookingId) continue;
       const booking = byBooking.get(bookingId);
       if (!booking) continue;
+      const askedAt = msg.createdAt instanceof Date ? msg.createdAt : new Date(msg.createdAt);
+      const key = afterTripDedupeKey(bookingId, askedAt, AFTER_TRIP_HELP_MESSAGE);
+      if (dedupeKeys.has(key)) {
+        // Same booking + time + message → one case; attach this msg id for tracking.
+        const keeper = existing.find(
+          (c) =>
+            afterTripDedupeKey(c.bookingId, c.createdAt, c.message || AFTER_TRIP_HELP_MESSAGE) ===
+            key,
+        );
+        if (keeper) {
+          const note = String(keeper.adminNote || '');
+          if (!note.includes(msg.id)) {
+            keeper.adminNote = note
+              ? `${note}\n__msg:${msg.id}`
+              : `__msg:${msg.id}`;
+            await this.cases.save(keeper);
+          }
+          byMsg.set(msg.id, keeper);
+        }
+        continue;
+      }
       const guest = byGuest.get(booking.guestUserId);
-      await this.createAfterTripHelpCase({
+      const created = await this.createAfterTripHelpCase({
         userId: booking.guestUserId,
         userEmail: guest?.email || 'unknown@rentyourride.ca',
         bookingId,
         messageId: msg.id,
+        askedAt,
       });
-      byMsg.add(msg.id);
+      existing.push(created);
+      byMsg.set(msg.id, created);
+      dedupeKeys.add(key);
       inserted += 1;
     }
+
+    // Collapse duplicate cases left from earlier imports (same booking + time + message).
+    await this.collapseDuplicateAfterTripCases(existing);
     return inserted;
+  }
+
+  private async collapseDuplicateAfterTripCases(rows: SupportCaseEntity[]) {
+    const groups = new Map<string, SupportCaseEntity[]>();
+    for (const row of rows) {
+      if (row.kind !== 'after_trip_help') continue;
+      const key = afterTripDedupeKey(
+        row.bookingId,
+        row.createdAt,
+        row.message || AFTER_TRIP_HELP_MESSAGE,
+      );
+      const list = groups.get(key) || [];
+      list.push(row);
+      groups.set(key, list);
+    }
+    for (const list of groups.values()) {
+      if (list.length < 2) continue;
+      list.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+      const [keeper, ...dupes] = list;
+      const msgIds = new Set(messageIdsFromNote(keeper!.adminNote));
+      for (const dupe of dupes) {
+        for (const id of messageIdsFromNote(dupe.adminNote)) msgIds.add(id);
+        await this.cases.delete({ id: dupe.id });
+      }
+      const note = [...msgIds].map((id) => `__msg:${id}`).join('\n');
+      if (note && keeper!.adminNote !== note) {
+        keeper!.adminNote = note;
+        await this.cases.save(keeper!);
+      }
+    }
   }
 
   private toCaseRow(
@@ -338,6 +434,7 @@ export class AdminSupportService {
     return {
       id: row.id,
       caseNumber: row.caseNumber,
+      caseLabel: formatCaseLabel(row.caseNumber),
       topic: row.topic,
       kind: row.kind,
       status: row.status,
@@ -374,7 +471,7 @@ export class AdminSupportService {
         ? row.photos
         : [];
     const photos = photoRaw
-      .map((p) => (typeof p === 'string' ? resolveImageUrl(p) : null))
+      .map((p) => resolveReportPhotoUrl(p))
       .filter((p): p is string => !!p);
     const reporterId = typeof row.userId === 'string' ? row.userId : null;
     const reporterRole =
@@ -422,12 +519,67 @@ export class AdminSupportService {
 
   private async nextCaseNumber(): Promise<string> {
     for (let i = 0; i < 8; i += 1) {
-      const n = `RYR-${Math.floor(1000 + Math.random() * 9000)}`;
+      const n = String(Math.floor(1000 + Math.random() * 9000));
       const clash = await this.cases.exist({ where: { caseNumber: n } });
       if (!clash) return n;
     }
-    return `RYR-${Date.now().toString(36).slice(-4).toUpperCase()}`;
+    return Date.now().toString().slice(-4);
   }
+}
+
+const AFTER_TRIP_HELP_MESSAGE = 'The guest asked for help with the after-trip charges.';
+
+/** Case #5392 — never RYR-5392 (that reads like a trip #). */
+export function formatCaseLabel(caseNumber: string | null | undefined): string {
+  const raw = String(caseNumber || '').trim();
+  const digits = raw.replace(/^RYR-/i, '').trim() || raw;
+  return digits ? `Case #${digits}` : 'Case';
+}
+
+function messageIdsFromNote(note: string | null | undefined): string[] {
+  const text = String(note || '');
+  const ids: string[] = [];
+  const re = /__msg:([0-9a-f-]{36})/gi;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(text))) {
+    ids.push(match[1]!);
+  }
+  return ids;
+}
+
+/** Same booking + ask time (to the minute) + message = one case. */
+function afterTripDedupeKey(
+  bookingId: string | null | undefined,
+  createdAt: Date | string | null | undefined,
+  message: string,
+): string {
+  const when =
+    createdAt instanceof Date
+      ? createdAt
+      : createdAt
+        ? new Date(createdAt)
+        : new Date(0);
+  const minute = Number.isNaN(when.getTime())
+    ? '0'
+    : new Date(Math.floor(when.getTime() / 60_000) * 60_000).toISOString();
+  return `${bookingId || ''}|${minute}|${String(message || '').trim()}`;
+}
+
+function resolveReportPhotoUrl(raw: unknown): string | null {
+  if (typeof raw === 'string') {
+    const url = resolveImageUrl(raw);
+    return url || null;
+  }
+  if (!raw || typeof raw !== 'object') return null;
+  const row = raw as Record<string, unknown>;
+  const uri =
+    (typeof row.uri === 'string' && row.uri) ||
+    (typeof row.url === 'string' && row.url) ||
+    (typeof row.photo === 'string' && row.photo) ||
+    (typeof row.imageUrl === 'string' && row.imageUrl) ||
+    '';
+  const url = resolveImageUrl(uri);
+  return url || null;
 }
 
 function statusLabel(status: SupportCaseStatus): string {

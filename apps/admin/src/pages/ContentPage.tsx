@@ -10,12 +10,16 @@ import {
   Chip,
   CircularProgress,
   Divider,
+  FormControl,
   FormControlLabel,
   Grid,
+  InputLabel,
   List,
   ListItemButton,
   ListItemText,
+  MenuItem,
   Paper,
+  Select,
   Snackbar,
   Stack,
   Tab,
@@ -47,8 +51,16 @@ import {
   type CityRequestRow,
 } from '../api/content';
 import ConfirmDialog from '../components/ConfirmDialog';
+import MarkdownPreview from '../components/MarkdownPreview';
 import StatusPill from '../components/StatusPill';
 import { colors } from '../constants/brand';
+import {
+  HELP_TOPICS,
+  articlePublicPath,
+  composeHelpSummary,
+  parseHelpSummary,
+  type HelpTopicId,
+} from '../constants/helpTopics';
 import { formatWinnipegDateTime } from '../utils/format';
 
 type ContentTab = 'articles' | 'team' | 'cities';
@@ -73,7 +85,10 @@ type ArticleEditorDraft = {
   slug: string;
   category: string;
   author: string;
+  /** Plain summary / blurb shown to readers (help-topic prefix lives in helpTopicId). */
   summary: string;
+  helpTopicId: HelpTopicId | '';
+  helpPopular: boolean;
   body: string;
   coverImageUrl: string | null;
   published: boolean;
@@ -85,22 +100,39 @@ const EMPTY_ARTICLE: ArticleEditorDraft = {
   category: 'help',
   author: 'Rent Your Ride',
   summary: '',
+  helpTopicId: '',
+  helpPopular: false,
   body: '',
   coverImageUrl: null,
   published: false,
 };
 
 function articleToDraft(article: AdminArticle): ArticleEditorDraft {
+  const parsed = parseHelpSummary(article.summary);
+  const isHelp = String(article.category || '').toLowerCase() === 'help';
   return {
     title: article.title,
     slug: article.slug,
     category: article.category,
     author: article.author,
-    summary: article.summary,
+    summary: isHelp ? parsed.blurb : article.summary,
+    helpTopicId: isHelp ? parsed.topicId : '',
+    helpPopular: isHelp ? parsed.popular : false,
     body: article.body,
     coverImageUrl: article.coverImageUrl,
     published: article.published,
   };
+}
+
+function draftToSummary(draft: ArticleEditorDraft): string {
+  if (String(draft.category || '').toLowerCase() === 'help') {
+    return composeHelpSummary({
+      topicId: draft.helpTopicId,
+      popular: draft.helpPopular,
+      blurb: draft.summary,
+    });
+  }
+  return draft.summary;
 }
 
 type TeamEditorDraft = {
@@ -277,7 +309,7 @@ function ArticlesTab({
         slug: effectiveSlug,
         category: draft.category,
         author: draft.author,
-        summary: draft.summary,
+        summary: draftToSummary(draft),
         body: draft.body,
         coverImageUrl: draft.coverImageUrl,
         published,
@@ -421,8 +453,41 @@ function ArticlesTab({
                     setSlugTouched(true);
                     update('slug', slugify(e.target.value));
                   }}
-                  helperText={`rentyourride.ca/news/${effectiveSlug || '…'}`}
+                  helperText={articlePublicPath(draft.category, effectiveSlug || '…')}
                 />
+                {String(draft.category || '').toLowerCase() === 'help' ? (
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems="flex-start">
+                    <FormControl fullWidth size="small">
+                      <InputLabel>Help topic</InputLabel>
+                      <Select
+                        label="Help topic"
+                        value={draft.helpTopicId}
+                        onChange={(e) =>
+                          update('helpTopicId', e.target.value as HelpTopicId | '')
+                        }
+                      >
+                        <MenuItem value="">
+                          <em>None</em>
+                        </MenuItem>
+                        {HELP_TOPICS.map((topic) => (
+                          <MenuItem key={topic.id} value={topic.id}>
+                            {topic.title}
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                    <FormControlLabel
+                      control={
+                        <Checkbox
+                          checked={draft.helpPopular}
+                          onChange={(e) => update('helpPopular', e.target.checked)}
+                        />
+                      }
+                      label="Popular"
+                      sx={{ mt: { sm: 0.5 }, whiteSpace: 'nowrap' }}
+                    />
+                  </Stack>
+                ) : null}
                 <TextField
                   label="Summary"
                   fullWidth
@@ -431,6 +496,11 @@ function ArticlesTab({
                   inputProps={{ maxLength: 500 }}
                   value={draft.summary}
                   onChange={(e) => update('summary', e.target.value)}
+                  helperText={
+                    String(draft.category || '').toLowerCase() === 'help'
+                      ? 'Short blurb for readers. Topic is saved as help-topic:… for the website.'
+                      : undefined
+                  }
                 />
 
                 <Box>
@@ -519,24 +589,14 @@ function ArticlesTab({
                         }}
                       >
                         <Typography variant="caption" color="text.secondary" display="block" mb={1}>
-                          Preview (raw)
+                          Preview
                         </Typography>
-                        <Typography
-                          component="pre"
-                          sx={{
-                            m: 0,
-                            whiteSpace: 'pre-wrap',
-                            fontFamily: 'inherit',
-                            fontSize: '0.9rem',
-                          }}
-                        >
-                          {draft.body || 'Nothing to preview yet.'}
-                        </Typography>
+                        <MarkdownPreview body={draft.body} />
                       </Paper>
                     </Grid>
                   </Grid>
                   <Typography variant="caption" color="text.secondary">
-                    Blank line = paragraph · ## heading · - bullet
+                    Blank line = paragraph · ## heading · - bullet · **bold**
                   </Typography>
                 </Box>
 
@@ -558,7 +618,7 @@ function ArticlesTab({
                   {selected?.published ? (
                     <Button
                       component="a"
-                      href={`https://rentyourride.ca/news/${selected.slug}`}
+                      href={`https://${articlePublicPath(selected.category, selected.slug)}`}
                       target="_blank"
                       rel="noreferrer"
                       variant="outlined"

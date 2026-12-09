@@ -93,6 +93,14 @@ function reporterLabel(row: AdminTripReportRow): string {
   return row.reporterName ? `${role} · ${row.reporterName}` : role;
 }
 
+function caseLabel(row: { caseLabel?: string; caseNumber: string }): string {
+  if (row.caseLabel) return row.caseLabel;
+  const digits = String(row.caseNumber || '')
+    .replace(/^RYR-/i, '')
+    .trim();
+  return digits ? `Case #${digits}` : 'Case';
+}
+
 export default function SupportPage() {
   const [params, setParams] = useSearchParams();
   const theme = useTheme();
@@ -513,7 +521,7 @@ function CaseTable({
                 sx={{ cursor: 'pointer' }}
                 onClick={() => onSelect(row.id)}
               >
-                <TableCell sx={{ fontWeight: 800 }}>{row.caseNumber}</TableCell>
+                <TableCell sx={{ fontWeight: 800 }}>{caseLabel(row)}</TableCell>
                 <TableCell>{row.topic}</TableCell>
                 <TableCell>
                   <RouterLink
@@ -583,7 +591,7 @@ function CaseCards({
             onClick={() => onSelect(row.id)}
           >
             <Stack direction="row" justifyContent="space-between" alignItems="center">
-              <Typography fontWeight={800}>{row.caseNumber}</Typography>
+              <Typography fontWeight={800}>{caseLabel(row)}</Typography>
               <StatusPill status={row.status} label={row.statusLabel} />
             </Stack>
             <Typography fontWeight={700}>{row.topic}</Typography>
@@ -775,7 +783,7 @@ function CaseDetailPanel({
   return (
     <Paper sx={{ p: 2.5 }}>
       <Typography fontWeight={800} mb={0.5}>
-        {detail.caseNumber} · {detail.topic}
+        {caseLabel(detail)} · {detail.topic}
       </Typography>
       {detail.listingTitle ? (
         <Typography variant="body2" color="text.secondary" fontWeight={600} mb={1.5}>
@@ -855,6 +863,30 @@ function ReportDetailPanel({
   report: AdminTripReportRow | null;
   onMarkHandled: () => void;
 }) {
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    setLightboxIndex(null);
+  }, [report?.id, report?.bookingId]);
+
+  useEffect(() => {
+    if (lightboxIndex == null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxIndex(null);
+      if (e.key === 'ArrowLeft') {
+        setLightboxIndex((i) => (i == null ? i : Math.max(0, i - 1)));
+      }
+      if (e.key === 'ArrowRight') {
+        setLightboxIndex((i) => {
+          if (i == null || !report?.photos.length) return i;
+          return Math.min(report.photos.length - 1, i + 1);
+        });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightboxIndex, report?.photos.length]);
+
   if (!report) {
     return (
       <Paper sx={{ p: 2.5 }}>
@@ -867,6 +899,10 @@ function ReportDetailPanel({
       </Paper>
     );
   }
+
+  const photos = report.photos.filter(Boolean);
+  const lightboxUrl = lightboxIndex != null ? photos[lightboxIndex] ?? null : null;
+
   return (
     <Paper sx={{ p: 2.5 }}>
       <Stack direction="row" justifyContent="space-between" alignItems="flex-start" mb={1}>
@@ -898,14 +934,18 @@ function ReportDetailPanel({
           {report.note.trim() || '—'}
         </Typography>
       </Box>
-      {report.photos.length > 0 ? (
-        <Box mb={2}>
-          <Typography color="text.secondary" fontWeight={600} mb={0.75}>
-            Photos
+      <Box mb={2}>
+        <Typography color="text.secondary" fontWeight={600} mb={0.75}>
+          Photos
+        </Typography>
+        {photos.length > 0 ? (
+          <PhotoGrid urls={photos} onOpen={(i) => setLightboxIndex(i)} />
+        ) : (
+          <Typography fontWeight={600} color="text.secondary">
+            No photos
           </Typography>
-          <PhotoGrid urls={report.photos} />
-        </Box>
-      ) : null}
+        )}
+      </Box>
       <Stack direction="row" flexWrap="wrap" gap={1}>
         {!report.handledAt ? (
           <Button variant="contained" onClick={onMarkHandled}>
@@ -916,25 +956,99 @@ function ReportDetailPanel({
           Open trip
         </Button>
       </Stack>
+      {lightboxUrl ? (
+        <Box
+          onClick={() => setLightboxIndex(null)}
+          sx={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1400,
+            bgcolor: 'rgba(0,0,0,0.85)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            p: 2,
+          }}
+        >
+          <Box
+            onClick={(e) => e.stopPropagation()}
+            sx={{ maxWidth: 'min(960px, 100%)', maxHeight: '90vh', position: 'relative' }}
+          >
+            <Stack direction="row" justifyContent="space-between" mb={1} gap={1}>
+              <Button
+                variant="outlined"
+                disabled={lightboxIndex === 0}
+                onClick={() => setLightboxIndex((i) => (i == null ? i : Math.max(0, i - 1)))}
+                sx={{ color: '#fff', borderColor: 'rgba(255,255,255,0.4)' }}
+              >
+                ←
+              </Button>
+              <Button
+                variant="outlined"
+                onClick={() => setLightboxIndex(null)}
+                sx={{ color: '#fff', borderColor: 'rgba(255,255,255,0.4)' }}
+              >
+                Close
+              </Button>
+              <Button
+                variant="outlined"
+                disabled={lightboxIndex === photos.length - 1}
+                onClick={() =>
+                  setLightboxIndex((i) =>
+                    i == null ? i : Math.min(photos.length - 1, i + 1),
+                  )
+                }
+                sx={{ color: '#fff', borderColor: 'rgba(255,255,255,0.4)' }}
+              >
+                →
+              </Button>
+            </Stack>
+            <Box
+              component="img"
+              src={lightboxUrl}
+              alt=""
+              sx={{
+                display: 'block',
+                maxWidth: '100%',
+                maxHeight: '80vh',
+                objectFit: 'contain',
+                borderRadius: '12px',
+              }}
+            />
+          </Box>
+        </Box>
+      ) : null}
     </Paper>
   );
 }
 
-function PhotoGrid({ urls }: { urls: string[] }) {
+function PhotoGrid({
+  urls,
+  onOpen,
+}: {
+  urls: string[];
+  onOpen?: (index: number) => void;
+}) {
   return (
     <Box
       display="grid"
       gridTemplateColumns="repeat(auto-fill, minmax(120px, 1fr))"
       gap={1}
     >
-      {urls.map((url) => (
+      {urls.map((url, index) => (
         <Box
-          key={url}
-          component="a"
-          href={url}
-          target="_blank"
-          rel="noopener noreferrer"
-          sx={{ borderRadius: '12px', overflow: 'hidden', bgcolor: colors.page }}
+          key={`${url}-${index}`}
+          component="button"
+          type="button"
+          onClick={() => (onOpen ? onOpen(index) : window.open(url, '_blank'))}
+          sx={{
+            border: 0,
+            p: 0,
+            cursor: 'pointer',
+            borderRadius: '12px',
+            overflow: 'hidden',
+            bgcolor: colors.page,
+          }}
         >
           <Box
             component="img"

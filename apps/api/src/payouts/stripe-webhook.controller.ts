@@ -168,6 +168,9 @@ export class StripeWebhookController {
                 reversed: transfer.reversed === true,
                 bookingId: transfer.metadata?.bookingId?.trim() || null,
                 extensionId: transfer.metadata?.extensionId?.trim() || null,
+                kind: transfer.metadata?.kind?.trim() || null,
+                part: transfer.metadata?.part?.trim() || null,
+                description: transfer.description || null,
               }
             : null;
       await this.stripeEvents.query(

@@ -499,7 +499,7 @@ export default function PayoutsPage() {
             Unmatched transfers
           </Typography>
           <Typography variant="body2" color="text.secondary" fontWeight={600} mb={1.5}>
-            Stripe transfers with booking/extension metadata that did not attach to a payout row.
+            Every Stripe transfer that is not on a payout row — including ones with no booking id.
           </Typography>
           <Stack spacing={1.25}>
             {unmatchedTransfers.map((transfer) => (
@@ -523,20 +523,20 @@ export default function PayoutsPage() {
                 </Typography>
                 <Typography variant="body2" fontWeight={600}>
                   {[
+                    transfer.bookingId
+                      ? transfer.bookingFound && transfer.tripNumber
+                        ? transfer.tripNumber
+                        : 'Booking not found'
+                      : 'No booking id',
                     transfer.partKind && transfer.partKind !== 'unknown'
                       ? `part: ${transfer.partKind}`
                       : null,
                     transfer.kind ? `kind: ${transfer.kind}` : null,
                     transfer.part ? `meta.part: ${transfer.part}` : null,
-                    transfer.bookingId
-                      ? transfer.bookingFound && transfer.tripNumber
-                        ? transfer.tripNumber
-                        : 'Booking not found'
-                      : null,
                     transfer.extensionId ? `extension: ${transfer.extensionId}` : null,
                   ]
                     .filter(Boolean)
-                    .join(' · ') || 'No metadata'}
+                    .join(' · ')}
                 </Typography>
                 {transfer.bookingFound && transfer.bookingId ? (
                   <Typography variant="body2" fontWeight={700}>

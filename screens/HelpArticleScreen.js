@@ -42,9 +42,17 @@ export default function HelpArticleScreen({ navigation }) {
       >
         <Text style={[type.link, { color: palette.teal }]}>{topicTitle}</Text>
         <Text style={[type.screenTitleCompact, { color: colors.text }]}>{article?.title}</Text>
-        {article?.summary && !article.summary.startsWith('help-topic:') ? (
-          <Text style={[type.body, { color: colors.textMuted }]}>{article.summary}</Text>
-        ) : null}
+        {(() => {
+          const raw = (article?.summary || '').trim();
+          if (!raw) return null;
+          const blurb = raw.startsWith('help-topic:')
+            ? raw.split('\n').slice(1).join('\n').trim()
+            : raw;
+          if (!blurb) return null;
+          return (
+            <Text style={[type.body, { color: colors.textMuted }]}>{blurb}</Text>
+          );
+        })()}
 
         <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
           {blocks.map((block, index) => {

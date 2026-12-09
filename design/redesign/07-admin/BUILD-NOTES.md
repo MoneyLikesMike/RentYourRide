@@ -2,6 +2,13 @@
 
 Branch `admin-rebuild` (worktree `.worktrees/admin-rebuild`). Rebuilds the staff admin in `apps/admin` and retires the legacy CRA (`Admin-old` / `apps/admin-legacy` source). **Live on admindev** against **bedev**. Production admin is unchanged until Michael's A4 OK.
 
+## A3a.1 (Claude recheck of A3a)
+
+- Support cases: label **Case #5392** (not `RYR-5392`). After-trip Created = member ask time; sync dedupes booking + minute + message (72A8’s two 10:22 asks → one case).
+- Payouts Unmatched: every transfer not on a row, including **No booking id**. Rows that already name a transfer no longer swallow a second live transfer (stale/missing id kept the slot closed).
+- Help article editor: rendered markdown preview; Help topic dropdown + Summary blurb (saves `help-topic:…` the website reads); URL hint `/help/article/…` for help.
+- Trip report detail: Photos always shown — thumbnails + lightbox, or **No photos**.
+
 ## A3a — Support, trip reports, Content (no Crisp yet)
 
 - A2 leftovers: **Sent only with a transfer id** (status alone is not enough — fixes RYR-72A8 trip $130.50). Every `stripe_events` transfer lands on a payout row or **Unmatched** (claimed existing ids first so orphans stay visible). Unmatched shows trip # or “Booking not found”. Spec covers accounting.

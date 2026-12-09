@@ -657,7 +657,18 @@ function sanitizeReport(item: unknown, index: number) {
       ? row.photos
       : [];
   const photos = photoRaw
-    .map((p) => (typeof p === 'string' ? resolveImageUrl(p) : null))
+    .map((p) => {
+      if (typeof p === 'string') return resolveImageUrl(p) || null;
+      if (!p || typeof p !== 'object') return null;
+      const row = p as Record<string, unknown>;
+      const uri =
+        (typeof row.uri === 'string' && row.uri) ||
+        (typeof row.url === 'string' && row.url) ||
+        (typeof row.photo === 'string' && row.photo) ||
+        (typeof row.imageUrl === 'string' && row.imageUrl) ||
+        '';
+      return resolveImageUrl(uri) || null;
+    })
     .filter((p): p is string => !!p);
   const issues = Array.isArray(row.issues)
     ? row.issues.map((i) => String(i))

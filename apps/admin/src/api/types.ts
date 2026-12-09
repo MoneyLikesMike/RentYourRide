@@ -578,6 +578,8 @@ export type AdminSupportCaseStatus = 'new' | 'in_progress' | 'handled';
 export interface AdminSupportCaseRow {
   id: string;
   caseNumber: string;
+  /** Display label e.g. Case #5392 (never RYR-…). */
+  caseLabel: string;
   topic: string;
   kind: string | null;
   status: AdminSupportCaseStatus;
