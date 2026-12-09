@@ -17,7 +17,7 @@ die() {
 }
 
 cleanup() {
-  unset CRISP_TOKEN_ID CRISP_TOKEN_KEY CRISP_WEBSITE_ID CURRENT UPDATED HTTP_CODE 2>/dev/null || true
+  unset CRISP_TOKEN_ID CRISP_TOKEN_KEY CRISP_WEBSITE_ID CURRENT UPDATED HTTP_CODE TIER 2>/dev/null || true
 }
 trap cleanup EXIT
 
@@ -31,42 +31,60 @@ if ! command -v curl >/dev/null 2>&1; then
   die "curl not found"
 fi
 
-echo "Crisp website token for bedev (typing is hidden for the token fields)."
-echo "Create the token in Crisp → Settings → Website settings → API / Plugins."
+echo "Crisp token for bedev (typing is hidden — paste, then press Enter)."
+echo "Create a website token: Crisp → Settings → Workspace Settings → Advanced → API Token → Generate."
+echo "Nothing was saved to AWS yet."
 echo ""
 
-printf 'CRISP_TOKEN_ID: '
+printf 'CRISP_TOKEN_ID (paste identifier, Enter): '
 read -rs CRISP_TOKEN_ID
 echo
-printf 'CRISP_TOKEN_KEY: '
+CRISP_TOKEN_ID="${CRISP_TOKEN_ID#"${CRISP_TOKEN_ID%%[![:space:]]*}"}"
+CRISP_TOKEN_ID="${CRISP_TOKEN_ID%"${CRISP_TOKEN_ID##*[![:space:]]}"}"
+if [[ -z "${CRISP_TOKEN_ID}" ]]; then
+  die "CRISP_TOKEN_ID was empty — paste the identifier (typing stays blank on purpose)"
+fi
+echo "  got ${#CRISP_TOKEN_ID} characters"
+
+printf 'CRISP_TOKEN_KEY (paste key, Enter): '
 read -rs CRISP_TOKEN_KEY
 echo
+CRISP_TOKEN_KEY="${CRISP_TOKEN_KEY#"${CRISP_TOKEN_KEY%%[![:space:]]*}"}"
+CRISP_TOKEN_KEY="${CRISP_TOKEN_KEY%"${CRISP_TOKEN_KEY##*[![:space:]]}"}"
+if [[ -z "${CRISP_TOKEN_KEY}" ]]; then
+  die "CRISP_TOKEN_KEY was empty — paste the key (typing stays blank on purpose)"
+fi
+echo "  got ${#CRISP_TOKEN_KEY} characters"
+
 read -r -p "CRISP_WEBSITE_ID [${DEFAULT_WEBSITE_ID}]: " CRISP_WEBSITE_ID
 CRISP_WEBSITE_ID="${CRISP_WEBSITE_ID:-$DEFAULT_WEBSITE_ID}"
-
-if [[ -z "${CRISP_TOKEN_ID}" ]]; then
-  die "CRISP_TOKEN_ID is required"
-fi
-if [[ -z "${CRISP_TOKEN_KEY}" ]]; then
-  die "CRISP_TOKEN_KEY is required"
-fi
+CRISP_WEBSITE_ID="${CRISP_WEBSITE_ID#"${CRISP_WEBSITE_ID%%[![:space:]]*}"}"
+CRISP_WEBSITE_ID="${CRISP_WEBSITE_ID%"${CRISP_WEBSITE_ID##*[![:space:]]}"}"
 if [[ -z "${CRISP_WEBSITE_ID}" ]]; then
   die "CRISP_WEBSITE_ID is required"
 fi
 
-# One check call — print only OK or HTTP status, never the token values.
-HTTP_CODE=$(
+crisp_probe() {
+  local tier="$1"
   curl -sS -o /dev/null -w '%{http_code}' \
+    --get \
     -u "${CRISP_TOKEN_ID}:${CRISP_TOKEN_KEY}" \
-    -H 'X-Crisp-Tier: website' \
-    -H 'Content-Type: application/json' \
+    -H "X-Crisp-Tier: ${tier}" \
     "https://api.crisp.chat/v1/website/${CRISP_WEBSITE_ID}"
-) || die "Could not reach api.crisp.chat"
+}
+
+# Website tokens first; plugin tokens need X-Crisp-Tier: plugin.
+HTTP_CODE=$(crisp_probe website) || die "Could not reach api.crisp.chat"
+TIER=website
+if [[ "${HTTP_CODE}" != "200" ]]; then
+  HTTP_CODE=$(crisp_probe plugin) || die "Could not reach api.crisp.chat"
+  TIER=plugin
+fi
 
 if [[ "${HTTP_CODE}" == "200" ]]; then
-  echo "Crisp token OK"
+  echo "Crisp token OK (${TIER})"
 else
-  die "Crisp API returned HTTP ${HTTP_CODE}"
+  die "Crisp API returned HTTP ${HTTP_CODE} — nothing saved. Re-copy identifier + key from Crisp (website token: Workspace Settings → Advanced → API Token). Wrong tier or a rolled token also returns 401."
 fi
 
 echo "Fetching ${SECRET_ID} from AWS (${AWS_PROFILE})…"
@@ -91,7 +109,7 @@ aws secretsmanager put-secret-value \
 echo "Updated ${SECRET_ID} Crisp keys in AWS"
 
 # Drop secret material before deploy (deploy reads Secrets Manager itself).
-unset CRISP_TOKEN_ID CRISP_TOKEN_KEY CRISP_WEBSITE_ID CURRENT UPDATED HTTP_CODE
+unset CRISP_TOKEN_ID CRISP_TOKEN_KEY CRISP_WEBSITE_ID CURRENT UPDATED HTTP_CODE TIER
 
 echo ""
 echo "Deploying Nest API to bedev…"
