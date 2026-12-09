@@ -219,7 +219,11 @@ export class AdminPayoutsService implements OnModuleInit {
       .then(async () => {
         if (!adminBootstrapDryRun((key) => this.config.get<string>(key))) return;
         // Triggers A4 dry-run transfer write-back count log (no DB writes).
-        await this.listPayouts({ page: 1, take: 50 } as AdminPayoutsPageOptionsDto);
+        const opts = Object.assign(new AdminPayoutsPageOptionsDto(), {
+          page: 1,
+          take: 50,
+        });
+        await this.listPayouts(opts);
       })
       .catch((err) => {
         this.log.warn(`Stripe events backfill failed: ${err instanceof Error ? err.message : err}`);
