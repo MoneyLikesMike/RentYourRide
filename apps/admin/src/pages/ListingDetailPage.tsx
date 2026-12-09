@@ -76,11 +76,15 @@ export default function ListingDetailPage() {
     return <Alert severity="error">{(error as Error)?.message ?? 'Listing not found'}</Alert>;
   }
 
-  const name = [data.year, data.make, data.model].filter(Boolean).join(' ') || 'Ride';
+  const name =
+    data.name ||
+    data.title ||
+    [data.year, data.make, data.model].filter(Boolean).join(' ') ||
+    'Ride';
   const city = data.address?.city || '—';
   const busy = showMut.isPending || hideMut.isPending;
   const photos = data.images ?? [];
-  const blocked = blockedRanges(data);
+  const calendarRows = calendarEntries(data);
   const trips = data.recentTrips ?? [];
 
   return (
@@ -148,20 +152,25 @@ export default function ListingDetailPage() {
 
       <Box display="grid" gridTemplateColumns={{ xs: '1fr', md: '1fr 1fr' }} gap={2}>
         <Card title="Calendar">
-          {blocked.length === 0 ? (
+          {calendarRows.length === 0 ? (
             <Typography color="text.secondary" fontWeight={600}>
-              No blocked days.
+              No booked trips or blocked days.
             </Typography>
           ) : (
             <Stack spacing={0.75}>
-              {blocked.slice(0, 12).map((range) => (
-                <Typography key={`${range.start}-${range.end}`} fontWeight={700}>
-                  Blocked · {formatWinnipegDate(range.start)} – {formatWinnipegDate(range.end)}
+              {calendarRows.slice(0, 16).map((range) => (
+                <Typography
+                  key={`${range.kind}-${range.start}-${range.end}-${range.tripNumber || ''}`}
+                  fontWeight={700}
+                >
+                  {range.kind === 'booked'
+                    ? `Booked${range.tripNumber ? ` ${range.tripNumber}` : ''} · ${formatWinnipegDate(range.start)} – ${formatWinnipegDate(range.end)}`
+                    : `Blocked · ${formatWinnipegDate(range.start)} – ${formatWinnipegDate(range.end)}`}
                 </Typography>
               ))}
-              {blocked.length > 12 ? (
+              {calendarRows.length > 16 ? (
                 <Typography variant="caption" color="text.secondary">
-                  {blocked.length - 12} more blocked ranges
+                  {calendarRows.length - 16} more calendar ranges
                 </Typography>
               ) : null}
             </Stack>
@@ -406,11 +415,29 @@ function formatHours(hours: AdminRideSettings['hours']): string {
   return days.map(([day, window]) => `${day}: ${window ? span(window) : 'Closed'}`).join(' · ');
 }
 
-function blockedRanges(ride: AdminRideDetail): Array<{ start: string | number; end: string | number }> {
-  const source = ride.calendar?.length ? ride.calendar : ride.availability;
-  if (!Array.isArray(source)) return [];
-  return source.flatMap((row) => {
+function calendarEntries(ride: AdminRideDetail): Array<{
+  start: string | number;
+  end: string | number;
+  kind: 'booked' | 'blocked';
+  tripNumber?: string;
+}> {
+  if (Array.isArray(ride.calendar) && ride.calendar.length) {
+    return ride.calendar.flatMap((row) => {
+      if (row?.start == null || row?.end == null) return [];
+      const kind = row.kind === 'booked' ? 'booked' : 'blocked';
+      return [
+        {
+          start: row.start,
+          end: row.end,
+          kind,
+          tripNumber: row.tripNumber,
+        },
+      ];
+    });
+  }
+  if (!Array.isArray(ride.availability)) return [];
+  return ride.availability.flatMap((row) => {
     if (row?.start == null || row?.end == null) return [];
-    return [{ start: row.start, end: row.end }];
+    return [{ start: row.start, end: row.end, kind: 'blocked' as const }];
   });
 }

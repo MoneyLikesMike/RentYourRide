@@ -196,11 +196,13 @@ export default function LicencesPage() {
                     {whyItMatters(row)}
                   </Typography>
                   <Typography variant="caption" color="text.secondary" fontWeight={700}>
-                    Last update {formatWinnipegDateTime(row.lastDiditUpdate)}
+                    {lastUpdateLabel(row)}
                   </Typography>
                   <Stack direction="row" spacing={1} mt={1} onClick={(e) => e.stopPropagation()}>
-                    <RecheckButton onClick={() => setPendingId(row.id)} />
-                    <DiditLink url={row.diditUrl} />
+                    {hasDiditSession(row) ? (
+                      <RecheckButton onClick={() => setPendingId(row.id)} />
+                    ) : null}
+                    <DiditLink url={row.diditUrl} hasSession={hasDiditSession(row)} />
                   </Stack>
                 </Paper>
               ))
@@ -261,12 +263,16 @@ export default function LicencesPage() {
                         {row.ageInStatus}
                       </TableCell>
                       <TableCell>{whyItMatters(row)}</TableCell>
-                      <TableCell>{formatWinnipegDateTime(row.lastDiditUpdate)}</TableCell>
+                      <TableCell>{lastUpdateLabel(row)}</TableCell>
                       <TableCell onClick={(e) => e.stopPropagation()}>
-                        <DiditLink url={row.diditUrl} />
+                        <DiditLink url={row.diditUrl} hasSession={hasDiditSession(row)} />
                       </TableCell>
                       <TableCell onClick={(e) => e.stopPropagation()}>
-                        <RecheckButton onClick={() => setPendingId(row.id)} />
+                        {hasDiditSession(row) ? (
+                          <RecheckButton onClick={() => setPendingId(row.id)} />
+                        ) : (
+                          <Typography color="text.secondary">—</Typography>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))
@@ -350,8 +356,31 @@ function whyItMatters(row: AdminLicenceRow): string {
   return parts.length ? parts.join(' · ') : '—';
 }
 
-function DiditLink({ url }: { url: string | null }) {
-  if (!url) return <Typography color="text.secondary">—</Typography>;
+function hasDiditSession(row: AdminLicenceRow): boolean {
+  if (typeof row.hasDiditSession === 'boolean') return row.hasDiditSession;
+  return !!row.diditUrl;
+}
+
+function lastUpdateLabel(row: AdminLicenceRow): string {
+  if (!hasDiditSession(row)) return 'No Didit session';
+  if (!row.lastDiditUpdate) return '—';
+  return formatWinnipegDateTime(row.lastDiditUpdate);
+}
+
+function DiditLink({
+  url,
+  hasSession,
+}: {
+  url: string | null;
+  hasSession: boolean;
+}) {
+  if (!hasSession || !url) {
+    return (
+      <Typography color="text.secondary">
+        {hasSession ? '—' : 'No Didit session'}
+      </Typography>
+    );
+  }
   return (
     <Button href={url} target="_blank" rel="noopener noreferrer" size="small">
       Open in Didit

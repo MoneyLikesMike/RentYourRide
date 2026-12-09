@@ -55,6 +55,8 @@ const PAYOUT_STATUSES: { key: AdminPayoutStatus | ''; label: string }[] = [
   { key: '', label: 'All' },
   { key: 'failed', label: 'Failed' },
   { key: 'flagged', label: 'Flagged' },
+  { key: 'overdue', label: 'Overdue' },
+  { key: 'held', label: 'Held' },
   { key: 'scheduled', label: 'Scheduled' },
   { key: 'sent', label: 'Sent' },
   { key: 'in_bank', label: 'In bank' },
@@ -114,7 +116,7 @@ export default function PayoutsPage() {
 
   const eventsQuery = useQuery({
     queryKey: ['admin-stripe-events'],
-    queryFn: () => fetchStripeEvents(30),
+    queryFn: () => fetchStripeEvents(20),
     staleTime: 30_000,
   });
 
@@ -364,7 +366,7 @@ export default function PayoutsPage() {
                   </Stack>
                   <Typography fontWeight={700}>{row.hostName}</Typography>
                   <Stack direction="row" spacing={1} alignItems="center" mt={0.75}>
-                    <StatusPill status={row.status} />
+                    <StatusPill status={row.status} label={row.statusLabel} />
                     {row.kind === 'extension' ? (
                       <Typography variant="caption" fontWeight={800}>
                         Extension
@@ -411,7 +413,7 @@ export default function PayoutsPage() {
                       onClick={() => setSelectedPayoutKey(payoutKey(row))}
                     >
                       <TableCell>
-                        <StatusPill status={row.status} />
+                        <StatusPill status={row.status} label={row.statusLabel} />
                       </TableCell>
                       <TableCell align="right" sx={{ fontWeight: 800 }}>
                         {formatMoney(row.amountCents)}
@@ -673,14 +675,18 @@ function PayoutPanel({
   }
   const hot = payout.status === 'failed' || payout.status === 'flagged';
   const returned = payout.amountReturnedCents ?? payout.amountReturned;
+  const ourStatus =
+    payout.statusLabel ||
+    titleCase(String(payout.status).replace(/_/g, ' '));
+  const stripeSays = stripeSaysLabel(payout);
   return (
     <Paper sx={{ p: 2.5 }}>
       <Typography fontWeight={800} mb={1.5}>
         {payout.hostName} · {payout.tripNumber}
       </Typography>
-      <DetailRow k="Status" v={titleCase(String(payout.status).replace(/_/g, ' '))} />
+      <DetailRow k="Status" v={ourStatus} />
       <DetailRow k="Amount" v={formatMoney(payout.amountCents)} />
-      {hot ? <DetailRow k="Stripe says" v={payout.failureReason || payout.reason || '—'} /> : null}
+      {stripeSays ? <DetailRow k="Stripe says" v={stripeSays} /> : null}
       <DetailRow k="Since" v={sinceLabel(payout)} />
       {hot && (payout.nextRetry || payout.nextRetryAt) ? (
         <DetailRow k="Next retry" v={nextRetryLabel(payout)} />
@@ -903,6 +909,15 @@ function lastPayoutLabel(row: AdminPayoutAccount): string {
 function sinceLabel(row: AdminPayoutRow): string {
   const when = row.sentAt || row.scheduledAt;
   return when ? formatWinnipegDateTime(when) : '—';
+}
+
+/** Stripe's own failure words (+ when). Our status line stays under Status. */
+function stripeSaysLabel(row: AdminPayoutRow): string | null {
+  const reason = (row.failureReason || '').trim();
+  if (!reason) return null;
+  const when = row.failureAt ? formatWinnipegDateTime(row.failureAt) : null;
+  if (when && when !== '—') return `${reason} · ${when}`;
+  return reason;
 }
 
 function nextRetryLabel(row: AdminPayoutRow): string {

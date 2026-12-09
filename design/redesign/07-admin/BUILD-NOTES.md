@@ -2,6 +2,16 @@
 
 Branch `admin-rebuild` (worktree `.worktrees/admin-rebuild`). Rebuilds the staff admin in `apps/admin` and retires the legacy CRA (`Admin-old` / `apps/admin-legacy` source). **Live on admindev** against **bedev**. Production admin is unchanged until Michael's A4 OK.
 
+## A2.2 (Claude recheck of f3f5e97)
+
+- Redeployed `apps/admin` to admindev so A2.1 UI (Guest paid multi-row, Accounts Not sent yet / Stripe balance) is live.
+- One `classifyAdminPayout` for Overview attention + Payouts tab. Past-due schedule with no Stripe failure → **Overdue — not sent**; Connect paused → **Held — payouts paused**; Failed only when Stripe/status failure. Cancelled / declined / no-show with nothing owed hidden (e.g. RYR-C0D3, RYR-1E70).
+- Payout detail: **Status** = our line; **Stripe says** = Stripe failure reason + when.
+- Licences Needs action: fixed 500 (no `addSelect`+`getManyAndCount`; single param bag for live-trip EXISTS) so the chip shows a count. Covered in `admin-a2-lists.spec.ts`.
+- Licences Last update: falls back to Didit session decision time; no session → “No Didit session” and no Re-check.
+- Listings: Trips = booking count per listing; detail title uses tidy name; calendar shows booked trips + blocked days.
+- Recent Stripe events: Connect-scoped backfill (`stripeAccount` / account scope) on bedev test key; feed shows latest 20.
+
 ## A2.1 (Claude recheck of 7d77839)
 
 - List endpoints: listings / payouts tab / licences no longer 500 on bedev-shaped data. Payouts list uses CASE-guarded `jsonb_array_length` (PG does not short-circuit AND). Licences `needs_action` only CASTs numeric booking end epochs (ISO strings were blowing up). Listings drop the ListingsModule inject and batch `listing_views` instead. Spec: `admin-a2-lists.spec.ts`.

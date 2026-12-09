@@ -389,9 +389,18 @@ export class DiditService {
     }
   }
 
+  /**
+   * Last decision/update time for an existing Didit session (admin licence list).
+   */
+  async sessionLastDecisionAt(sessionId: string): Promise<Date | null> {
+    const full = await this.retrieveSession(sessionId);
+    return full?.decisionAt ?? null;
+  }
+
   private async retrieveSession(sessionId: string): Promise<{
     status?: string;
     decision?: DiditDecision;
+    decisionAt?: Date | null;
   } | null> {
     const apiKey = this.config.get<string>('DIDIT_API_KEY');
     if (!apiKey || !sessionId) return null;
@@ -407,13 +416,23 @@ export class DiditService {
       const body = (await res.json()) as {
         status?: string;
         date_of_birth?: string;
-        decision?: DiditDecision;
+        created_at?: string;
+        updated_at?: string;
+        decision?: DiditDecision & { created_at?: string; updated_at?: string };
         id_verifications?: DiditDecision['id_verifications'];
         poa_verifications?: DiditDecision['poa_verifications'];
         warnings?: DiditWarning[];
       };
+      const rawAt =
+        body.decision?.updated_at ||
+        body.updated_at ||
+        body.decision?.created_at ||
+        body.created_at ||
+        null;
+      const parsed = rawAt ? new Date(rawAt) : null;
       return {
         status: body.status,
+        decisionAt: parsed && !Number.isNaN(parsed.getTime()) ? parsed : null,
         decision: {
           ...(body.decision || {}),
           date_of_birth: body.decision?.date_of_birth ?? body.date_of_birth,

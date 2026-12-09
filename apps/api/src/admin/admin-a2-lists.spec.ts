@@ -7,11 +7,15 @@ import {
 } from './admin-list-queries';
 import { toAdminListingRow, toAdminLicenceRow, listingAdminStatus } from './admin.mapper';
 import { guestPaidSplit } from './admin-booking-detail';
+import {
+  bookingAppearsOnPayoutsTab,
+  classifyAdminPayout,
+} from './admin-payout-status';
 import { plainRequirementLabel, requirementRows } from '../payouts/payout-requirements';
 import { ListingEntity } from '../entities/listing.entity';
 import { UserEntity } from '../entities/user.entity';
 
-describe('admin A2.1 list query safety (bedev-shaped)', () => {
+describe('admin A2.2 list query safety (bedev-shaped)', () => {
   it('never uses bare jsonb_array_length on hostPayoutParts', () => {
     assert.match(HOST_PAYOUT_PARTS_NONEMPTY_SQL, /CASE/);
     assert.match(HOST_PAYOUT_PARTS_NONEMPTY_SQL, /jsonb_typeof/);
@@ -53,9 +57,10 @@ describe('admin A2.1 list query safety (bedev-shaped)', () => {
       },
     } as unknown as ListingEntity;
     assert.equal(listingAdminStatus(listing).status, 'listed');
-    const row = toAdminListingRow(listing, { viewsThisWeek: 7 });
+    const row = toAdminListingRow(listing, { viewsThisWeek: 7, tripsCount: 40 });
     assert.equal(row.status, 'listed');
     assert.equal(row.viewsThisWeek, 7);
+    assert.equal(row.trips, 40);
     assert.match(row.name, /Ford Escape/);
     assert.equal(row.hostName, 'Dana Host');
   });
@@ -78,6 +83,47 @@ describe('admin A2.1 list query safety (bedev-shaped)', () => {
     assert.equal(row.status, 'In review');
     assert.ok(row.ageInStatusMs > 0);
     assert.ok(row.diditUrl);
+    assert.equal(row.hasDiditSession, true);
+  });
+
+  it('needs_action SQL only CASTs numeric booking ends and licence rows fall back without Didit', () => {
+    assert.match(BOOKING_END_MS_SQL, /\^\[0-9\]\+/);
+    const bare = {
+      id: 'bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee',
+      firstName: 'No',
+      lastName: 'Session',
+      email: 'nosession@example.com',
+      licenseVerified: false,
+      licenseVerificationStatus: 'declined',
+      licenseVerificationUpdatedAt: null,
+      licenseExpiresAt: null,
+      licenseDeclineReason: 'Blurry photo',
+      diditSessionId: null,
+      updatedAt: new Date('2026-12-01T12:00:00.000Z'),
+    } as unknown as UserEntity;
+    const row = toAdminLicenceRow(bare, null);
+    assert.equal(row.hasDiditSession, false);
+    assert.equal(row.diditUrl, null);
+    assert.equal(row.lastDiditUpdate, null);
+  });
+
+  it('hides cancelled trips with nothing owed from Payouts and classifies overdue vs failed', () => {
+    assert.equal(
+      bookingAppearsOnPayoutsTab({
+        bookingStatus: 'cancelled',
+        hostPayoutStatus: null,
+        amountCents: 0,
+      }),
+      false,
+    );
+    assert.equal(
+      classifyAdminPayout({
+        status: 'scheduled',
+        scheduledAt: '2025-12-03T03:00:00.000Z',
+        nowMs: Date.parse('2025-12-09T12:00:00.000Z'),
+      }),
+      'overdue',
+    );
   });
 
   it('guest paid lines expose fields for multi-row UI and still sum', () => {

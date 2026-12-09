@@ -22,10 +22,16 @@ import {
   PaginatedDto,
   PageMetaDto,
 } from '../common/pagination.dto';
-import { hostPayoutPlainLabel } from './admin-booking-detail';
 import { fullName, tripNumber } from './admin.mapper';
-import { classifyAdminPayout, normalizeAdminPayoutStatus, type AdminPayoutBucket } from './admin-payout-status';
+import {
+  adminPayoutStatusLabel,
+  bookingAppearsOnPayoutsTab,
+  classifyAdminPayout,
+  normalizeAdminPayoutStatus,
+  type AdminPayoutBucket,
+} from './admin-payout-status';
 import { bookingHasPayoutSignalSql } from './admin-list-queries';
+import { plainRequirementLabel } from '../payouts/payout-requirements';
 
 const CACHE_MS = 10 * 60 * 1000;
 
@@ -36,6 +42,7 @@ type ConnectSnapshot = {
   currentlyDue: string[];
   pastDue: string[];
   disabledReason: string | null;
+  payoutsPaused: boolean;
   bankName: string | null;
   bankLast4: string | null;
   balanceWaitingCents: number;
@@ -46,6 +53,7 @@ type ConnectSnapshot = {
     createdAt: string;
     arrivalAt: string | null;
     failureMessage: string | null;
+    failureCode: string | null;
   } | null;
 };
 
@@ -68,9 +76,11 @@ const DISABLED_REASON: Record<string, string> = {
 const PAYOUT_RANK: Record<AdminPayoutBucket, number> = {
   failed: 0,
   flagged: 1,
-  scheduled: 2,
-  sent: 3,
-  in_bank: 4,
+  overdue: 2,
+  held: 3,
+  scheduled: 4,
+  sent: 5,
+  in_bank: 6,
 };
 
 type AdminPayoutRow = {
@@ -79,6 +89,7 @@ type AdminPayoutRow = {
   bookingId: string;
   extensionId: string | null;
   status: AdminPayoutBucket;
+  statusLabel: string;
   amountCents: number;
   hostId: string;
   hostName: string;
@@ -86,7 +97,12 @@ type AdminPayoutRow = {
   scheduledAt: string | null;
   sentAt: string | null;
   transferId: string | null;
+  /** Our RYR status line (not Stripe). */
   reason: string | null;
+  /** Stripe transfer/payout failure in plain words. */
+  failureReason: string | null;
+  failureAt: string | null;
+  nextRetryAt: string | null;
 };
 
 function scrubPlain(raw?: string | null): string | null {
@@ -266,9 +282,43 @@ export class AdminPayoutsService implements OnModuleInit {
         .getMany(),
     ]);
 
+    const pausedByHost = await this.payoutsPausedByHost([
+      ...tripRows.map((b) => b.hostUserId),
+      ...(extensionRows.map((e) => e.booking?.hostUserId).filter(Boolean) as string[]),
+    ]);
     const rows: AdminPayoutRow[] = [
-      ...tripRows.map((booking) => this.tripPayoutRow(booking)),
-      ...extensionRows.map((ext) => this.extensionPayoutRow(ext)),
+      ...tripRows
+        .filter((booking) => {
+          const life = (booking.lifecycle ?? {}) as Record<string, unknown>;
+          return bookingAppearsOnPayoutsTab({
+            bookingStatus: booking.status,
+            hostPayoutStatus:
+              typeof life.hostPayoutStatus === 'string' ? life.hostPayoutStatus : null,
+            transferId:
+              typeof life.hostTransferId === 'string' ? life.hostTransferId : null,
+            amountCents: hostNetCentsForPricing(booking.pricing as Record<string, unknown>),
+            supportFlaggedAt: life.hostPayoutSupportFlaggedAt,
+            nextRetryAt: life.hostNextPayoutRetryAt,
+          });
+        })
+        .map((booking) =>
+          this.tripPayoutRow(booking, pausedByHost.get(booking.hostUserId) === true),
+        ),
+      ...extensionRows
+        .filter((ext) =>
+          bookingAppearsOnPayoutsTab({
+            bookingStatus: ext.booking?.status,
+            hostPayoutStatus: ext.hostPayoutStatus,
+            transferId: ext.hostTransferId,
+            amountCents: ext.hostPayoutCents ?? 0,
+          }),
+        )
+        .map((ext) =>
+          this.extensionPayoutRow(
+            ext,
+            pausedByHost.get(ext.booking?.hostUserId || '') === true,
+          ),
+        ),
     ];
     const filtered = statusFilter ? rows.filter((row) => row.status === statusFilter) : rows;
     filtered.sort((a, b) => {
@@ -282,14 +332,17 @@ export class AdminPayoutsService implements OnModuleInit {
     return new PaginatedDto(page, new PageMetaDto(opts, filtered.length));
   }
 
-  async listEvents(take = 40) {
+  async listEvents(take = 20) {
     const existing = await this.events.count();
-    if (existing === 0) {
-      await this.backfillRecentStripeEvents().catch((err) => {
+    // Connect-scoped backfill may have been skipped on an older boot — refill until we have a feed.
+    if (!this.backfillStarted || existing < 10) {
+      await this.backfillRecentStripeEvents({
+        force: this.backfillStarted && existing < 10,
+      }).catch((err) => {
         this.log.warn(`Stripe events backfill on read failed: ${err instanceof Error ? err.message : err}`);
       });
     }
-    const limit = Math.min(Math.max(Number(take) || 40, 1), 100);
+    const limit = Math.min(Math.max(Number(take) || 20, 1), 100);
     const rows = await this.events.find({
       order: { createdAt: 'DESC' },
       take: limit,
@@ -364,6 +417,10 @@ export class AdminPayoutsService implements OnModuleInit {
         currentlyDue: account.requirements?.currently_due ?? [],
         pastDue: account.requirements?.past_due ?? [],
         disabledReason: plainDisabledReason(account.requirements?.disabled_reason),
+        payoutsPaused:
+          (account.requirements?.past_due?.length ?? 0) > 0 ||
+          account.payouts_enabled !== true ||
+          !!account.requirements?.disabled_reason,
         bankName: bank?.bank_name ? titleCaseBankName(bank.bank_name) : null,
         bankLast4: bank?.last4 ?? null,
         balanceWaitingCents: cadCents(balance?.pending) + cadCents(balance?.available),
@@ -375,6 +432,7 @@ export class AdminPayoutsService implements OnModuleInit {
               createdAt: new Date(latest.created * 1000).toISOString(),
               arrivalAt: latest.arrival_date ? new Date(latest.arrival_date * 1000).toISOString() : null,
               failureMessage: scrubPlain(latest.failure_message),
+              failureCode: latest.failure_code || null,
             }
           : null,
       };
@@ -400,18 +458,28 @@ export class AdminPayoutsService implements OnModuleInit {
   }
 
   /**
-   * One-shot fill of stripe_events from Stripe (last 30 days). Idempotent via
-   * unique stripe_event_id. Webhook keeps the table current afterward.
+   * Fill stripe_events from Stripe (last 30 days). Platform Events.list alone
+   * misses Connect payout/account traffic on bedev — those need the `account`
+   * (stripeAccount) scope per connected account. Idempotent via stripe_event_id.
    */
-  async backfillRecentStripeEvents(): Promise<{ inserted: number }> {
+  async backfillRecentStripeEvents(opts?: { force?: boolean }): Promise<{ inserted: number }> {
     if (!this.stripe) return { inserted: 0 };
-    if (this.backfillStarted) return { inserted: 0 };
+    if (this.backfillStarted && !opts?.force) return { inserted: 0 };
     this.backfillStarted = true;
-    const existing = await this.events.count();
-    if (existing > 0) return { inserted: 0 };
 
     const since = Math.floor((Date.now() - 30 * 24 * 60 * 60 * 1000) / 1000);
-    const types = [
+    const platformTypes = [
+      'account.updated',
+      'transfer.created',
+      'transfer.updated',
+      'transfer.reversed',
+      'payout.created',
+      'payout.updated',
+      'payout.paid',
+      'payout.failed',
+      'payout.canceled',
+    ];
+    const connectTypes = [
       'account.updated',
       'payout.created',
       'payout.updated',
@@ -420,38 +488,84 @@ export class AdminPayoutsService implements OnModuleInit {
       'payout.canceled',
     ];
     let inserted = 0;
+    inserted += await this.listAndUpsertStripeEvents(platformTypes, since, undefined);
+
+    const hosts = await this.users
+      .createQueryBuilder('user')
+      .select(['user.id', 'user.stripeConnectAccountId'])
+      .where(`NULLIF(user.stripe_connect_account_id, '') IS NOT NULL`)
+      .getMany();
+    await mapPool(hosts, 3, async (host) => {
+      const accountId = host.stripeConnectAccountId!.trim();
+      const n = await this.listAndUpsertStripeEvents(connectTypes, since, accountId);
+      inserted += n;
+    });
+
+    this.log.log(`Stripe events backfill inserted ${inserted} rows`);
+    return { inserted };
+  }
+
+  private async listAndUpsertStripeEvents(
+    types: string[],
+    since: number,
+    stripeAccount: string | undefined,
+  ): Promise<number> {
+    if (!this.stripe) return 0;
+    let inserted = 0;
     let startingAfter: string | undefined;
     for (;;) {
-      const page = await this.stripe.events.list({
-        types,
-        created: { gte: since },
-        limit: 100,
-        starting_after: startingAfter,
-      });
+      const page = await this.stripe.events.list(
+        {
+          types,
+          created: { gte: since },
+          limit: 100,
+          starting_after: startingAfter,
+        },
+        stripeAccount ? { stripeAccount } : undefined,
+      );
       for (const event of page.data) {
-        const ok = await this.upsertStripeEventFromApi(event);
+        const ok = await this.upsertStripeEventFromApi(event, stripeAccount);
         if (ok) inserted += 1;
       }
       if (!page.has_more || !page.data.length) break;
       startingAfter = page.data[page.data.length - 1]!.id;
     }
-    this.log.log(`Stripe events backfill inserted ${inserted} rows`);
-    return { inserted };
+    return inserted;
   }
 
-  private async upsertStripeEventFromApi(event: Stripe.Event): Promise<boolean> {
+  private async upsertStripeEventFromApi(
+    event: Stripe.Event,
+    scopedAccountId?: string | null,
+  ): Promise<boolean> {
     const payout = event.type.startsWith('payout.') ? (event.data.object as Stripe.Payout) : null;
+    const transfer = event.type.startsWith('transfer.')
+      ? (event.data.object as Stripe.Transfer)
+      : null;
     const account = event.type === 'account.updated' ? (event.data.object as Stripe.Account) : null;
     const connectAccount =
       typeof (event as { account?: string }).account === 'string'
         ? (event as { account: string }).account
         : null;
-    const accountId = account?.id || connectAccount || null;
-    const amountCents = payout && typeof payout.amount === 'number' ? payout.amount : null;
+    const accountId =
+      account?.id ||
+      connectAccount ||
+      scopedAccountId ||
+      (transfer && typeof transfer.destination === 'string' ? transfer.destination : null) ||
+      null;
+    const amountCents =
+      payout && typeof payout.amount === 'number'
+        ? payout.amount
+        : transfer && typeof transfer.amount === 'number'
+          ? transfer.amount
+          : null;
     const status = payout
       ? payout.status || null
-      : account?.requirements?.disabled_reason ||
-        (account?.payouts_enabled ? 'enabled' : 'restricted');
+      : transfer
+        ? transfer.reversed
+          ? 'reversed'
+          : 'paid'
+        : account?.requirements?.disabled_reason ||
+          (account?.payouts_enabled ? 'enabled' : 'restricted');
     const payload = account
       ? {
           accountType: account.type ?? null,
@@ -469,7 +583,16 @@ export class AdminPayoutsService implements OnModuleInit {
             failureCode: payout.failure_code ?? null,
             failureMessage: scrubPlain(payout.failure_message),
           }
-        : null;
+        : transfer
+          ? {
+              transferId: transfer.id,
+              amountCents,
+              currency: transfer.currency ?? null,
+              destination:
+                typeof transfer.destination === 'string' ? transfer.destination : null,
+              reversed: transfer.reversed === true,
+            }
+          : null;
     try {
       await this.events.query(
         `INSERT INTO stripe_events
@@ -494,10 +617,11 @@ export class AdminPayoutsService implements OnModuleInit {
     }
   }
 
-  /** RYR trip/extension payouts still scheduled (not transferred) per host. */
+  /** RYR trip/extension payouts still not transferred per host. */
   private async notSentYetByHost(hostIds: string[]): Promise<Map<string, number>> {
     const map = new Map<string, number>();
     if (!hostIds.length) return map;
+    const pausedByHost = await this.payoutsPausedByHost(hostIds);
     const [tripRows, extensionRows] = await Promise.all([
       this.bookings
         .createQueryBuilder('booking')
@@ -511,34 +635,71 @@ export class AdminPayoutsService implements OnModuleInit {
         .andWhere('ext.hostPayoutStatus IS NOT NULL')
         .getMany(),
     ]);
+    const open = new Set(['scheduled', 'overdue', 'held']);
     for (const booking of tripRows) {
-      const row = this.tripPayoutRow(booking);
-      if (row.status !== 'scheduled') continue;
+      const row = this.tripPayoutRow(booking, pausedByHost.get(booking.hostUserId) === true);
+      if (!open.has(row.status)) continue;
       map.set(row.hostId, (map.get(row.hostId) ?? 0) + Math.max(0, row.amountCents));
     }
     for (const ext of extensionRows) {
-      const row = this.extensionPayoutRow(ext);
-      if (row.status !== 'scheduled') continue;
+      const row = this.extensionPayoutRow(
+        ext,
+        pausedByHost.get(ext.booking?.hostUserId || '') === true,
+      );
+      if (!open.has(row.status)) continue;
       map.set(row.hostId, (map.get(row.hostId) ?? 0) + Math.max(0, row.amountCents));
     }
     return map;
   }
 
-  private tripPayoutRow(booking: BookingEntity): AdminPayoutRow {
+  private async payoutsPausedByHost(hostIds: string[]): Promise<Map<string, boolean>> {
+    const map = new Map<string, boolean>();
+    const unique = [...new Set(hostIds.filter(Boolean))];
+    if (!unique.length) return map;
+    const hosts = await this.users.find({ where: { id: In(unique) } });
+    await mapPool(hosts, 4, async (host) => {
+      const accountId = host.stripeConnectAccountId?.trim();
+      if (!accountId) {
+        map.set(host.id, false);
+        return;
+      }
+      const snap = await this.snapshot(accountId);
+      map.set(host.id, snap?.payoutsPaused === true);
+    });
+    return map;
+  }
+
+  private tripPayoutRow(booking: BookingEntity, payoutsPaused = false): AdminPayoutRow {
     const life = (booking.lifecycle ?? {}) as Record<string, unknown>;
     const parts = Array.isArray(life.hostPayoutParts)
       ? (life.hostPayoutParts as Array<Record<string, unknown>>)
       : [];
-    const partTransfer = [...parts].reverse().find((part) => typeof part.transferId === 'string' && part.transferId);
+    const partTransfer = [...parts]
+      .reverse()
+      .find((part) => typeof part.transferId === 'string' && part.transferId);
     const transferId =
       (typeof life.hostTransferId === 'string' && life.hostTransferId) ||
       (typeof partTransfer?.transferId === 'string' ? partTransfer.transferId : '') ||
       null;
+    const scheduledAt =
+      epochIso(life.hostPayoutScheduledAt) ||
+      epochIso(life.hostPayoutPendingSince) ||
+      epochIso(parts[0]?.blockStart) ||
+      null;
+    const stripeFailure = scrubPlain(
+      (typeof life.hostPayoutFailureMessage === 'string' && life.hostPayoutFailureMessage) ||
+        (typeof life.hostTransferFailureMessage === 'string' && life.hostTransferFailureMessage) ||
+        null,
+    );
     const status = classifyAdminPayout({
       status: typeof life.hostPayoutStatus === 'string' ? life.hostPayoutStatus : null,
       transferId,
       supportFlaggedAt: life.hostPayoutSupportFlaggedAt,
       nextRetryAt: life.hostNextPayoutRetryAt,
+      scheduledAt: life.hostPayoutScheduledAt ?? life.hostPayoutPendingSince,
+      pendingSince: life.hostPayoutPendingSince,
+      stripeFailure,
+      payoutsPaused,
     });
     const partSent = parts
       .map((part) => epochIso(part.sentAt))
@@ -553,19 +714,17 @@ export class AdminPayoutsService implements OnModuleInit {
         : partSum > 0
           ? partSum
           : hostNetCentsForPricing(booking.pricing as Record<string, unknown>);
-    const scheduledAt =
-      epochIso(life.hostPayoutScheduledAt) ||
-      epochIso(life.hostPayoutPendingSince) ||
-      epochIso(parts[0]?.blockStart) ||
-      null;
     const sentAt =
       epochIso(life.hostTransferredAt) || epochIso(life.hostPayoutSentAt) || partSent || null;
+    const failureCode =
+      typeof life.hostPayoutFailureCode === 'string' ? life.hostPayoutFailureCode : null;
     return {
       id: booking.id,
       kind: 'trip',
       bookingId: booking.id,
       extensionId: null,
       status,
+      statusLabel: adminPayoutStatusLabel(status),
       amountCents,
       hostId: booking.hostUserId,
       hostName: fullName(booking.host),
@@ -573,28 +732,20 @@ export class AdminPayoutsService implements OnModuleInit {
       scheduledAt,
       sentAt,
       transferId: transferId || null,
-      reason:
-        status === 'failed' || status === 'flagged'
-          ? hostPayoutPlainLabel({
-              status:
-                typeof life.hostPayoutStatus === 'string' && life.hostPayoutStatus
-                  ? life.hostPayoutStatus
-                  : status === 'flagged'
-                    ? 'support'
-                    : 'failed',
-              nextRetryAt: life.hostNextPayoutRetryAt,
-              supportFlaggedAt: life.hostPayoutSupportFlaggedAt,
-              scheduledAt: life.hostPayoutScheduledAt ?? life.hostPayoutPendingSince,
-            })
-          : null,
+      reason: adminPayoutStatusLabel(status),
+      failureReason: stripeFailure || (failureCode ? plainRequirementLabel(failureCode) : null),
+      failureAt: epochIso(life.hostPayoutFailedAt) || epochIso(life.hostTransferFailedAt),
+      nextRetryAt: epochIso(life.hostNextPayoutRetryAt),
     };
   }
 
-  private extensionPayoutRow(ext: BookingExtensionEntity): AdminPayoutRow {
+  private extensionPayoutRow(ext: BookingExtensionEntity, payoutsPaused = false): AdminPayoutRow {
     const booking = ext.booking;
     const status = classifyAdminPayout({
       status: ext.hostPayoutStatus,
       transferId: ext.hostTransferId,
+      scheduledAt: ext.hostPayoutScheduledAt,
+      payoutsPaused,
     });
     const sent =
       status === 'sent' || status === 'in_bank' ? ext.updatedAt?.toISOString?.() ?? null : null;
@@ -604,6 +755,7 @@ export class AdminPayoutsService implements OnModuleInit {
       bookingId: ext.bookingId,
       extensionId: ext.id,
       status,
+      statusLabel: adminPayoutStatusLabel(status),
       amountCents: ext.hostPayoutCents ?? 0,
       hostId: booking?.hostUserId ?? '',
       hostName: fullName(booking?.host),
@@ -611,7 +763,10 @@ export class AdminPayoutsService implements OnModuleInit {
       scheduledAt: ext.hostPayoutScheduledAt?.toISOString?.() ?? null,
       sentAt: sent,
       transferId: ext.hostTransferId,
-      reason: null,
+      reason: adminPayoutStatusLabel(status),
+      failureReason: null,
+      failureAt: null,
+      nextRetryAt: null,
     };
   }
 }

@@ -433,17 +433,34 @@ export interface AdminRideDetail {
   carFeatures: Array<{ name: string }>;
   extras: Array<{ id: number; name: string; price: number }>;
   host: { id: string; fullName: string; email?: string } | null;
-  calendar?: Array<{ start?: string | number; end?: string | number }>;
+  name?: string;
+  title?: string;
+  calendar?: Array<{
+    start?: string | number;
+    end?: string | number;
+    kind?: 'booked' | 'blocked' | string;
+    tripNumber?: string;
+    bookingId?: string;
+    status?: string;
+  }>;
   availability?: Array<{ start?: string | number; end?: string | number }>;
   adminStatus: { status: ListingAdminStatus | string; label: string };
   listingUrl: string;
   settings: AdminRideSettings;
   recentTrips?: AdminRideTrip[];
+  tripsCount?: number;
 }
 
 export type PayoutAccountFilter = 'needs_info' | 'disabled' | 'not_custom' | 'past_due';
 
-export type AdminPayoutStatus = 'scheduled' | 'sent' | 'in_bank' | 'failed' | 'flagged';
+export type AdminPayoutStatus =
+  | 'scheduled'
+  | 'overdue'
+  | 'held'
+  | 'sent'
+  | 'in_bank'
+  | 'failed'
+  | 'flagged';
 
 export interface AdminPayoutAccount {
   userId: string;
@@ -480,6 +497,7 @@ export interface AdminPayoutRow {
   tripId?: string;
   extensionId?: string | null;
   status: AdminPayoutStatus | string;
+  statusLabel?: string;
   amountCents: number;
   hostId: string;
   hostName: string;
@@ -489,6 +507,7 @@ export interface AdminPayoutRow {
   transferId: string | null;
   reason: string | null;
   failureReason?: string | null;
+  failureAt?: string | null;
   nextRetry?: string | null;
   nextRetryAt?: string | null;
   amountReturned?: number | null;
@@ -540,6 +559,7 @@ export interface AdminLicenceRow {
     end: string | number | null;
   } | null;
   lastDiditUpdate: string | null;
+  hasDiditSession?: boolean;
   diditUrl: string | null;
   licenceExpiresAt: string | null;
   licenceDeclineReason: string | null;

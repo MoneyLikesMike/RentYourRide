@@ -17,6 +17,12 @@ import {
 } from './admin-overview-period';
 import { rideDisplayName, tripNumber } from './admin.mapper';
 import { AdminPayoutsService } from './admin-payouts.service';
+import { bookingHasPayoutSignalSql } from './admin-list-queries';
+import {
+  bookingAppearsOnPayoutsTab,
+  classifyAdminPayout,
+  isAdminPayoutAttention,
+} from './admin-payout-status';
 
 const ON_ROAD_STATUSES = [
   'checkin_pending',
@@ -319,20 +325,43 @@ export class AdminOverviewService {
   }
 
   private async countPayoutAttention(): Promise<number> {
-    // Failed / support / retry only — never normal pending payouts or cancelled trips.
-    return this.bookings
+    // Same classifyAdminPayout rules as the Payouts tab — failed + flagged only.
+    const rows = await this.bookings
       .createQueryBuilder('b')
-      .where(`b.status NOT IN (:...skip)`, {
-        skip: ['cancelled', 'declined', 'no_show'],
-      })
-      .andWhere(
-        `(
-          COALESCE(b.lifecycle->>'hostPayoutStatus', '') IN ('support', 'failed')
-          OR NULLIF(b.lifecycle->>'hostPayoutSupportFlaggedAt', '') IS NOT NULL
-          OR NULLIF(b.lifecycle->>'hostNextPayoutRetryAt', '') IS NOT NULL
-        )`,
-      )
-      .getCount();
+      .select(['b.id', 'b.status', 'b.lifecycle', 'b.pricing'])
+      .where(bookingHasPayoutSignalSql('b'))
+      .getMany();
+    let n = 0;
+    for (const booking of rows) {
+      const life = (booking.lifecycle ?? {}) as Record<string, unknown>;
+      if (
+        !bookingAppearsOnPayoutsTab({
+          bookingStatus: booking.status,
+          hostPayoutStatus:
+            typeof life.hostPayoutStatus === 'string' ? life.hostPayoutStatus : null,
+          transferId: typeof life.hostTransferId === 'string' ? life.hostTransferId : null,
+          amountCents: Number(life.hostTransferAmountCents) || 0,
+          supportFlaggedAt: life.hostPayoutSupportFlaggedAt,
+          nextRetryAt: life.hostNextPayoutRetryAt,
+        })
+      ) {
+        continue;
+      }
+      const bucket = classifyAdminPayout({
+        status: typeof life.hostPayoutStatus === 'string' ? life.hostPayoutStatus : null,
+        transferId: typeof life.hostTransferId === 'string' ? life.hostTransferId : null,
+        supportFlaggedAt: life.hostPayoutSupportFlaggedAt,
+        nextRetryAt: life.hostNextPayoutRetryAt,
+        scheduledAt: life.hostPayoutScheduledAt ?? life.hostPayoutPendingSince,
+        pendingSince: life.hostPayoutPendingSince,
+        stripeFailure:
+          typeof life.hostPayoutFailureMessage === 'string'
+            ? life.hostPayoutFailureMessage
+            : null,
+      });
+      if (isAdminPayoutAttention(bucket)) n += 1;
+    }
+    return n;
   }
 
   private async countLicenceStuck(): Promise<number> {

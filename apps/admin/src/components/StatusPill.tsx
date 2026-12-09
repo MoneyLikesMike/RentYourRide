@@ -16,6 +16,8 @@ const STATUS_STYLES: Record<string, { bg: string; color: string }> = {
   draft: { bg: colors.warningTint, color: '#9A5B12' },
   snoozed: { bg: colors.warningTint, color: '#9A5B12' },
   scheduled: { bg: colors.warningTint, color: '#9A5B12' },
+  overdue: { bg: colors.warningTint, color: '#9A5B12' },
+  held: { bg: colors.warningTint, color: '#9A5B12' },
   in_review: { bg: colors.warningTint, color: '#9A5B12' },
   in_progress: { bg: colors.warningTint, color: '#9A5B12' },
   awaiting_user: { bg: colors.warningTint, color: '#9A5B12' },
@@ -32,13 +34,27 @@ const STATUS_STYLES: Record<string, { bg: string; color: string }> = {
   expired: { bg: colors.errorTint, color: colors.error },
 };
 
+const STATUS_LABELS: Record<string, string> = {
+  overdue: 'Overdue — not sent',
+  held: 'Held — payouts paused',
+  in_bank: 'In bank',
+};
+
 function humanize(status: string): string {
+  const key = status.toLowerCase().replace(/[\s-]+/g, '_');
+  if (STATUS_LABELS[key]) return STATUS_LABELS[key];
   return status
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-export default function StatusPill({ status }: { status: string }) {
+export default function StatusPill({
+  status,
+  label,
+}: {
+  status: string;
+  label?: string | null;
+}) {
   const key = status.toLowerCase().replace(/[\s-]+/g, '_');
   const style = STATUS_STYLES[key] ?? {
     bg: colors.mint,
@@ -46,7 +62,7 @@ export default function StatusPill({ status }: { status: string }) {
   };
   return (
     <Chip
-      label={humanize(status)}
+      label={label?.trim() || humanize(status)}
       size="small"
       sx={{
         bgcolor: style.bg,

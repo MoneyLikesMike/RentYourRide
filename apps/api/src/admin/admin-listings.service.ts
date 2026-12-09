@@ -96,8 +96,14 @@ export class AdminListingsService {
     qb.orderBy('listing.createdAt', opts.order).skip(opts.skip).take(opts.take);
     const [rows, itemCount] = await qb.getManyAndCount();
     const viewsById = await this.viewsThisWeekFor(rows);
+    const tripsById = await this.tripsCountFor(rows.map((row) => row.id));
     return new PaginatedDto(
-      rows.map((row) => toAdminListingRow(row, { viewsThisWeek: viewsById.get(row.id) ?? 0 })),
+      rows.map((row) =>
+        toAdminListingRow(row, {
+          viewsThisWeek: viewsById.get(row.id) ?? 0,
+          tripsCount: tripsById.get(row.id) ?? 0,
+        }),
+      ),
       new PageMetaDto(opts, itemCount),
     );
   }
@@ -112,11 +118,37 @@ export class AdminListingsService {
       where: { listingId: id },
       relations: ['guest'],
       order: { createdAt: 'DESC' },
-      take: 40,
+      take: 80,
     });
+    const detail = toAdminRideDetail(listing);
+    const booked = trips
+      .map((booking) => {
+        const dates = (booking.bookingDates ?? {}) as { start?: unknown; end?: unknown };
+        const start = Number(dates.start);
+        const end = Number(dates.end);
+        if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return null;
+        return {
+          start: new Date(start).toISOString().slice(0, 10),
+          end: new Date(end).toISOString().slice(0, 10),
+          kind: 'booked' as const,
+          tripNumber: toAdminRideTrip(booking).tripNumber,
+          bookingId: booking.id,
+          status: booking.status,
+        };
+      })
+      .filter((row): row is NonNullable<typeof row> => !!row);
+    const blocked = (Array.isArray(listing.availability) ? listing.availability : []).map(
+      (range) => ({
+        start: String(range.start || '').slice(0, 10),
+        end: String(range.end || '').slice(0, 10),
+        kind: 'blocked' as const,
+      }),
+    );
     return {
-      ...toAdminRideDetail(listing),
+      ...detail,
       recentTrips: trips.map(toAdminRideTrip),
+      calendar: [...booked, ...blocked],
+      tripsCount: trips.length,
     };
   }
 
@@ -149,6 +181,23 @@ export class AdminListingsService {
     listing.published = false;
     await this.listings.save(listing);
     return toAdminRideDetail(listing);
+  }
+
+  private async tripsCountFor(listingIds: string[]): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    if (!listingIds.length) return out;
+    const raw = (await this.bookings.query(
+      `SELECT listing_id AS id, COUNT(*)::int AS n
+       FROM bookings
+       WHERE listing_id = ANY($1::uuid[])
+       GROUP BY listing_id`,
+      [listingIds],
+    )) as Array<{ id: string; n: number }>;
+    for (const row of raw) out.set(row.id, Number(row.n) || 0);
+    for (const id of listingIds) {
+      if (!out.has(id)) out.set(id, 0);
+    }
+    return out;
   }
 
   private async viewsThisWeekFor(rows: ListingEntity[]): Promise<Map<string, number>> {

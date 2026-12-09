@@ -379,20 +379,47 @@ export class AdminUsersService {
     if (group === 'expiring') {
       qb.orderBy('user.licenseExpiresAt', 'ASC');
     } else {
-      qb
-        .addSelect(
-          'COALESCE(user.license_verification_updated_at, user.updated_at)',
-          'licence_age_sort',
-        )
-        .orderBy('licence_age_sort', 'ASC');
+      // Raw ORDER BY — avoid addSelect + getManyAndCount (TypeORM count breaks).
+      qb.orderBy(
+        'COALESCE(user.license_verification_updated_at, user.updated_at)',
+        'ASC',
+      );
     }
+    const itemCount = await qb.clone().getCount();
     qb.skip(opts.skip).take(opts.take);
-    const [rows, itemCount] = await qb.getManyAndCount();
+    const rows = await qb.getMany();
     const nextByUser = await this.nextBookedTrips(rows.map((row) => row.id));
+    const diditAtByUser = await this.diditDecisionTimes(rows);
     return new PaginatedDto(
-      rows.map((row) => toAdminLicenceRow(row, nextByUser.get(row.id) ?? null)),
+      rows.map((row) =>
+        toAdminLicenceRow(row, nextByUser.get(row.id) ?? null, Date.now(), {
+          diditDecisionAt: diditAtByUser.get(row.id) ?? null,
+        }),
+      ),
       new PageMetaDto(opts, itemCount),
     );
+  }
+
+  /** Didit last-decision time for rows missing licenseVerificationUpdatedAt. */
+  private async diditDecisionTimes(rows: UserEntity[]): Promise<Map<string, Date>> {
+    const map = new Map<string, Date>();
+    const need = rows.filter(
+      (row) =>
+        !row.licenseVerificationUpdatedAt &&
+        row.diditSessionId &&
+        String(row.diditSessionId).trim(),
+    );
+    await Promise.all(
+      need.map(async (row) => {
+        try {
+          const at = await this.didit.sessionLastDecisionAt(row.diditSessionId!.trim());
+          if (at) map.set(row.id, at);
+        } catch {
+          /* leave blank; mapper falls back to updatedAt when session exists */
+        }
+      }),
+    );
+    return map;
   }
 
   private applyLicenceGroup(
@@ -461,37 +488,20 @@ export class AdminUsersService {
       return;
     }
 
+    // Single parameter bag — nested liveTrip must not re-bind :liveStatuses.
     qb.andWhere(
       new Brackets((sub) => {
         sub
           .where(`${norm} = 'declined'`)
-          .orWhere(`${norm} IN (:...inReview)`, { inReview })
+          .orWhere(`${norm} IN (:...inReview)`)
           .orWhere(
-            new Brackets((inner) => {
-              inner
-                .where('user.license_verified = false')
-                .andWhere(`${norm} IN (:...notFinished)`, { notFinished })
-                .andWhere(liveTrip, { liveStatuses: live });
-            }),
+            `(user.license_verified = false AND ${norm} IN (:...notFinished) AND ${liveTrip})`,
           )
           .orWhere(
-            new Brackets((inner) => {
-              inner
-                .where('user.license_verified = false')
-                .andWhere(`${norm} IN ('', 'not_started')`)
-                .andWhere(liveTrip, { liveStatuses: live });
-            }),
+            `(user.license_verified = false AND ${norm} IN ('', 'not_started') AND ${liveTrip})`,
           )
           .orWhere(
-            new Brackets((inner) => {
-              inner
-                .where('user.license_verified = false')
-                .andWhere(`${norm} IN (:...stuckStatuses)`, { stuckStatuses })
-                .andWhere(
-                  'COALESCE(user.license_verification_updated_at, user.updated_at) < :cutoff',
-                  { cutoff },
-                );
-            }),
+            `(user.license_verified = false AND ${norm} IN (:...stuckStatuses) AND COALESCE(user.license_verification_updated_at, user.updated_at) < :cutoff)`,
           )
           .orWhere(tripAfterExpiry);
       }),

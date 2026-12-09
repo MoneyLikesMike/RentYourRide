@@ -3,9 +3,32 @@ import { describe, it } from 'node:test';
 import { classifyAdminPayout, normalizeAdminPayoutStatus } from './admin-payout-status';
 
 describe('classifyAdminPayout', () => {
-  it('puts support and retries ahead of a transfer', () => {
+  it('puts support ahead of a transfer; past schedule without Stripe failure is overdue', () => {
     assert.equal(classifyAdminPayout({ status: 'support', transferId: 'tr_1' }), 'flagged');
-    assert.equal(classifyAdminPayout({ status: 'pending', nextRetryAt: 1 }), 'failed');
+    assert.equal(
+      classifyAdminPayout({ status: 'pending', nextRetryAt: 1, nowMs: Date.now() }),
+      'overdue',
+    );
+    assert.equal(
+      classifyAdminPayout({
+        status: 'scheduled',
+        scheduledAt: '2025-12-03T03:00:00.000Z',
+        nowMs: Date.parse('2025-12-09T12:00:00.000Z'),
+      }),
+      'overdue',
+    );
+    assert.equal(
+      classifyAdminPayout({
+        status: 'pending',
+        stripeFailure: 'The bank account could not be verified',
+        nextRetryAt: 1,
+      }),
+      'failed',
+    );
+    assert.equal(
+      classifyAdminPayout({ status: 'scheduled', payoutsPaused: true }),
+      'held',
+    );
   });
 
   it('maps paid, sent, and scheduled', () => {
@@ -13,6 +36,7 @@ describe('classifyAdminPayout', () => {
     assert.equal(classifyAdminPayout({ status: 'scheduled', transferId: 'tr_week' }), 'sent');
     assert.equal(classifyAdminPayout({ status: 'scheduled' }), 'scheduled');
     assert.equal(normalizeAdminPayoutStatus('in bank'), 'in_bank');
+    assert.equal(normalizeAdminPayoutStatus('overdue not sent'), 'overdue');
     assert.equal(normalizeAdminPayoutStatus('nope'), null);
   });
 });

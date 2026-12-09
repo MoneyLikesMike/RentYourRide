@@ -230,7 +230,7 @@ export function toAdminBookingRow(booking: BookingEntity) {
 
 export function toAdminListingRow(
   listing: ListingEntity,
-  extras?: { viewsThisWeek?: number },
+  extras?: { viewsThisWeek?: number; tripsCount?: number },
 ) {
   const vd = (listing.vehicleData ?? {}) as Record<string, unknown>;
   const status = listingAdminStatus(listing);
@@ -244,7 +244,10 @@ export function toAdminListingRow(
   const smartMin = smart?.minDaily != null ? Number(smart.minDaily) : null;
   const smartMax = smart?.maxDaily != null ? Number(smart.maxDaily) : null;
   const rating = honestHostRating(listing.guestReviews);
-  const trips = Number(listing.hostTrips) || 0;
+  const trips =
+    extras?.tripsCount != null
+      ? Number(extras.tripsCount) || 0
+      : Number(listing.hostTrips) || 0;
 
   return {
     id: listing.id,
@@ -804,8 +807,15 @@ export function toAdminRideDetail(listing: ListingEntity) {
   const images = mapListingImages(listing.photos);
   const coverImage = images[0] ?? null;
 
+  const name = rideDisplayName({
+    title: listing.title,
+    vehicleData: vd,
+    vehicleType: listing.vehicleType,
+  });
   return {
     id: listing.id,
+    name,
+    title: name,
     make: typeof vd.make === 'string' ? vd.make : '',
     model: typeof vd.model === 'string' ? vd.model : '',
     year: vd.year != null ? Number(vd.year) : undefined,
@@ -912,8 +922,23 @@ export function ageInStatus(from: Date | string | null | undefined, now = Date.n
   return { ms, label: days === 1 ? '1 day' : `${days} days` };
 }
 
-export function toAdminLicenceRow(user: UserEntity, nextTrip: BookingEntity | null, now = Date.now()) {
-  const since = user.licenseVerificationUpdatedAt ?? user.updatedAt ?? null;
+export function toAdminLicenceRow(
+  user: UserEntity,
+  nextTrip: BookingEntity | null,
+  now = Date.now(),
+  opts?: { diditDecisionAt?: Date | string | null },
+) {
+  const hasDiditSession = !!(user.diditSessionId && String(user.diditSessionId).trim());
+  const fromOpts = opts?.diditDecisionAt
+    ? opts.diditDecisionAt instanceof Date
+      ? opts.diditDecisionAt
+      : new Date(opts.diditDecisionAt)
+    : null;
+  const lastDiditUpdate =
+    user.licenseVerificationUpdatedAt ??
+    (fromOpts && !Number.isNaN(fromOpts.getTime()) ? fromOpts : null) ??
+    (hasDiditSession ? user.updatedAt : null);
+  const since = lastDiditUpdate ?? user.updatedAt ?? null;
   const age = ageInStatus(since, now);
   const dates = (nextTrip?.bookingDates ?? {}) as Record<string, unknown>;
   return {
@@ -931,8 +956,11 @@ export function toAdminLicenceRow(user: UserEntity, nextTrip: BookingEntity | nu
           end: parseBookingDate(dates.end),
         }
       : null,
-    lastDiditUpdate: user.licenseVerificationUpdatedAt ?? null,
-    diditUrl: diditConsoleSessionUrl(user.diditSessionId),
+    lastDiditUpdate: lastDiditUpdate && !Number.isNaN(new Date(lastDiditUpdate).getTime())
+      ? lastDiditUpdate
+      : null,
+    hasDiditSession,
+    diditUrl: hasDiditSession ? diditConsoleSessionUrl(user.diditSessionId) : null,
     licenceExpiresAt: user.licenseExpiresAt ?? null,
     licenceDeclineReason: user.licenseDeclineReason ?? null,
   };
