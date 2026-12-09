@@ -498,6 +498,14 @@ export class AdminBookingsService {
         readings,
       },
       reports: reports.map((item, index) => sanitizeReport(item, index)),
+      helpRequests: conversationMessages
+        .filter((m) => (m.metadata as { event?: string } | null)?.event === 'after_trip_charges_help')
+        .map((m) => ({
+          id: m.id,
+          text: m.text,
+          createdAt: m.createdAt instanceof Date ? m.createdAt.toISOString() : String(m.createdAt),
+          event: 'after_trip_charges_help',
+        })),
       agreement: {
         host: {
           signerName:
@@ -643,16 +651,42 @@ function guestPaidBreakdown(
 function sanitizeReport(item: unknown, index: number) {
   if (!item || typeof item !== 'object') return { id: index, raw: item };
   const row = item as Record<string, unknown>;
-  const photos = Array.isArray(row.photos)
-    ? row.photos.map((p) => (typeof p === 'string' ? resolveImageUrl(p) : p))
-    : row.photos;
+  const photoRaw = Array.isArray(row.photoUris)
+    ? row.photoUris
+    : Array.isArray(row.photos)
+      ? row.photos
+      : [];
+  const photos = photoRaw
+    .map((p) => (typeof p === 'string' ? resolveImageUrl(p) : null))
+    .filter((p): p is string => !!p);
+  const issues = Array.isArray(row.issues)
+    ? row.issues.map((i) => String(i))
+    : row.issue
+      ? [String(row.issue)]
+      : [];
+  const createdMs =
+    typeof row.createdAt === 'number'
+      ? row.createdAt
+      : typeof row.reportedAt === 'number'
+        ? row.reportedAt
+        : null;
+  const handledAt =
+    typeof row.handledAt === 'number'
+      ? new Date(row.handledAt).toISOString()
+      : typeof row.handledAt === 'string'
+        ? row.handledAt
+        : null;
   return {
     id: row.id ?? index,
-    issue: row.issue ?? row.topic,
-    note: row.note ?? row.message,
-    reportedBy: row.reportedBy ?? row.role,
-    reportedAt: row.reportedAt ?? row.at,
+    issues,
+    issue: issues[0] ?? row.issue ?? row.topic ?? null,
+    note: row.note ?? row.message ?? '',
+    reportedBy: row.reportedBy ?? row.role ?? null,
+    reporterId: typeof row.userId === 'string' ? row.userId : null,
+    reportedAt: createdMs ? new Date(createdMs).toISOString() : row.at ?? null,
+    createdAt: createdMs ? new Date(createdMs).toISOString() : null,
     photos,
-    handledAt: row.handledAt ?? null,
+    handledAt,
+    handledBy: typeof row.handledBy === 'string' ? row.handledBy : null,
   };
 }

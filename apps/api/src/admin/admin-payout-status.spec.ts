@@ -43,6 +43,9 @@ describe('classifyAdminPayout', () => {
     assert.equal(classifyAdminPayout({ status: 'paid', transferId: 'tr_1' }), 'in_bank');
     assert.equal(classifyAdminPayout({ status: 'scheduled', transferId: 'tr_week' }), 'sent');
     assert.equal(classifyAdminPayout({ status: 'scheduled' }), 'scheduled');
+    // Status alone never makes Sent / In bank — need a transfer id (72A8 trip row).
+    assert.equal(classifyAdminPayout({ status: 'sent' }), 'scheduled');
+    assert.equal(classifyAdminPayout({ status: 'paid' }), 'scheduled');
     assert.equal(normalizeAdminPayoutStatus('in bank'), 'in_bank');
     assert.equal(normalizeAdminPayoutStatus('overdue not sent'), 'overdue');
     assert.equal(normalizeAdminPayoutStatus('nope'), null);

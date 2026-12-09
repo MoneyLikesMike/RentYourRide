@@ -28,6 +28,7 @@ import {
   refundAfterTripCharge,
   refundBreakdown,
 } from '../api/bookings';
+import { markTripReportHandled } from '../api/support';
 import ConfirmDialog from '../components/ConfirmDialog';
 import StatusPill from '../components/StatusPill';
 import { colors } from '../constants/brand';
@@ -44,6 +45,19 @@ type PhotoRow = {
   step?: string;
 };
 
+type TripReportView = {
+  id: string | number;
+  issues?: string[];
+  issue?: string | null;
+  note?: string;
+  reportedBy?: string | null;
+  reportedAt?: string | null;
+  createdAt?: string | null;
+  photos?: string[];
+  handledAt?: string | null;
+  handledBy?: string | null;
+};
+
 export default function TripDetailPage() {
   const { id } = useParams<{ id: string }>();
   const qc = useQueryClient();
@@ -54,6 +68,7 @@ export default function TripDetailPage() {
     description: string;
     action: () => void;
   } | null>(null);
+  const [markReportId, setMarkReportId] = useState<string | null>(null);
 
   const { data, isPending, error } = useQuery({
     queryKey: ['admin-trip', id],
@@ -75,6 +90,10 @@ export default function TripDetailPage() {
   });
   const breakdownRefund = useMutation({
     mutationFn: () => refundBreakdown(id!),
+    onSuccess: invalidate,
+  });
+  const markReport = useMutation({
+    mutationFn: (reportId: string) => markTripReportHandled(id!, reportId),
     onSuccess: invalidate,
   });
 
@@ -198,6 +217,8 @@ export default function TripDetailPage() {
       senderFullName: string;
     }>;
   } | null;
+  const tripReports = data.reports as TripReportView[];
+  const helpRequests = data.helpRequests ?? [];
 
   const lightboxPhoto =
     lightboxIndex != null ? activePhotos[lightboxIndex] ?? null : null;
@@ -398,26 +419,119 @@ export default function TripDetailPage() {
           </Section>
 
           <Section title="Reports">
-            {data.reports.length === 0 ? (
+            {tripReports.length === 0 ? (
               <Typography color="text.secondary" fontWeight={600}>
                 No reports.
               </Typography>
             ) : (
-              data.reports.map((r, i) => (
-                <Box key={i} mb={2}>
-                  <Typography fontWeight={800}>
-                    {String(r.issue ?? r.topic ?? 'Report')}
-                    {r.reportedBy ? ` · ${String(r.reportedBy)}` : ''}
-                  </Typography>
-                  <Typography fontWeight={600}>{String(r.note ?? '')}</Typography>
-                  {r.reportedAt ? (
-                    <Typography variant="caption" color="text.secondary" fontWeight={700}>
-                      {formatWinnipegDateTime(r.reportedAt as string)}
+              tripReports.map((r) => {
+                const reportId = String(r.id);
+                const issues =
+                  Array.isArray(r.issues) && r.issues.length
+                    ? r.issues.map((item) => String(item))
+                    : r.issue
+                      ? [String(r.issue)]
+                      : [];
+                const photos = Array.isArray(r.photos)
+                  ? r.photos.filter((p): p is string => typeof p === 'string' && !!p)
+                  : [];
+                return (
+                  <Box
+                    key={reportId}
+                    mb={2}
+                    pb={2}
+                    sx={{
+                      borderBottom: `1px solid ${colors.separator}`,
+                      '&:last-child': { borderBottom: 'none', mb: 0, pb: 0 },
+                    }}
+                  >
+                    <Stack direction="row" justifyContent="space-between" alignItems="flex-start" mb={0.5}>
+                      <Typography fontWeight={800}>
+                        {issues.length ? issues.join(' · ') : 'Report'}
+                        {r.reportedBy ? ` · ${String(r.reportedBy)}` : ''}
+                      </Typography>
+                      {r.handledAt ? (
+                        <StatusPill status="handled" label="Handled" />
+                      ) : (
+                        <StatusPill status="new" label="Open" />
+                      )}
+                    </Stack>
+                    <Typography fontWeight={600} sx={{ whiteSpace: 'pre-wrap' }}>
+                      {String(r.note ?? '')}
                     </Typography>
-                  ) : null}
-                </Box>
-              ))
+                    {r.reportedAt || r.createdAt ? (
+                      <Typography variant="caption" color="text.secondary" fontWeight={700}>
+                        {formatWinnipegDateTime(String(r.reportedAt ?? r.createdAt))}
+                      </Typography>
+                    ) : null}
+                    {r.handledAt ? (
+                      <Typography variant="caption" display="block" color="text.secondary" fontWeight={700}>
+                        Handled {formatWinnipegDateTime(String(r.handledAt))}
+                        {r.handledBy ? ` · staff ${String(r.handledBy).slice(0, 8)}` : ''}
+                      </Typography>
+                    ) : null}
+                    {photos.length > 0 ? (
+                      <Box
+                        display="grid"
+                        gridTemplateColumns="repeat(auto-fill, minmax(100px, 1fr))"
+                        gap={1}
+                        mt={1}
+                      >
+                        {photos.map((url) => (
+                          <Box
+                            key={url}
+                            component="a"
+                            href={url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            sx={{ borderRadius: '12px', overflow: 'hidden' }}
+                          >
+                            <Box
+                              component="img"
+                              src={url}
+                              alt=""
+                              sx={{
+                                width: '100%',
+                                height: 96,
+                                objectFit: 'cover',
+                                display: 'block',
+                              }}
+                            />
+                          </Box>
+                        ))}
+                      </Box>
+                    ) : null}
+                    {!r.handledAt ? (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        sx={{ mt: 1 }}
+                        onClick={() => setMarkReportId(reportId)}
+                      >
+                        Mark handled
+                      </Button>
+                    ) : null}
+                  </Box>
+                );
+              })
             )}
+            {helpRequests.length > 0 ? (
+              <Box mt={tripReports.length > 0 ? 2.5 : 0}>
+                <Typography fontWeight={800} mb={1}>
+                  Help requests
+                </Typography>
+                <Stack spacing={1.25}>
+                  {helpRequests.map((req) => (
+                    <Box key={req.id}>
+                      <Typography variant="caption" color="text.secondary" fontWeight={700}>
+                        {formatWinnipegDateTime(req.createdAt)}
+                      </Typography>
+                      <Typography fontWeight={600}>{req.text || '(no text)'}</Typography>
+                    </Box>
+                  ))}
+                </Stack>
+              </Box>
+            ) : null}
           </Section>
 
           <Section title="Agreement">
@@ -771,6 +885,19 @@ export default function TripDetailPage() {
         onConfirm={() => {
           confirm?.action();
           setConfirm(null);
+        }}
+      />
+      <ConfirmDialog
+        open={!!markReportId}
+        title="Mark report handled?"
+        description="Mark this trip report as handled. This is audited on the server."
+        confirmLabel="Mark handled"
+        busy={markReport.isPending}
+        onClose={() => setMarkReportId(null)}
+        onConfirm={() => {
+          if (markReportId) {
+            markReport.mutate(markReportId, { onSettled: () => setMarkReportId(null) });
+          }
         }}
       />
 

@@ -33,10 +33,11 @@ import {
 import { bookingHasPayoutSignalSql } from './admin-list-queries';
 import { collapseStripeEvents, plainStripeEventLabel } from './admin-stripe-events';
 import {
+  bookingIdFromDescription,
   matchTransfersToTargets,
   transferFromStripeObject,
   type MatchedTransferHit,
-  type PayoutMatchTarget,
+  type PayoutMatchTargetWithTransfer,
   type StripeTransferLike,
   type TransferPartKind,
 } from './admin-transfer-match';
@@ -123,6 +124,8 @@ export type UnmatchedAdminTransfer = {
   createdAt: string;
   bookingId: string | null;
   extensionId: string | null;
+  tripNumber: string | null;
+  bookingFound: boolean;
   kind: string | null;
   part: string | null;
   partKind: TransferPartKind;
@@ -338,7 +341,7 @@ export class AdminPayoutsService implements OnModuleInit {
     ]);
 
     const draftRows: AdminPayoutRow[] = [];
-    const targets: PayoutMatchTarget[] = [];
+    const targets: PayoutMatchTargetWithTransfer[] = [];
 
     for (const booking of tripRows) {
       const life = (booking.lifecycle ?? {}) as Record<string, unknown>;
@@ -447,6 +450,7 @@ export class AdminPayoutsService implements OnModuleInit {
               bookingId: booking.id,
               partKind: 'trip',
               partNumber,
+              existingTransferId: transferId,
             });
           }
         } else {
@@ -485,10 +489,9 @@ export class AdminPayoutsService implements OnModuleInit {
             tripNumber: number,
             scheduledAt:
               epochIso(life.hostPayoutScheduledAt) || epochIso(life.hostPayoutPendingSince),
-            sentAt:
-              epochIso(life.hostTransferredAt) ||
-              epochIso(life.hostPayoutSentAt) ||
-              null,
+            sentAt: hostTransferId
+              ? epochIso(life.hostTransferredAt) || epochIso(life.hostPayoutSentAt)
+              : null,
             transferId: hostTransferId,
             reason: adminPayoutStatusLabel(status),
             failureReason: scrubPlain(
@@ -499,7 +502,13 @@ export class AdminPayoutsService implements OnModuleInit {
             failureAt: epochIso(life.hostPayoutFailedAt),
             nextRetryAt: epochIso(life.hostNextPayoutRetryAt),
           });
-          targets.push({ key, bookingId: booking.id, partKind: 'trip', partNumber: 1 });
+          targets.push({
+            key,
+            bookingId: booking.id,
+            partKind: 'trip',
+            partNumber: 1,
+            existingTransferId: hostTransferId,
+          });
         }
       }
 
@@ -537,7 +546,12 @@ export class AdminPayoutsService implements OnModuleInit {
           failureAt: null,
           nextRetryAt: null,
         });
-        targets.push({ key, bookingId: booking.id, partKind: 'charges' });
+        targets.push({
+          key,
+          bookingId: booking.id,
+          partKind: 'charges',
+          existingTransferId: afterTransfer,
+        });
       }
 
       const late = (life.lateCancel ?? null) as Record<string, unknown> | null;
@@ -581,7 +595,12 @@ export class AdminPayoutsService implements OnModuleInit {
           failureAt: null,
           nextRetryAt: null,
         });
-        targets.push({ key, bookingId: booking.id, partKind: 'late_cancel' });
+        targets.push({
+          key,
+          bookingId: booking.id,
+          partKind: 'late_cancel',
+          existingTransferId: lateTransfer || hostTransferId,
+        });
       }
     }
 
@@ -638,6 +657,7 @@ export class AdminPayoutsService implements OnModuleInit {
         bookingId: ext.bookingId,
         extensionId: ext.id,
         partKind: 'extension',
+        existingTransferId: transferId,
       });
     }
 
@@ -660,7 +680,7 @@ export class AdminPayoutsService implements OnModuleInit {
           row.amountCents = hit.amountCents;
         }
         writeBacks.push(this.writeBackMatchedTransfer(row, hit));
-      } else if (!row.sentAt) {
+      } else if (row.transferId === hit.id && !row.sentAt) {
         row.sentAt = hit.createdAt;
       }
     }
@@ -679,20 +699,41 @@ export class AdminPayoutsService implements OnModuleInit {
       return bTime - aTime;
     });
 
+    const bookingIds = [
+      ...new Set(
+        unmatched
+          .map((hit) => hit.bookingId)
+          .filter((id): id is string => !!id),
+      ),
+    ];
+    const foundBookings = bookingIds.length
+      ? await this.bookings.find({
+          where: { id: In(bookingIds) },
+          select: ['id'],
+        })
+      : [];
+    const foundIds = new Set(foundBookings.map((b) => b.id));
+
     return {
       rows: draftRows,
-      unmatched: unmatched.map((hit) => ({
-        id: hit.id,
-        amountCents: hit.amountCents,
-        createdAt: hit.createdAt,
-        bookingId: hit.bookingId ?? null,
-        extensionId: hit.extensionId ?? null,
-        kind: hit.kind ?? null,
-        part: hit.part ?? null,
-        partKind: hit.partKind,
-        description: hit.description ?? null,
-        destination: hit.destination ?? null,
-      })),
+      unmatched: unmatched.map((hit) => {
+        const bookingId = hit.bookingId ?? null;
+        const bookingFound = !!(bookingId && foundIds.has(bookingId));
+        return {
+          id: hit.id,
+          amountCents: hit.amountCents,
+          createdAt: hit.createdAt,
+          bookingId,
+          extensionId: hit.extensionId ?? null,
+          tripNumber: bookingFound && bookingId ? tripNumber(bookingId) : null,
+          bookingFound: bookingId ? bookingFound : false,
+          kind: hit.kind ?? null,
+          part: hit.part ?? null,
+          partKind: hit.partKind,
+          description: hit.description ?? null,
+          destination: hit.destination ?? null,
+        };
+      }),
     };
   }
 
@@ -1049,7 +1090,8 @@ export class AdminPayoutsService implements OnModuleInit {
   }
 
   /**
-   * Load Stripe transfers with booking/extension + part metadata (API + stripe_events).
+   * Load Stripe transfers from stripe_events (all transfer.* rows) and enrich from
+   * the Transfers API. Every event transfer must be matchable or unmatched — never dropped.
    */
   private async loadTransfers(): Promise<StripeTransferLike[]> {
     const byId = new Map<string, StripeTransferLike>();
@@ -1057,7 +1099,7 @@ export class AdminPayoutsService implements OnModuleInit {
     const eventRows = await this.events.find({
       where: { type: In(['transfer.created', 'transfer.updated']) },
       order: { createdAt: 'DESC' },
-      take: 400,
+      take: 500,
     });
     for (const row of eventRows) {
       const payload = (row.payload ?? null) as Record<string, unknown> | null;
@@ -1065,15 +1107,16 @@ export class AdminPayoutsService implements OnModuleInit {
         (typeof payload?.transferId === 'string' && payload.transferId) ||
         (typeof row.status === 'string' && row.status.startsWith('tr_') ? row.status : null);
       if (!transferId || byId.has(transferId)) continue;
+      const description =
+        typeof payload?.description === 'string' ? payload.description : null;
       const bookingId =
-        typeof payload?.bookingId === 'string' && payload.bookingId.trim()
+        (typeof payload?.bookingId === 'string' && payload.bookingId.trim()
           ? payload.bookingId.trim()
-          : null;
+          : null) || bookingIdFromDescription(description);
       const extensionId =
         typeof payload?.extensionId === 'string' && payload.extensionId.trim()
           ? payload.extensionId.trim()
           : null;
-      if (!bookingId && !extensionId) continue;
       byId.set(transferId, {
         id: transferId,
         amountCents: Number(row.amountCents) || Number(payload?.amountCents) || 0,
@@ -1085,7 +1128,7 @@ export class AdminPayoutsService implements OnModuleInit {
         extensionId,
         kind: typeof payload?.kind === 'string' ? payload.kind : null,
         part: typeof payload?.part === 'string' ? payload.part : null,
-        description: typeof payload?.description === 'string' ? payload.description : null,
+        description,
         destination: typeof payload?.destination === 'string' ? payload.destination : null,
       });
     }
@@ -1101,7 +1144,6 @@ export class AdminPayoutsService implements OnModuleInit {
         });
         for (const transfer of page.data) {
           const hit = transferFromStripeObject(transfer);
-          if (!hit.bookingId && !hit.extensionId) continue;
           // Stripe API wins over sparse event payloads (has description + kind/part).
           byId.set(hit.id, hit);
         }

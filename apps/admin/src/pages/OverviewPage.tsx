@@ -113,14 +113,14 @@ export default function OverviewPage() {
           key: 'newSupportCases',
           label: 'New support cases',
           count: data.needsAttention.newSupportCases,
-          to: '/members',
+          to: '/support?tab=cases&status=new',
           tone: 'teal' as const,
         },
         {
           key: 'tripReportsUnhandled',
           label: 'Trip reports unhandled',
           count: data.needsAttention.tripReportsUnhandled,
-          to: '/trips?status=completed',
+          to: '/support?tab=reports&handled=open',
           tone: 'warn' as const,
         },
         {

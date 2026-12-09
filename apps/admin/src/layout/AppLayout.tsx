@@ -24,10 +24,12 @@ import {
 import MenuIcon from '@mui/icons-material/Menu';
 import SearchIcon from '@mui/icons-material/Search';
 import AccountBalanceIcon from '@mui/icons-material/AccountBalance';
+import ArticleIcon from '@mui/icons-material/Article';
 import BadgeIcon from '@mui/icons-material/Badge';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import DirectionsCarIcon from '@mui/icons-material/DirectionsCar';
 import PeopleIcon from '@mui/icons-material/People';
+import SupportAgentIcon from '@mui/icons-material/SupportAgent';
 import ViewCarouselIcon from '@mui/icons-material/ViewCarousel';
 import { useAuth } from '../auth/AuthContext';
 import { colors } from '../constants/brand';
@@ -62,10 +64,22 @@ const nav = [
     match: (p: string) => p.startsWith('/payouts'),
   },
   {
+    to: '/support',
+    label: 'Support',
+    icon: SupportAgentIcon,
+    match: (p: string) => p.startsWith('/support'),
+  },
+  {
     to: '/licences',
     label: 'Licences',
     icon: BadgeIcon,
     match: (p: string) => p.startsWith('/licences'),
+  },
+  {
+    to: '/content',
+    label: 'Content',
+    icon: ArticleIcon,
+    match: (p: string) => p.startsWith('/content'),
   },
 ] as const;
 

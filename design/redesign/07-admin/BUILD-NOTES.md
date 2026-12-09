@@ -2,6 +2,15 @@
 
 Branch `admin-rebuild` (worktree `.worktrees/admin-rebuild`). Rebuilds the staff admin in `apps/admin` and retires the legacy CRA (`Admin-old` / `apps/admin-legacy` source). **Live on admindev** against **bedev**. Production admin is unchanged until Michael's A4 OK.
 
+## A3a — Support, trip reports, Content (no Crisp yet)
+
+- A2 leftovers: **Sent only with a transfer id** (status alone is not enough — fixes RYR-72A8 trip $130.50). Every `stripe_events` transfer lands on a payout row or **Unmatched** (claimed existing ids first so orphans stay visible). Unmatched shows trip # or “Booking not found”. Spec covers accounting.
+- **Support `/support` (B5, B6):** Cases tab (status/topic filters, detail, admin note, status change audited, Reply by email). Trip reports tab (flattened `lifecycle.reports`, Mark handled → `handledAt`/`handledBy`, audited). Migration `1765370000000-SupportCasesStatus.sql` (`status`, `handled_at`, `handled_by_user_id`, `admin_note`).
+- After-trip help (“The guest asked for help…”) creates/syncs support cases and shows on the trip as **Help requests**.
+- Overview **New support cases** / **Trip reports unhandled** use real counts; links filter Support.
+- **Content `/content`:** Help articles, Team, City requests (CSV client-side). Website `/studio` redirects to admin Content (admindev on fedev).
+- Nav: Support (after Payouts), Content (after Licences). Crisp = A3b after Michael’s token.
+
 ## A2.4 (Claude recheck of 8d274e3)
 
 - Payouts: match Stripe transfers by **metadata + description part** (trip / charges / extension / late-cancel / weekly part N) — never by amount. RYR-72A8 after-trip `tr_3Uk3I6…` ($190) no longer paints the trip row as Paid; trip stays $130.50 with its own status; extension $43.50 is its own row.

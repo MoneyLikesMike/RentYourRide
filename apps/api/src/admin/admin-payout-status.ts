@@ -131,8 +131,9 @@ export function classifyAdminPayout(input: {
   }
   if (status === 'failed' || stripeFailure) return 'failed';
 
-  if (status === 'paid' || status === 'in_bank') return 'in_bank';
-  if (transfer || status === 'sent') return 'sent';
+  // Sent / In bank only when a Stripe transfer id is present (status alone is not enough).
+  if (transfer && (status === 'paid' || status === 'in_bank')) return 'in_bank';
+  if (transfer) return 'sent';
 
   if (input.noPayoutAccount) return 'no_account';
   if (input.payoutsPaused) return 'held';

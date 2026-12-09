@@ -107,13 +107,21 @@ export type PayoutMatchTarget = {
   partNumber?: number | null;
 };
 
+export type PayoutMatchTargetWithTransfer = PayoutMatchTarget & {
+  /** Transfer already stored on the payout row (claims that transfer first). */
+  existingTransferId?: string | null;
+};
+
 /**
  * Attach each transfer to at most one target. Metadata booking/extension + part
  * win; amount is never used as a key.
+ *
+ * Existing transfer ids on rows claim first. A transfer that cannot attach to any
+ * open target stays unmatched (including when its booking is missing from targets).
  */
 export function matchTransfersToTargets(
   transfers: StripeTransferLike[],
-  targets: PayoutMatchTarget[],
+  targets: PayoutMatchTargetWithTransfer[],
 ): {
   byTargetKey: Map<string, MatchedTransferHit>;
   unmatched: MatchedTransferHit[];
@@ -121,9 +129,27 @@ export function matchTransfersToTargets(
   const byTargetKey = new Map<string, MatchedTransferHit>();
   const unmatched: MatchedTransferHit[] = [];
   const usedTargets = new Set<string>();
+  const usedTransferIds = new Set<string>();
 
   const enriched = transfers.map(enrichTransfer);
+  const byTransferId = new Map(enriched.map((hit) => [hit.id, hit]));
+
+  // 1) Rows that already name a transfer claim it (so a second transfer for the
+  // same booking/part stays unmatched instead of disappearing).
+  for (const target of targets) {
+    const existing = (target.existingTransferId || '').trim();
+    if (!existing) continue;
+    const hit = byTransferId.get(existing);
+    if (!hit || usedTransferIds.has(existing)) continue;
+    usedTargets.add(target.key);
+    usedTransferIds.add(existing);
+    byTargetKey.set(target.key, hit);
+  }
+
+  // 2) Remaining transfers → open targets by metadata/part.
   for (const hit of enriched) {
+    if (usedTransferIds.has(hit.id)) continue;
+
     const candidates = targets.filter((target) => {
       if (usedTargets.has(target.key)) return false;
       if (hit.extensionId) {
@@ -139,7 +165,6 @@ export function matchTransfersToTargets(
       ) {
         return false;
       }
-      // Unknown part: prefer trip targets on that booking, else first open target.
       if (hit.partKind === 'unknown') {
         return target.partKind === 'trip' || target.partKind === 'late_cancel';
       }
@@ -156,10 +181,22 @@ export function matchTransfersToTargets(
       continue;
     }
     usedTargets.add(pick.key);
+    usedTransferIds.add(hit.id);
     byTargetKey.set(pick.key, hit);
   }
 
   return { byTargetKey, unmatched };
+}
+
+/** Every stripe_events transfer id must land on a row or in unmatched. */
+export function assertTransfersAccountedFor(
+  eventTransferIds: string[],
+  matchedTransferIds: string[],
+  unmatchedTransferIds: string[],
+): { missing: string[] } {
+  const accounted = new Set([...matchedTransferIds, ...unmatchedTransferIds]);
+  const missing = eventTransferIds.filter((id) => id && !accounted.has(id));
+  return { missing };
 }
 
 /** Bedev fixtures Claude called out (amounts that collide across many trips). */

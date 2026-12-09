@@ -20,6 +20,8 @@ const STATUS_STYLES: Record<string, { bg: string; color: string }> = {
   held: { bg: colors.warningTint, color: '#9A5B12' },
   no_account: { bg: '#EEF0F0', color: colors.textSecondary },
   in_review: { bg: colors.warningTint, color: '#9A5B12' },
+  new: { bg: colors.errorTint, color: colors.error },
+  handled: { bg: colors.mint, color: colors.deepTeal },
   in_progress: { bg: colors.warningTint, color: '#9A5B12' },
   awaiting_user: { bg: colors.warningTint, color: '#9A5B12' },
   resubmitted: { bg: colors.warningTint, color: '#9A5B12' },

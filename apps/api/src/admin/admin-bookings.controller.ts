@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -20,6 +21,7 @@ import { BookingPhase } from './admin.mapper';
 import { AdminBookingsService } from './admin-bookings.service';
 import { BookingsService } from '../bookings/bookings.service';
 import { AdminAuditService } from './admin-audit.service';
+import { AdminSupportService } from './admin-support.service';
 import { ReqUser } from '../common/req-user.decorator';
 import { UserEntity } from '../entities/user.entity';
 
@@ -32,6 +34,7 @@ export class AdminBookingsController {
     private readonly bookings: AdminBookingsService,
     private readonly tripCharges: BookingsService,
     private readonly audit: AdminAuditService,
+    private readonly support: AdminSupportService,
   ) {}
 
   @Get()
@@ -112,5 +115,23 @@ export class AdminBookingsController {
       after: result,
     });
     return result;
+  }
+
+  @Patch(':id/reports/:reportId')
+  async markReportHandled(
+    @ReqUser() admin: UserEntity,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('reportId') reportId: string,
+  ) {
+    const result = await this.support.markReportHandled(id, reportId, admin);
+    await this.audit.record({
+      adminUserId: admin.id,
+      action: 'trip_report_handled',
+      targetType: 'booking',
+      targetId: id,
+      before: result.before,
+      after: result.after,
+    });
+    return result.report;
   }
 }

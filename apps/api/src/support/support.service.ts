@@ -88,7 +88,10 @@ export class SupportService {
       caseNumber = randomCaseNumber();
     }
 
-    const kind = supportCaseKind(body.kind, booking?.status);
+    const kind =
+      body.kind === 'after_trip_help'
+        ? 'after_trip_help'
+        : supportCaseKind(body.kind, booking?.status);
     const row = this.cases.create({
       caseNumber,
       userId: user.id,
@@ -98,15 +101,63 @@ export class SupportService {
       photoUrls,
       userEmail: user.email,
       kind,
+      status: 'new',
+      adminNote: null,
+      handledAt: null,
+      handledByUserId: null,
     });
     await this.cases.save(row);
     if (booking && isBreakdownSupportCase(topic, message)) {
       await this.holdPayoutForBreakdown(booking, row.id);
     }
 
-    const subject = `[${caseNumber}] ${kind === 'no_show_dispute' ? 'No-show dispute' : topic} — message from ${user.email}`;
+    return this.afterCreate(row, user, topic, message, bookingId, bookingLabel, photoUrls, kind);
+  }
+
+  /** After-trip help from the trip flow — always linked to the booking guest. */
+  async createAfterTripHelp(input: {
+    guest: UserEntity;
+    bookingId: string;
+    messageId?: string | null;
+  }) {
+    let caseNumber = randomCaseNumber();
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const clash = await this.cases.findOne({ where: { caseNumber } });
+      if (!clash) break;
+      caseNumber = randomCaseNumber();
+    }
+    const row = this.cases.create({
+      caseNumber,
+      userId: input.guest.id,
+      topic: 'After-trip charges help',
+      message: 'The guest asked for help with the after-trip charges.',
+      bookingId: input.bookingId,
+      photoUrls: null,
+      userEmail: input.guest.email,
+      kind: 'after_trip_help',
+      status: 'new',
+      adminNote: input.messageId ? `__msg:${input.messageId}` : null,
+      handledAt: null,
+      handledByUserId: null,
+    });
+    await this.cases.save(row);
+    return row;
+  }
+
+  private async afterCreate(
+    row: SupportCaseEntity,
+    user: UserEntity,
+    topic: string,
+    message: string,
+    bookingId: string | null,
+    bookingLabel: string,
+    photoUrls: string[],
+    kind: string | null,
+  ) {
+
+    const subject = `[${row.caseNumber}] ${kind === 'no_show_dispute' ? 'No-show dispute' : topic} — message from ${user.email}`;
     const lines = [
-      `Case: ${caseNumber}`,
+      `Case: ${row.caseNumber}`,
       `From: ${[user.firstName, user.lastName].filter(Boolean).join(' ') || 'Guest'} <${user.email}>`,
       `Topic: ${topic}`,
       ...(kind === 'no_show_dispute' ? ['Kind: No-show dispute'] : []),
@@ -121,7 +172,7 @@ export class SupportService {
     await this.pinpoint.sendSimpleEmail(SUPPORT_INBOX, subject, lines.join('\n'), user.email);
 
     return {
-      caseNumber,
+      caseNumber: row.caseNumber,
       bookingId,
       bookingLabel,
     };

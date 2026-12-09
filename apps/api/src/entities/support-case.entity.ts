@@ -6,6 +6,8 @@ import {
   PrimaryGeneratedColumn,
 } from 'typeorm';
 
+export type SupportCaseStatus = 'new' | 'in_progress' | 'handled';
+
 @Entity('support_cases')
 export class SupportCaseEntity {
   @PrimaryGeneratedColumn('uuid')
@@ -37,6 +39,19 @@ export class SupportCaseEntity {
 
   @Column({ name: 'user_email', type: 'varchar', length: 255 })
   userEmail: string;
+
+  @Index()
+  @Column({ type: 'varchar', length: 32, default: 'new' })
+  status: SupportCaseStatus;
+
+  @Column({ name: 'handled_at', type: 'timestamptz', nullable: true })
+  handledAt: Date | null;
+
+  @Column({ name: 'handled_by_user_id', type: 'uuid', nullable: true })
+  handledByUserId: string | null;
+
+  @Column({ name: 'admin_note', type: 'text', nullable: true })
+  adminNote: string | null;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;

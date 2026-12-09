@@ -17,6 +17,7 @@ import {
 } from './admin-overview-period';
 import { rideDisplayName, tripNumber } from './admin.mapper';
 import { AdminPayoutsService } from './admin-payouts.service';
+import { AdminSupportService } from './admin-support.service';
 import {
   isAdminPayoutAttention,
   isAdminPayoutOverdueOrHeld,
@@ -114,6 +115,7 @@ export class AdminOverviewService {
     @InjectRepository(SupportCaseEntity)
     private readonly supportCases: Repository<SupportCaseEntity>,
     private readonly payoutAccounts: AdminPayoutsService,
+    private readonly adminSupport: AdminSupportService,
   ) {}
 
   async getOverview(from?: string, to?: string) {
@@ -141,6 +143,7 @@ export class AdminOverviewService {
       breakdownOpen,
       licenceStuck,
       supportNew,
+      reportsUnhandled,
       returnsOverdue,
       inspectWaiting,
       requestsExpiring,
@@ -169,7 +172,8 @@ export class AdminOverviewService {
       this.countChargeAttention(),
       this.countBreakdownHoldsOpen(),
       this.countLicenceStuck(),
-      this.supportCases.count(),
+      this.adminSupport.countNewCases(),
+      this.adminSupport.countUnhandledReports(),
       this.countReturnsOverdue(nowMs),
       this.countInspectWaiting(nowMs),
       this.countRequestsExpiring(nowMs),
@@ -223,7 +227,7 @@ export class AdminOverviewService {
         hostPayoutsOverdueOrHeld: payoutOverdueHeld,
         stripeRequirementsPastDue: stripePastDue,
         newSupportCases: supportNew,
-        tripReportsUnhandled: 0,
+        tripReportsUnhandled: reportsUnhandled,
         licencesStuckOver48h: licenceStuck,
       },
       chart,

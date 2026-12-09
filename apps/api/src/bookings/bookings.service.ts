@@ -117,6 +117,7 @@ import {
 } from './cancellation-policy';
 import { UsersService } from '../users/users.service';
 import { maxTravelCreditFromPlatformFee } from '../users/referral-credits';
+import { SupportService } from '../support/support.service';
 
 export { getTripBillingDays } from './trip-billing-days';
 
@@ -262,6 +263,7 @@ export class BookingsService {
     private readonly notifications: NotificationsService,
     private readonly payments: PaymentsService,
     private readonly usersService: UsersService,
+    private readonly support: SupportService,
   ) {}
 
   private async afterTripMarkedCompleted(booking: BookingEntity): Promise<void> {
@@ -2477,9 +2479,10 @@ export class BookingsService {
     if (Date.now() > Number(charges.chargedAt) + 48 * 60 * 60 * 1000) {
       throw new BadRequestException('The 48-hour help window has closed');
     }
+    const helpRequestedAt = Date.now();
     booking.lifecycle = {
       ...(booking.lifecycle ?? {}),
-      afterTripCharges: { ...charges, helpRequestedAt: Date.now() },
+      afterTripCharges: { ...charges, helpRequestedAt },
     };
     await this.bookingsRepo.save(booking);
     await this.messaging.postBookingSystemMessage(
@@ -2487,7 +2490,14 @@ export class BookingsService {
       'The guest asked for help with the after-trip charges.',
       { event: 'after_trip_charges_help', charges },
     );
-    return { ok: true, helpRequestedAt: Date.now() };
+    const guest =
+      (await this.usersRepo.findOne({ where: { id: booking.guestUserId } })) || null;
+    if (guest) {
+      await this.support
+        .createAfterTripHelp({ guest, bookingId: booking.id })
+        .catch(() => undefined);
+    }
+    return { ok: true, helpRequestedAt };
   }
 
   async submitReport(

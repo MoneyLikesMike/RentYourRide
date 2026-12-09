@@ -528,12 +528,26 @@ export default function PayoutsPage() {
                       : null,
                     transfer.kind ? `kind: ${transfer.kind}` : null,
                     transfer.part ? `meta.part: ${transfer.part}` : null,
-                    transfer.bookingId ? `booking: ${transfer.bookingId}` : null,
+                    transfer.bookingId
+                      ? transfer.bookingFound && transfer.tripNumber
+                        ? transfer.tripNumber
+                        : 'Booking not found'
+                      : null,
                     transfer.extensionId ? `extension: ${transfer.extensionId}` : null,
                   ]
                     .filter(Boolean)
                     .join(' · ') || 'No metadata'}
                 </Typography>
+                {transfer.bookingFound && transfer.bookingId ? (
+                  <Typography variant="body2" fontWeight={700}>
+                    <RouterLink
+                      to={`/trips/${transfer.bookingId}`}
+                      style={{ color: colors.teal }}
+                    >
+                      {transfer.tripNumber || 'Open trip'}
+                    </RouterLink>
+                  </Typography>
+                ) : null}
                 {transfer.description ? (
                   <Typography variant="caption" color="text.secondary" fontWeight={600}>
                     {transfer.description}

@@ -34,6 +34,8 @@ import { AdminConversationsController } from './admin-conversations.controller';
 import { AdminPayoutsController } from './admin-payouts.controller';
 import { AdminPayoutsService } from './admin-payouts.service';
 import { AdminLicencesController } from './admin-licences.controller';
+import { AdminSupportController } from './admin-support.controller';
+import { AdminSupportService } from './admin-support.service';
 import { PayoutsModule } from '../payouts/payouts.module';
 
 @Module({
@@ -70,6 +72,7 @@ import { PayoutsModule } from '../payouts/payouts.module';
     AdminConversationsController,
     AdminPayoutsController,
     AdminLicencesController,
+    AdminSupportController,
   ],
   providers: [
     AdminUsersService,
@@ -78,8 +81,9 @@ import { PayoutsModule } from '../payouts/payouts.module';
     AdminAuditService,
     AdminOverviewService,
     AdminPayoutsService,
+    AdminSupportService,
     AdminGuard,
   ],
-  exports: [AdminAuditService],
+  exports: [AdminAuditService, AdminSupportService],
 })
 export class AdminModule {}

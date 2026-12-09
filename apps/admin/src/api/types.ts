@@ -205,6 +205,7 @@ export interface AdminBookingFull {
     readings: Record<string, unknown>;
   };
   reports: Array<Record<string, unknown>>;
+  helpRequests?: AdminBookingHelpRequest[];
   agreement: Record<string, unknown>;
   conversation?: {
     id: string;
@@ -526,6 +527,8 @@ export interface UnmatchedAdminTransfer {
   createdAt: string;
   bookingId: string | null;
   extensionId: string | null;
+  tripNumber?: string | null;
+  bookingFound?: boolean;
   kind: string | null;
   part: string | null;
   partKind: string;
@@ -568,6 +571,72 @@ export interface LicenceListQuery {
   take: number;
   group: LicenceGroup;
   query?: string;
+}
+
+export type AdminSupportCaseStatus = 'new' | 'in_progress' | 'handled';
+
+export interface AdminSupportCaseRow {
+  id: string;
+  caseNumber: string;
+  topic: string;
+  kind: string | null;
+  status: AdminSupportCaseStatus;
+  statusLabel: string;
+  memberId: string;
+  memberName: string;
+  bookingId: string | null;
+  tripNumber: string | null;
+  createdAt: string;
+  listingTitle: string | null;
+}
+
+export interface AdminSupportCaseDetail extends AdminSupportCaseRow {
+  message: string;
+  photos: string[];
+  adminNote: string | null;
+  handledAt: string | null;
+  handledByUserId: string | null;
+  userEmail: string;
+  replyMailto: string;
+}
+
+export interface SupportCaseListQuery {
+  page: number;
+  take: number;
+  status?: AdminSupportCaseStatus | '';
+  topic?: string;
+}
+
+export interface PaginatedSupportCases extends Paginated<AdminSupportCaseRow> {
+  topics: string[];
+}
+
+export interface AdminTripReportRow {
+  id: string;
+  bookingId: string;
+  tripNumber: string;
+  reporterRole: string | null;
+  reporterId: string | null;
+  reporterName: string | null;
+  issues: string[];
+  note: string;
+  photos: string[];
+  createdAt: string | null;
+  handledAt: string | null;
+  handledBy: string | null;
+}
+
+export interface TripReportListQuery {
+  page: number;
+  take: number;
+  handled?: 'open' | 'handled' | '';
+}
+
+export interface AdminBookingHelpRequest {
+  id: string;
+  text: string | null;
+  createdAt: string;
+  event: string;
 }
 
 export interface AdminLicenceRow {

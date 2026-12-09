@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   BEDEV_FOUR_TRANSFERS,
+  assertTransfersAccountedFor,
   classifyTransferPart,
   matchTransfersToTargets,
   type PayoutMatchTarget,
@@ -130,5 +131,65 @@ describe('admin-transfer-match', () => {
       unmatched.map((row) => row.id).sort(),
       BEDEV_FOUR_TRANSFERS.map((row) => row.id).sort(),
     );
+  });
+
+  it('keeps a second transfer unmatched when the row already has another transferId', () => {
+    const existing = BEDEV_FOUR_TRANSFERS[0]!;
+    const orphan = {
+      id: 'tr_orphan13050',
+      amountCents: 13050,
+      createdAt: '2026-12-07T21:00:01.000Z',
+      bookingId: existing.bookingId,
+      kind: 'final',
+      part: '1',
+      description: existing.description,
+    };
+    const { byTargetKey, unmatched } = matchTransfersToTargets([existing, orphan], [
+      {
+        key: '7e87:trip:1',
+        bookingId: existing.bookingId!,
+        partKind: 'trip',
+        partNumber: 1,
+        existingTransferId: existing.id,
+      },
+    ]);
+    assert.equal(byTargetKey.get('7e87:trip:1')?.id, existing.id);
+    assert.equal(unmatched.length, 1);
+    assert.equal(unmatched[0]!.id, 'tr_orphan13050');
+  });
+
+  it('accounts for every stripe_events transfer on a row or in Unmatched', () => {
+    const eventIds = BEDEV_FOUR_TRANSFERS.map((t) => t.id);
+    const { byTargetKey, unmatched } = matchTransfersToTargets(BEDEV_FOUR_TRANSFERS, [
+      {
+        key: '7e87:trip:1',
+        bookingId: '7e87c236-f835-4f10-8c73-3172d2ef3bf5',
+        partKind: 'trip',
+        partNumber: 1,
+      },
+      {
+        key: '78a7:trip:1',
+        bookingId: '78a754b4-8442-4169-aa42-52f93eaf92a4',
+        partKind: 'trip',
+        partNumber: 1,
+      },
+      {
+        key: '5523:trip:1',
+        bookingId: '552373e1-c33d-46d7-9e90-c0c4d3336882',
+        partKind: 'trip',
+        partNumber: 1,
+      },
+      {
+        key: '635e:charges',
+        bookingId: '635ea96d-9b98-4577-a1f0-2f1d4a5bbd50',
+        partKind: 'charges',
+      },
+    ]);
+    const { missing } = assertTransfersAccountedFor(
+      eventIds,
+      [...byTargetKey.values()].map((h) => h.id),
+      unmatched.map((h) => h.id),
+    );
+    assert.deepEqual(missing, []);
   });
 });
