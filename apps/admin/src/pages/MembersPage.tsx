@@ -182,7 +182,7 @@ export default function MembersPage() {
                   <Paper
                     key={row.id}
                     variant="outlined"
-                    sx={{ p: 1.5, borderRadius: 3, cursor: 'pointer' }}
+                    sx={{ p: 1.5, borderRadius: '16px', cursor: 'pointer' }}
                     onClick={() => navigate(`/members/${row.id}`)}
                   >
                     <Stack direction="row" spacing={1.25} alignItems="center">

@@ -290,16 +290,27 @@ export function rideDisplayName(input: {
   const vd = input.vehicleData ?? {};
   const str = (v: unknown) =>
     typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '';
+  const stripParens = (s: string) =>
+    s.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
   const year = str(vd.year);
   const make = str(vd.make);
   const model = str(vd.model);
-  const base =
+  const rawBase =
     make && model
       ? tidyRideName([year, make, model].filter(Boolean).join(' '))
       : tidyRideName(input.title || 'Ride');
-  const typeRaw = str(input.vehicleType || vd.vehicleType);
-  if (!typeRaw) return base;
-  const type = tidyRideName(typeRaw);
+  // One bracket set only — drop "(Granite)" before appending "(Pickup)".
+  const base = stripParens(rawBase);
+  const typeRaw = str(input.vehicleType || vd.vehicleType || vd.bodyType || vd.trim);
+  if (!typeRaw) {
+    // Keep a single parenthetical already on the title when we have no type.
+    const existing = rawBase.match(/\(([^)]+)\)\s*$/);
+    return existing ? `${base} (${tidyRideName(existing[1]!)})` : base;
+  }
+  let type = tidyRideName(typeRaw);
+  // Prefer a short body class when the raw type is "4dr Pickup" etc.
+  const short = type.match(/\b(Pickup|SUV|Sedan|Coupe|Hatchback|Van|Wagon|Convertible|Truck|Minivan)\b/i);
+  if (short) type = short[1]!.charAt(0).toUpperCase() + short[1]!.slice(1).toLowerCase();
   if (!type || base.toLowerCase().includes(type.toLowerCase())) return base;
   return `${base} (${type})`;
 }
@@ -339,6 +350,7 @@ export function toUserListingRow(listing: ListingEntity) {
     status: status.status,
     statusLabel: status.label,
     uploadedTime: listing.createdAt,
+    listingUrl: publicWebUrl(`/find-your-car/${listing.id}`),
     // Keep legacy field for older admin clients.
     isVerified: status.status === 'listed',
   };

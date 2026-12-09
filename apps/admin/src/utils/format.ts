@@ -32,17 +32,29 @@ export function formatMoneyDollars(dollars: number | null | undefined): string {
   return negative ? `-$${formatted}` : `$${formatted}`;
 }
 
+function toDate(value: string | number | Date | null | undefined): Date | null {
+  if (value == null || value === '') return null;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  if (typeof value === 'number') {
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  const trimmed = String(value).trim();
+  if (/^\d{10,13}$/.test(trimmed)) {
+    const n = Number(trimmed);
+    const ms = trimmed.length <= 10 ? n * 1000 : n;
+    const d = new Date(ms);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  const d = new Date(trimmed);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 export function formatWinnipegDateTime(
   value: string | number | Date | null | undefined,
 ): string {
-  if (value == null || value === '') return '—';
-  const d =
-    typeof value === 'number'
-      ? new Date(value)
-      : value instanceof Date
-        ? value
-        : new Date(value);
-  if (Number.isNaN(d.getTime())) return '—';
+  const d = toDate(value);
+  if (!d) return '—';
   const datePart = d.toLocaleDateString('en-CA', {
     timeZone: WINNIPEG,
     month: 'short',
@@ -72,14 +84,8 @@ function formatAmPm(timePart: string): string {
 export function formatWinnipegDate(
   value: string | number | Date | null | undefined,
 ): string {
-  if (value == null || value === '') return '—';
-  const d =
-    typeof value === 'number'
-      ? new Date(value)
-      : value instanceof Date
-        ? value
-        : new Date(value);
-  if (Number.isNaN(d.getTime())) return '—';
+  const d = toDate(value);
+  if (!d) return '—';
   return d.toLocaleDateString('en-CA', {
     timeZone: WINNIPEG,
     month: 'short',
@@ -91,14 +97,8 @@ export function formatWinnipegDate(
 export function formatWinnipegTimeShort(
   value: string | number | Date | null | undefined,
 ): string {
-  if (value == null || value === '') return '—';
-  const d =
-    typeof value === 'number'
-      ? new Date(value)
-      : value instanceof Date
-        ? value
-        : new Date(value);
-  if (Number.isNaN(d.getTime())) return '—';
+  const d = toDate(value);
+  if (!d) return '—';
   return formatAmPm(
     d.toLocaleTimeString('en-CA', {
       timeZone: WINNIPEG,
@@ -107,6 +107,24 @@ export function formatWinnipegTimeShort(
       hour12: true,
     }),
   );
+}
+
+/** Time only when the event is today (Winnipeg); otherwise "Mon D · h:mm AM". */
+export function formatActivityWhen(
+  value: string | number | Date | null | undefined,
+): string {
+  const d = toDate(value);
+  if (!d) return '—';
+  const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: WINNIPEG });
+  const dayKey = d.toLocaleDateString('en-CA', { timeZone: WINNIPEG });
+  const time = formatWinnipegTimeShort(d);
+  if (dayKey === todayKey) return time;
+  const datePart = d.toLocaleDateString('en-CA', {
+    timeZone: WINNIPEG,
+    month: 'short',
+    day: 'numeric',
+  });
+  return `${datePart} · ${time}`;
 }
 
 export function formatKpiDelta(

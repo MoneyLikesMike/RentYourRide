@@ -17,9 +17,9 @@ import {
 import { fetchOverview } from '../api/overview';
 import { colors } from '../constants/brand';
 import {
+  formatActivityWhen,
   formatKpiDelta,
   formatMoney,
-  formatWinnipegTimeShort,
 } from '../utils/format';
 import {
   rangeForPreset,
@@ -78,28 +78,28 @@ export default function OverviewPage() {
           key: 'declinedAfterTripOrExtensionCharges',
           label: 'After-trip charge declined',
           count: data.needsAttention.declinedAfterTripOrExtensionCharges,
-          to: '/trips',
+          to: '/trips?status=completed&payout=flagged',
           tone: 'err' as const,
         },
         {
           key: 'breakdownHoldsOpen',
           label: 'Breakdown holds open',
           count: data.needsAttention.breakdownHoldsOpen,
-          to: '/trips',
+          to: '/trips?status=on_road',
           tone: 'warn' as const,
         },
         {
           key: 'hostPayoutsFailedOrFlagged',
           label: 'Payout failed or flagged',
           count: data.needsAttention.hostPayoutsFailedOrFlagged,
-          to: '/trips?payout=flagged',
+          to: '/trips?status=completed&payout=flagged',
           tone: 'warn' as const,
         },
         {
           key: 'stripeRequirementsPastDue',
           label: 'Stripe requirements past due',
           count: data.needsAttention.stripeRequirementsPastDue,
-          to: '/members',
+          to: '/members?verified=0',
           tone: 'warn' as const,
         },
         {
@@ -113,7 +113,7 @@ export default function OverviewPage() {
           key: 'tripReportsUnhandled',
           label: 'Trip reports unhandled',
           count: data.needsAttention.tripReportsUnhandled,
-          to: '/trips',
+          to: '/trips?status=completed',
           tone: 'warn' as const,
         },
         {
@@ -352,8 +352,8 @@ export default function OverviewPage() {
                   <TableBody>
                     {data.latestActivity.slice(0, 8).map((item, i) => (
                       <TableRow key={i} hover>
-                        <TableCell sx={{ width: 90, color: 'text.secondary' }}>
-                          {formatWinnipegTimeShort(String(item.at ?? ''))}
+                        <TableCell sx={{ width: 120, color: 'text.secondary' }}>
+                          {formatActivityWhen(String(item.at ?? ''))}
                         </TableCell>
                         <TableCell>{activityLine(item)}</TableCell>
                       </TableRow>
@@ -438,7 +438,8 @@ function AttentionPill({
 function activityLine(item: Record<string, unknown>): string {
   const type = String(item.type ?? '');
   if (type === 'booking_created') {
-    return `New booking · ${item.tripNumber ?? item.bookingId}`;
+    const car = item.listingTitle ? ` · ${item.listingTitle}` : '';
+    return `New booking · ${item.tripNumber ?? item.bookingId}${car}`;
   }
   if (type === 'member_joined') {
     return `New member · ${item.email ?? item.userId}`;

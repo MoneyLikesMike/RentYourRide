@@ -99,15 +99,44 @@ export default function TripDetailPage() {
   const stripePiUrl = pi ? `https://dashboard.stripe.com/payments/${pi}` : null;
   const holdOpen = !!data.breakdown.holdOpen;
   const readings = data.checkInAndReturn.readings as {
-    checkIn?: Record<string, unknown> | null;
-    return?: Record<string, unknown> | null;
+    checkIn?: { fuel?: string | null; odometerLabel?: string | null; fuelLabel?: string | null } | null;
+    return?: { fuel?: string | null; odometerLabel?: string | null; fuelLabel?: string | null } | null;
+    guestCheckIn?: Record<string, unknown> | null;
+    hostCheckIn?: Record<string, unknown> | null;
+    guestReturn?: Record<string, unknown> | null;
+    hostReturn?: Record<string, unknown> | null;
     difference?: {
-      fuel?: { checkIn?: unknown; return?: unknown };
-      km?: { checkIn?: number | null; return?: number | null; delta?: number | null };
+      fuel?: { checkIn?: unknown; return?: unknown; label?: string | null };
+      km?: {
+        checkIn?: number | null;
+        return?: number | null;
+        delta?: number | null;
+        checkInLabel?: string | null;
+        returnLabel?: string | null;
+        deltaLabel?: string | null;
+      };
     } | null;
   };
+  const agreement = data.agreement as {
+    host?: { signerName?: string | null; signedAt?: string | null; termsVersion?: string | null };
+    guest?: { signerName?: string | null; signedAt?: string | null; termsVersion?: string | null };
+  };
+  const conversation = data.conversation as {
+    id: string;
+    messages: Array<{
+      id: string;
+      text: string | null;
+      createdAt: string;
+      senderFullName: string;
+    }>;
+  } | null;
 
-  const activePhotos = photoTabs[photoTab]?.reg?.conditionPhotos ?? [];
+  const activePhotos = (photoTabs[photoTab]?.reg?.conditionPhotos ?? []).filter(
+    (p) => typeof p.photo === 'string' && p.photo.trim(),
+  );
+
+  const showHostGuestReadingRows =
+    !!(readings.guestCheckIn || readings.hostCheckIn || readings.guestReturn || readings.hostReturn);
 
   return (
     <Stack spacing={2.5} sx={{ maxWidth: 1400, width: '100%', mx: 'auto' }}>
@@ -236,35 +265,63 @@ export default function TripDetailPage() {
                 </TableRow>
               </TableHead>
               <TableBody>
+                {showHostGuestReadingRows ? (
+                  <>
+                    <ReadingPairRow
+                      label="Guest fuel"
+                      checkIn={readingFuel(readings.guestCheckIn)}
+                      ret={readingFuel(readings.guestReturn)}
+                    />
+                    <ReadingPairRow
+                      label="Host fuel"
+                      checkIn={readingFuel(readings.hostCheckIn)}
+                      ret={readingFuel(readings.hostReturn)}
+                    />
+                    <ReadingPairRow
+                      label="Guest odometer"
+                      checkIn={readingKm(readings.guestCheckIn)}
+                      ret={readingKm(readings.guestReturn)}
+                    />
+                    <ReadingPairRow
+                      label="Host odometer"
+                      checkIn={readingKm(readings.hostCheckIn)}
+                      ret={readingKm(readings.hostReturn)}
+                    />
+                  </>
+                ) : null}
                 <TableRow>
                   <TableCell sx={{ fontWeight: 700 }}>Fuel</TableCell>
-                  <TableCell>{String(readings.difference?.fuel?.checkIn ?? readings.checkIn?.fuel ?? '—')}</TableCell>
-                  <TableCell>{String(readings.difference?.fuel?.return ?? readings.return?.fuel ?? '—')}</TableCell>
-                  <TableCell>—</TableCell>
+                  <TableCell>
+                    {String(
+                      readings.difference?.fuel?.checkIn ??
+                        readings.checkIn?.fuelLabel ??
+                        readings.checkIn?.fuel ??
+                        '—',
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {String(
+                      readings.difference?.fuel?.return ??
+                        readings.return?.fuelLabel ??
+                        readings.return?.fuel ??
+                        '—',
+                    )}
+                  </TableCell>
+                  <TableCell>{readings.difference?.fuel?.label ?? '—'}</TableCell>
                 </TableRow>
                 <TableRow>
-                  <TableCell sx={{ fontWeight: 700 }}>Odometer (km)</TableCell>
+                  <TableCell sx={{ fontWeight: 700 }}>Odometer</TableCell>
                   <TableCell>
-                    {String(
-                      readings.difference?.km?.checkIn ??
-                        readings.checkIn?.odometer ??
-                        readings.checkIn?.km ??
-                        '—',
-                    )}
+                    {readings.difference?.km?.checkInLabel ??
+                      readings.checkIn?.odometerLabel ??
+                      '—'}
                   </TableCell>
                   <TableCell>
-                    {String(
-                      readings.difference?.km?.return ??
-                        readings.return?.odometer ??
-                        readings.return?.km ??
-                        '—',
-                    )}
+                    {readings.difference?.km?.returnLabel ??
+                      readings.return?.odometerLabel ??
+                      '—'}
                   </TableCell>
-                  <TableCell>
-                    {readings.difference?.km?.delta != null
-                      ? `${readings.difference.km.delta > 0 ? '+' : ''}${readings.difference.km.delta}`
-                      : '—'}
-                  </TableCell>
+                  <TableCell>{readings.difference?.km?.deltaLabel ?? '—'}</TableCell>
                 </TableRow>
               </TableBody>
             </Table>
@@ -295,24 +352,36 @@ export default function TripDetailPage() {
 
           <Section title="Agreement">
             <Line
-              label="Host signed"
-              value={formatWinnipegDateTime(
-                (data.agreement as { hostAgreementSignedAt?: string }).hostAgreementSignedAt ??
-                  null,
-              )}
+              label="Host"
+              value={agreementLine(agreement.host)}
             />
             <Line
-              label="Guest signed"
-              value={formatWinnipegDateTime(
-                (data.agreement as { guestAgreementSignedAt?: string }).guestAgreementSignedAt ??
-                  null,
-              )}
+              label="Guest"
+              value={agreementLine(agreement.guest)}
             />
-            {summary.conversationId ? (
-              <Typography mt={1} fontWeight={700} color="text.secondary">
-                Conversation {summary.conversationId}
+          </Section>
+
+          <Section title="Conversation">
+            {conversation?.messages?.length ? (
+              <Stack spacing={1.25}>
+                {conversation.messages.map((m) => (
+                  <Box key={m.id}>
+                    <Typography variant="caption" color="text.secondary" fontWeight={700}>
+                      {m.senderFullName || 'Member'} · {formatWinnipegDateTime(m.createdAt)}
+                    </Typography>
+                    <Typography fontWeight={600}>{m.text || '(no text)'}</Typography>
+                  </Box>
+                ))}
+              </Stack>
+            ) : conversation?.id ? (
+              <Typography fontWeight={700} color="text.secondary">
+                No messages yet.
               </Typography>
-            ) : null}
+            ) : (
+              <Typography color="text.secondary" fontWeight={600}>
+                No conversation.
+              </Typography>
+            )}
           </Section>
 
           <Section title="Notifications sent">
@@ -322,7 +391,7 @@ export default function TripDetailPage() {
                   <TableRow>
                     <TableCell>When</TableCell>
                     <TableCell>Channel</TableCell>
-                    <TableCell>Template</TableCell>
+                    <TableCell>What was sent</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -335,8 +404,12 @@ export default function TripDetailPage() {
                             (row.createdAt ?? row.at ?? row.sentAt) as string,
                           )}
                         </TableCell>
-                        <TableCell>{String(row.channel ?? row.kind ?? '—')}</TableCell>
-                        <TableCell>{String(row.template ?? row.key ?? row.type ?? '—')}</TableCell>
+                        <TableCell>
+                          {String(row.channelLabel ?? row.channel ?? '—')}
+                        </TableCell>
+                        <TableCell>
+                          {String(row.templateLabel ?? row.template ?? row.event ?? '—')}
+                        </TableCell>
                       </TableRow>
                     );
                   })}
@@ -382,11 +455,12 @@ export default function TripDetailPage() {
             <Line
               label="Payment method"
               value={
-                paymentMethod?.last4
-                  ? `${paymentMethod.brand ?? 'Card'} ·••• ${paymentMethod.last4}`
+                (paymentMethod as { label?: string } | null)?.label ||
+                (paymentMethod?.last4
+                  ? `${paymentMethod.brand ?? 'Card'} •••• ${paymentMethod.last4}`
                   : paymentMethod?.brand
                     ? `${paymentMethod.brand} (saved)`
-                    : '—'
+                    : '—')
               }
             />
             {pi ? <Line label="PaymentIntent" value={pi} mono /> : null}
@@ -401,36 +475,40 @@ export default function TripDetailPage() {
               <Table size="small">
                 <TableHead>
                   <TableRow>
-                    <TableCell>Key</TableCell>
+                    <TableCell>Charge</TableCell>
                     <TableCell align="right">Amount</TableCell>
                     <TableCell>Status</TableCell>
                     <TableCell />
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {data.chargeAttempts.map((c) => (
-                    <TableRow key={c.id}>
-                      <TableCell>{c.chargeKey}</TableCell>
-                      <TableCell align="right">{formatMoney(c.amountCents)}</TableCell>
-                      <TableCell>{c.status}</TableCell>
-                      <TableCell align="right">
-                        {c.canRefund !== false && c.status !== 'refunded' && c.chargeKey ? (
-                          <Button
-                            size="small"
-                            onClick={() =>
-                              setConfirm({
-                                title: 'Refund charge?',
-                                description: `Refund ${c.chargeKey} (${formatMoney(c.amountCents)}) for this trip?`,
-                                action: () => refundCharge.mutate(c.chargeKey),
-                              })
-                            }
-                          >
-                            Refund
-                          </Button>
-                        ) : null}
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {data.chargeAttempts.map((c) => {
+                    const label =
+                      (c as { chargeLabel?: string }).chargeLabel || c.chargeKey;
+                    return (
+                      <TableRow key={c.id}>
+                        <TableCell>{label}</TableCell>
+                        <TableCell align="right">{formatMoney(c.amountCents)}</TableCell>
+                        <TableCell>{c.status}</TableCell>
+                        <TableCell align="right">
+                          {c.canRefund !== false && c.status !== 'refunded' && c.chargeKey ? (
+                            <Button
+                              size="small"
+                              onClick={() =>
+                                setConfirm({
+                                  title: 'Refund charge?',
+                                  description: `Refund ${formatMoney(c.amountCents)} for ${label}?`,
+                                  action: () => refundCharge.mutate(c.chargeKey),
+                                })
+                              }
+                            >
+                              Refund
+                            </Button>
+                          ) : null}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             )}
@@ -456,8 +534,8 @@ export default function TripDetailPage() {
                   {data.extensions.map((ext) => {
                     const row = ext as {
                       id: string;
-                      previousEndMs?: number;
-                      newEndMs?: number;
+                      previousEndMs?: number | string | null;
+                      newEndMs?: number | string | null;
                       days?: number;
                       priceCents?: number;
                       status?: string;
@@ -554,17 +632,19 @@ export default function TripDetailPage() {
             />
           </Section>
 
-          <Section title="Cancellation">
-            <Line label="By" value={String(data.cancellation.cancelledBy ?? '—')} />
-            <Line
-              label="When"
-              value={formatWinnipegDateTime(data.cancellation.cancelledAt as string)}
-            />
-            <Line
-              label="Refund"
-              value={formatMoney(data.cancellation.refundCents as number)}
-            />
-          </Section>
+          {data.cancellation ? (
+            <Section title="Cancellation">
+              <Line label="By" value={String(data.cancellation.cancelledBy ?? '—')} />
+              <Line
+                label="When"
+                value={formatWinnipegDateTime(data.cancellation.cancelledAt as string)}
+              />
+              <Line
+                label="Refund"
+                value={formatMoney(data.cancellation.refundCents as number)}
+              />
+            </Section>
+          ) : null}
         </Stack>
       </Box>
 
@@ -590,6 +670,48 @@ export default function TripDetailPage() {
         ) : null}
       </Dialog>
     </Stack>
+  );
+}
+
+function agreementLine(
+  side?: { signerName?: string | null; signedAt?: string | null; termsVersion?: string | null } | null,
+): string {
+  if (!side?.signedAt && !side?.signerName) return '—';
+  const parts = [
+    side.signerName || 'Signed',
+    side.signedAt ? formatWinnipegDateTime(side.signedAt) : null,
+    side.termsVersion ? `terms ${side.termsVersion}` : null,
+  ].filter(Boolean);
+  return parts.join(' · ');
+}
+
+function readingFuel(row: Record<string, unknown> | null | undefined): string {
+  if (!row) return '—';
+  return String(row.fuelLabel ?? row.fuel ?? '—');
+}
+
+function readingKm(row: Record<string, unknown> | null | undefined): string {
+  if (!row) return '—';
+  return String(row.odometerLabel ?? '—');
+}
+
+function ReadingPairRow({
+  label,
+  checkIn,
+  ret,
+}: {
+  label: string;
+  checkIn: string;
+  ret: string;
+}) {
+  if (checkIn === '—' && ret === '—') return null;
+  return (
+    <TableRow>
+      <TableCell sx={{ fontWeight: 700 }}>{label}</TableCell>
+      <TableCell>{checkIn}</TableCell>
+      <TableCell>{ret}</TableCell>
+      <TableCell>—</TableCell>
+    </TableRow>
   );
 }
 

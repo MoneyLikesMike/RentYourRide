@@ -2,6 +2,21 @@
 
 Branch `admin-rebuild` (worktree `.worktrees/admin-rebuild`). Rebuilds the staff admin in `apps/admin` and retires the legacy CRA (`Admin-old` / `apps/admin-legacy` source). **Live on admindev** (2026-12-09) against **bedev**. Production admin is unchanged until Michael's A4 OK.
 
+## A1.2 (Claude live recheck fixes)
+
+- Readings: guestCheckIn/Return first then host*; show both rows; `20,000 km` + fuel diff (`½ tank less`).
+- Timeline uses app keys (`tripStartedAt`, `guestEndedAt`, `hostReturnEndedAt`, `hostCheckoutTripEndedAt`); inspection = after-trip charges sent / no charges; paymentCaptured / declined / cancelled / no-show / hostTransferred; unit test with a real lifecycle shape.
+- Photos without a URL (QA `{id:'qa-check-in'}`) never render; verify on **RYR-CFE5** (bedev: host+guest check-in and return URLs) or **RYR-72A8** (completed, guest+host check-in + guest return).
+- Agreement: host/guest signer name, time, terms version.
+- Conversation: message list (B3), not the raw conversation id.
+- Extensions: coerce `previousEndMs`/`newEndMs` strings → epoch ms so old→new dates show.
+- Cancellation card only for cancelled / declined / no-show.
+- Payment method: if snapshot lacks brand/last4, load from Stripe PaymentIntent PM and cache on the booking (`Visa •••• 0341`).
+- Charges: plain labels (Fuel, Late return…); refund confirm includes amount.
+- Notifications: template/what was sent + channel In-app / SMS / Email / Push.
+- Overview: payout attention = failed/support/retry in SQL (not pending, not cancelled); trips completed by completion time; Needs-attention rows link to filtered lists; latest activity shows date when not today + tidy car names.
+- Members Trips = guest + host counts; Member › Rides hides raw id (copy icon) and links to the public listing; phone trip cards use 16px radius; car names one bracket set.
+
 ## A1.1 (Claude live fixes)
 
 - **B1 overview 500:** `countInspectWaiting` selected `b.updated_at` so TypeORM left `updatedAt` undefined and crashed on `.getTime()`. Selects now use entity property names; attention helpers are unit-tested with bedev-like pricing rows.

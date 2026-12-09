@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
 import moment from 'moment-timezone';
@@ -6,6 +6,7 @@ import { BookingEntity } from '../entities/booking.entity';
 import { BookingChargeAttemptEntity } from '../entities/booking-charge-attempt.entity';
 import { BookingExtensionEntity } from '../entities/booking-extension.entity';
 import { ConversationEntity } from '../entities/conversation.entity';
+import { MessageEntity } from '../entities/message.entity';
 import { CreditLedgerEntity } from '../entities/credit-ledger.entity';
 import {
   AdminBookingsListOptionsDto,
@@ -31,6 +32,7 @@ import {
 } from './admin.mapper';
 import { SortOrder } from '../common/pagination.dto';
 import { NotificationsService } from '../notifications/notifications.service';
+import { PaymentsService } from '../payments/payments.service';
 import { ADMIN_OVERVIEW_TZ } from './admin-overview-period';
 import {
   hostPayoutScheduleForBooking,
@@ -40,6 +42,17 @@ import {
 } from '../bookings/host-payout-schedule';
 import { hostEarningsForPricing, hostNetDollarsForPricing } from '../bookings/host-earnings';
 import { getTripBillingDays } from '../bookings/trip-billing-days';
+import {
+  buildBookingTimeline,
+  chargeKeyLabel,
+  formatCardLabel,
+  mapPaymentMethodSnapshot,
+  msToIso,
+  notifyChannelLabel,
+  notifyTemplateLabel,
+  readingsPayload,
+  toEpochMs,
+} from './admin-booking-detail';
 
 function bookingOrderField(field?: string): string {
   switch (field) {
@@ -70,6 +83,9 @@ function parseSort(sort?: string): { field: string; order: SortOrder } {
 
 @Injectable()
 export class AdminBookingsService {
+  private readonly log = new Logger(AdminBookingsService.name);
+  private readonly pmCache = new Map<string, { brand: string; last4: string | null }>();
+
   constructor(
     @InjectRepository(BookingEntity)
     private readonly bookings: Repository<BookingEntity>,
@@ -79,9 +95,12 @@ export class AdminBookingsService {
     private readonly extensions: Repository<BookingExtensionEntity>,
     @InjectRepository(ConversationEntity)
     private readonly conversations: Repository<ConversationEntity>,
+    @InjectRepository(MessageEntity)
+    private readonly messages: Repository<MessageEntity>,
     @InjectRepository(CreditLedgerEntity)
     private readonly credits: Repository<CreditLedgerEntity>,
     private readonly notifications: NotificationsService,
+    private readonly payments: PaymentsService,
   ) {}
 
   async list(opts: AdminBookingsListOptionsDto) {
@@ -240,6 +259,15 @@ export class AdminBookingsService {
       this.notifications.listDispatchLogForBooking(id),
     ]);
 
+    const conversationMessages = conversation
+      ? await this.messages.find({
+          where: { conversationId: conversation.id },
+          relations: ['sender'],
+          order: { createdAt: 'ASC' },
+          take: 100,
+        })
+      : [];
+
     const pricing = (booking.pricing ?? {}) as Record<string, unknown>;
     const dates = (booking.bookingDates ?? {}) as { start?: number; end?: number };
     const lifecycle = (booking.lifecycle ?? {}) as Record<string, unknown>;
@@ -274,12 +302,7 @@ export class AdminBookingsService {
 
     const registration = toAdminBookingRegistration(booking);
     const reports = Array.isArray(lifecycle.reports) ? lifecycle.reports : [];
-    const checkInReadings = (lifecycle.checkInReadings ??
-      lifecycle.hostCheckInReadings ??
-      null) as Record<string, unknown> | null;
-    const returnReadings = (lifecycle.returnReadings ??
-      lifecycle.hostReturnReadings ??
-      null) as Record<string, unknown> | null;
+    const readings = readingsPayload(lifecycle);
     const listingTitle = rideDisplayName({
       title:
         (typeof snap.title === 'string' && snap.title) || booking.listing?.title || '',
@@ -292,6 +315,9 @@ export class AdminBookingsService {
         booking.listing?.vehicleType ||
         null,
     });
+
+    const paymentMethod = await this.resolvePaymentMethod(booking);
+    const showCancellation = ['cancelled', 'declined', 'no_show'].includes(booking.status);
 
     return {
       summary: {
@@ -313,10 +339,16 @@ export class AdminBookingsService {
         tripDays,
         guestPaid: guestPaidBreakdown(pricing, creditRows),
       },
-      paymentMethod: mapPaymentMethod(booking.selectedPaymentMethod),
+      paymentMethod: paymentMethod
+        ? {
+            ...paymentMethod,
+            label: formatCardLabel(paymentMethod),
+          }
+        : null,
       chargeAttempts: charges.map((c) => ({
         id: c.id,
         chargeKey: c.chargeKey,
+        chargeLabel: chargeKeyLabel(c.chargeKey),
         status: c.status,
         amountCents: c.amountCents,
         attemptCount: c.attemptCount,
@@ -326,15 +358,17 @@ export class AdminBookingsService {
         canRefund: c.status !== 'refunded' && !!c.chargeKey,
       })),
       extensions: extensions.map((e) => {
+        const previousEndMs = toEpochMs(e.previousEndMs);
+        const newEndMs = toEpochMs(e.newEndMs);
         const extPricing = (e.pricing ?? {}) as Record<string, unknown>;
         const days =
           Number(extPricing.tripDays) ||
-          getTripBillingDays(Number(e.previousEndMs), Number(e.newEndMs));
+          getTripBillingDays(previousEndMs ?? 0, newEndMs ?? 0);
         return {
           id: e.id,
           status: e.status,
-          previousEndMs: e.previousEndMs,
-          newEndMs: e.newEndMs,
+          previousEndMs,
+          newEndMs,
           days,
           priceCents: guestTotalCentsFromPricing(extPricing),
           hostPayoutStatus: e.hostPayoutStatus,
@@ -356,13 +390,15 @@ export class AdminBookingsService {
         holdOpen: breakdownHoldOpen(lifecycle.breakdownHold as never, Date.now()),
         refund: lifecycle.breakdownRefund ?? null,
       },
-      cancellation: {
-        declineReason: booking.declineReason,
-        cancelledBy: lifecycle.cancelledBy ?? lifecycle.cancelledByRole ?? null,
-        cancelledAt: lifecycle.cancelledAt ?? null,
-        policy: lifecycle.cancellationPolicy ?? lifecycle.cancelPolicy ?? null,
-        refundCents: lifecycle.cancelRefundCents ?? null,
-      },
+      cancellation: showCancellation
+        ? {
+            declineReason: booking.declineReason,
+            cancelledBy: lifecycle.cancelledBy ?? lifecycle.cancelledByRole ?? null,
+            cancelledAt: msToIso(lifecycle.cancelledAt) ?? msToIso(lifecycle.declinedAt),
+            policy: lifecycle.cancellationPolicy ?? lifecycle.cancelPolicy ?? null,
+            refundCents: lifecycle.cancelRefundCents ?? null,
+          }
+        : null,
       hostPayout: {
         status: lifecycle.hostPayoutStatus ?? null,
         schedule,
@@ -377,58 +413,110 @@ export class AdminBookingsService {
         guestCheckIn: mapLifecycleRegistration(lifecycle, 'guest', 'checkIn'),
         hostReturn: mapLifecycleRegistration(lifecycle, 'host', 'checkOut'),
         guestReturn: mapLifecycleRegistration(lifecycle, 'guest', 'checkOut'),
-        readings: {
-          checkIn: checkInReadings,
-          return: returnReadings,
-          difference: readingDifference(checkInReadings, returnReadings),
-        },
+        readings,
       },
       reports: reports.map((item, index) => sanitizeReport(item, index)),
       agreement: {
-        ...registration,
-        hostAgreementSignedAt: msToIso(lifecycle.hostAgreementSignedAt),
-        guestAgreementSignedAt: msToIso(
-          lifecycle.guestAgreementSignedAt ?? lifecycle.agreementSignedAt,
-        ),
+        host: {
+          signerName:
+            (lifecycle.hostAgreementSignerName as string | undefined) ||
+            (lifecycle.hostRentalAgreementSignerName as string | undefined) ||
+            null,
+          signedAt: msToIso(lifecycle.hostAgreementSignedAt),
+          termsVersion:
+            (lifecycle.hostAgreementTermsVersion as string | undefined) ||
+            (lifecycle.rentalTermsVersion as string | undefined) ||
+            null,
+        },
+        guest: {
+          signerName:
+            (lifecycle.guestAgreementSignerName as string | undefined) ||
+            (lifecycle.guestRentalAgreementSignerName as string | undefined) ||
+            null,
+          signedAt: msToIso(
+            lifecycle.guestAgreementSignedAt ?? lifecycle.agreementSignedAt,
+          ),
+          termsVersion:
+            (lifecycle.guestAgreementTermsVersion as string | undefined) ||
+            (lifecycle.rentalTermsVersion as string | undefined) ||
+            null,
+        },
+        sections: registration.agreementSections ?? null,
       },
-      notifyAttempts,
+      conversation: conversation
+        ? {
+            id: conversation.id,
+            messages: conversationMessages.map((m) => ({
+              id: m.id,
+              text: m.text,
+              type: m.type,
+              createdAt: m.createdAt,
+              senderUserId: m.senderUserId,
+              senderFullName: fullName(m.sender),
+            })),
+          }
+        : null,
+      notifyAttempts: notifyAttempts.map((row) => ({
+        ...row,
+        channelLabel: notifyChannelLabel(row.channel),
+        templateLabel: notifyTemplateLabel(row),
+      })),
     };
   }
-}
 
-function msToIso(value: unknown): string | null {
-  const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0) return null;
-  return new Date(n).toISOString();
-}
+  private async resolvePaymentMethod(booking: BookingEntity) {
+    const snap = mapPaymentMethodSnapshot(
+      booking.selectedPaymentMethod as Record<string, unknown> | null,
+    );
+    if (snap?.brand && snap.brand !== 'Card' && snap.last4) return snap;
 
-function mapPaymentMethod(
-  raw: Record<string, unknown> | null | undefined,
-): { brand: string; last4: string | null } | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const card =
-    raw.card && typeof raw.card === 'object'
-      ? (raw.card as Record<string, unknown>)
-      : null;
-  let brand = String(raw.brand ?? raw.cardBrand ?? card?.brand ?? '').trim();
-  let last4 = String(raw.last4 ?? raw.cardLast4 ?? card?.last4 ?? '')
-    .replace(/\D/g, '')
-    .slice(-4);
-  // Some older snaps stored "Visa •••• 4242" in brand only.
-  if (!last4 && brand) {
-    const m = brand.match(/(\d{4})\s*$/);
-    if (m) {
-      last4 = m[1]!;
-      brand = brand.replace(/[•·.\s]*\d{4}\s*$/, '').trim();
+    const piId = booking.stripePaymentIntentId?.trim();
+    if (!piId) return snap;
+
+    const cached = this.pmCache.get(piId);
+    if (cached) return cached;
+
+    try {
+      const pi = await this.payments.retrievePaymentIntent(piId);
+      const pmId =
+        typeof pi.payment_method === 'string'
+          ? pi.payment_method
+          : pi.payment_method && typeof pi.payment_method === 'object'
+            ? pi.payment_method.id
+            : null;
+      if (!pmId || !booking.guestUserId) return snap;
+
+      const fromCust = await this.payments.paymentMethodSnapshot(
+        booking.guestUserId,
+        pmId,
+      );
+      const resolved = {
+        brand: String(fromCust.brand || 'Card'),
+        last4: String(fromCust.last4 || '').replace(/\D/g, '').slice(-4) || null,
+      };
+      resolved.brand = resolved.brand.charAt(0).toUpperCase() + resolved.brand.slice(1);
+      this.pmCache.set(piId, resolved);
+      booking.selectedPaymentMethod = {
+        ...(booking.selectedPaymentMethod ?? {}),
+        id: pmId,
+        brand: resolved.brand,
+        last4: resolved.last4,
+      };
+      await this.bookings.save(booking).catch((err) => {
+        this.log.warn(
+          `Could not cache payment method on booking ${booking.id}: ${
+            err instanceof Error ? err.message : err
+          }`,
+        );
+      });
+      return resolved;
+    } catch (err) {
+      this.log.warn(
+        `PaymentIntent ${piId} lookup failed: ${err instanceof Error ? err.message : err}`,
+      );
     }
+    return snap;
   }
-  if (!brand && !last4 && !raw.id) return null;
-  if (brand) {
-    brand = brand.charAt(0).toUpperCase() + brand.slice(1);
-  } else {
-    brand = 'Card';
-  }
-  return { brand, last4: last4 || null };
 }
 
 function guestPaidBreakdown(
@@ -458,120 +546,12 @@ function guestPaidBreakdown(
   };
 }
 
-function readingDifference(
-  checkIn: Record<string, unknown> | null,
-  ret: Record<string, unknown> | null,
-) {
-  if (!checkIn && !ret) return null;
-  const fuelIn = checkIn?.fuel ?? checkIn?.fuelLevel ?? null;
-  const fuelOut = ret?.fuel ?? ret?.fuelLevel ?? null;
-  const kmIn = Number(checkIn?.odometer ?? checkIn?.km ?? checkIn?.odometerKm);
-  const kmOut = Number(ret?.odometer ?? ret?.km ?? ret?.odometerKm);
-  return {
-    fuel: { checkIn: fuelIn, return: fuelOut },
-    km: {
-      checkIn: Number.isFinite(kmIn) ? kmIn : null,
-      return: Number.isFinite(kmOut) ? kmOut : null,
-      delta:
-        Number.isFinite(kmIn) && Number.isFinite(kmOut) ? kmOut - kmIn : null,
-    },
-  };
-}
-
-function buildBookingTimeline(
-  lifecycle: Record<string, unknown>,
-  booking: BookingEntity,
-  extensions: BookingExtensionEntity[],
-): Array<{ key: string; at: string | null; label: string }> {
-  const events: Array<{ key: string; at: string | null; label: string; sort: number }> = [
-    { key: 'requested', at: booking.createdAt.toISOString(), label: 'Requested', sort: 10 },
-    {
-      key: 'accepted',
-      at: msToIso(lifecycle.hostAcceptedAt ?? lifecycle.acceptedAt),
-      label: booking.instantBooking ? 'Instant book' : 'Accepted',
-      sort: 20,
-    },
-    {
-      key: 'host_agreement',
-      at: msToIso(lifecycle.hostAgreementSignedAt),
-      label: 'Agreement signed (host)',
-      sort: 30,
-    },
-    {
-      key: 'guest_agreement',
-      at: msToIso(lifecycle.guestAgreementSignedAt ?? lifecycle.agreementSignedAt),
-      label: 'Agreement signed (guest)',
-      sort: 40,
-    },
-    {
-      key: 'host_check_in',
-      at: msToIso(lifecycle.hostCheckedInAt),
-      label: 'Host check-in',
-      sort: 50,
-    },
-    {
-      key: 'guest_check_in',
-      at: msToIso(lifecycle.guestCheckedInAt),
-      label: 'Guest check-in',
-      sort: 60,
-    },
-  ];
-  let extSort = 70;
-  for (const ext of extensions) {
-    events.push({
-      key: `extension_${ext.id}`,
-      at: ext.createdAt?.toISOString?.() ?? msToIso(ext.createdAt),
-      label: `Extension (${ext.status})`,
-      sort: extSort++,
-    });
-  }
-  events.push(
-    {
-      key: 'return',
-      at: msToIso(
-        lifecycle.guestReturnedAt ??
-          lifecycle.guestCheckedOutAt ??
-          lifecycle.returnedAt,
-      ),
-      label: 'Return',
-      sort: 200,
-    },
-    {
-      key: 'inspection',
-      at: msToIso(lifecycle.hostCheckedOutAt ?? lifecycle.hostCheckoutTripEndedAt),
-      label: 'Inspection',
-      sort: 210,
-    },
-    {
-      key: 'closed',
-      at: msToIso(lifecycle.completedAt ?? lifecycle.closedAt),
-      label: 'Closed',
-      sort: 220,
-    },
-    {
-      key: 'payout_sent',
-      at: msToIso(lifecycle.hostPayoutSentAt ?? lifecycle.hostTransferredAt),
-      label: 'Payout sent',
-      sort: 230,
-    },
-  );
-  return events
-    .filter((e) => e.at)
-    .sort((a, b) => {
-      const ta = new Date(a.at!).getTime();
-      const tb = new Date(b.at!).getTime();
-      if (ta !== tb) return ta - tb;
-      return a.sort - b.sort;
-    })
-    .map(({ key, at, label }) => ({ key, at, label }));
-}
-
 function sanitizeReport(item: unknown, index: number) {
   if (!item || typeof item !== 'object') return { id: index, raw: item };
   const row = item as Record<string, unknown>;
   const photos = Array.isArray(row.photos)
     ? row.photos.map((p) => (typeof p === 'string' ? resolveImageUrl(p) : p))
-  : row.photos;
+    : row.photos;
   return {
     id: row.id ?? index,
     issue: row.issue ?? row.topic,

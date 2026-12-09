@@ -8,6 +8,7 @@ import {
   Button,
   Chip,
   CircularProgress,
+  IconButton,
   Paper,
   Stack,
   Tab,
@@ -20,6 +21,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import {
   addMemberNote,
   blockMember,
@@ -392,45 +394,60 @@ export default function MemberDetailPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {(listings.data ?? []).map((l) => (
-                <TableRow key={l.id} hover>
-                  <TableCell>
-                    <Stack direction="row" spacing={1.25} alignItems="center">
-                      {l.coverUrl ? (
-                        <Box
-                          component="img"
-                          src={l.coverUrl}
-                          alt=""
-                          sx={{ width: 52, height: 36, borderRadius: 1, objectFit: 'cover' }}
-                        />
-                      ) : (
-                        <Box
-                          sx={{
-                            width: 52,
-                            height: 36,
-                            borderRadius: 1,
-                            bgcolor: colors.page,
-                          }}
-                        />
-                      )}
-                      <Typography fontWeight={700}>
-                        {l.vehicleInfo ?? l.title}
-                        <Typography
-                          component="span"
-                          variant="caption"
-                          display="block"
-                          color="text.secondary"
-                          fontWeight={600}
-                        >
-                          {l.id}
-                        </Typography>
-                      </Typography>
-                    </Stack>
-                  </TableCell>
-                  <TableCell>{l.city || '—'}</TableCell>
-                  <TableCell>{l.statusLabel || l.status || '—'}</TableCell>
-                </TableRow>
-              ))}
+              {(listings.data ?? []).map((l) => {
+                const href =
+                  (l as { listingUrl?: string }).listingUrl ||
+                  `https://fedev.rentyourride.ca/find-your-car/${l.id}`;
+                return (
+                  <TableRow key={l.id} hover>
+                    <TableCell>
+                      <Stack direction="row" spacing={1.25} alignItems="center">
+                        {l.coverUrl ? (
+                          <Box
+                            component="img"
+                            src={l.coverUrl}
+                            alt=""
+                            sx={{ width: 52, height: 36, borderRadius: 1, objectFit: 'cover' }}
+                          />
+                        ) : (
+                          <Box
+                            sx={{
+                              width: 52,
+                              height: 36,
+                              borderRadius: 1,
+                              bgcolor: colors.page,
+                            }}
+                          />
+                        )}
+                        <Box>
+                          <Typography
+                            component="a"
+                            href={href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            fontWeight={700}
+                            sx={{ color: colors.teal, textDecoration: 'none' }}
+                          >
+                            {l.vehicleInfo ?? l.title}
+                          </Typography>
+                          <Stack direction="row" alignItems="center" spacing={0.25}>
+                            <IconButton
+                              size="small"
+                              aria-label="Copy listing id"
+                              onClick={() => navigator.clipboard?.writeText(l.id)}
+                              sx={{ p: 0.25 }}
+                            >
+                              <ContentCopyIcon sx={{ fontSize: 14 }} />
+                            </IconButton>
+                          </Stack>
+                        </Box>
+                      </Stack>
+                    </TableCell>
+                    <TableCell>{l.city || '—'}</TableCell>
+                    <TableCell>{l.statusLabel || l.status || '—'}</TableCell>
+                  </TableRow>
+                );
+              })}
               {(listings.data ?? []).length === 0 && !listings.isPending ? (
                 <TableRow>
                   <TableCell colSpan={3}>

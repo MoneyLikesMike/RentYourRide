@@ -152,12 +152,20 @@ export class AdminUsersService {
   private async memberCounts(userIds: string[]) {
     const map = new Map<string, { tripsCount: number; ridesCount: number }>();
     if (!userIds.length) return map;
-    const tripRows: { userId: string; tripsCount: string }[] = await this.bookings
+    // Trips = guest + host bookings (Dana as host was showing 0).
+    const guestTripRows: { userId: string; tripsCount: string }[] = await this.bookings
       .createQueryBuilder('b')
       .select('b.guest_user_id', 'userId')
       .addSelect('COUNT(*)', 'tripsCount')
       .where('b.guest_user_id IN (:...userIds)', { userIds })
       .groupBy('b.guest_user_id')
+      .getRawMany();
+    const hostTripRows: { userId: string; tripsCount: string }[] = await this.bookings
+      .createQueryBuilder('b')
+      .select('b.host_user_id', 'userId')
+      .addSelect('COUNT(*)', 'tripsCount')
+      .where('b.host_user_id IN (:...userIds)', { userIds })
+      .groupBy('b.host_user_id')
       .getRawMany();
     const rideRows: { userId: string; ridesCount: string }[] = await this.listings
       .createQueryBuilder('l')
@@ -167,9 +175,9 @@ export class AdminUsersService {
       .groupBy('l.host_user_id')
       .getRawMany();
     for (const id of userIds) map.set(id, { tripsCount: 0, ridesCount: 0 });
-    for (const row of tripRows) {
+    for (const row of [...guestTripRows, ...hostTripRows]) {
       const slot = map.get(row.userId) ?? { tripsCount: 0, ridesCount: 0 };
-      slot.tripsCount = Number(row.tripsCount) || 0;
+      slot.tripsCount += Number(row.tripsCount) || 0;
       map.set(row.userId, slot);
     }
     for (const row of rideRows) {

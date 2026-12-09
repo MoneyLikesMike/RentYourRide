@@ -13,7 +13,7 @@ import {
   overviewRangeFromQuery,
   winnipegDayKey,
 } from './admin-overview-period';
-import { tripNumber } from './admin.mapper';
+import { rideDisplayName, tripNumber } from './admin.mapper';
 
 const ON_ROAD_STATUSES = [
   'checkin_pending',
@@ -203,10 +203,22 @@ export class AdminOverviewService {
   }
 
   private async countCompletedInRange(start: Date, end: Date): Promise<number> {
+    // Prefer trip completion time (checkout / completedAt), not row updated_at.
     return this.bookings
       .createQueryBuilder('b')
       .where('b.status = :status', { status: 'completed' })
-      .andWhere('b.updated_at >= :start AND b.updated_at <= :end', { start, end })
+      .andWhere(
+        `COALESCE(
+          CASE WHEN (b.lifecycle->>'completedAt') ~ '^[0-9]+$'
+            THEN to_timestamp((b.lifecycle->>'completedAt')::double precision / 1000.0) END,
+          CASE WHEN (b.lifecycle->>'hostCheckoutTripEndedAt') ~ '^[0-9]+$'
+            THEN to_timestamp((b.lifecycle->>'hostCheckoutTripEndedAt')::double precision / 1000.0) END,
+          CASE WHEN (b.lifecycle->>'closedAt') ~ '^[0-9]+$'
+            THEN to_timestamp((b.lifecycle->>'closedAt')::double precision / 1000.0) END,
+          b.updated_at
+        ) BETWEEN :start AND :end`,
+        { start, end },
+      )
       .getCount();
   }
 
@@ -301,18 +313,20 @@ export class AdminOverviewService {
   }
 
   private async countPayoutAttention(): Promise<number> {
-    const rows = await this.bookings
+    // Failed / support / retry only — never normal pending payouts or cancelled trips.
+    return this.bookings
       .createQueryBuilder('b')
-      .select(['b.id', 'b.lifecycle', 'b.status'])
-      .getMany();
-    return rows.filter((b) => {
-      const life = (b.lifecycle ?? {}) as Record<string, unknown>;
-      const status = String(life.hostPayoutStatus ?? '');
-      if (status === 'support' || status === 'pending') return true;
-      if (life.hostPayoutSupportFlaggedAt) return true;
-      if (life.hostNextPayoutRetryAt) return true;
-      return false;
-    }).length;
+      .where(`b.status NOT IN (:...skip)`, {
+        skip: ['cancelled', 'declined', 'no_show'],
+      })
+      .andWhere(
+        `(
+          COALESCE(b.lifecycle->>'hostPayoutStatus', '') IN ('support', 'failed')
+          OR NULLIF(b.lifecycle->>'hostPayoutSupportFlaggedAt', '') IS NOT NULL
+          OR NULLIF(b.lifecycle->>'hostNextPayoutRetryAt', '') IS NOT NULL
+        )`,
+      )
+      .getCount();
   }
 
   private async countLicenceStuck(): Promise<number> {
@@ -406,12 +420,25 @@ export class AdminOverviewService {
     ]);
     const items: Array<Record<string, unknown>> = [];
     for (const b of recentBookings) {
+      const snap = (b.listingSnapshot ?? {}) as Record<string, unknown>;
       items.push({
         type: 'booking_created',
         at: b.createdAt,
         bookingId: b.id,
         tripNumber: tripNumber(b.id),
         status: b.status,
+        listingTitle: rideDisplayName({
+          title:
+            (typeof snap.title === 'string' && snap.title) || b.listing?.title || '',
+          vehicleData:
+            (snap.vehicleData as Record<string, unknown> | undefined) ??
+            b.listing?.vehicleData ??
+            null,
+          vehicleType:
+            (typeof snap.vehicleType === 'string' && snap.vehicleType) ||
+            b.listing?.vehicleType ||
+            null,
+        }),
       });
     }
     for (const u of recentUsers) {
@@ -427,7 +454,11 @@ export class AdminOverviewService {
         type: 'listing_created',
         at: l.createdAt,
         listingId: l.id,
-        title: l.title,
+        title: rideDisplayName({
+          title: l.title,
+          vehicleData: l.vehicleData,
+          vehicleType: l.vehicleType,
+        }),
       });
     }
     for (const b of recentCancels) {

@@ -22,6 +22,7 @@ import { AuthModule } from '../auth/auth.module';
 import { DiditModule } from '../didit/didit.module';
 import { CityRequestsModule } from '../city-requests/city-requests.module';
 import { BookingsModule } from '../bookings/bookings.module';
+import { PaymentsModule } from '../payments/payments.module';
 import { AdminCityRequestsController } from './admin-city-requests.controller';
 import { AdminAuditService } from './admin-audit.service';
 import { AdminAuditController } from './admin-audit.controller';
@@ -48,6 +49,7 @@ import { AdminConversationsController } from './admin-conversations.controller';
     DiditModule,
     CityRequestsModule,
     BookingsModule,
+    PaymentsModule,
   ],
   controllers: [
     AdminUsersController,

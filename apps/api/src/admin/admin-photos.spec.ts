@@ -29,4 +29,14 @@ describe('mapLifecyclePhotos', () => {
     assert.equal(resolveImageUrl('https://cdn.example/x.png'), 'https://cdn.example/x.png');
     assert.match(resolveImageUrl('/rel.png'), /rel\.png$/);
   });
+
+  it('drops QA seed entries with no URL so broken images never render', () => {
+    const rows = mapLifecyclePhotos([
+      { id: 'qa-check-in' },
+      { id: 'qa-return', photo: '' },
+      { photo: '/uploads/real.jpg', createdAt: '2026-12-01T12:00:00.000Z' },
+    ]);
+    assert.equal(rows.length, 1);
+    assert.match(rows[0]!.photo, /\/uploads\/real\.jpg$/);
+  });
 });

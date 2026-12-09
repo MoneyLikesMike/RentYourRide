@@ -166,10 +166,11 @@ export interface AdminBookingFull {
     hostEarningsDollars: number;
     tripDays: number;
   };
-  paymentMethod: { brand?: string; last4?: string } | null;
+  paymentMethod: { brand?: string; last4?: string; label?: string } | null;
   chargeAttempts: Array<{
     id: string;
     chargeKey: string;
+    chargeLabel?: string;
     status: string;
     amountCents: number;
     attemptCount: number;
@@ -190,7 +191,7 @@ export interface AdminBookingFull {
     holdOpen: boolean;
     refund: unknown;
   };
-  cancellation: Record<string, unknown>;
+  cancellation: Record<string, unknown> | null;
   hostPayout: Record<string, unknown>;
   timeline: Array<{ key: string; at: string | null; label: string }>;
   checkInAndReturn: {
@@ -198,10 +199,21 @@ export interface AdminBookingFull {
     guestCheckIn: LifecycleRegistration | null;
     hostReturn: LifecycleRegistration | null;
     guestReturn: LifecycleRegistration | null;
-    readings: { checkIn: unknown; return: unknown };
+    readings: Record<string, unknown>;
   };
   reports: Array<Record<string, unknown>>;
   agreement: Record<string, unknown>;
+  conversation?: {
+    id: string;
+    messages: Array<{
+      id: string;
+      text: string | null;
+      type?: string;
+      createdAt: string;
+      senderUserId?: string;
+      senderFullName: string;
+    }>;
+  } | null;
   notifyAttempts: unknown[];
 }
 
@@ -286,6 +298,7 @@ export interface AdminUserBookingRow {
 }
 
 export interface AdminUserListingRow {
+  listingUrl?: string;
   id: string;
   title?: string;
   vehicleInfo?: string;
