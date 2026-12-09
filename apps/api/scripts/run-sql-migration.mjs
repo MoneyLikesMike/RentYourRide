@@ -1,6 +1,25 @@
 import fs from 'node:fs';
 import pg from 'pg';
 
+function buildClientConfig(databaseUrl) {
+  const useSsl =
+    process.env.DATABASE_SSL === '1' ||
+    /sslmode=/i.test(databaseUrl);
+
+  let connectionString = databaseUrl;
+  if (useSsl) {
+    // pg v8+ treats sslmode=require as verify-full; strip it and pass rejectUnauthorized:false.
+    connectionString = connectionString
+      .replace(/([?&])sslmode=[^&]*/gi, '$1')
+      .replace(/[?&]$/, '');
+  }
+
+  return {
+    connectionString,
+    ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+  };
+}
+
 const sqlPath = process.argv[2];
 if (!sqlPath) {
   console.error('Usage: node run-sql-migration.mjs <sql-file>');
@@ -13,14 +32,7 @@ if (!databaseUrl) {
   process.exit(1);
 }
 
-const useSsl =
-  process.env.DATABASE_SSL === '1' ||
-  /sslmode=require/i.test(databaseUrl);
-
-const client = new pg.Client({
-  connectionString: databaseUrl,
-  ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
-});
+const client = new pg.Client(buildClientConfig(databaseUrl));
 
 const sql = fs.readFileSync(sqlPath, 'utf8');
 
