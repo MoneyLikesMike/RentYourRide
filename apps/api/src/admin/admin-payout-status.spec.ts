@@ -40,8 +40,14 @@ describe('classifyAdminPayout', () => {
   });
 
   it('maps paid, sent, and scheduled', () => {
-    assert.equal(classifyAdminPayout({ status: 'paid', transferId: 'tr_1' }), 'in_bank');
+    // Lifecycle paid = Connect transfer done → Sent (not yet in the bank).
+    assert.equal(classifyAdminPayout({ status: 'paid', transferId: 'tr_1' }), 'sent');
     assert.equal(classifyAdminPayout({ status: 'scheduled', transferId: 'tr_week' }), 'sent');
+    assert.equal(
+      classifyAdminPayout({ status: 'paid', transferId: 'tr_1', bankArrived: true }),
+      'in_bank',
+    );
+    assert.equal(classifyAdminPayout({ status: 'in_bank', transferId: 'tr_1' }), 'in_bank');
     assert.equal(classifyAdminPayout({ status: 'scheduled' }), 'scheduled');
     // Status alone never makes Sent / In bank — need a transfer id (72A8 trip row).
     assert.equal(classifyAdminPayout({ status: 'sent' }), 'scheduled');
@@ -49,5 +55,17 @@ describe('classifyAdminPayout', () => {
     assert.equal(normalizeAdminPayoutStatus('in bank'), 'in_bank');
     assert.equal(normalizeAdminPayoutStatus('overdue not sent'), 'overdue');
     assert.equal(normalizeAdminPayoutStatus('nope'), null);
+  });
+
+  it('puts a transferred row in exactly one of Sent or In bank', () => {
+    const sent = classifyAdminPayout({ status: 'paid', transferId: 'tr_78a7' });
+    const bank = classifyAdminPayout({
+      status: 'paid',
+      transferId: 'tr_78a7',
+      bankArrived: true,
+    });
+    assert.equal(sent, 'sent');
+    assert.equal(bank, 'in_bank');
+    assert.notEqual(sent, bank);
   });
 });

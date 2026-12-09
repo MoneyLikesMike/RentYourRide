@@ -14,7 +14,10 @@
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+    "paths": {
+      "@ryr/article-markdown": ["../web/src/components/articleMarkdown.ts"]
+    }
   },
-  "include": ["src"]
+  "include": ["src", "../web/src/components/articleMarkdown.ts"]
 }

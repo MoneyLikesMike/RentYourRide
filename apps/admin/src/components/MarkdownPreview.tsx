@@ -1,92 +1,49 @@
 import type { ReactNode } from 'react';
 import { Box, Typography } from '@mui/material';
+import {
+  parseArticleBlocks,
+  parseInlineParts,
+  type InlinePart,
+} from '@ryr/article-markdown';
 import { colors } from '../constants/brand';
 
-type Block =
-  | { kind: 'heading'; text: string }
-  | { kind: 'list'; ordered: boolean; items: string[] }
-  | { kind: 'paragraph'; text: string };
-
-const HEADING = /^#{2,3}\s*(.+)$/;
-const ORDERED_ITEM = /^\d+[.)]\s+(.+)$/;
-const BULLET_ITEM = /^(?:[-*·•]|\s+o)\s+(.+)$/;
-
-function classify(lines: string[]): Block {
-  const trimmed = lines.map((line) => line.trim());
-
-  if (trimmed.length === 1) {
-    const heading = HEADING.exec(trimmed[0]!);
-    if (heading) return { kind: 'heading', text: heading[1]!.trim() };
-  }
-
-  const ordered = lines.map((line) => ORDERED_ITEM.exec(line.trim()));
-  if (ordered.length && ordered.every(Boolean)) {
-    return {
-      kind: 'list',
-      ordered: true,
-      items: ordered.map((match) => match![1]!.trim()),
-    };
-  }
-
-  const bullets = lines.map((line) => BULLET_ITEM.exec(line.replace(/\s+$/, '')));
-  if (bullets.length && bullets.every(Boolean)) {
-    return {
-      kind: 'list',
-      ordered: false,
-      items: bullets.map((match) => match![1]!.trim()),
-    };
-  }
-
-  return { kind: 'paragraph', text: trimmed.join(' ') };
-}
-
 function renderInline(text: string): ReactNode[] {
-  const nodes: ReactNode[] = [];
-  const pattern = /(\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)\s]+)\))/g;
-  let last = 0;
-  let match: RegExpExecArray | null;
-  let key = 0;
-  while ((match = pattern.exec(text))) {
-    if (match.index > last) nodes.push(text.slice(last, match.index));
-    if (match[2]) {
-      nodes.push(
-        <Box component="strong" key={`b-${key++}`} fontWeight={800}>
-          {match[2]}
-        </Box>,
+  return parseInlineParts(text).map((part: InlinePart, key) => {
+    if (part.type === 'bold') {
+      return (
+        <Box component="strong" key={key} fontWeight={800}>
+          {part.text}
+        </Box>
       );
-    } else if (match[3] && match[4]) {
-      nodes.push(
+    }
+    if (part.type === 'italic') {
+      return (
+        <Box component="em" key={key} fontStyle="italic">
+          {part.text}
+        </Box>
+      );
+    }
+    if (part.type === 'link') {
+      return (
         <Box
           component="a"
-          key={`a-${key++}`}
-          href={match[4]}
+          key={key}
+          href={part.href}
           target="_blank"
           rel="noopener noreferrer"
           sx={{ color: colors.teal, fontWeight: 700 }}
         >
-          {match[3]}
-        </Box>,
+          {part.text}
+        </Box>
       );
     }
-    last = match.index + match[0].length;
-  }
-  if (last < text.length) nodes.push(text.slice(last));
-  return nodes;
+    return <span key={key}>{part.text}</span>;
+  });
 }
 
-function parseBlocks(body: string): Block[] {
-  return body
-    .replace(/\r\n/g, '\n')
-    .replace(/\t/g, '    ')
-    .split(/\n{2,}/)
-    .map((chunk) => chunk.replace(/^\n+|\n+$/g, ''))
-    .filter((chunk) => chunk.trim().length > 0)
-    .map((chunk) => classify(chunk.split('\n').filter((line) => line.trim())));
-}
-
-/** Same markdown-lite as the website help articles (bold, headings, lists). */
+/** Same markdown-lite as the website help articles. */
 export default function MarkdownPreview({ body }: { body: string }) {
-  const blocks = parseBlocks(body ?? '');
+  const blocks = parseArticleBlocks(body ?? '');
   if (blocks.length === 0) {
     return (
       <Typography color="text.secondary" fontWeight={600}>
@@ -114,6 +71,32 @@ export default function MarkdownPreview({ body }: { body: string }) {
                   {renderInline(item)}
                 </Typography>
               ))}
+            </Box>
+          );
+        }
+        if (block.kind === 'table') {
+          return (
+            <Box key={index} component="table" sx={{ width: '100%', mb: 1.25, borderCollapse: 'collapse' }}>
+              <thead>
+                <tr>
+                  {block.headers.map((header) => (
+                    <Typography component="th" key={header} fontWeight={800} align="left" sx={{ pr: 1 }}>
+                      {renderInline(header)}
+                    </Typography>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {block.rows.map((row, ri) => (
+                  <tr key={ri}>
+                    {row.map((cell, ci) => (
+                      <Typography component="td" key={ci} fontWeight={600} sx={{ pr: 1 }}>
+                        {renderInline(cell)}
+                      </Typography>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
             </Box>
           );
         }

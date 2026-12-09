@@ -2,6 +2,11 @@
 
 Branch `admin-rebuild` (worktree `.worktrees/admin-rebuild`). Rebuilds the staff admin in `apps/admin` and retires the legacy CRA (`Admin-old` / `apps/admin-legacy` source). **Live on admindev** against **bedev**. Production admin is unchanged until Michael's A4 OK.
 
+## A3a.2
+
+- Help markdown (website `ArticleBody` + admin preview share `articleMarkdown.ts`): bullet lists may start without a blank line; `*italic*` renders. Spec covers the after-trip charges article body. Fedev website + admindev updated (production website with the next release).
+- Payouts: **Sent** = transfer sent, not yet in the bank; **In bank** = Connect `payout.paid` after that transfer. Lifecycle `paid` alone is Sent — each row is in exactly one filter (fixes RYR-78A7 / 5523 / D96B overlap).
+
 ## A3a.1 (Claude recheck of A3a)
 
 - Support cases: label **Case #5392** (not `RYR-5392`). After-trip Created = member ask time; sync dedupes booking + minute + message (72A8’s two 10:22 asks → one case).

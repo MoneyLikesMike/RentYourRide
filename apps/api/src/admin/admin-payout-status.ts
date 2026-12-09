@@ -103,7 +103,9 @@ export function adminPayoutStatusLabel(bucket: AdminPayoutBucket): string {
 /**
  * One status function for Overview attention + Payouts tab.
  *
- * A row with a Stripe transfer is Sent (Held only when no transfer exists).
+ * Sent = Stripe transfer exists, money not yet in the host's bank.
+ * In bank = transfer reached the bank (`bankArrived` or status `in_bank`).
+ * Lifecycle `paid` only means the Connect transfer succeeded — that is Sent, not In bank.
  * Failed = Stripe/status failure.
  * Overdue = scheduled/pending past its send time with no Stripe failure.
  * Held = host Connect payouts paused / requirements past due (and no transfer).
@@ -119,6 +121,8 @@ export function classifyAdminPayout(input: {
   stripeFailure?: string | null;
   payoutsPaused?: boolean;
   noPayoutAccount?: boolean;
+  /** True when a Connect payout.paid (bank) covers this transfer. */
+  bankArrived?: boolean;
   nowMs?: number;
 }): AdminPayoutBucket {
   const now = input.nowMs ?? Date.now();
@@ -132,7 +136,8 @@ export function classifyAdminPayout(input: {
   if (status === 'failed' || stripeFailure) return 'failed';
 
   // Sent / In bank only when a Stripe transfer id is present (status alone is not enough).
-  if (transfer && (status === 'paid' || status === 'in_bank')) return 'in_bank';
+  // Each row is exactly one of these — never both filters.
+  if (transfer && (input.bankArrived === true || status === 'in_bank')) return 'in_bank';
   if (transfer) return 'sent';
 
   if (input.noPayoutAccount) return 'no_account';

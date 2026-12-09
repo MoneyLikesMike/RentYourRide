@@ -337,10 +337,33 @@ export class AdminPayoutsService implements OnModuleInit {
       ...tripRows.map((b) => b.hostUserId),
       ...(extensionRows.map((e) => e.booking?.hostUserId).filter(Boolean) as string[]),
     ];
-    const [pausedByHost, accountByHost] = await Promise.all([
+    const [pausedByHost, accountByHost, payoutPaidAtByAccount] = await Promise.all([
       this.payoutsPausedByHost(hostIds),
       this.connectAccountByHost(hostIds),
+      this.loadPayoutPaidAtByAccount(),
     ]);
+
+    const bankArrivedFor = (hostId: string, sentAt: string | null, transferId: string | null) => {
+      if (!transferId) return false;
+      const accountId = accountByHost.get(hostId);
+      if (!accountId) return false;
+      const times = payoutPaidAtByAccount.get(accountId);
+      if (!times?.length) return false;
+      const sentMs = Date.parse(sentAt || '') || 0;
+      // Connect payout.paid after the transfer (allow 1h skew) ⇒ money left for the bank.
+      return times.some((t) => t >= sentMs - 60 * 60 * 1000);
+    };
+
+    const applySentOrInBank = (row: AdminPayoutRow) => {
+      if (!row.transferId) return;
+      if (row.status !== 'sent' && row.status !== 'in_bank') return;
+      const next = bankArrivedFor(row.hostId, row.sentAt, row.transferId)
+        ? 'in_bank'
+        : 'sent';
+      row.status = next;
+      row.statusLabel = adminPayoutStatusLabel(next);
+      row.reason = row.statusLabel;
+    };
 
     const draftRows: AdminPayoutRow[] = [];
     const targets: PayoutMatchTargetWithTransfer[] = [];
@@ -677,8 +700,9 @@ export class AdminPayoutsService implements OnModuleInit {
         row.transferId = hit.id;
         row.sentAt = hit.createdAt;
         row.status = classifyAdminPayout({
-          status: row.status === 'in_bank' ? 'paid' : 'sent',
+          status: 'sent',
           transferId: hit.id,
+          bankArrived: bankArrivedFor(row.hostId, hit.createdAt, hit.id),
         });
         row.statusLabel = adminPayoutStatusLabel(row.status);
         row.reason = row.statusLabel;
@@ -696,6 +720,9 @@ export class AdminPayoutsService implements OnModuleInit {
         this.log.warn(`Transfer write-back failed: ${err instanceof Error ? err.message : err}`);
       });
     }
+
+    // Sent = transfer done; In bank = Connect payout.paid after that transfer. Exclusive.
+    for (const row of draftRows) applySentOrInBank(row);
 
     // Every loaded transfer must sit on a row (same transferId) or in Unmatched.
     const onRows = new Set(
@@ -1112,6 +1139,35 @@ export class AdminPayoutsService implements OnModuleInit {
     for (const host of hosts) {
       const accountId = host.stripeConnectAccountId?.trim();
       if (accountId) map.set(host.id, accountId);
+    }
+    return map;
+  }
+
+  /** Connect `payout.paid` times by account — used to tell Sent from In bank. */
+  private async loadPayoutPaidAtByAccount(): Promise<Map<string, number[]>> {
+    const map = new Map<string, number[]>();
+    const rows = await this.events.find({
+      where: { type: In(['payout.paid', 'payout.updated']) },
+      order: { createdAt: 'DESC' },
+      take: 1000,
+    });
+    for (const row of rows) {
+      const accountId = (row.accountId || '').trim();
+      if (!accountId) continue;
+      const payload = (row.payload ?? null) as Record<string, unknown> | null;
+      const status =
+        (typeof payload?.status === 'string' && payload.status) ||
+        (typeof row.status === 'string' && row.status) ||
+        '';
+      if (row.type === 'payout.updated' && status !== 'paid') continue;
+      const ms =
+        row.createdAt instanceof Date
+          ? row.createdAt.getTime()
+          : Date.parse(String(row.createdAt || '')) || 0;
+      if (!ms) continue;
+      const list = map.get(accountId) || [];
+      list.push(ms);
+      map.set(accountId, list);
     }
     return map;
   }
