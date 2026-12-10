@@ -78,7 +78,7 @@ You can edit each one.
 Before your first trip, we check your licence and a quick selfie. It takes about a minute. Most checks are done right away. If something doesn't match, we tell you what to fix.
 
 ## Changing your default card · `account`
-In Payments, tap a card and choose Make this my default. New trips use the default card. Each trip keeps the card it was booked with, for any after-trip charges. You can't remove a card while a trip still needs it, but you can move that trip to another card first.
+In Payments, tap a card and choose Make this my default. New trips use the default card. Each trip keeps the card it was booked with, for any after-trip charges. For cards, the name on the card must match your licence. Apple Pay and Google Pay don't need this. You can't remove a card while a trip still needs it, but you can move that trip to another card first.
 
 ## After-trip charges · `damage`
 Hosts have 24 hours after a trip ends to add charges, with photos:

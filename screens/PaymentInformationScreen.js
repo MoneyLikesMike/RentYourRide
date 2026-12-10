@@ -315,7 +315,7 @@ export default function PaymentInformationScreen({ navigation }) {
         </View>
         {cardsReady && sortedCards.length > 0 ? (
           <Text style={[styles.hint, { color: colors.textSecondary }]}>
-            Your default card is used for new trips. Each trip keeps the card it was booked with, for any after-trip charges.
+            Your default card is used for new trips. Each trip keeps the card it was booked with, for any after-trip charges. For cards, the name on the card must match your licence. Apple Pay and Google Pay don't need this.
           </Text>
         ) : null}
 

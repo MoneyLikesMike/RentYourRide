@@ -252,7 +252,7 @@ function PaymentsBody() {
           ))}
         </ul>
         <p className="acct-muted">
-          Your default card is used for new trips. Each trip keeps the card it was booked with, for any after-trip charges. The name on the card must match your licence.
+          Your default card is used for new trips. Each trip keeps the card it was booked with, for any after-trip charges. For cards, the name on the card must match your licence. Apple Pay and Google Pay don't need this.
         </p>
       </section>
 
