@@ -866,6 +866,12 @@ export default function TripDetailPage() {
                     >
                       {slice.statusLabel || '—'}
                     </Typography>
+                    {typeof (slice as { note?: string | null }).note === 'string' &&
+                    (slice as { note?: string | null }).note ? (
+                      <Typography variant="body2" color="text.secondary" fontWeight={600}>
+                        {(slice as { note?: string }).note}
+                      </Typography>
+                    ) : null}
                     {slice.status === 'amount_mismatch' &&
                     slice.transferAmountCents != null ? (
                       <Typography variant="body2" fontWeight={700} color={colors.error}>

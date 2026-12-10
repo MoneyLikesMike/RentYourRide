@@ -509,7 +509,12 @@ function shortWinnipegDate(ms: unknown): string | null {
 }
 
 /** Which payout slice the plain label describes. */
-export type HostPayoutLabelKind = 'trip' | 'charges' | 'extension' | 'late_cancel';
+export type HostPayoutLabelKind =
+  | 'trip'
+  | 'charges'
+  | 'extension'
+  | 'late_cancel'
+  | 'adjustment';
 
 function payoutSliceNoun(kind: HostPayoutLabelKind | null | undefined): string {
   switch (kind) {
@@ -519,6 +524,8 @@ function payoutSliceNoun(kind: HostPayoutLabelKind | null | undefined): string {
       return 'Extension';
     case 'late_cancel':
       return 'Late-cancel';
+    case 'adjustment':
+      return 'Adjustment';
     case 'trip':
     default:
       return 'Trip';
@@ -573,13 +580,15 @@ export function hostPayoutPlainLabel(input: {
 }
 
 export type HostPayoutSlice = {
-  kind: 'trip' | 'charges' | 'late_cancel' | 'extension';
+  kind: 'trip' | 'charges' | 'late_cancel' | 'extension' | 'adjustment';
   label: string;
   amountCents: number;
   status: string | null;
   statusLabel: string;
   transferId: string | null;
   sentAt: string | null;
+  /** Optional note/description for adjustments (e.g. GLC +CA$95). */
+  note?: string | null;
   /** Set when status is amount_mismatch — Stripe transfer amount. */
   transferAmountCents?: number | null;
 };
@@ -747,6 +756,38 @@ export function hostPayoutSlices(input: {
             ? String(ext.updatedAt)
             : null
         : null,
+    });
+  }
+
+  // GLC / manual adjustment transfers (e.g. F542 $95) — never merge into trip parts.
+  const adjustments = Array.isArray(life.hostPayoutAdjustments)
+    ? (life.hostPayoutAdjustments as Array<Record<string, unknown>>)
+    : [];
+  for (const adj of adjustments) {
+    const amountCents = Math.max(0, Math.round(Number(adj.amountCents) || 0));
+    const transferId =
+      typeof adj.transferId === 'string' && adj.transferId.trim()
+        ? adj.transferId.trim()
+        : null;
+    if (!amountCents && !transferId) continue;
+    const note =
+      (typeof adj.description === 'string' && adj.description.trim()) ||
+      (typeof adj.note === 'string' && adj.note.trim()) ||
+      null;
+    slices.push({
+      kind: 'adjustment',
+      label: 'Adjustment',
+      amountCents,
+      status: transferId ? 'paid' : 'pending',
+      statusLabel: hostPayoutPlainLabel({
+        kind: 'adjustment',
+        status: transferId ? 'paid' : 'pending',
+        transferId,
+        transferredAt: adj.createdAt ?? adj.sentAt ?? null,
+      }),
+      transferId,
+      sentAt: msToIso(adj.createdAt ?? adj.sentAt),
+      note,
     });
   }
 

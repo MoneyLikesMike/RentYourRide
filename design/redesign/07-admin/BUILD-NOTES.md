@@ -23,6 +23,10 @@ Branch `admin-rebuild` (worktree `.worktrees/admin-rebuild`). Rebuilds the staff
 - **API:** on backend EC2 `i-09d2607ccc3bafef5`, redeploy the prior Nest SHA with `AWS_PROFILE=ryr-prod npm run api:deploy:prod` (no schema changes in A4.3).
 - **Admin:** on admin EC2 `i-0a68bf9ea1bb7c22f`: `sudo rsync -a --delete /var/www/html.prev/ /var/www/html/`
 
+### A4.3 follow-up — payout adjustments on trip page (bedev/admindev only)
+
+- Trip Host payout shows `lifecycle.hostPayoutAdjustments` as **Adjustment** slices (amount, Paid · transfer id, description) — e.g. F542 `$95` `tr_…17DnkaSe`. Included in the Parts summary total. Not on production admin until Michael OK.
+
 ## A4.2 — HTML cache headers (old admin was browser cache, not a service worker)
 
 Legacy CRA called `serviceWorker.unregister()` — the cutover issue was **stale `index.html`** (nginx sent HTML with no `Cache-Control`, so Chrome kept the old shell for `/` and `/trips`).

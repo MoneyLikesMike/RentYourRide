@@ -321,4 +321,46 @@ describe('admin booking detail helpers', () => {
     assert.match(summaryLabel, /After-trip charges \$190\.00/);
     assert.match(summaryLabel, /Extension \$43\.50/);
   });
+
+  it('shows hostPayoutAdjustments under Host payout (F542 $95 GLC)', () => {
+    const { slices, summaryLabel } = hostPayoutSlices({
+      tripAmountCents: 40500,
+      lifecycle: {
+        hostPayoutStatus: 'paid',
+        hostTransferId: 'tr_3URLJPBeaPQAEbXm1Xej6R0u',
+        hostTransferredAt: Date.parse('2026-10-17T20:08:20.000Z'),
+        hostPayoutParts: [
+          {
+            n: 1,
+            kind: 'final',
+            amountCents: 40500,
+            transferId: 'tr_3URLJPBeaPQAEbXm1Xej6R0u',
+            sentAt: Date.parse('2026-10-17T20:08:20.000Z'),
+          },
+        ],
+        hostPayoutAdjustments: [
+          {
+            transferId: 'tr_3URLJPBeaPQAEbXm17DnkaSe',
+            amountCents: 9500,
+            createdAt: Date.parse('2026-10-18T00:49:13.000Z'),
+            note: 'additional_adjustment',
+            description: 'RentYourRide host payout adjustment · GLC +CA$95',
+            priorTransferId: 'tr_3URLJPBeaPQAEbXm1Xej6R0u',
+          },
+        ],
+      },
+    });
+    assert.equal(slices.length, 2);
+    assert.equal(slices[0]!.kind, 'trip');
+    assert.equal(slices[0]!.amountCents, 40500);
+    assert.equal(slices[0]!.transferId, 'tr_3URLJPBeaPQAEbXm1Xej6R0u');
+    assert.equal(slices[1]!.kind, 'adjustment');
+    assert.equal(slices[1]!.label, 'Adjustment');
+    assert.equal(slices[1]!.amountCents, 9500);
+    assert.equal(slices[1]!.transferId, 'tr_3URLJPBeaPQAEbXm17DnkaSe');
+    assert.match(String(slices[1]!.note), /GLC \+CA\$95/);
+    assert.match(summaryLabel, /Trip \$405\.00/);
+    assert.match(summaryLabel, /Adjustment \$95\.00/);
+    assert.match(summaryLabel, /=\ \$500\.00/);
+  });
 });
