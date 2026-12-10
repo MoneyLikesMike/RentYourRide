@@ -63,6 +63,8 @@ import {
 import { getReferralsSummary } from '../services/referralsApi';
 import { isApplePayConfigured } from '../constants/stripe';
 import { useApplePayCheckout } from '../hooks/useApplePayCheckout';
+import ApplePayCheckoutButton from '../components/ApplePayCheckoutButton';
+import { formatPaymentMethodLabel, hostReplyDeadlineMs } from '../utils/walletLabels';
 import { ensureIdentityVerified, registerVerifySheet } from '../utils/verificationGates';
 import { getDevVerificationMode } from '../utils/devVerification';
 import { hostReplyPhrase } from '../utils/hostReplyTime';
@@ -283,10 +285,7 @@ const iconStyles = StyleSheet.create({
 function paymentMethodName(method) {
   if (!method) return 'Add a payment method';
   if (method.type === 'paypal' || method.brand === 'paypal') return 'PayPal';
-  if (method.type === 'apple_pay' || method.brand === 'apple_pay') return 'Apple Pay';
-  const brand = String(method.brand || 'Card');
-  const titled = brand.charAt(0).toUpperCase() + brand.slice(1);
-  return method.last4 ? `${titled} ending ${method.last4}` : titled;
+  return formatPaymentMethodLabel(method);
 }
 
 function hostFirstNameFrom(hostName) {
@@ -305,16 +304,12 @@ const parsePercent = (value) => {
 function isCardPaymentMethod(m) {
   if (!m) return false;
   if (m.type === 'paypal' || m.brand === 'paypal') return false;
-  if (m.type === 'apple_pay' || m.brand === 'apple_pay') return false;
   return true;
 }
 
 function checkoutMethodSubtitle(m) {
   if (!m) return '';
-  if (m.type === 'apple_pay' || m.brand === 'apple_pay') return 'Apple Pay';
-  const brand = String(m.brand || 'Card');
-  const titled = brand.charAt(0).toUpperCase() + brand.slice(1);
-  return m.last4 ? `${titled} •••• ${m.last4}` : titled;
+  return formatPaymentMethodLabel(m);
 }
 
 function normalizeCheckoutPaymentMethod(method) {
@@ -352,7 +347,7 @@ function PaymentMethodIcons() {
 
 function CheckoutBrandChip({ method }) {
   if (!method) return null;
-  if (method.type === 'apple_pay' || method.brand === 'apple_pay') {
+  if (method.walletType === 'apple_pay' || method.type === 'apple_pay' || method.brand === 'apple_pay') {
     return (
       <View style={[checkoutChipStyles.chip, { backgroundColor: '#000000' }]}>
         <Text style={checkoutChipStyles.chipText}>APPLE PAY</Text>
@@ -388,7 +383,7 @@ export default function BookingCheckoutScreen({ navigation, route }) {
   const { addGuestBooking } = useGuestBookings();
   const { firstName, lastName, photoUri: profilePhotoUri } = useUserProfile();
   const { isAuthenticated, isReady } = useAuth();
-  const { supported: applePaySupported, payForBooking, savePaymentMethod } = useApplePayCheckout();
+  const { supported: applePaySupported, savePaymentMethod } = useApplePayCheckout();
   const [quotePricing, setQuotePricing] = useState(null);
   const [useTravelCredit, setUseTravelCredit] = useState(true);
   const [creditBalance, setCreditBalance] = useState(0);
@@ -413,6 +408,7 @@ export default function BookingCheckoutScreen({ navigation, route }) {
   );
   useFocusEffect(useCallback(() => registerVerifySheet(openVerifySheet), [openVerifySheet]));
   const [applePayLoading, setApplePayLoading] = useState(false);
+  const [applePayError, setApplePayError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [datesTaken, setDatesTaken] = useState(false);
   const [confirmedPaymentIntentId, setConfirmedPaymentIntentId] = useState(null);
@@ -442,7 +438,6 @@ export default function BookingCheckoutScreen({ navigation, route }) {
   const [extraPrepaidClean, setExtraPrepaidClean] = useState(false);
   const [introMessage, setIntroMessage] = useState('');
   const [addressFocused, setAddressFocused] = useState(false);
-  const [paymentMode, setPaymentMode] = useState('card');
   const [agreedToTerms, setAgreedToTerms] = useState(false);
 
   const showApplePayButton =
@@ -466,21 +461,16 @@ export default function BookingCheckoutScreen({ navigation, route }) {
     setExtraPrepaidClean(false);
     setIntroMessage('');
     setAgreedToTerms(false);
-    setPaymentMode(
-      Platform.OS === 'ios' && isApplePayConfigured() && applePaySupported && isAuthenticated && isReady
-        ? 'apple_pay'
-        : 'card',
-    );
     setSelectedMethodId(null);
     setConfirmedPaymentIntentId(null);
     setApplePayMethod(null);
+    setApplePayError('');
     setSubmitting(false);
     submittingRef.current = false;
     // One key per checkout session so double-taps reuse the same server booking.
     idempotencyKeyRef.current = `book_${checkoutSessionKey}_${Date.now()}_${Math.random()
       .toString(36)
       .slice(2, 10)}`;
-    // applePaySupported / auth captured for default paymentMode on session start only
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkoutSessionKey]);
 
@@ -996,64 +986,41 @@ export default function BookingCheckoutScreen({ navigation, route }) {
 
   const handleApplePay = useCallback(async () => {
     if (submittingRef.current || applePayLoading) return;
-    if (!agreedToTerms) {
-      Alert.alert(
-        'Agreement required',
-        'Please agree to the total, Terms of Service, cancellation policy, and privacy policy before booking.',
-      );
-      return;
-    }
     if (!isAuthenticated || !isReady) {
-      Alert.alert('Sign in required', 'Please sign in to pay with Apple Pay.');
+      setApplePayError('Please sign in to pay with Apple Pay.');
       return;
     }
-    const isInstant = listing.instantBooking === true;
-    const rentalLabel = rideLabel(listing);
     setApplePayLoading(true);
+    setApplePayError('');
     try {
-      if (isInstant && effectiveGrandTotal > 0) {
-        const result = await payForBooking({
-          amountDollars: effectiveGrandTotal,
-          description: rentalLabel,
-          metadata: {
-            listingId: listing?.id != null ? String(listing.id) : '',
-            purpose: 'booking',
-          },
-        });
-        setConfirmedPaymentIntentId(result.paymentIntentId);
-        setApplePayMethod(result.paymentMethod);
-        await submitBooking({
-          paymentIntentId: result.paymentIntentId,
-          paymentMethod: result.paymentMethod,
-        });
-        return;
-      }
+      const pickupMs = Number(bookingDates?.start);
       const method = await savePaymentMethod({
         amountDollars: effectiveGrandTotal,
-        description: rentalLabel,
+        instantBooking: listing?.instantBooking === true,
+        pickupMs: Number.isFinite(pickupMs) ? pickupMs : null,
+        deferredPaymentDateMs: hostReplyDeadlineMs({
+          instantBooking: listing?.instantBooking === true,
+          pickupMs: Number.isFinite(pickupMs) ? pickupMs : null,
+        }),
       });
       setApplePayMethod(method);
       setConfirmedPaymentIntentId(null);
       await refreshFromApi();
       if (method.id) setSelectedMethodId(method.id);
-      await submitBooking({ paymentMethod: method });
-      return;
     } catch (err) {
-      Alert.alert('Apple Pay', err?.message || 'Could not complete Apple Pay.');
+      setApplePayError(err?.message || 'Could not save Apple Pay.');
     } finally {
       setApplePayLoading(false);
     }
   }, [
-    agreedToTerms,
     applePayLoading,
+    bookingDates?.start,
     effectiveGrandTotal,
     isAuthenticated,
     isReady,
-    listing,
-    payForBooking,
+    listing?.instantBooking,
     refreshFromApi,
     savePaymentMethod,
-    submitBooking,
   ]);
 
   const onStickyCtaPress = useCallback(async () => {
@@ -1065,15 +1032,11 @@ export default function BookingCheckoutScreen({ navigation, route }) {
       return;
     }
     try {
-      if (paymentMode === 'apple_pay' && showApplePayButton) {
-        await handleApplePay();
-      } else {
-        await submitBooking();
-      }
+      await submitBooking();
     } catch (err) {
       Alert.alert('Booking failed', err?.message || 'Could not send booking request.');
     }
-  }, [agreedToTerms, handleApplePay, paymentMode, showApplePayButton, submitBooking]);
+  }, [agreedToTerms, submitBooking]);
 
   const openCurrentLocationPicker = async () => {
     try {
@@ -1153,12 +1116,9 @@ export default function BookingCheckoutScreen({ navigation, route }) {
   const kmSub = extraUnlimitedKm
     ? 'Unlimited kilometres added. No overage fees.'
     : `${kmPerDayNumber.toLocaleString('en-CA')} km a day × ${effectiveTripDays} day${effectiveTripDays === 1 ? '' : 's'}. Then $${Number(overageFee.toFixed(2))} for each extra km.`;
-  const paymentLabel =
-    paymentMode === 'apple_pay' && showApplePayButton
-      ? 'Apple Pay'
-      : selectedPaymentMethod
-        ? paymentMethodName(selectedPaymentMethod)
-        : 'Add a payment method';
+  const paymentLabel = selectedPaymentMethod
+    ? paymentMethodName(selectedPaymentMethod)
+    : 'Add a payment method';
   const extras = [
     { key: 'km', on: extraUnlimitedKm, toggle: () => setExtraUnlimitedKm((v) => !v), name: 'Unlimited kilometres', sub: 'No overage fees', price: 150, icon: require('../assets/icons/road.png') },
     { key: 'fuel', on: extraPrepaidFuel, toggle: () => setExtraPrepaidFuel((v) => !v), name: 'Prepaid fuel', sub: 'Any fuel level', price: 80, icon: require('../assets/icons/fuel.png') },
@@ -1449,6 +1409,24 @@ export default function BookingCheckoutScreen({ navigation, route }) {
 
         <View style={styles.group}>
           <Text style={[styles.groupLabel, { color: colors.textSecondary }]}>Pay with</Text>
+          {showApplePayButton ? (
+            <View style={{ gap: 8, marginBottom: 12 }}>
+              <ApplePayCheckoutButton
+                variant="plain"
+                loading={applePayLoading}
+                disabled={applePayLoading || submitting}
+                onPress={handleApplePay}
+              />
+              {applePayError ? (
+                <Text style={{ fontFamily: fonts.semibold, fontSize: 14, color: palette.error }}>
+                  {applePayError}
+                </Text>
+              ) : null}
+              <Text style={[styles.listSub, { color: colors.textSecondary, textAlign: 'center' }]}>
+                or pay with card
+              </Text>
+            </View>
+          ) : null}
           <View style={[styles.card, { backgroundColor: colors.surface }, shadow.card]}>
             <Pressable
               accessibilityRole="button"
@@ -1508,32 +1486,25 @@ export default function BookingCheckoutScreen({ navigation, route }) {
       >
         <View style={styles.paymentPickerBody}>
           {showApplePayButton ? (
-            <TouchableOpacity
-              style={[
-                styles.paymentPickerRow,
-                paymentMode === 'apple_pay' && styles.paymentPickerRowActive,
-              ]}
-              onPress={() => {
-                setPaymentMode('apple_pay');
-                setApplePayMethod(null);
-                setConfirmedPaymentIntentId(null);
-                setPaymentPickerVisible(false);
-              }}
-              activeOpacity={0.85}
-            >
-              <View style={[checkoutChipStyles.chip, { backgroundColor: '#000000' }]}>
-                <Text style={checkoutChipStyles.chipText}>APPLE PAY</Text>
-              </View>
-              <View style={styles.savedMethodTextCol}>
-                <Text style={[styles.paymentPickerLine, { color: colors.text }]}>Apple Pay</Text>
-              </View>
-              {paymentMode === 'apple_pay' ? (
-                <Ionicons name="checkmark-circle" size={22} color={palette.teal} />
+            <View style={{ gap: 8, marginBottom: 8 }}>
+              <ApplePayCheckoutButton
+                variant="plain"
+                loading={applePayLoading}
+                disabled={applePayLoading || submitting}
+                onPress={async () => {
+                  await handleApplePay();
+                  setPaymentPickerVisible(false);
+                }}
+              />
+              {applePayError ? (
+                <Text style={{ fontFamily: fonts.semibold, fontSize: 14, color: palette.error }}>
+                  {applePayError}
+                </Text>
               ) : null}
-            </TouchableOpacity>
+            </View>
           ) : null}
           {sortedPaymentMethods.map((m) => {
-            const active = m.id === selectedPaymentMethod?.id && paymentMode === 'card';
+            const active = m.id === selectedPaymentMethod?.id;
             const showDeclined = declinedLast4.has(String(m.last4 || ''));
             return (
               <TouchableOpacity
@@ -1543,7 +1514,6 @@ export default function BookingCheckoutScreen({ navigation, route }) {
                   setApplePayMethod(null);
                   setConfirmedPaymentIntentId(null);
                   setSelectedMethodId(m.id);
-                  setPaymentMode('card');
                   setPaymentPickerVisible(false);
                 }}
                 activeOpacity={0.85}

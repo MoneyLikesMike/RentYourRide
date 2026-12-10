@@ -56,6 +56,11 @@ module.exports = () => {
     return [plugin[0], opts];
   });
 
+  // PassKit merchant entitlement only when the flag is on (App Store-safe when off).
+  if (enableApplePay) {
+    plugins.push('./plugins/withApplePayWhenEnabled');
+  }
+
   return {
     ...appJson,
     expo: {

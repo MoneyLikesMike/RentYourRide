@@ -11,7 +11,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.rentyourride.ios",
-      "buildNumber": "58",
+      "buildNumber": "59",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "RentYourRide uses your location to search nearby vehicles and set pickup addresses.",
         "UIBackgroundModes": [

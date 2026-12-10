@@ -8,5 +8,11 @@
     </array>
     <key>aps-environment</key>
     <string>production</string>
+    <!-- Apple Pay: present on apple-pay branch for device testing with EXPO_PUBLIC_APPLE_PAY_ENABLED=true.
+         Keep the env flag off for App Store / TestFlight until Michael OK; remove this key before shipping if flag stays off. -->
+    <key>com.apple.developer.in-app-payments</key>
+    <array>
+      <string>merchant.com.rentyourride.ios</string>
+    </array>
   </dict>
 </plist>

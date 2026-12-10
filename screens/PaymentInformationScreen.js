@@ -8,6 +8,7 @@ import {
   Modal,
   TextInput,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,6 +16,7 @@ import ScreenHeader from '../components/ui/ScreenHeader';
 import Button from '../components/ui/Button';
 import StateArt from '../components/states/StateArt';
 import CardBrandBadge from '../components/CardBrandBadge';
+import ApplePayCheckoutButton from '../components/ApplePayCheckoutButton';
 import { fonts, palette, radius, shadow, spacing, useThemeColors } from '../constants/theme';
 import { usePaymentMethods } from '../context/PaymentMethodsContext';
 import { listBookings } from '../services/bookingsApi';
@@ -22,6 +24,9 @@ import { useAuth } from '../context/AuthContext';
 import { getReferralsSummary } from '../services/referralsApi';
 import * as paymentsApi from '../services/paymentsApi';
 import { ApiError } from '../services/authApi';
+import { useApplePayCheckout } from '../hooks/useApplePayCheckout';
+import { isApplePayConfigured } from '../constants/stripe';
+import { formatPaymentMethodLabel } from '../utils/walletLabels';
 
 function brandLabel(brand) {
   const b = String(brand || 'card').toLowerCase();
@@ -33,6 +38,7 @@ function brandLabel(brand) {
 }
 
 function cardTitle(method) {
+  if (method?.walletType) return formatPaymentMethodLabel(method);
   return `${brandLabel(method.brand)} •••• ${method.last4 || '????'}`;
 }
 
@@ -78,12 +84,30 @@ export default function PaymentInformationScreen({ navigation }) {
   const [creditBalance, setCreditBalance] = useState(null);
   const [busy, setBusy] = useState(false);
   const [cardsReady, setCardsReady] = useState(false);
-  const [applePayNote, setApplePayNote] = useState('');
+  const [applePayLoading, setApplePayLoading] = useState(false);
+  const [applePayError, setApplePayError] = useState('');
+  const { supported: applePaySupported, savePaymentMethod } = useApplePayCheckout();
+  const showApplePay =
+    Platform.OS === 'ios' && isApplePayConfigured() && applePaySupported && isAuthenticated && isReady;
 
   const cards = useMemo(
     () => (methods || []).filter((m) => m.type !== 'paypal'),
     [methods],
   );
+
+  const addApplePay = useCallback(async () => {
+    if (applePayLoading) return;
+    setApplePayLoading(true);
+    setApplePayError('');
+    try {
+      await savePaymentMethod({});
+      await refreshFromApi?.();
+    } catch (err) {
+      setApplePayError(err?.message || 'Could not save Apple Pay.');
+    } finally {
+      setApplePayLoading(false);
+    }
+  }, [applePayLoading, refreshFromApi, savePaymentMethod]);
 
   const sortedCards = useMemo(() => {
     const copy = [...cards];
@@ -257,18 +281,28 @@ export default function PaymentInformationScreen({ navigation }) {
               <StateArt name="card-outline" badge="add" />
               <Text style={[styles.emptyPayTitle, { color: colors.text }]}>Add a way to pay</Text>
               <Text style={[styles.hint, { color: colors.textSecondary, textAlign: 'center' }]}>
-                {applePayNote || 'Book in seconds next time.'}
+                Book in seconds next time.
               </Text>
+              {showApplePay ? (
+                <View style={{ width: '100%', gap: 8 }}>
+                  <ApplePayCheckoutButton
+                    variant="setup"
+                    loading={applePayLoading}
+                    disabled={applePayLoading}
+                    onPress={addApplePay}
+                  />
+                  {applePayError ? (
+                    <Text style={{ fontFamily: fonts.semibold, fontSize: 14, color: palette.error }}>
+                      {applePayError}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
               <Button label="Add a card" onPress={() => navigation.navigate('AddCardScreen')} />
-              <Button
-                label="Set up Apple Pay"
-                variant="secondary"
-                onPress={() => setApplePayNote('Apple Pay is not available in this version yet. Add a card to pay.')}
-              />
             </View>
           ) : sortedCards.map((method, index) => {
             const isDefault = method.id === defaultMethodId || method.isDefault;
-            const exp = expiryLabel(method);
+            const exp = method.walletType ? null : expiryLabel(method);
             return (
               <Pressable
                 key={method.id}
@@ -278,12 +312,20 @@ export default function PaymentInformationScreen({ navigation }) {
                   index > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator } : null,
                 ]}
               >
-                <CardBrandBadge brand={method.brand} type="card" style={styles.brand} />
+                {method.walletType === 'apple_pay' ? (
+                  <View style={[styles.brand, { backgroundColor: '#000', borderRadius: 4, alignItems: 'center', justifyContent: 'center', width: 44, height: 28 }]}>
+                    <Text style={{ color: '#fff', fontFamily: fonts.bold, fontSize: 8 }}>APPLE PAY</Text>
+                  </View>
+                ) : (
+                  <CardBrandBadge brand={method.brand} type="card" style={styles.brand} />
+                )}
                 <View style={styles.cardCopy}>
                   <Text style={[styles.cardName, { color: colors.text }]}>{cardTitle(method)}</Text>
                   <View style={styles.metaRow}>
                     {exp ? (
                       <Text style={[styles.meta, { color: colors.textSecondary }]}>{exp}</Text>
+                    ) : method.walletType ? (
+                      <Text style={[styles.meta, { color: colors.textSecondary }]}>Saved wallet</Text>
                     ) : null}
                     {isDefault ? (
                       <View style={[styles.defaultPill, { backgroundColor: colors.tinted }]}>
@@ -302,6 +344,23 @@ export default function PaymentInformationScreen({ navigation }) {
             );
           })}
           {cardsReady && sortedCards.length > 0 ? (
+          <>
+          {showApplePay ? (
+            <View style={{ gap: 8, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator }}>
+              <Text style={[styles.addLabel, { color: colors.textSecondary, marginBottom: 4 }]}>Add Apple Pay</Text>
+              <ApplePayCheckoutButton
+                variant="setup"
+                loading={applePayLoading}
+                disabled={applePayLoading}
+                onPress={addApplePay}
+              />
+              {applePayError ? (
+                <Text style={{ fontFamily: fonts.semibold, fontSize: 14, color: palette.error }}>
+                  {applePayError}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
           <Pressable
             onPress={() => navigation.navigate('AddCardScreen')}
             style={[styles.addRow, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator }]}
@@ -311,6 +370,7 @@ export default function PaymentInformationScreen({ navigation }) {
             </View>
             <Text style={[styles.addLabel, { color: palette.teal }]}>Add a card</Text>
           </Pressable>
+          </>
           ) : null}
         </View>
         {cardsReady && sortedCards.length > 0 ? (
@@ -403,17 +463,21 @@ export default function PaymentInformationScreen({ navigation }) {
                   </View>
                 </Pressable>
               ) : null}
-              <Pressable style={[styles.sheetAction, { backgroundColor: colors.fill }]} onPress={openEditBilling}>
-                <Ionicons name="pencil-outline" size={18} color={colors.text} />
-                <View style={styles.sheetActionCopy}>
-                  <Text style={[styles.sheetActionTitle, { color: colors.text }]}>Edit billing details</Text>
-                  <Text style={[styles.sheetActionSub, { color: colors.textSecondary }]}>Name on card and postal code.</Text>
-                </View>
-              </Pressable>
+              {!manageMethod.walletType ? (
+                <Pressable style={[styles.sheetAction, { backgroundColor: colors.fill }]} onPress={openEditBilling}>
+                  <Ionicons name="pencil-outline" size={18} color={colors.text} />
+                  <View style={styles.sheetActionCopy}>
+                    <Text style={[styles.sheetActionTitle, { color: colors.text }]}>Edit billing details</Text>
+                    <Text style={[styles.sheetActionSub, { color: colors.textSecondary }]}>Name on card and postal code.</Text>
+                  </View>
+                </Pressable>
+              ) : null}
               <Pressable style={[styles.sheetAction, { backgroundColor: colors.errorTint }]} onPress={askRemove}>
                 <Ionicons name="trash-outline" size={18} color={colors.error} />
                 <View style={styles.sheetActionCopy}>
-                  <Text style={[styles.sheetActionTitle, { color: colors.error }]}>Remove card</Text>
+                  <Text style={[styles.sheetActionTitle, { color: colors.error }]}>
+                    {manageMethod.walletType ? 'Remove' : 'Remove card'}
+                  </Text>
                 </View>
               </Pressable>
               <Pressable onPress={closeSheet} style={styles.cancelTap}>

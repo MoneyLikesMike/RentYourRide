@@ -12,6 +12,7 @@ import { backFromTrip } from '../utils/tripNavigation';
 import { tripWallDate } from '../utils/tripLocalDate';
 import ServerPhoto from '../components/trips/ServerPhoto';
 import { resolveMediaUrl } from '../utils/mediaUrl';
+import { formatPaymentMethodLabel } from '../utils/walletLabels';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const SAMPLE = {
@@ -65,7 +66,17 @@ export default function GuestAfterTripChargesScreen({ navigation, route }) {
   const card = booking?.selectedPaymentMethod || {};
   const last4 = card.last4 || card.card?.last4;
   const brand = String(card.brand || card.card?.brand || 'Card');
-  const cardName = last4 ? `${brand.charAt(0).toUpperCase()}${brand.slice(1)} ending ${last4}` : (preview ? 'Visa ending 4417' : brand);
+  const cardName = card.walletType
+    ? formatPaymentMethodLabel({
+        brand: card.brand || card.card?.brand,
+        last4,
+        walletType: card.walletType,
+      })
+    : last4
+      ? `${brand.charAt(0).toUpperCase()}${brand.slice(1)} ending ${last4}`
+      : preview
+        ? 'Visa ending 4417'
+        : brand;
   const helpUntil = Number(charges.chargedAt) + 48 * 3600000;
   const helpOpen = preview || (charges.chargedAt && Date.now() <= helpUntil);
   const tripNo = `RYR-${String(booking?.id || '').replace(/-/g, '').slice(0, 4).toUpperCase()}`;

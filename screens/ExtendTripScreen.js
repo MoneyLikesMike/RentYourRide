@@ -1,15 +1,20 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '../components/ui/Button';
 import ReceiptLines from '../components/ui/ReceiptLines';
+import ApplePayCheckoutButton from '../components/ApplePayCheckoutButton';
 import useTripBooking from '../components/trips/useTripBooking';
 import { fonts, palette, useThemeColors } from '../constants/theme';
 import { useGuestBookings } from '../context/GuestBookingsContext';
+import { useApplePayCheckout } from '../hooks/useApplePayCheckout';
+import { isApplePayConfigured } from '../constants/stripe';
 import * as bookingsApi from '../services/bookingsApi';
+import * as paymentsApi from '../services/paymentsApi';
 import { formatMoney, personName } from '../utils/tripsList';
 import { formatReturnClock } from '../utils/tripLocalDate';
+import { formatPaymentMethodLabel } from '../utils/walletLabels';
 import { openCardDeclined } from './CardDeclinedScreen';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -26,6 +31,12 @@ export default function ExtendTripScreen({ navigation, route }) {
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [walletOpen, setWalletOpen] = useState(false);
+  const [applePayLoading, setApplePayLoading] = useState(false);
+  const [walletLabel, setWalletLabel] = useState('');
+  const { supported: applePaySupported, savePaymentMethod } = useApplePayCheckout();
+  const showApplePay =
+    Platform.OS === 'ios' && isApplePayConfigured() && applePaySupported;
 
   const pendingExtension = booking?.status === 'extension_pending';
   const currentEnd = Number(booking?.bookingDates?.end || 0);
@@ -94,11 +105,39 @@ export default function ExtendTripScreen({ navigation, route }) {
   const priced = !noRoom && Number(quote?.baseTripSubtotal) > 0;
   const host = personName(booking, 'host');
   const card = booking?.selectedPaymentMethod || {};
-  const last4 = card.last4 || card.card?.last4;
-  const brand = String(card.brand || card.card?.brand || 'card');
-  const cardName = last4 ? `${brand.charAt(0).toUpperCase()}${brand.slice(1)} ending ${last4}` : 'your card';
+  const cardName =
+    walletLabel ||
+    formatPaymentMethodLabel({
+      brand: card.brand || card.card?.brand,
+      last4: card.last4 || card.card?.last4,
+      walletType: card.walletType,
+    }) ||
+    'your card';
   const total = Number(quote?.grandTotal);
   const lines = receiptLines(quote);
+
+  const addApplePayForExtension = async () => {
+    if (applePayLoading || preview || !bookingId) return;
+    setApplePayLoading(true);
+    setError('');
+    try {
+      const method = await savePaymentMethod({
+        amountDollars: Number.isFinite(total) ? total : 0,
+        deferredPaymentDateMs:
+          Number(booking?.replyDeadline) > 0
+            ? Number(booking.replyDeadline)
+            : Date.now() + 8 * 60 * 60 * 1000,
+      });
+      await paymentsApi.updateBookingPaymentMethod(bookingId, method.id);
+      setWalletLabel(method.label || formatPaymentMethodLabel(method));
+      setWalletOpen(false);
+      await refreshBookingsFromApi?.();
+    } catch (err) {
+      setError(err?.message || 'Could not switch payment method.');
+    } finally {
+      setApplePayLoading(false);
+    }
+  };
 
   return (
     <View style={styles.screen}>
@@ -185,9 +224,30 @@ export default function ExtendTripScreen({ navigation, route }) {
           disabled={pendingExtension || noRoom || (loading && !preview) || (Number.isFinite(maxDays) && days > maxDays)}
         />
         {!noRoom && Number.isFinite(total) && total > 0 ? (
-          <Text style={[styles.hold, { color: colors.textSecondary }]}>
-            {`We'll hold ${formatMoney(total)} on ${cardName}. You're only charged if ${host} approves.`}
-          </Text>
+          <>
+            <Text style={[styles.hold, { color: colors.textSecondary }]}>
+              {`We'll hold ${formatMoney(total)} on ${cardName}. You're only charged if ${host} approves.`}
+            </Text>
+            {showApplePay && !preview ? (
+              <>
+                <Pressable onPress={() => setWalletOpen((v) => !v)}>
+                  <Text style={[styles.hold, { color: palette.teal }]}>
+                    {walletOpen ? 'Hide Apple Pay' : 'Use Apple Pay'}
+                  </Text>
+                </Pressable>
+                {walletOpen ? (
+                  <View style={{ gap: 8 }}>
+                    <ApplePayCheckoutButton
+                      variant="plain"
+                      loading={applePayLoading}
+                      disabled={applePayLoading || submitting}
+                      onPress={addApplePayForExtension}
+                    />
+                  </View>
+                ) : null}
+              </>
+            ) : null}
+          </>
         ) : null}
       </View>
     </View>

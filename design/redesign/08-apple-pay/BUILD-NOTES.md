@@ -1,69 +1,68 @@
-# 08 · Apple Pay & Google Pay — build notes (P1)
+# 08 · Apple Pay & Google Pay — build notes
 
-Branch `apple-pay` off `main`. **bedev + fedev only.**
+Branch `apple-pay` off `main`. **bedev + fedev only.** Do not ship App Store / TestFlight with `EXPO_PUBLIC_APPLE_PAY_ENABLED` on until Michael OK.
 
-## Shipped on this branch
+## P1 (website + API) — shipped on bedev/fedev
+
+See prior notes below. Highlights: SetupIntent `usage: off_session`, wallet labels, ECE deferred merchant token on web, wallet holds always `off_session`.
+
+## P2 (iPhone app) — this pass
+
+### Stripe SDK upgrade
+- **`@stripe/stripe-react-native` `0.45.0` → `0.77.0`**
+- Newest that still fits **Expo SDK 53 / RN 0.79** without forcing Expo SDK 58 or Swift Package Manager + dynamic frameworks (`0.78+` defaults to SPM; `0.86+` requires Expo 58 / RN 0.87).
+- Also added peer `react-native-webview@^13.13.2` (Connect / some Stripe sheets).
+
+**Breaking / behaviour we checked (card form, PaymentSheet, 3DS, Connect):**
+- **CardField / `confirmSetupIntent` (Add card):** still the supported path — no API renames required in `AddCardScreen` / `useSavePaymentCard`.
+- **PaymentSheet:** unused in the app; no call-site changes. (Later `0.86` would require `captureMethod` — not relevant at 0.77.)
+- **3DS:** still via Stripe’s native card / SetupIntent confirm UI; no app code change.
+- **Connect onboarding:** app does not use RN `ConnectAccountOnboarding` / PaymentSheet Connect bank entry; host payouts stay on the existing web/API path. Upgrading past `0.52` also clears the known Android Connect bank-account PaymentSheet bug if we ever use it.
+- **New Architecture:** `0.77` drops old-arch support — Expo 53 already runs new arch.
+- **Apple Pay deferred MPAN / `deferredPaymentRequest`:** still **not** in `PlatformPay.PaymentRequestType` (only Recurring / AutomaticReload / MultiMerchant through `0.87`). App keeps **`PaymentType.Deferred` cart items** with label `Trip total (if approved)` and deferred date = host reply deadline. `managementURL` `https://www.rentyourride.ca/profile/payments` is ready when Stripe exposes a Deferred request type.
+
+### App wiring (flag-gated)
+- `hooks/useApplePayCheckout.js` — SetupIntent only; label from **set-default** (`walletType` + brand + last4) → `Apple Pay · Visa •••• 8789`; no hard-coded `last4: 'Pay'`.
+- Official `PlatformPayButton` on **checkout**, **Payments** (“Add Apple Pay”), **extension** sheet; errors under the button (server wallet copy shown as-is).
+- `utils/walletLabels.js` shared with receipt/extension copy.
+- `PaymentMethodsContext` maps `walletType`.
+- `EXPO_PUBLIC_APPLE_PAY_ENABLED` off → no button, no merchant entitlement plugin, same as today. Android never shows the wallet button.
+- `plugins/withApplePayWhenEnabled.js` + Stripe plugin `merchantIdentifier` only when the flag is on.
+
+### Dev install (Michael’s iPhone)
+EAS profile `apple-pay-dev` (internal, bedev, flag on). Stripe publishable key must be `pk_test_…` (from local `.env` / EAS env).
+
+```bash
+# From repo root, with EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_… available to EAS
+npx eas-cli login
+npx eas-cli build --platform ios --profile apple-pay-dev
+```
+
+Install from the Expo build page QR / link on the phone (internal distribution). Or with the phone plugged in and trusted:
+
+```bash
+export EXPO_PUBLIC_APPLE_PAY_ENABLED=true
+export EXPO_PUBLIC_API_URL=https://bedev.rentyourride.ca
+# + pk_test key in .env
+npx expo prebuild -p ios --no-install   # applies PassKit entitlement for this flag
+cd ios && pod install && cd ..
+npx expo run:ios --device
+```
+
+Do **not** submit this build to App Store / TestFlight.
+
+---
+
+## P1 notes (kept)
 
 ### API (`apps/api`)
-- `POST /v1/payments/setup-intent` → `{ clientSecret }` with `usage: 'off_session'` and `payment_method_types: ['card']`; creates Stripe customer if missing.
-- Payment methods list + `paymentMethodSnapshot` include `walletType` (`apple_pay` / `google_pay`).
-- Booking create stores a server snapshot of the selected PM (wallet included).
-- Admin / receipt labels: `Apple Pay · Visa •••• 4242` / `Google Pay · …` via `formatCardLabel`.
-- Specs: `wallet-labels.spec.ts`, `wallet-off-session.spec.ts` (setup off_session, $1 credit hold, single capture, extension hold, after-trip-style charge, snapshot).
+- `POST /v1/payments/setup-intent` → `{ clientSecret }` with `usage: 'off_session'`.
+- Methods + snapshots include `walletType`; admin/receipt labels via `formatCardLabel`.
+- Wallet PMs always off_session on preauth / extension hold (P1.6).
 
 ### Website (`apps/web`)
-- `WalletExpressCheckout`: Express Checkout Element `mode: 'setup'`, `currency: 'cad'`, `setupFutureUsage: 'off_session'`, Apple Pay deferred merchant token copy, Google Pay on, dark button theme when `dark`.
-- Checkout: wallets at top of Pay with (and in the change sheet), then “or pay with card”; selected row shows wallet label.
-- Payments: wallet buttons + wallet rows (mark, default, remove).
-- Extension request: hold copy uses wallet default; “Use Apple Pay or Google Pay” toggles ECE to switch the trip’s card.
+- ECE `mode: 'setup'` + Apple Pay `deferredPaymentRequest` (paymentDescription, managementURL, trip total line).
+- Checkout / Payments / extension wallet buttons.
 
 ### Domains
-- Script: `scripts/register-stripe-payment-method-domains.mjs`
-  - **TEST (applied):** `fedev.rentyourride.ca` → Stripe Payment Method Domain `pmd_1Ukw5J…` (test mode)
-  - **LIVE (dry-run only until Michael OK):** `www.rentyourride.ca`, `app.rentyourride.ca`, `rentyourride.ca`
-
-### App (prepare only — not shipped)
-- `hooks/useApplePayCheckout.js`: `payForBooking` → SetupIntent `savePaymentMethod` (still behind `EXPO_PUBLIC_APPLE_PAY_ENABLED`).
-- **stripe-react-native:** repo is on `0.45.0`. Deferred cart `PaymentType.Deferred` exists; full `deferredPaymentRequest` / MPAN request type is **not** in PlatformPay as of **0.76** (only Recurring / AutomaticReload / MultiMerchant). Recommend bumping toward latest before the next TestFlight that enables the flag; re-check the changelog for `deferredPaymentRequest`.
-
-## Design canvas
-Screens aim to match the **Apple Pay & Google Pay** boards (official wallet buttons, selected wallet label, Add Apple Pay / Google Pay next to Add card).
-
-## Deploy (this pass)
-- Commit: `af98a76` on `apple-pay`
-- **API → bedev** (`AWS_PROFILE=dev npm run api:deploy:dev`) — health ok
-- **Web → fedev** (`WEB_INSTANCE_ID=i-0e67f72c2e674b39f AWS_PROFILE=dev npm run web:deploy:testing`) — https://fedev.rentyourride.ca
-- Note: shell had a stale `WEB_INSTANCE_ID` pointing at prod web; always override to WebASG `i-0e67f72c2e674b39f` for fedev.
-
-## P1.6 (saved wallet PMs always off_session)
-- `createBookingPreauth` / `createExtensionHold`: if `card.wallet.type` is apple_pay / google_pay → always `off_session: true` + `confirm: true`, never `use_stripe_sdk`, even when the client sends `supportsAuthentication`. Plain cards keep the on-session 3DS path.
-- Wallet `authentication_required` / decline → `"Your Apple Pay card couldn't be used. Tap Apple Pay again or choose another card."` (Google Pay wording to match). No on-session retry.
-- Funding unchanged: $1 hold only for `credit`; debit/prepaid full trip hold (wallet or not).
-- Other charge sites (already off_session before / after):
-  - Host accept `captureOrChargeBooking` — already `off_session: true` (unchanged)
-  - After-trip / late-cancel / no-show via `chargeOffSession` — already `off_session: true` (unchanged)
-  - Change card mid-trip `updateBookingPaymentMethod` — snapshot only, no charge (unchanged)
-  - Extension (web + app) — went through `createExtensionHold` (now wallet-forced off_session)
-
-## P1.5 (Apple Pay sheet “Payment failed”)
-- Quinn (`cus_VkW22zaYutujKu`) ~Dec 9 20:39 Winnipeg / 02:39 UTC: SetupIntent `seti_1UkxGYBeaPQAEbXmwiql02re` was **created** (`usage: off_session`, `payment_method_types: ['card']`) and left in `requires_payment_method` with **no** `last_setup_error` and **no** `setup_intent.setup_failed` event — confirm never attached a PM. Classic client miss: `elements.submit()` before `createSetupIntent` / `confirmSetup`.
-- Fix: submit first; Elements `paymentMethodTypes: ['card']` (drop `setupFutureUsage` — SI already has `usage`); show error under ECE + wire Change sheet `onError`. set-default still returns `walletType` from `card.wallet.type` for the “Apple Pay · Visa •••• xxxx” label.
-
-## P1.2b (Apple Pay button on fedev Safari)
-- Test domain `pmd_1Ukw5JBeaPQAEbXmZS5yhY76` was already `apple_pay.status=active` and `google_pay.status=active` (no `status_details`). Test payment-method config has both wallets `preference: on`.
-- `/.well-known/apple-developer-merchantid-domain-association` was the SPA `index.html`. Stripe’s Payment Method Domains API verifies the domain itself, but the file is now the Stripe association file (not HTML), with an nginx exact location so the SPA fallback cannot swallow it.
-- ECE: `applePay: 'always'` (Safari / simulator without a Wallet card), `googlePay: 'auto'` (only where the browser reports it — not iPhone Safari). `managementURL` is the current origin (`https://fedev.rentyourride.ca/profile/payments` on fedev). Dev builds log `[wallet] ECE ready` with which wallets `onReady` reports.
-
-## P1.2 (copy)
-- Payments / help / ToS: name-on-card rule is for cards only — “Apple Pay and Google Pay don't need this.” Add-card field hint unchanged.
-
-## P1.1 (Claude fedev check)
-- Checkout always shows wallet buttons at the top of Pay with (even with a saved Visa), then “or pay with card”, then the selected row.
-- “or pay with card” / Payments hint only render when ECE `onReady` reports Apple Pay or Google Pay (footer lives inside `WalletExpressCheckout`).
-- `deferredPaymentRequest.managementURL` → `https://www.rentyourride.ca/profile/payments`.
-- `walletType` comes from Stripe `card.wallet.type` via set-default response (not `expressPaymentType`).
-- `deferredPaymentDate` uses host reply deadline: instant → pickup; else `min(now+8h, pickup)`.
-- Redeployed bedev API + fedev web after this pass.
-
-## Claude QA
-Test on **fedev** in Safari (Apple Pay) and Chrome (Google Pay): checkout, Payment methods, extension.
+- Test: `fedev.rentyourride.ca`. Live domains prepared, not registered until Michael OK.

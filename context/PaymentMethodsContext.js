@@ -31,6 +31,7 @@ function mapRemoteMethods(remote) {
     cardholderName: m.cardholderName ?? null,
     country: m.country ?? null,
     postalCode: m.postalCode ?? null,
+    walletType: m.walletType ?? null,
     isDefault: !!m.isDefault,
   }));
 }

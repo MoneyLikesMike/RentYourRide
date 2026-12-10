@@ -1,20 +1,36 @@
 import React from 'react';
 import { uiScale } from '../utils/uiScale';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, ActivityIndicator, StyleSheet, Platform } from 'react-native';
 import { PlatformPayButton, PlatformPay } from '@stripe/stripe-react-native';
+import { isApplePayConfigured } from '../constants/stripe';
 
 const scale = uiScale;
 const BUTTON_HEIGHT = 52 * scale;
 const BUTTON_RADIUS = 12 * scale;
 
 /**
- * Official Apple Pay button for checkout — follows Apple HIG sizing and styling.
+ * Official Apple Pay button — iOS + flag only. Android renders nothing.
+ * @param {'book'|'setup'|'plain'} [variant='plain']
  */
-export default function ApplePayCheckoutButton({ onPress, loading = false, disabled = false }) {
+export default function ApplePayCheckoutButton({
+  onPress,
+  loading = false,
+  disabled = false,
+  variant = 'plain',
+}) {
+  if (Platform.OS !== 'ios' || !isApplePayConfigured()) return null;
+
+  const type =
+    variant === 'book'
+      ? PlatformPay.ButtonType.Book
+      : variant === 'setup'
+        ? PlatformPay.ButtonType.SetUp
+        : PlatformPay.ButtonType.Default;
+
   if (loading) {
     return (
       <View style={[styles.buttonShell, styles.loadingShell]}>
-        <ActivityIndicator color="#000" />
+        <ActivityIndicator color="#FFF" />
       </View>
     );
   }
@@ -23,7 +39,7 @@ export default function ApplePayCheckoutButton({ onPress, loading = false, disab
     <View style={styles.buttonShell}>
       <PlatformPayButton
         onPress={onPress}
-        type={PlatformPay.ButtonType.Book}
+        type={type}
         appearance={PlatformPay.ButtonStyle.Black}
         borderRadius={BUTTON_RADIUS}
         disabled={disabled}

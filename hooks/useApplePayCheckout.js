@@ -3,48 +3,85 @@ import { Platform } from 'react-native';
 import { useStripe, PlatformPay } from '@stripe/stripe-react-native';
 import * as paymentsApi from '../services/paymentsApi';
 import { isApplePayConfigured, isStripeClientSecret } from '../constants/stripe';
+import {
+  APPLE_PAY_DEFERRED_TOTAL_LABEL,
+  APPLE_PAY_MANAGEMENT_URL,
+  APPLE_PAY_PAYMENT_DESCRIPTION,
+  formatPaymentMethodLabel,
+  hostReplyDeadlineMs,
+  normalizeWalletType,
+} from '../utils/walletLabels';
 
 function formatAmount(dollars) {
-  return Number(dollars).toFixed(2);
+  const n = Number(dollars);
+  if (!Number.isFinite(n) || n <= 0) return '0.00';
+  return n.toFixed(2);
 }
 
 /**
- * Apple Pay cart for saving a card (SetupIntent). Uses a Deferred line when the
- * SDK supports PaymentType.Deferred (iOS 15+); otherwise Immediate with $0.
+ * Apple Pay cart for SetupIntent.
  *
- * Full Apple Pay deferredPaymentRequest / MPAN: as of stripe-react-native 0.76,
- * PlatformPay.PaymentRequestType only has Recurring | AutomaticReload | MultiMerchant
- * — not Deferred. Prefer upgrading past 0.45 toward latest; use Deferred cart items
- * for the sheet copy until Stripe adds deferredPaymentRequest. Keep behind
- * EXPO_PUBLIC_APPLE_PAY_ENABLED.
+ * Full Apple Pay deferredPaymentRequest / merchant-token (paymentDescription +
+ * managementURL + deferredBilling) is still NOT in PlatformPay as of
+ * stripe-react-native 0.77 — PaymentRequestType is only Recurring |
+ * AutomaticReload | MultiMerchant. We keep PaymentType.Deferred cart items
+ * (iOS 15+) for the sheet total + date. managementURL is documented for when
+ * Stripe adds a Deferred request type: {@link APPLE_PAY_MANAGEMENT_URL}.
  */
-function buildApplePaySetupParams(label, totalDollars, deferredDateSec) {
+function buildApplePaySetupParams(totalDollars, deferredDateSec) {
   const amount = formatAmount(totalDollars);
   const Deferred = PlatformPay.PaymentType?.Deferred;
-  const cartItem = Deferred
-    ? {
-        label,
-        amount,
-        paymentType: Deferred,
-        deferredDate: deferredDateSec,
-      }
-    : {
-        label,
-        amount: '0.00',
-        paymentType: PlatformPay.PaymentType.Immediate,
-      };
+  const cartItems = Deferred
+    ? [
+        {
+          label: APPLE_PAY_DEFERRED_TOTAL_LABEL,
+          amount,
+          paymentType: Deferred,
+          deferredDate: deferredDateSec,
+        },
+      ]
+    : [
+        {
+          label: APPLE_PAY_PAYMENT_DESCRIPTION,
+          amount: '0.00',
+          paymentType: PlatformPay.PaymentType.Immediate,
+          isPending: true,
+        },
+      ];
   return {
     applePay: {
-      cartItems: [cartItem],
+      cartItems,
       merchantCountryCode: 'CA',
       currencyCode: 'CAD',
     },
   };
 }
 
+function methodFromSetDefault(paymentMethodId, saved) {
+  const walletType =
+    normalizeWalletType(saved?.walletType) ||
+    normalizeWalletType(saved?.type) ||
+    'apple_pay';
+  const brand = saved?.brand && !normalizeWalletType(saved.brand) ? saved.brand : 'card';
+  const last4 = saved?.last4 ? String(saved.last4).replace(/\D/g, '').slice(-4) : null;
+  const method = {
+    id: paymentMethodId,
+    paymentMethodId,
+    type: 'card',
+    brand,
+    last4,
+    walletType,
+    isDefault: true,
+  };
+  return {
+    ...method,
+    label: formatPaymentMethodLabel(method),
+  };
+}
+
 /**
  * Apple Pay — save via SetupIntent (off_session). No pay-in-full path.
- * Behind EXPO_PUBLIC_APPLE_PAY_ENABLED for the next build (prepare only).
+ * Behind EXPO_PUBLIC_APPLE_PAY_ENABLED. iOS only.
  */
 export function useApplePayCheckout() {
   const { isPlatformPaySupported, confirmPlatformPaySetupIntent } = useStripe();
@@ -70,27 +107,28 @@ export function useApplePayCheckout() {
 
   /**
    * Save Apple Pay as the guest’s default payment method (SetupIntent).
-   * Replaces the old payForBooking PaymentIntent path.
+   * Returns the set-default snapshot (walletType + brand + last4) for labels.
    */
   const savePaymentMethod = useCallback(
-    async ({ amountDollars, description, deferredPaymentDateMs } = {}) => {
+    async ({
+      amountDollars,
+      deferredPaymentDateMs,
+      instantBooking,
+      pickupMs,
+    } = {}) => {
       const { clientSecret } = await paymentsApi.createSetupIntent();
       if (!isStripeClientSecret(clientSecret)) {
         throw new Error('Apple Pay is not available on the server yet.');
       }
       const displayAmount = Number(amountDollars) > 0 ? Number(amountDollars) : 0;
-      const deferredSec = Math.floor(
-        (Number(deferredPaymentDateMs) > 0
+      const deferredMs =
+        Number(deferredPaymentDateMs) > 0
           ? Number(deferredPaymentDateMs)
-          : Date.now() + 8 * 60 * 60 * 1000) / 1000,
-      );
+          : hostReplyDeadlineMs({ instantBooking, pickupMs });
+      const deferredSec = Math.floor(deferredMs / 1000);
       const { error, setupIntent } = await confirmPlatformPaySetupIntent(
         clientSecret,
-        buildApplePaySetupParams(
-          description || 'Rent Your Ride — charged when your host accepts',
-          displayAmount,
-          deferredSec,
-        ),
+        buildApplePaySetupParams(displayAmount, deferredSec),
       );
       if (error) {
         throw new Error(error.message || 'Apple Pay failed');
@@ -99,15 +137,9 @@ export function useApplePayCheckout() {
       if (!paymentMethodId) {
         throw new Error('No payment method returned from Apple Pay');
       }
-      await paymentsApi.setDefaultPaymentMethod(paymentMethodId);
-      return {
-        type: 'apple_pay',
-        id: paymentMethodId,
-        paymentMethodId,
-        brand: 'apple_pay',
-        last4: 'Pay',
-        walletType: 'apple_pay',
-      };
+      await paymentsApi.reportPaymentMethodAdded(paymentMethodId);
+      const saved = await paymentsApi.setDefaultPaymentMethod(paymentMethodId);
+      return methodFromSetDefault(paymentMethodId, saved);
     },
     [confirmPlatformPaySetupIntent],
   );
@@ -118,5 +150,11 @@ export function useApplePayCheckout() {
     [savePaymentMethod],
   );
 
-  return { supported, payForBooking, savePaymentMethod };
+  return {
+    supported: Platform.OS === 'ios' && isApplePayConfigured() && supported,
+    payForBooking,
+    savePaymentMethod,
+    managementURL: APPLE_PAY_MANAGEMENT_URL,
+    paymentDescription: APPLE_PAY_PAYMENT_DESCRIPTION,
+  };
 }
