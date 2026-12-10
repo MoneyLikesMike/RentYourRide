@@ -732,33 +732,47 @@ export class PaymentsService {
       }
 
       const idempotencyKey = `booking_capture_${pi.id}_${fullAmountCents}`;
-      const charged = await this.stripe.paymentIntents.create(
-        {
-          amount: fullAmountCents,
-          currency: 'cad',
-          customer: customerId,
-          payment_method: paymentMethodId,
-          confirm: true,
-          off_session: true,
-          capture_method: 'automatic',
-          description: opts.description,
-          metadata: {
-            ...(pi.metadata || {}),
-            purpose: 'booking_capture',
-            replacedPreauth: pi.id,
+      try {
+        const charged = await this.stripe.paymentIntents.create(
+          {
+            amount: fullAmountCents,
+            currency: 'cad',
+            customer: customerId,
+            payment_method: paymentMethodId,
+            confirm: true,
+            off_session: true,
+            capture_method: 'automatic',
+            description: opts.description,
+            metadata: {
+              ...(pi.metadata || {}),
+              purpose: 'booking_capture',
+              replacedPreauth: pi.id,
+            },
           },
-        },
-        { idempotencyKey },
-      );
-      if (charged.status !== 'succeeded') {
-        throw new BadRequestException('Could not charge payment method');
+          { idempotencyKey },
+        );
+        if (charged.status !== 'succeeded') {
+          throw new BadRequestException('Could not charge payment method');
+        }
+        return {
+          paymentIntentId: charged.id,
+          chargeId: this.chargeIdFromPi(charged),
+          amountCents: fullAmountCents,
+          funding,
+        };
+      } catch (err) {
+        // Same idempotency key with different params (or a race) — never leave accept
+        // with no charge when a kept capture already exists for this preauth.
+        const reused = await this.findKeptBookingCaptureForPreauth(pi.id, fullAmountCents);
+        if (reused) return reused;
+        const message = err instanceof Error ? err.message : String(err);
+        if (/idempoten/i.test(message)) {
+          throw new BadRequestException(
+            'A booking charge already exists for this hold but could not be reused. Try again or contact support.',
+          );
+        }
+        throw err;
       }
-      return {
-        paymentIntentId: charged.id,
-        chargeId: this.chargeIdFromPi(charged),
-        amountCents: fullAmountCents,
-        funding,
-      };
     }
 
     if (pi.status === 'requires_capture') {
@@ -812,28 +826,57 @@ export class PaymentsService {
   /**
    * If a prior captureOrChargeBooking already created a kept booking_capture for
    * this preauth, reuse it instead of charging again (idempotent retries / double accept).
+   * Stripe Search is eventually consistent, so fall back to a customer list scan.
    */
   private async findKeptBookingCaptureForPreauth(
     preauthId: string,
     fullAmountCents: number,
   ): Promise<BookingPaymentResult | null> {
     if (!this.stripe || !preauthId?.trim()) return null;
+    const id = preauthId.trim();
+    const candidates: Stripe.PaymentIntent[] = [];
     try {
       const found = await this.stripe.paymentIntents.search({
-        query: `metadata["replacedPreauth"]:"${preauthId.trim()}" AND metadata["purpose"]:"booking_capture"`,
+        query: `metadata["replacedPreauth"]:"${id}" AND metadata["purpose"]:"booking_capture"`,
         limit: 20,
       });
-      const matches = found.data
-        .filter((row) => row.status === 'succeeded' && row.amount === fullAmountCents)
-        .sort((a, b) => a.created - b.created);
-      for (const row of matches) {
-        const kept = await this.keptCaptureResult(row, row.metadata?.funding || null);
-        if (kept) return kept;
-      }
+      candidates.push(...found.data);
     } catch (err) {
       this.log.warn(
-        `findKeptBookingCaptureForPreauth failed: ${err instanceof Error ? err.message : err}`,
+        `findKeptBookingCaptureForPreauth search failed: ${err instanceof Error ? err.message : err}`,
       );
+    }
+    if (!candidates.length) {
+      try {
+        const preauth = await this.stripe.paymentIntents.retrieve(id);
+        const customerId =
+          typeof preauth.customer === 'string' ? preauth.customer : preauth.customer?.id;
+        if (customerId) {
+          const listed = await this.stripe.paymentIntents.list({
+            customer: customerId,
+            limit: 30,
+          });
+          for (const row of listed.data) {
+            if (
+              row.metadata?.purpose === 'booking_capture' &&
+              row.metadata?.replacedPreauth === id
+            ) {
+              candidates.push(row);
+            }
+          }
+        }
+      } catch (err) {
+        this.log.warn(
+          `findKeptBookingCaptureForPreauth list failed: ${err instanceof Error ? err.message : err}`,
+        );
+      }
+    }
+    const matches = candidates
+      .filter((row) => row.status === 'succeeded' && row.amount === fullAmountCents)
+      .sort((a, b) => a.created - b.created);
+    for (const row of matches) {
+      const kept = await this.keptCaptureResult(row, row.metadata?.funding || null);
+      if (kept) return kept;
     }
     return null;
   }
