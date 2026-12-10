@@ -5,14 +5,13 @@ import { countWizardStepsDone } from './wizardSteps';
 export type HostListingStatus = 'draft' | 'listed' | 'snoozed' | 'unpublished';
 
 /**
- * Soft-deleted rides stay out of Your rides (same rule as the app ListingsContext).
- * Drafts stay active=true until removed; unpublished-after-publish keep their VIN.
+ * Soft-deleted rides stay out of Your rides — only when Remove listing stamped extras.deletedAt.
+ * Unpublished / draft with no VIN stay visible (unpublish also clears active).
  */
 export function isHostListingRemoved(listing: ListingDetail | null | undefined): boolean {
   if (!listing) return true;
   const extras = listing.extras && typeof listing.extras === 'object' ? listing.extras : null;
-  if (extras && (extras.deletedAt || extras.removedAt)) return true;
-  return listing.published !== true && listing.active === false && !listing.vin;
+  return !!(extras && (extras.deletedAt || extras.removedAt));
 }
 
 /** Same rules as the app `utils/listingStatus.js`. */

@@ -14,37 +14,39 @@ function base(partial: Partial<ListingDetail>): ListingDetail {
 }
 
 describe('isHostListingRemoved', () => {
-  it('hides soft-deleted (inactive, unpublished, no VIN)', () => {
+  it('keeps unpublished rides with no VIN', () => {
     assert.equal(
-      isHostListingRemoved(base({ active: false, published: false, vin: null })),
-      true,
-    );
-  });
-
-  it('keeps unpublished rides that still have a VIN', () => {
-    assert.equal(
-      isHostListingRemoved(base({ active: false, published: false, vin: 'ABC' })),
+      isHostListingRemoved(base({ active: false, published: false, vin: null, draftStep: null })),
       false,
     );
     assert.equal(
-      listingStatus(base({ active: false, published: false, vin: 'ABC', draftStep: null })),
+      listingStatus(base({ active: false, published: false, vin: null, draftStep: null })),
       'unpublished',
     );
   });
 
-  it('keeps drafts (active true, no VIN yet)', () => {
+  it('hides when extras.deletedAt is set', () => {
+    assert.equal(
+      isHostListingRemoved(
+        base({
+          active: false,
+          published: false,
+          vin: 'ABC',
+          extras: { deletedAt: '2026-01-01' },
+        }),
+      ),
+      true,
+    );
+  });
+
+  it('keeps drafts visible', () => {
     assert.equal(
       isHostListingRemoved(base({ active: true, published: false, vin: undefined, draftStep: 2 })),
       false,
     );
-  });
-
-  it('hides extras.deletedAt even if VIN remains', () => {
     assert.equal(
-      isHostListingRemoved(
-        base({ active: false, published: false, vin: 'ABC', extras: { deletedAt: '2026-01-01' } }),
-      ),
-      true,
+      listingStatus(base({ active: true, published: false, draftStep: 2 })),
+      'draft',
     );
   });
 });
