@@ -54,6 +54,7 @@ function WalletExpressInner({
   const elements = useElements();
   const [busy, setBusy] = useState(false);
   const [visible, setVisible] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
 
   const amountCents = Math.max(
     0,
@@ -63,6 +64,15 @@ function WalletExpressInner({
     const ms = deferredPaymentDateMs || Date.now() + 8 * 60 * 60 * 1000;
     return new Date(ms);
   }, [deferredPaymentDateMs]);
+
+  const fail = useCallback(
+    (message: string, event?: StripeExpressCheckoutElementConfirmEvent) => {
+      setLocalError(message);
+      onError?.(message);
+      event?.paymentFailed?.({ reason: 'fail' });
+    },
+    [onError],
+  );
 
   const onReady = useCallback((event: StripeExpressCheckoutElementReadyEvent) => {
     const methods = event.availablePaymentMethods;
@@ -82,10 +92,19 @@ function WalletExpressInner({
     async (event: StripeExpressCheckoutElementConfirmEvent) => {
       if (!stripe || !elements) return;
       setBusy(true);
+      setLocalError(null);
       try {
+        // Must run before any other await — Stripe needs the wallet payload first.
+        const { error: submitError } = await elements.submit();
+        if (submitError) {
+          fail(submitError.message || 'Could not save wallet', event);
+          return;
+        }
+
         const { clientSecret } = await createSetupIntent();
         if (!isStripeClientSecret(clientSecret)) {
-          throw new Error('Wallet payments aren’t available right now.');
+          fail('Wallet payments aren’t available right now.', event);
+          return;
         }
         const result = await stripe.confirmSetup({
           elements,
@@ -96,12 +115,17 @@ function WalletExpressInner({
           redirect: 'if_required',
         });
         if (result.error) {
-          throw new Error(result.error.message || 'Could not save wallet');
+          fail(result.error.message || 'Could not save wallet', event);
+          return;
         }
         const pm = result.setupIntent?.payment_method;
         const paymentMethodId = typeof pm === 'string' ? pm : pm?.id;
-        if (!paymentMethodId) throw new Error('No payment method from wallet');
+        if (!paymentMethodId) {
+          fail('No payment method from wallet', event);
+          return;
+        }
 
+        // Server reads card.wallet.type for the label / default.
         const def = await setDefaultPaymentMethod(paymentMethodId);
         await reportPaymentMethodAdded(paymentMethodId).catch(() => undefined);
 
@@ -110,15 +134,15 @@ function WalletExpressInner({
           walletType: def.walletType ?? null,
         });
       } catch (err) {
-        const message =
-          err instanceof Error ? err.message : 'Could not save wallet payment method';
-        onError?.(message);
-        event.paymentFailed?.({ reason: 'fail' });
+        fail(
+          err instanceof Error ? err.message : 'Could not save wallet payment method',
+          event,
+        );
       } finally {
         setBusy(false);
       }
     },
-    [stripe, elements, onSaved, onError],
+    [stripe, elements, onSaved, fail],
   );
 
   return (
@@ -171,6 +195,11 @@ function WalletExpressInner({
           Add Apple Pay or Google Pay where your browser supports it. Or add a card below.
         </p>
       ) : null}
+      {localError ? (
+        <p className="ck-error" role="alert">
+          {localError}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -185,7 +214,9 @@ export default function WalletExpressCheckout(props: Props) {
       options={{
         mode: 'setup',
         currency: 'cad',
-        setupFutureUsage: 'off_session',
+        // Match the SetupIntent (payment_method_types: ['card'], usage: off_session).
+        // usage lives on the SetupIntent; setupFutureUsage is for payment mode.
+        paymentMethodTypes: ['card'],
         appearance: {
           variables: {
             borderRadius: '999px',

@@ -35,6 +35,10 @@ Screens aim to match the **Apple Pay & Google Pay** boards (official wallet butt
 - **Web → fedev** (`WEB_INSTANCE_ID=i-0e67f72c2e674b39f AWS_PROFILE=dev npm run web:deploy:testing`) — https://fedev.rentyourride.ca
 - Note: shell had a stale `WEB_INSTANCE_ID` pointing at prod web; always override to WebASG `i-0e67f72c2e674b39f` for fedev.
 
+## P1.5 (Apple Pay sheet “Payment failed”)
+- Quinn (`cus_VkW22zaYutujKu`) ~Dec 9 20:39 Winnipeg / 02:39 UTC: SetupIntent `seti_1UkxGYBeaPQAEbXmwiql02re` was **created** (`usage: off_session`, `payment_method_types: ['card']`) and left in `requires_payment_method` with **no** `last_setup_error` and **no** `setup_intent.setup_failed` event — confirm never attached a PM. Classic client miss: `elements.submit()` before `createSetupIntent` / `confirmSetup`.
+- Fix: submit first; Elements `paymentMethodTypes: ['card']` (drop `setupFutureUsage` — SI already has `usage`); show error under ECE + wire Change sheet `onError`. set-default still returns `walletType` from `card.wallet.type` for the “Apple Pay · Visa •••• xxxx” label.
+
 ## P1.2b (Apple Pay button on fedev Safari)
 - Test domain `pmd_1Ukw5JBeaPQAEbXmZS5yhY76` was already `apple_pay.status=active` and `google_pay.status=active` (no `status_details`). Test payment-method config has both wallets `preference: on`.
 - `/.well-known/apple-developer-merchantid-domain-association` was the SPA `index.html`. Stripe’s Payment Method Domains API verifies the domain itself, but the file is now the Stripe association file (not HTML), with an nginx exact location so the SPA fallback cannot swallow it.

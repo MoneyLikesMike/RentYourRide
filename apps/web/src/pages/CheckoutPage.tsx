@@ -822,9 +822,16 @@ export default function CheckoutPage() {
               onSaved={async ({ paymentMethodId }) => {
                 setAddingCard(false);
                 setPayOpen(false);
+                setSubmitError(null);
                 await refreshMethods(paymentMethodId);
               }}
+              onError={(message) => setSubmitError(message)}
             />
+            {submitError ? (
+              <p className="ck-error" role="alert">
+                {submitError}
+              </p>
+            ) : null}
             <ul role="radiogroup" aria-label="Cards">
               {methods.map((m) => (
                 <li key={m.id}>
