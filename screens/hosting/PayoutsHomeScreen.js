@@ -112,7 +112,12 @@ export default function PayoutsHomeScreen({ navigation }) {
     : setupRows.some((row) => row.done === false);
   const stripeBalance = (Number(summary.pendingAmount) || 0) + (Number(summary.availableAmount) || 0);
   const waiting = requirementsDue;
-  if (summary.hasAccount === false) {
+  const hasPayoutHistory =
+    (Array.isArray(summary.payouts) && summary.payouts.length > 0) ||
+    [summary.paidThisYear, summary.earnedNet, summary.availableAmount, summary.pendingAmount, summary.waitingAmount]
+      .some((value) => Number.isFinite(Number(value)) && Number(value) !== 0);
+  // Empty only with no Connect account and no payout history/balance.
+  if (summary.hasAccount === false && !hasPayoutHistory) {
     return <PayoutEmptyStateScreen navigation={navigation} />;
   }
   const heroAmount = failed ? failed.amount : waiting ? stripeBalance : (summary.availableAmount || summary.pendingAmount);

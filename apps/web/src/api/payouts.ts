@@ -143,6 +143,22 @@ export async function payoutsSummary(): Promise<PayoutsSummary> {
   return apiFetch<PayoutsSummary>('v1/payouts/summary', { method: 'GET' });
 }
 
+/** True when summary has payout history or a balance worth showing on the hub. */
+export function summaryHasPayoutActivity(
+  summary: PayoutsSummary | null | undefined,
+): boolean {
+  if (!summary) return false;
+  if (Array.isArray(summary.payouts) && summary.payouts.length > 0) return true;
+  const amounts = [
+    summary.paidThisYear,
+    summary.earnedNet,
+    summary.availableAmount,
+    summary.pendingAmount,
+    summary.waitingAmount,
+  ];
+  return amounts.some((value) => Number.isFinite(Number(value)) && Number(value) !== 0);
+}
+
 export async function payoutDetail(payoutId: string): Promise<unknown> {
   return apiFetch(`v1/payouts/item/${encodeURIComponent(payoutId)}`, { method: 'GET' });
 }
