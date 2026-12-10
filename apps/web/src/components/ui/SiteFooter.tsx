@@ -18,7 +18,7 @@ const COLUMNS: { title: string; links: LinkItem[] }[] = [
       { label: 'List your ride', to: '/host' },
       { label: 'Earnings and smart pricing', to: '/host#earnings' },
       { label: 'Host rules', to: '/terms-conditions?section=host-rules' },
-      { label: 'Payouts', to: '/profile/trips/payouts' },
+      { label: 'Payouts', to: '/hosting/payouts' },
     ],
   },
   {

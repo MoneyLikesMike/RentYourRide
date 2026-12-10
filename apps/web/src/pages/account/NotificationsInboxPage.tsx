@@ -72,7 +72,7 @@ export default function NotificationsInboxPage() {
   };
 
   return (
-    <PageShell tabBar>
+    <PageShell tabBar pageBg="headerStrip">
       <PageMeta title="Notifications | Rent Your Ride" noindex />
       <div className="acct-page acct-inbox">
         <Link to="/profile" className="acct-back acct-phone-only">

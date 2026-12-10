@@ -1,10 +1,12 @@
 import { apiFetch } from './http';
+import { resolveAvatarUrl } from './users';
 
 export type ListingPhoto = {
   uri?: string;
   url?: string;
   type?: 'image' | 'video' | string;
   thumbnailUri?: string;
+  cover?: boolean;
 };
 
 export type ListingMediaItem = {
@@ -19,13 +21,16 @@ export type ListingSummary = {
   title: string;
   description?: string;
   vehicleType?: string;
-  photos?: ListingPhoto[];
+  photos?: Array<ListingPhoto | string>;
   pricePerDay: number;
   pickupAddress?: string;
   timeZone?: string;
   hostName?: string;
   hostTrips?: number;
   hostRating?: number;
+  /** Listing-scoped completed trips when search/detail returns them. */
+  listingTrips?: number;
+  hostTrustRating?: number;
   instantBooking?: boolean;
   latitude?: number;
   longitude?: number;
@@ -74,8 +79,12 @@ export type ListingDetail = ListingSummary & {
   extras: ListingExtras;
   availability?: Array<{ start: string; end: string }>;
   hostName: string;
+  /** Host-wide completed trips (Hosted by card). */
   hostTrips: number;
+  /** Listing-scoped average when guestReviews are for this ride. */
   hostRating: number;
+  /** Host-wide average for the Hosted by card when provided. */
+  hostTrustRating?: number;
   guestReviews: GuestListingReview[];
   hostPhotoUri?: string;
   hostUserId?: string;
@@ -93,6 +102,8 @@ export type ListingDetail = ListingSummary & {
     [key: string]: unknown;
   };
   blockedRanges?: Array<{ start: string; end: string }>;
+  checkInInstructions?: string | null;
+  checkOutInstructions?: string | null;
   /** Host rules for pickup and return (see utils/guestPickupTimes). */
   hours?: Record<string, unknown> | null;
   noticeMinutes?: number | null;
@@ -105,6 +116,15 @@ export type ListingDetail = ListingSummary & {
   calendarData?: {
     blockedRanges?: Array<{ start: number; end: number }>;
   } | null;
+  /** Wizard progress 0–8; null/undefined once published. */
+  draftStep?: number | null;
+  /** Host preview only — completed trips on this ride (gates title “New”). */
+  listingTrips?: number;
+  snoozedUntil?: string | null;
+  smartPricing?: boolean | { enabled?: boolean; belowPct?: number; minDaily?: number; maxDaily?: number };
+  dailyPrices?: Record<string, number>;
+  /** Host list only — from listing_views over the last 7 days. */
+  viewsThisWeek?: number;
 };
 
 export async function searchListings(params: {
@@ -155,14 +175,32 @@ export async function getListing(id: string): Promise<ListingDetail> {
   });
 }
 
-/** Card/cover image: first photo, never a video URL (which breaks as an `<img>` source). */
+/** Card/cover image: cover still first (same as guest listing), never a video URL. */
 export function listingPhotoUrl(
-  listing: Pick<ListingSummary, 'photos'>,
+  listing: Pick<ListingSummary, 'photos'> & {
+    coverPhotoUri?: string | null;
+    photoUri?: string | null;
+  },
 ): string | null {
   const items = listingMediaItems(listing);
+  const cover = (listing.photos ?? []).find(
+    (p) => typeof p === 'object' && p && (p as ListingPhoto).cover === true,
+  );
+  const coverUrl =
+    cover && typeof cover === 'object'
+      ? cover.uri || cover.url || cover.thumbnailUri || null
+      : null;
   const image = items.find((m) => m.type === 'image');
-  if (image) return image.url;
-  return items.find((m) => m.thumbnailUrl)?.thumbnailUrl || null;
+  const raw =
+    (coverUrl && !isListingVideo(cover) ? coverUrl : null) ||
+    image?.url ||
+    items.find((m) => m.thumbnailUrl)?.thumbnailUrl ||
+    (typeof listing.coverPhotoUri === 'string' ? listing.coverPhotoUri : null) ||
+    (typeof listing.photoUri === 'string' ? listing.photoUri : null) ||
+    null;
+  if (!raw) return null;
+  // Same media URL helper as listing detail — relative uploads need the API origin.
+  return resolveAvatarUrl(raw) || raw;
 }
 
 export function isListingVideo(photo: ListingPhoto | string | null | undefined): boolean {
@@ -179,12 +217,17 @@ export function listingMediaItems(
 ): ListingMediaItem[] {
   return (listing.photos ?? [])
     .map((p): ListingMediaItem | null => {
-      const url = p.uri || p.url || '';
+      // Host DTOs sometimes still have bare string URIs; public listings normalize them.
+      const url =
+        typeof p === 'string'
+          ? p
+          : p?.uri || p?.url || '';
       if (!url) return null;
       return {
         url,
         type: isListingVideo(p) ? ('video' as const) : ('image' as const),
-        thumbnailUrl: p.thumbnailUri || null,
+        thumbnailUrl:
+          typeof p === 'object' && p ? p.thumbnailUri || null : null,
       };
     })
     .filter((x): x is ListingMediaItem => x != null);

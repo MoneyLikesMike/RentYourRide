@@ -31,6 +31,7 @@ function serviceWith(opts: {
     {} as never,
     {} as never,
     {} as never,
+    { transaction: async (fn: (m: unknown) => unknown) => fn({ query: async () => undefined }) } as never,
   );
   if (opts.stripe !== undefined) {
     (svc as unknown as { stripe: unknown }).stripe = opts.stripe;

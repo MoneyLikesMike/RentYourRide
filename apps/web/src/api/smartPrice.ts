@@ -7,6 +7,11 @@ export type SmartPriceSuggest = {
   rangeHigh?: number;
   agencyLowest?: number;
   basis?: string;
+  applyBelow?: boolean;
+  message?: string | null;
+  rydComparable?: { low?: number; high?: number } | null;
+  bars?: Array<{ label?: string; price?: number }>;
+  barTitle?: string | null;
 };
 
 /** Public — same endpoint HostPriceScreen uses (`auth: false`). */

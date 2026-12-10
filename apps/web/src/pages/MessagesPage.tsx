@@ -186,7 +186,7 @@ export default function MessagesPage({ mode = 'inbox' }: { mode?: 'inbox' | 'sea
     <PageShell
       width={phoneThread ? 'bleed' : 'content'}
       tabBar={!hideTabBar}
-      tinted={!phoneThread}
+      pageBg={phoneThread ? 'white' : 'headerStrip'}
       hideFooter={phoneThread || isDesktop}
       hideHeader={phoneThread}
     >

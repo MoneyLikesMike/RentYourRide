@@ -107,3 +107,7 @@ Mail and text messages, no code change:
 
 - Bedev tries to send both. Email fails because the dev server’s role is not allowed to call `ses:SendEmail` as the dev no-reply address, so Pinpoint records a permanent failure. Texts fail because that same role is not allowed to call `sms-voice:SendTextMessage`. End User Messaging rejects the call before a carrier sees it.
 - Production is set up to send both. The production server role is allowed to send email through the production mail identity and to send texts. The production app has a sender address, a phone number, and the text-message protect setting. Its logs show emails and texts going out, and no denials for those two permissions.
+
+## Next app build (from W5 website cutover, Dec 8, 2026)
+
+- **Listing-level trust on VehicleDetail** — Production API returns `listingTrips`, listing-scoped `guestReviews`/`hostRating`, and `hostTrips`/`hostTrustRating` for Hosted by. Title line should show this ride’s ★/trips (or **New**); keep host totals only on the host card. Web already does this.

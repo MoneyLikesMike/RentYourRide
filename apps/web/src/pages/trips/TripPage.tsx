@@ -101,21 +101,21 @@ export default function TripPage() {
 
   if (error === 'missing') {
     return (
-      <PageShell width="center" tinted>
+      <PageShell width="center" pageBg="page">
         <StateScreen illustration="notFound" title="We couldn't find this trip" text="It may have been removed, or it belongs to another account." actions={<Button href="/profile/trips">See your trips</Button>} card />
       </PageShell>
     );
   }
   if (error === 'failed' && !booking) {
     return (
-      <PageShell width="center" tinted>
+      <PageShell width="center" pageBg="page">
         <StateScreen illustration="somethingWrong" title="Something went wrong" text="We couldn't load this trip." actions={<Button onClick={() => load()}>Try again</Button>} card />
       </PageShell>
     );
   }
   if (!booking) {
     return (
-      <PageShell width="content">
+      <PageShell width="content" pageBg="headerStrip">
         <div className="trip-page">
           <Skeleton height={280} radius={24} />
           <Skeleton height={140} radius={24} />

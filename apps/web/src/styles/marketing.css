@@ -7,6 +7,62 @@
   padding: 28px 0 64px;
 }
 
+/*
+  Marketing teal band (DESIGN-FIDELITY §1C): continuous #EEF8F8 / --ui-page from the
+  top of the page (behind the floating header) through the intro, edge to edge, then white.
+  Uses the element background (not z-index:-1) so it can't vanish behind a stacking context.
+*/
+.ui-shell:has(.mkt--banded) {
+  overflow-x: clip;
+}
+.mkt--banded {
+  --mkt-header: 88px;
+  padding-top: 0;
+}
+.mkt--banded .mkt__intro {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: none;
+  width: 100vw;
+  margin-top: calc(var(--mkt-header) * -1);
+  margin-left: calc(50% - 50vw);
+  margin-right: calc(50% - 50vw);
+  padding: calc(var(--mkt-header) + 28px) max(var(--ui-content-pad), calc(50vw - 600px)) 48px;
+  box-sizing: border-box;
+  background: var(--ui-page);
+}
+.mkt--banded .mkt__intro > .mkt__eyebrow,
+.mkt--banded .mkt__intro > .mkt__title,
+.mkt--banded .mkt__intro > .mkt__lead,
+.mkt--banded .mkt__intro > .mkt-search {
+  max-width: 720px;
+}
+/* Band heights include the header strip, matching the boards at desktop. */
+@media (min-width: 900px) {
+  .mkt--how .mkt__intro { min-height: 423px; }
+  .mkt--about .mkt__intro { min-height: 544px; }
+  .mkt--host .mkt__intro { min-height: 688px; }
+  .mkt--download .mkt__intro { min-height: 640px; }
+}
+@media (max-width: 767px) {
+  .mkt--banded {
+    --mkt-header: 72px;
+  }
+  .mkt--banded .mkt__intro {
+    padding-left: var(--ui-content-pad-phone);
+    padding-right: var(--ui-content-pad-phone);
+  }
+}
+
+.mkt__intro {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 720px;
+}
+
 .mkt__hero {
   display: flex;
   flex-direction: column;
@@ -275,13 +331,131 @@
 
 .mkt-grid-3 {
   display: grid;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  width: 100%;
 }
 
 @media (min-width: 760px) {
   .mkt-grid-3 {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+
+.mkt-value-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.mkt-value-card h3 {
+  font-family: var(--ui-font);
+  font-weight: 800;
+  font-size: 1.125rem;
+  line-height: 1.3;
+}
+
+.mkt-value-card__icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ui-info-tint);
+  color: var(--ui-deep-teal);
+}
+
+.mkt-about-photo {
+  width: 100%;
+  height: 340px;
+  object-fit: cover;
+  border-radius: 32px;
+  display: block;
+  background: var(--ui-info-tint);
+}
+
+.mkt-step-cards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+@media (min-width: 900px) {
+  .mkt-step-cards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.mkt-step-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px;
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-card);
+  min-width: 0;
+}
+
+.mkt-step-card__n {
+  font-family: var(--ui-font-display);
+  font-weight: 400;
+  font-size: 40px;
+  line-height: 1;
+  color: var(--ui-teal);
+  padding-right: 40px;
+}
+
+.mkt-step-card b {
+  font: 800 16px/1.3 var(--ui-font);
+  color: var(--ui-text);
+  padding-right: 28px;
+}
+
+.mkt-step-cards > .mkt-rv {
+  min-width: 0;
+  height: 100%;
+  display: flex;
+}
+
+.mkt-step-cards > .mkt-rv > .mkt-step-card {
+  flex: 1;
+}
+
+.mkt-step-card__icon {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ui-mint);
+  color: var(--ui-deep-teal);
+}
+
+.mkt-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.mkt-section-head h2 {
+  margin: 0;
+  font-family: var(--ui-font-display);
+  font-weight: 400;
+  font-size: 32px;
+  color: var(--ui-text);
 }
 
 .mkt-protect-grid {
@@ -452,10 +626,49 @@
   font: 800 16px var(--ui-font);
 }
 
+.mkt-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mkt-slider__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font: 700 13px/1.3 var(--ui-font);
+  color: var(--ui-text-2);
+}
+
+.mkt-slider__top output {
+  font: 800 16px/1 var(--ui-font);
+  color: var(--ui-text);
+}
+
+.mkt-slider input[type='range'] {
+  width: 100%;
+  accent-color: var(--ui-teal);
+  height: 28px;
+}
+
 .mkt-topic-grid {
   display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 18px;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 760px) {
+  .mkt-topic-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.mkt-topic-grid > * {
+  min-width: 0;
+  width: 100%;
+  height: 100%;
 }
 
 .mkt-topic {
@@ -820,8 +1033,8 @@
     grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
     gap: 24px;
   }
-  .mkt-download-features {
-    grid-template-columns: 1fr 1fr;
+  .mkt--download .mkt-download-features {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 

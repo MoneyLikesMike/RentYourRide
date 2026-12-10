@@ -33,9 +33,9 @@ const MENU_LINKS = [
   { label: 'Payments', to: '/profile/payments' },
   { label: 'Travel credit', to: '/profile/credit' },
   { label: 'Invite friends', to: '/profile/invite' },
-  { label: 'Your rides', to: '/profile/your-rides' },
+  { label: 'Your rides', to: '/hosting' },
   { label: 'Favourites', to: '/profile/favourites' },
-  { label: 'List your ride', to: '/profile/list-your-ride' },
+  { label: 'List your ride', to: '/list-your-ride' },
 ] as const;
 
 function SandwichIcon() {

@@ -8,7 +8,21 @@ import {
 import AccountShell, { useAccount } from '../../components/account/AccountShell';
 import { trackEvent } from '../../utils/analytics';
 import { formatPhoneForDisplay } from '../../utils/phoneFormat';
-import { ListGroup, ListRow, Note, Pill, Toggle, useToast } from '../../components/ui';
+import {
+  BellIcon,
+  ListGroup,
+  ListRow,
+  MessageIcon,
+  Note,
+  PhoneIcon,
+  Pill,
+  ProfileIcon,
+  TagIcon,
+  Toggle,
+  TripsIcon,
+  TruckIcon,
+  useToast,
+} from '../../components/ui';
 
 type Key = 'textNotif' | 'emailNotif' | 'pushNotif' | 'messages' | 'hosting' | 'reminders' | 'news';
 
@@ -91,16 +105,19 @@ function SettingsBody() {
         <ListGroup>
           <ListRow
             title="Push notifications"
+            icon={<BellIcon size={20} />}
             sub="On your phone, in the Rent Your Ride app. The fastest way to hear about a trip."
             right={<Toggle checked={prefs.pushNotif} label="Push notifications" onChange={(on) => void update('pushNotif', on)} />}
           />
           <ListRow
             title="Text messages"
+            icon={<PhoneIcon size={20} />}
             sub={phone ? `To ${phone}, for things that can’t wait.` : 'To your mobile number, for things that can’t wait.'}
             right={<Toggle checked={prefs.textNotif} label="Text messages" onChange={(on) => void update('textNotif', on)} />}
           />
           <ListRow
             title="Email"
+            icon={<ProfileIcon size={20} />}
             sub={me.email ? `To ${me.email}. Receipts always come here.` : 'Receipts always come here.'}
             right={<Toggle checked={prefs.emailNotif} label="Email" onChange={(on) => void update('emailNotif', on)} />}
           />
@@ -110,26 +127,30 @@ function SettingsBody() {
       <section>
         <h2 className="acct-section">What you hear about</h2>
         <ListGroup>
-          <ListRow title="Trips and bookings" sub="Confirmations, changes, cancellations" right={<Pill>Always on</Pill>} />
+          <ListRow title="Trips and bookings" icon={<TripsIcon size={20} />} sub="Confirmations, changes, cancellations" right={<Pill>Always on</Pill>} />
           <ListRow
             title="Messages"
+            icon={<MessageIcon size={20} />}
             sub="When a host or guest writes to you"
             right={<Toggle checked={prefs.messages} label="Messages" onChange={(on) => void update('messages', on)} />}
           />
           {hosting ? (
             <ListRow
               title="Hosting"
+              icon={<TruckIcon size={20} />}
               sub="New requests, extensions and payouts"
               right={<Toggle checked={prefs.hosting} label="Hosting" onChange={(on) => void update('hosting', on)} />}
             />
           ) : null}
           <ListRow
             title="Reminders"
+            icon={<BellIcon size={20} />}
             sub="Return time, check-in, reviews"
             right={<Toggle checked={prefs.reminders} label="Reminders" onChange={(on) => void update('reminders', on)} />}
           />
           <ListRow
             title="News and offers"
+            icon={<TagIcon size={20} />}
             sub="Tips, deals and Rent Your Ride news. Email only."
             right={<Toggle checked={prefs.news} label="News and offers" onChange={(on) => void update('news', on)} />}
           />

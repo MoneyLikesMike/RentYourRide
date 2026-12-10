@@ -158,7 +158,7 @@ export type SavedReply = {
 };
 
 export type HostMessagingSettings = {
-  autoMessages?: Record<string, { enabled: boolean; text: string }>;
+  autoMessages?: Record<string, { enabled?: boolean; text?: string } | null>;
   savedReplies?: SavedReply[];
 };
 
@@ -308,4 +308,40 @@ export async function searchMessages(opts: {
 
 export async function getHostMessagingSettings(): Promise<HostMessagingSettings> {
   return apiFetch<HostMessagingSettings>('v1/messaging/host-settings', { method: 'GET' });
+}
+
+export async function putHostMessagingSettings(
+  autoMessages: HostMessagingSettings['autoMessages'],
+): Promise<HostMessagingSettings> {
+  return apiFetch<HostMessagingSettings>('v1/messaging/host-settings', {
+    method: 'PUT',
+    json: { autoMessages },
+  });
+}
+
+export async function createSavedReply(body: {
+  title: string;
+  text: string;
+}): Promise<HostMessagingSettings> {
+  return apiFetch<HostMessagingSettings>('v1/messaging/host-settings/saved-replies', {
+    method: 'POST',
+    json: body,
+  });
+}
+
+export async function updateSavedReply(
+  id: string,
+  body: { title?: string; text?: string },
+): Promise<HostMessagingSettings> {
+  return apiFetch<HostMessagingSettings>(
+    `v1/messaging/host-settings/saved-replies/${encodeURIComponent(id)}`,
+    { method: 'PATCH', json: body },
+  );
+}
+
+export async function deleteSavedReply(id: string): Promise<HostMessagingSettings> {
+  return apiFetch<HostMessagingSettings>(
+    `v1/messaging/host-settings/saved-replies/${encodeURIComponent(id)}`,
+    { method: 'DELETE' },
+  );
 }

@@ -211,13 +211,13 @@ export default function ProfileSidebar({
               <NavLink to="/profile/trips">Trips</NavLink>
             </li>
             <li>
-              <NavLink to="/profile/your-rides">Your rides</NavLink>
+              <NavLink to="/hosting">Your rides</NavLink>
             </li>
             <li>
-              <NavLink to="/profile/list-your-ride">List your ride</NavLink>
+              <NavLink to="/list-your-ride">List your ride</NavLink>
             </li>
             <li>
-              <NavLink to="/profile/trips/payouts">Payouts</NavLink>
+              <NavLink to="/hosting/payouts">Payouts</NavLink>
             </li>
           </ul>
         </nav>

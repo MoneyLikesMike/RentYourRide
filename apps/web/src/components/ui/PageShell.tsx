@@ -11,7 +11,15 @@ type Props = {
   headerTone?: 'default' | 'hero';
   /** content = 1200 max with padding; narrow = auth/state column; center = vertically-start centred card; bleed = none. */
   width?: 'content' | 'narrow' | 'center' | 'bleed';
-  /** Tinted page background behind white cards (auth and state pages). */
+  /**
+   * Page background (DESIGN-FIDELITY §1).
+   * - white: `--ui-bg` (home, search, listing, guest trips)
+   * - page: full `--ui-page` teal (profile hub, auth, checkout, check-in)
+   * - headerStrip: 88px `--ui-page` behind the header, then white (account/hosting/trips/messages)
+   * `tinted` is an alias for `page` (kept for call sites).
+   */
+  pageBg?: 'white' | 'page' | 'headerStrip';
+  /** @deprecated Prefer pageBg="page". */
   tinted?: boolean;
   hideHeader?: boolean;
   hideFooter?: boolean;
@@ -24,14 +32,23 @@ export default function PageShell({
   children,
   headerTone = 'default',
   width = 'content',
+  pageBg,
   tinted,
   hideHeader,
   hideFooter,
   tabBar,
 }: Props) {
   useRegisterOwnChrome();
+  const bg = pageBg ?? (tinted ? 'page' : 'white');
   return (
-    <div className={cx('ui-shell', tinted && 'ui-shell--page', tabBar && 'ui-shell--tabbed')}>
+    <div
+      className={cx(
+        'ui-shell',
+        bg === 'page' && 'ui-shell--page',
+        bg === 'headerStrip' && 'ui-shell--header-strip',
+        tabBar && 'ui-shell--tabbed',
+      )}
+    >
       {hideHeader ? null : <SiteHeader tone={headerTone} />}
       <main
         className={cx(
