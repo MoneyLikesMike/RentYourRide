@@ -8,8 +8,20 @@ Branch `admin-rebuild` (worktree `.worktrees/admin-rebuild`). Rebuilds the staff
 - Booking/part hit with a different amount → status **Amount mismatch** (red) on the Payouts tab and trip Host payout slices; shows both row and transfer amounts. Counted in Overview **Payout failed or flagged**. Never write that transfer back onto the booking/extension.
 - RYR-F542 investigation (read-only, no write-back): host earnings $405 are correct (`hostReceiveTotal`); Stripe already paid `tr_…1Xej6R0u` ($405) plus GLC adjustment `tr_…17DnkaSe` ($95). Em is not owed another $405 — lifecycle was still `pending` because ids were never written back. Do not attach the $95 transfer to the $405 part.
 - **Trip payout label:** trip / extension / late-cancel slices say “Trip payout …” (etc.); only after-trip charge parts say “Charges …”.
-- **captureOrChargeBooking:** credit path must not refund an already-kept `booking_capture` and create another. Reuse a non-refunded capture for the same preauth; idempotency key `booking_capture_{preauthId}_{amount}`. (F542 booking pointed at a later duplicate PI that Stripe refunded; the kept `pi_…URLJP…` still holds the $594.)
-- F542 retries paused on prod (`hostPayoutStatus: paused`) — Nest was retrying against the refunded duplicate charge. Write-back of the $405 transfer + PI repoint still pending Michael OK.
+- **captureOrChargeBooking:** credit path must not refund an already-kept `booking_capture` and create another. Reuse a non-refunded capture for the same preauth; idempotency key `booking_capture_{preauthId}_{amount}`. On idempotency-key parameter mismatch: reuse the kept capture (Stripe Search + customer-list fallback) or a clear Bad Request — never a failed accept with no charge. Specs in `capture-or-charge-booking.spec.ts` (5/5). (F542 booking pointed at a later duplicate PI that Stripe refunded; the kept `pi_…URLJP…` still holds the $594.)
+- **F542 prod write-back (done):** `payout_transfer_writeback_repoint` audit `d80d0aca-…`. Part 1 → `tr_…1Xej6R0u` ($405), status `paid`, no retry; `$95` `tr_…17DnkaSe` as `hostPayoutAdjustments`; PI/charge repointed to kept `pi_…1N8r4GTa` / `ch_…1gRGDpR9`.
+
+### A4.3 deploy (production)
+
+- Commits on `main`: `12aae9b` (amount match / Trip labels / keep capture) + `7c7fb65` (idempotency reuse / clear error + specs).
+- **API first** (`AWS_PROFILE=ryr-prod npm run api:deploy:prod`), then **admin** (`AWS_PROFILE=ryr-prod npm run admin:deploy:prod`) — keeps `/var/www/html.prev`.
+- `ADMIN_BOOTSTRAP_DRY_RUN` stays **on**. No other data changes in this deploy (F542 write-back already applied earlier).
+- Claude checked before prod: F542 fixed; RYR-10DE / 1A3B / C768 guests paid $0; payments specs 5/5; bedev double-accept → one charge.
+
+### Rollback (A4.3)
+
+- **API:** on backend EC2 `i-09d2607ccc3bafef5`, redeploy the prior Nest SHA with `AWS_PROFILE=ryr-prod npm run api:deploy:prod` (no schema changes in A4.3).
+- **Admin:** on admin EC2 `i-0a68bf9ea1bb7c22f`: `sudo rsync -a --delete /var/www/html.prev/ /var/www/html/`
 
 ## A4.2 — HTML cache headers (old admin was browser cache, not a service worker)
 
