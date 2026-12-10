@@ -20,6 +20,14 @@ export function walletDisplayName(
   return null;
 }
 
+/** Checkout / extension when an off-session wallet hold or charge fails. */
+export function walletChargeFailedMessage(
+  walletType: string | null | undefined,
+): string {
+  const name = walletDisplayName(walletType) || 'Apple Pay';
+  return `Your ${name} card couldn't be used. Tap ${name} again or choose another card.`;
+}
+
 /** "Apple Pay · Visa •••• 4242" / "Visa •••• 4242" / "Apple Pay". */
 export function formatPaymentMethodLabel(pm: {
   brand?: string | null;

@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   formatPaymentMethodLabel,
   normalizeWalletType,
+  walletChargeFailedMessage,
   walletDisplayName,
 } from './wallet-labels';
 
@@ -35,6 +36,17 @@ describe('wallet labels', () => {
     assert.equal(
       formatPaymentMethodLabel({ brand: 'visa', last4: '4242' }),
       'Visa •••• 4242',
+    );
+  });
+
+  it('wallet charge failure copy', () => {
+    assert.equal(
+      walletChargeFailedMessage('apple_pay'),
+      "Your Apple Pay card couldn't be used. Tap Apple Pay again or choose another card.",
+    );
+    assert.equal(
+      walletChargeFailedMessage('google_pay'),
+      "Your Google Pay card couldn't be used. Tap Google Pay again or choose another card.",
     );
   });
 });

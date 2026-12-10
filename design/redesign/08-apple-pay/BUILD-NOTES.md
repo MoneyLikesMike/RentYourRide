@@ -35,6 +35,16 @@ Screens aim to match the **Apple Pay & Google Pay** boards (official wallet butt
 - **Web → fedev** (`WEB_INSTANCE_ID=i-0e67f72c2e674b39f AWS_PROFILE=dev npm run web:deploy:testing`) — https://fedev.rentyourride.ca
 - Note: shell had a stale `WEB_INSTANCE_ID` pointing at prod web; always override to WebASG `i-0e67f72c2e674b39f` for fedev.
 
+## P1.6 (saved wallet PMs always off_session)
+- `createBookingPreauth` / `createExtensionHold`: if `card.wallet.type` is apple_pay / google_pay → always `off_session: true` + `confirm: true`, never `use_stripe_sdk`, even when the client sends `supportsAuthentication`. Plain cards keep the on-session 3DS path.
+- Wallet `authentication_required` / decline → `"Your Apple Pay card couldn't be used. Tap Apple Pay again or choose another card."` (Google Pay wording to match). No on-session retry.
+- Funding unchanged: $1 hold only for `credit`; debit/prepaid full trip hold (wallet or not).
+- Other charge sites (already off_session before / after):
+  - Host accept `captureOrChargeBooking` — already `off_session: true` (unchanged)
+  - After-trip / late-cancel / no-show via `chargeOffSession` — already `off_session: true` (unchanged)
+  - Change card mid-trip `updateBookingPaymentMethod` — snapshot only, no charge (unchanged)
+  - Extension (web + app) — went through `createExtensionHold` (now wallet-forced off_session)
+
 ## P1.5 (Apple Pay sheet “Payment failed”)
 - Quinn (`cus_VkW22zaYutujKu`) ~Dec 9 20:39 Winnipeg / 02:39 UTC: SetupIntent `seti_1UkxGYBeaPQAEbXmwiql02re` was **created** (`usage: off_session`, `payment_method_types: ['card']`) and left in `requires_payment_method` with **no** `last_setup_error` and **no** `setup_intent.setup_failed` event — confirm never attached a PM. Classic client miss: `elements.submit()` before `createSetupIntent` / `confirmSetup`.
 - Fix: submit first; Elements `paymentMethodTypes: ['card']` (drop `setupFutureUsage` — SI already has `usage`); show error under ECE + wire Change sheet `onError`. set-default still returns `walletType` from `card.wallet.type` for the “Apple Pay · Visa •••• xxxx” label.

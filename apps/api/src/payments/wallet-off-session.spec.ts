@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { BadRequestException } from '@nestjs/common';
 import { PaymentsService } from './payments.service';
+import { PaymentAuthenticationRequiredException } from './authentication-required';
+import { walletChargeFailedMessage } from './wallet-labels';
 
 /**
  * Wallet cards (Apple Pay / Google Pay) are saved via SetupIntent and charged
@@ -91,6 +94,118 @@ describe('wallet off-session payments', () => {
     assert.equal((piParams?.metadata as { funding?: string })?.funding, 'credit');
   });
 
+  it('wallet PM + supportsAuthentication true → still off_session (no use_stripe_sdk)', async () => {
+    let piParams: Record<string, unknown> | null = null;
+    const svc = buildService({
+      paymentMethods: {
+        retrieve: async () => applePayPm,
+      },
+      paymentIntents: {
+        create: async (params: Record<string, unknown>) => {
+          piParams = params;
+          return {
+            id: 'pi_wallet_off',
+            status: 'requires_capture',
+            amount: 100,
+            latest_charge: 'ch_hold',
+          };
+        },
+      },
+    });
+    await svc.createBookingPreauth({
+      guestUserId: 'guest-1',
+      paymentMethodId: 'pm_apple',
+      fullAmountCents: 12760,
+      description: 'Rental',
+      supportsAuthentication: true,
+    });
+    assert.equal(piParams?.off_session, true);
+    assert.equal(piParams?.confirm, true);
+    assert.equal(piParams?.use_stripe_sdk, undefined);
+    assert.equal(piParams?.payment_method_types, undefined);
+  });
+
+  it('plain card + supportsAuthentication still uses on-session 3DS path', async () => {
+    let piParams: Record<string, unknown> | null = null;
+    const svc = buildService({
+      paymentMethods: {
+        retrieve: async () => ({
+          id: 'pm_plain',
+          customer: 'cus_1',
+          card: { brand: 'visa', last4: '3155', funding: 'debit' },
+        }),
+      },
+      paymentIntents: {
+        create: async (params: Record<string, unknown>) => {
+          piParams = params;
+          return {
+            id: 'pi_3ds',
+            status: 'requires_action',
+            client_secret: 'pi_3ds_secret',
+            latest_charge: null,
+          };
+        },
+      },
+    });
+    await assert.rejects(
+      () =>
+        svc.createBookingPreauth({
+          guestUserId: 'guest-1',
+          paymentMethodId: 'pm_plain',
+          fullAmountCents: 12000,
+          description: 'Rental',
+          supportsAuthentication: true,
+        }),
+      (err: PaymentAuthenticationRequiredException) => {
+        assert.ok(err instanceof PaymentAuthenticationRequiredException);
+        return true;
+      },
+    );
+    assert.equal(piParams?.use_stripe_sdk, true);
+    assert.deepEqual(piParams?.payment_method_types, ['card']);
+    assert.equal(piParams?.off_session, undefined);
+  });
+
+  it('wallet authentication_required → clear error, no on-session retry', async () => {
+    let createCount = 0;
+    const svc = buildService({
+      paymentMethods: {
+        retrieve: async () => applePayPm,
+      },
+      paymentIntents: {
+        create: async () => {
+          createCount += 1;
+          const err = new Error(
+            'This PaymentIntent requires authentication',
+          ) as Error & { code?: string; type?: string };
+          err.code = 'authentication_required';
+          err.type = 'StripeCardError';
+          throw err;
+        },
+      },
+    });
+    await assert.rejects(
+      () =>
+        svc.createBookingPreauth({
+          guestUserId: 'guest-1',
+          paymentMethodId: 'pm_apple',
+          fullAmountCents: 12760,
+          description: 'Rental',
+          supportsAuthentication: true,
+        }),
+      (err: BadRequestException) => {
+        assert.ok(err instanceof BadRequestException);
+        assert.equal(
+          err.message,
+          walletChargeFailedMessage('apple_pay'),
+        );
+        assert.ok(!(err instanceof PaymentAuthenticationRequiredException));
+        return true;
+      },
+    );
+    assert.equal(createCount, 1);
+  });
+
   it('accept charges the full amount once off-session (booking_capture)', async () => {
     const creates: Record<string, unknown>[] = [];
     const preauth = {
@@ -153,6 +268,9 @@ describe('wallet off-session payments', () => {
   it('extension hold uses the saved wallet payment method off-session', async () => {
     let params: Record<string, unknown> | null = null;
     const svc = buildService({
+      paymentMethods: {
+        retrieve: async () => applePayPm,
+      },
       paymentIntents: {
         create: async (p: Record<string, unknown>) => {
           params = p;
@@ -171,11 +289,13 @@ describe('wallet off-session payments', () => {
       amountCents: 5000,
       description: 'Extension',
       metadata: { bookingId: 'b1' },
+      supportsAuthentication: true,
     });
     assert.equal(hold.paymentIntentId, 'pi_ext');
     assert.equal(params?.payment_method, 'pm_apple');
     assert.equal(params?.amount, 5000);
     assert.equal(params?.off_session, true);
+    assert.equal(params?.use_stripe_sdk, undefined);
     assert.equal(params?.capture_method, 'manual');
   });
 

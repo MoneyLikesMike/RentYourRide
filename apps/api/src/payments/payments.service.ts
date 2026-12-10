@@ -16,7 +16,10 @@ import {
 import { cardDeclineMessage } from './card-decline';
 import { PaymentAuthenticationRequiredException } from './authentication-required';
 import { qaToolsAllowed } from '../auth/qa-account';
-import { normalizeWalletType } from './wallet-labels';
+import {
+  normalizeWalletType,
+  walletChargeFailedMessage,
+} from './wallet-labels';
 
 /** How long after Stripe creates a card we still treat it as newly added. */
 const NEW_CARD_WINDOW_MS = 30 * 60 * 1000;
@@ -429,9 +432,54 @@ export class PaymentsService {
     return typeof c === 'string' ? c : c.id;
   }
 
+  private walletTypeOf(pm: Stripe.PaymentMethod): 'apple_pay' | 'google_pay' | null {
+    return normalizeWalletType(pm.card?.wallet?.type ?? null);
+  }
+
+  /** Saved wallets were set up for MIT — never confirm them on-session. */
+  private confirmSessionOpts(opts: {
+    walletType: 'apple_pay' | 'google_pay' | null;
+    supportsAuthentication?: boolean;
+  }):
+    | { off_session: true }
+    | { use_stripe_sdk: true; payment_method_types: ['card'] } {
+    if (opts.walletType || !opts.supportsAuthentication) {
+      return { off_session: true };
+    }
+    // Plain card + client can run 3DS: guest is on the page.
+    return { use_stripe_sdk: true, payment_method_types: ['card'] };
+  }
+
+  private rethrowWalletOrCard(
+    err: unknown,
+    walletType: 'apple_pay' | 'google_pay' | null,
+  ): never {
+    if (walletType && this.isWalletAuthOrDecline(err)) {
+      throw new BadRequestException(walletChargeFailedMessage(walletType));
+    }
+    this.rethrowCard(err);
+  }
+
+  private isWalletAuthOrDecline(err: unknown): boolean {
+    const e = (err || {}) as {
+      code?: string;
+      type?: string;
+      decline_code?: string;
+      raw?: { code?: string; decline_code?: string; type?: string };
+      message?: string;
+    };
+    const code = e.code || e.raw?.code || '';
+    if (code === 'authentication_required') return true;
+    if (cardDeclineMessage(err)) return true;
+    const msg = String(e.message || '').toLowerCase();
+    if (msg.includes('authentication') || msg.includes('declined')) return true;
+    return false;
+  }
+
   /**
    * Legacy parity: uncaptured hold on booking create.
    * Credit cards authorize $1; debit/prepaid authorize the full trip amount.
+   * Apple Pay / Google Pay always confirm off_session (even if the client can do 3DS).
    */
   async createBookingPreauth(opts: {
     guestUserId: string;
@@ -443,6 +491,7 @@ export class PaymentsService {
      * The client can run a bank verification step (3D Secure) and retry. When true and the
      * card needs it, throws PaymentAuthenticationRequiredException instead of failing.
      * Older clients don't send this and keep today's behaviour exactly.
+     * Ignored for Apple Pay / Google Pay — those always confirm off_session.
      */
     supportsAuthentication?: boolean;
   }): Promise<BookingPaymentResult> {
@@ -454,6 +503,7 @@ export class PaymentsService {
       throw new BadRequestException('Invalid booking amount');
     }
     const pm = await this.stripe.paymentMethods.retrieve(opts.paymentMethodId);
+    const walletType = this.walletTypeOf(pm);
     const funding = pm.card?.funding ?? null;
     const holdCents = funding === 'credit' ? 100 : fullAmountCents;
     const { customerId } = await this.ensureStripeCustomer(opts.guestUserId);
@@ -463,6 +513,10 @@ export class PaymentsService {
       qaToolsAllowed(this.config.get<string>('PUBLIC_BASE_URL')) &&
       !pm.customer &&
       pm.card?.last4 === '0002';
+    const session = this.confirmSessionOpts({
+      walletType,
+      supportsAuthentication: opts.supportsAuthentication,
+    });
 
     let pi: Stripe.PaymentIntent;
     try {
@@ -473,13 +527,7 @@ export class PaymentsService {
         payment_method: opts.paymentMethodId,
         capture_method: 'manual',
         confirm: true,
-        // The guest is on the page when the client can handle verification, so the bank
-        // may challenge them; otherwise the hold is placed off-session as before.
-        // Card only: with other payment methods enabled in the dashboard Stripe wants a
-        // return_url, which an on-page confirmation never needs.
-        ...(opts.supportsAuthentication
-          ? { use_stripe_sdk: true, payment_method_types: ['card'] }
-          : { off_session: true }),
+        ...session,
         description: opts.description,
         metadata: {
           guestId: opts.guestUserId,
@@ -490,10 +538,16 @@ export class PaymentsService {
         },
       });
     } catch (err) {
-      this.rethrowCard(err);
+      this.rethrowWalletOrCard(err, walletType);
+    }
+
+    if (walletType && pi.status === 'requires_action') {
+      // Never hand a saved wallet back for on-session 3DS.
+      throw new BadRequestException(walletChargeFailedMessage(walletType));
     }
 
     if (
+      !walletType &&
       opts.supportsAuthentication &&
       pi.status === 'requires_action' &&
       pi.client_secret
@@ -503,6 +557,9 @@ export class PaymentsService {
 
     if (pi.status !== 'requires_capture' && pi.status !== 'succeeded') {
       this.log.error(`Preauth unexpected status=${pi.status} pi=${pi.id}`);
+      if (walletType) {
+        throw new BadRequestException(walletChargeFailedMessage(walletType));
+      }
       throw new BadRequestException('Could not authorize payment method');
     }
 
@@ -556,7 +613,8 @@ export class PaymentsService {
     description: string;
     metadata?: Record<string, string>;
     idempotencyKey?: string;
-    /** Same contract as createBookingPreauth: a 402 with the client secret instead of failing. */
+    /** Same contract as createBookingPreauth: a 402 with the client secret instead of failing.
+     * Ignored for Apple Pay / Google Pay — those always confirm off_session. */
     supportsAuthentication?: boolean;
   }): Promise<BookingPaymentResult> {
     if (!this.stripe) {
@@ -566,6 +624,8 @@ export class PaymentsService {
     if (!Number.isFinite(amountCents) || amountCents < 50) {
       throw new BadRequestException('Invalid extension amount');
     }
+    const pm = await this.stripe.paymentMethods.retrieve(opts.paymentMethodId);
+    const walletType = this.walletTypeOf(pm);
     const { customerId } = await this.ensureStripeCustomer(opts.guestUserId);
     const bookingId = opts.metadata?.bookingId;
     const baseKey =
@@ -573,9 +633,14 @@ export class PaymentsService {
       (bookingId
         ? `${bookingId}_extension_hold_${opts.paymentMethodId}`
         : undefined);
+    const session = this.confirmSessionOpts({
+      walletType,
+      supportsAuthentication: opts.supportsAuthentication,
+    });
     // Stripe rejects a reused key with different parameters, so the on-page hold gets its own.
+    const useOnSessionAuth = 'use_stripe_sdk' in session;
     const idempotencyKey =
-      baseKey && opts.supportsAuthentication ? `${baseKey}_auth` : baseKey;
+      baseKey && useOnSessionAuth ? `${baseKey}_auth` : baseKey;
     let pi: Stripe.PaymentIntent;
     try {
       pi = await this.stripe.paymentIntents.create(
@@ -586,9 +651,7 @@ export class PaymentsService {
           payment_method: opts.paymentMethodId,
           capture_method: 'manual',
           confirm: true,
-          ...(opts.supportsAuthentication
-            ? { use_stripe_sdk: true, payment_method_types: ['card'] }
-            : { off_session: true }),
+          ...session,
           description: opts.description,
           metadata: {
             guestId: opts.guestUserId,
@@ -599,9 +662,13 @@ export class PaymentsService {
         idempotencyKey ? { idempotencyKey } : undefined,
       );
     } catch (err) {
-      this.rethrowCard(err);
+      this.rethrowWalletOrCard(err, walletType);
+    }
+    if (walletType && pi.status === 'requires_action') {
+      throw new BadRequestException(walletChargeFailedMessage(walletType));
     }
     if (
+      !walletType &&
       opts.supportsAuthentication &&
       pi.status === 'requires_action' &&
       pi.client_secret
@@ -610,6 +677,9 @@ export class PaymentsService {
     }
     if (pi.status !== 'requires_capture' && pi.status !== 'succeeded') {
       this.log.error(`Extension hold unexpected status=${pi.status} pi=${pi.id}`);
+      if (walletType) {
+        throw new BadRequestException(walletChargeFailedMessage(walletType));
+      }
       throw new BadRequestException('Could not hold the card for this extension');
     }
     return {
