@@ -21,14 +21,14 @@
       }
     },
     "apple-pay-dev": {
-      "extends": "preview",
-      "distribution": "internal",
+      "distribution": "store",
       "ios": {
         "simulator": false
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://bedev.rentyourride.ca",
-        "EXPO_PUBLIC_APPLE_PAY_ENABLED": "true"
+        "EXPO_PUBLIC_APPLE_PAY_ENABLED": "true",
+        "EXPO_PUBLIC_QA_TOOLS": "true"
       }
     },
     "production": {
@@ -45,6 +45,12 @@
     "production": {
       "ios": {
         "appleTeamId": "Z6M4WNBW2P"
+      }
+    },
+    "apple-pay-dev": {
+      "ios": {
+        "appleTeamId": "Z6M4WNBW2P",
+        "ascAppId": "1495074000"
       }
     }
   }

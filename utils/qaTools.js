@@ -7,8 +7,17 @@ export const QA_ACCOUNTS = [
   { email: 'qa-host+s3@rentyourride.ca', label: 'Section Host', detail: 'Host of the QA trips' },
 ];
 
-/** Development builds pointed at bedev only. Release and TestFlight never enable this. */
+/**
+ * Bedev only. On in Metro (__DEV__), or when EXPO_PUBLIC_QA_TOOLS=true
+ * (Apple Pay TestFlight internal builds). Never on production API builds.
+ */
 export function qaToolsEnabled() {
-  if (typeof __DEV__ === 'undefined' || !__DEV__) return false;
-  return getApiBaseUrl().replace(/\/$/, '') === 'https://bedev.rentyourride.ca';
+  if (getApiBaseUrl().replace(/\/$/, '') !== 'https://bedev.rentyourride.ca') return false;
+  if (typeof __DEV__ !== 'undefined' && __DEV__) return true;
+  try {
+    const flag = process.env.EXPO_PUBLIC_QA_TOOLS;
+    return /^(1|true|yes)$/i.test(String(flag || '').trim());
+  } catch (_) {
+    return false;
+  }
 }

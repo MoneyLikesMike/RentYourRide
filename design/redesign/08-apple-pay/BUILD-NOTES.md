@@ -29,27 +29,18 @@ See prior notes below. Highlights: SetupIntent `usage: off_session`, wallet labe
 - `EXPO_PUBLIC_APPLE_PAY_ENABLED` off → no button, no merchant entitlement plugin, same as today. Android never shows the wallet button.
 - `plugins/withApplePayWhenEnabled.js` + Stripe plugin `merchantIdentifier` only when the flag is on.
 
-### Dev install (Michael’s iPhone)
-EAS profile `apple-pay-dev` (internal, bedev, flag on). Stripe publishable key must be `pk_test_…` (from local `.env` / EAS env).
+### TestFlight internal (Michael’s iPhone)
+EAS profile `apple-pay-dev` (store → TestFlight, bedev, Apple Pay + QA tools on). Shows a **TEST · bedev** banner. Stripe publishable key must be `pk_test_…` (from local `.env` at build time — not committed).
 
 ```bash
-# From repo root, with EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_… available to EAS
-npx eas-cli login
+# From repo root
+set -a && source .env && set +a   # needs EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_…
+npx eas-cli login                 # Michael’s Expo account if needed
 npx eas-cli build --platform ios --profile apple-pay-dev
+npx eas-cli submit --platform ios --latest --profile apple-pay-dev
 ```
 
-Install from the Expo build page QR / link on the phone (internal distribution). Or with the phone plugged in and trusted:
-
-```bash
-export EXPO_PUBLIC_APPLE_PAY_ENABLED=true
-export EXPO_PUBLIC_API_URL=https://bedev.rentyourride.ca
-# + pk_test key in .env
-npx expo prebuild -p ios --no-install   # applies PassKit entitlement for this flag
-cd ios && pod install && cd ..
-npx expo run:ios --device
-```
-
-Do **not** submit this build to App Store / TestFlight.
+Internal testers only — do **not** submit for App Store review or external TestFlight.
 
 ---
 
