@@ -52,6 +52,7 @@ export type PaymentMethodRef = {
   brand?: string;
   last4?: string;
   funding?: string | null;
+  walletType?: 'apple_pay' | 'google_pay' | null;
 };
 
 export type CreateBookingBody = {

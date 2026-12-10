@@ -1,0 +1,33 @@
+# 08 · Apple Pay & Google Pay — build notes (P1)
+
+Branch `apple-pay` off `main`. **bedev + fedev only.**
+
+## Shipped on this branch
+
+### API (`apps/api`)
+- `POST /v1/payments/setup-intent` → `{ clientSecret }` with `usage: 'off_session'` and `payment_method_types: ['card']`; creates Stripe customer if missing.
+- Payment methods list + `paymentMethodSnapshot` include `walletType` (`apple_pay` / `google_pay`).
+- Booking create stores a server snapshot of the selected PM (wallet included).
+- Admin / receipt labels: `Apple Pay · Visa •••• 4242` / `Google Pay · …` via `formatCardLabel`.
+- Specs: `wallet-labels.spec.ts`, `wallet-off-session.spec.ts` (setup off_session, $1 credit hold, single capture, extension hold, after-trip-style charge, snapshot).
+
+### Website (`apps/web`)
+- `WalletExpressCheckout`: Express Checkout Element `mode: 'setup'`, `currency: 'cad'`, `setupFutureUsage: 'off_session'`, Apple Pay deferred merchant token copy, Google Pay on, dark button theme when `dark`.
+- Checkout: wallets at top of Pay with (and in the change sheet), then “or pay with card”; selected row shows wallet label.
+- Payments: wallet buttons + wallet rows (mark, default, remove).
+- Extension request: hold copy uses wallet default; “Use Apple Pay or Google Pay” toggles ECE to switch the trip’s card.
+
+### Domains
+- Script: `scripts/register-stripe-payment-method-domains.mjs`
+  - **TEST (applied):** `fedev.rentyourride.ca` → Stripe Payment Method Domain `pmd_1Ukw5J…` (test mode)
+  - **LIVE (dry-run only until Michael OK):** `www.rentyourride.ca`, `app.rentyourride.ca`, `rentyourride.ca`
+
+### App (prepare only — not shipped)
+- `hooks/useApplePayCheckout.js`: `payForBooking` → SetupIntent `savePaymentMethod` (still behind `EXPO_PUBLIC_APPLE_PAY_ENABLED`).
+- **stripe-react-native:** repo is on `0.45.0`. Deferred cart `PaymentType.Deferred` exists; full `deferredPaymentRequest` / MPAN request type is **not** in PlatformPay as of **0.76** (only Recurring / AutomaticReload / MultiMerchant). Recommend bumping toward latest before the next TestFlight that enables the flag; re-check the changelog for `deferredPaymentRequest`.
+
+## Design canvas
+Screens aim to match the **Apple Pay & Google Pay** boards (official wallet buttons, selected wallet label, Add Apple Pay / Google Pay next to Add card).
+
+## Claude QA
+Test on **fedev** in Safari (Apple Pay) and Chrome (Google Pay): checkout, Payment methods, extension.

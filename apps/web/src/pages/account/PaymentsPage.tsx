@@ -13,6 +13,7 @@ import { getReferralsSummary } from '../../api/referrals';
 import AccountShell, { useAccount } from '../../components/account/AccountShell';
 import { brandLabel, cardTitle, formatMoney, moneyAmount } from '../../components/account/format';
 import AddCardPanel from '../../components/AddCardPanel';
+import WalletExpressCheckout, { walletMethodLabel } from '../../components/WalletExpressCheckout';
 import { trackEvent } from '../../utils/analytics';
 import { Button, Dialog, ListGroup, ListRow, Note, Pill, TextField, useToast } from '../../components/ui';
 
@@ -156,14 +157,26 @@ function PaymentsBody() {
       <div className="acct-head">
         <h1 className="acct-title">Payments</h1>
         {!loading && sorted.length > 0 ? (
-          <Button onClick={() => setAddOpen(true)}>Add a card</Button>
+          <div className="acct-head__actions">
+            <Button variant="secondary" onClick={() => setAddOpen(true)}>Add a card</Button>
+          </div>
         ) : null}
       </div>
       {error ? <Note tone="error">{error}</Note> : null}
 
       <section>
-        <h2 className="acct-section">Cards</h2>
-        {loading ? <p className="acct-muted">Loading cards…</p> : null}
+        <h2 className="acct-section">Payment methods</h2>
+        <WalletExpressCheckout
+          className="acct-wallet"
+          onSaved={async () => {
+            trackEvent('card_added');
+            toast.show('Wallet saved');
+            await load();
+          }}
+          onError={(message) => toast.show(message, 'error')}
+        />
+        <p className="acct-muted acct-wallet-hint">Add Apple Pay or Google Pay where your browser supports it. Or add a card below.</p>
+        {loading ? <p className="acct-muted">Loading…</p> : null}
         {!loading && sorted.length === 0 ? (
           <div className="acct-empty">
             <h2>Add a way to pay</h2>
@@ -174,11 +187,27 @@ function PaymentsBody() {
         <ul className="acct-cards">
           {sorted.map((method) => (
             <li key={method.id} className="acct-card">
-              <span className="acct-card__brand" aria-hidden="true">{brandLabel(method.brand).slice(0, 4)}</span>
+              <span className="acct-card__brand" aria-hidden="true">
+                {method.walletType === 'apple_pay'
+                  ? 'AP'
+                  : method.walletType === 'google_pay'
+                    ? 'GP'
+                    : brandLabel(method.brand).slice(0, 4)}
+              </span>
               <span>
-                <b>{cardTitle(method.brand, method.last4)}</b>
+                <b>
+                  {walletMethodLabel({
+                    walletType: method.walletType,
+                    brand: method.brand,
+                    last4: method.last4,
+                  })}
+                </b>
                 <span className="acct-muted">
-                  {formatCardExpiry(method.expMonth, method.expYear) ? `Expires ${formatCardExpiry(method.expMonth, method.expYear)}` : 'Saved card'}
+                  {method.walletType
+                    ? 'Saved wallet'
+                    : formatCardExpiry(method.expMonth, method.expYear)
+                      ? `Expires ${formatCardExpiry(method.expMonth, method.expYear)}`
+                      : 'Saved card'}
                 </span>
               </span>
               {method.isDefault ? <Pill>Default</Pill> : <span />}
@@ -186,7 +215,7 @@ function PaymentsBody() {
                 <button
                   type="button"
                   className="acct-more"
-                  aria-label={`Card options for ${cardTitle(method.brand, method.last4)}`}
+                  aria-label={`Options for ${walletMethodLabel(method)}`}
                   aria-haspopup="menu"
                   aria-expanded={menuId === method.id}
                   onClick={() => setMenuId((id) => (id === method.id ? null : method.id))}
@@ -198,20 +227,22 @@ function PaymentsBody() {
                     {!method.isDefault ? (
                       <button type="button" role="menuitem" onClick={() => void makeDefault(method)}>Make this my default</button>
                     ) : null}
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuId(null);
-                        setBillName(method.cardholderName || '');
-                        setBillPostal(method.postalCode || '');
-                        setBilling(method);
-                      }}
-                    >
-                      Edit billing details
-                    </button>
+                    {!method.walletType ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuId(null);
+                          setBillName(method.cardholderName || '');
+                          setBillPostal(method.postalCode || '');
+                          setBilling(method);
+                        }}
+                      >
+                        Edit billing details
+                      </button>
+                    ) : null}
                     <button type="button" role="menuitem" onClick={() => { setMenuId(null); setRemoveTarget(method); }}>
-                      Remove card
+                      Remove
                     </button>
                   </div>
                 ) : null}

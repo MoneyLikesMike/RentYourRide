@@ -172,6 +172,16 @@
   font-weight: 600;
   color: var(--ui-text-muted);
 }
+.ck-wallet {
+  margin-bottom: 4px;
+}
+.ck-wallet:empty,
+.ck-wallet[hidden] {
+  display: none;
+}
+.ck-wallet-or {
+  margin: 8px 0 4px;
+}
 .ck-methods {
   display: flex;
   flex-direction: column;

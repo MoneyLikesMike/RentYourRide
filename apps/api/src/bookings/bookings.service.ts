@@ -575,12 +575,24 @@ export class BookingsService {
       );
       const grandTotal = Number(pricing.grandTotal ?? 0);
       const fullAmountCents = this.dollarsToCents(grandTotal);
-      const selectedPaymentMethod =
+      const selectedFromClient =
         (body.selectedPaymentMethod as Record<string, unknown>) ?? null;
       const paymentMethodId =
-        typeof selectedPaymentMethod?.id === 'string'
-          ? String(selectedPaymentMethod.id)
+        typeof selectedFromClient?.id === 'string'
+          ? String(selectedFromClient.id)
           : '';
+      // Server snapshot so walletType (Apple Pay / Google Pay) is always stored.
+      let selectedPaymentMethod: Record<string, unknown> | null = selectedFromClient;
+      if (paymentMethodId.startsWith('pm_') && this.payments.isConfigured()) {
+        try {
+          selectedPaymentMethod = await this.payments.paymentMethodSnapshot(
+            guestId,
+            paymentMethodId,
+          );
+        } catch {
+          selectedPaymentMethod = selectedFromClient;
+        }
+      }
 
       const rentalDescription = formatRentalStripeDescription({
         host: listing.host,

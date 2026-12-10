@@ -466,7 +466,12 @@ export function buildBookingTimeline(
 
 export function mapPaymentMethodSnapshot(
   raw: Record<string, unknown> | null | undefined,
-): { brand: string; last4: string | null; paymentMethodId?: string } | null {
+): {
+  brand: string;
+  last4: string | null;
+  paymentMethodId?: string;
+  walletType?: 'apple_pay' | 'google_pay' | null;
+} | null {
   if (!raw || typeof raw !== 'object') return null;
   const card =
     raw.card && typeof raw.card === 'object'
@@ -487,15 +492,34 @@ export function mapPaymentMethodSnapshot(
   if (!brand && !last4 && !id) return null;
   if (brand) brand = brand.charAt(0).toUpperCase() + brand.slice(1);
   else brand = 'Card';
-  return { brand, last4: last4 || null, paymentMethodId: id };
+  const walletRaw = String(
+    raw.walletType ?? raw.wallet ?? card?.wallet ?? '',
+  ).trim();
+  let walletType: 'apple_pay' | 'google_pay' | null = null;
+  const w = walletRaw.toLowerCase().replace(/-/g, '_');
+  if (w === 'apple_pay' || w === 'applepay') walletType = 'apple_pay';
+  if (w === 'google_pay' || w === 'googlepay') walletType = 'google_pay';
+  return { brand, last4: last4 || null, paymentMethodId: id, walletType };
 }
 
-export function formatCardLabel(pm: { brand?: string | null; last4?: string | null } | null): string {
+export function formatCardLabel(
+  pm: {
+    brand?: string | null;
+    last4?: string | null;
+    walletType?: string | null;
+  } | null,
+): string {
   if (!pm) return '—';
   let brand = (pm.brand || 'Card').trim() || 'Card';
   brand = brand.charAt(0).toUpperCase() + brand.slice(1);
-  if (pm.last4) return `${brand} •••• ${pm.last4}`;
-  return brand;
+  const last4 = pm.last4 ? String(pm.last4).replace(/\D/g, '').slice(-4) : '';
+  const cardBit = last4 ? `${brand} •••• ${last4}` : brand;
+  const w = String(pm.walletType || '')
+    .toLowerCase()
+    .replace(/-/g, '_');
+  if (w === 'apple_pay' || w === 'applepay') return `Apple Pay · ${cardBit}`;
+  if (w === 'google_pay' || w === 'googlepay') return `Google Pay · ${cardBit}`;
+  return cardBit;
 }
 
 function shortWinnipegDate(ms: unknown): string | null {

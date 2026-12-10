@@ -16,6 +16,7 @@ import {
 import { cardDeclineMessage } from './card-decline';
 import { PaymentAuthenticationRequiredException } from './authentication-required';
 import { qaToolsAllowed } from '../auth/qa-account';
+import { normalizeWalletType } from './wallet-labels';
 
 /** How long after Stripe creates a card we still treat it as newly added. */
 const NEW_CARD_WINDOW_MS = 30 * 60 * 1000;
@@ -95,11 +96,14 @@ export class PaymentsService {
       };
     }
     const { customerId } = await this.ensureStripeCustomer(userId);
+    // Off-session so host accept / extension / after-trip can charge the saved
+    // wallet (Apple Pay / Google Pay) without the guest present.
     const si = await this.stripe.setupIntents.create({
       customer: customerId,
       payment_method_types: ['card'],
+      usage: 'off_session',
     });
-    return { clientSecret: si.client_secret, customerId };
+    return { clientSecret: si.client_secret };
   }
 
   async createPaymentIntent(
@@ -166,7 +170,7 @@ export class PaymentsService {
       cardholderName: pm.billing_details?.name ?? null,
       country: pm.billing_details?.address?.country ?? null,
       postalCode: pm.billing_details?.address?.postal_code ?? null,
-      walletType: pm.card?.wallet?.type ?? null,
+      walletType: normalizeWalletType(pm.card?.wallet?.type ?? null),
     }));
   }
 
@@ -394,6 +398,7 @@ export class PaymentsService {
       cardholderName: pm.billing_details?.name ?? null,
       country: pm.billing_details?.address?.country ?? null,
       postalCode: pm.billing_details?.address?.postal_code ?? null,
+      walletType: normalizeWalletType(pm.card?.wallet?.type ?? null),
     };
   }
 

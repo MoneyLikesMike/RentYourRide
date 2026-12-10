@@ -14,6 +14,7 @@ import {
   submitAfterTripCharges,
   submitReport,
   submitReview,
+  updateBookingPaymentMethod,
   uploadConditionPhoto,
   type CancelPreview,
   type ChargePreview,
@@ -24,6 +25,8 @@ import {
 } from '../../api/bookings';
 import { ApiError } from '../../api/http';
 import { getStripePromise } from '../../components/AddCardPanel';
+import WalletExpressCheckout, { walletMethodLabel } from '../../components/WalletExpressCheckout';
+import { listPaymentMethods, type StripePaymentMethod } from '../../api/payments';
 import { Celebration } from '../../components/trips/Celebration';
 import { ChargeSwitchRow, ReceiptLines, type ReceiptLine } from '../../components/trips/parts';
 import { IconLine, Lightbox, mediaSrc, PersonCard } from '../../components/trips/TripUi';
@@ -130,12 +133,27 @@ export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sent, setSent] = useState<{ days: number; total: number; newEnd: number } | null>(null);
+  const [payMethods, setPayMethods] = useState<StripePaymentMethod[]>([]);
+  const [walletOpen, setWalletOpen] = useState(false);
   const idem = useRef(`ext-${booking.id}-${Date.now()}`);
   const host = personName(booking, 'host');
   const pending = booking.status === 'extension_pending';
   const currentEnd = Number(booking.bookingDates?.end || 0);
   const newEnd = currentEnd + days * DAY;
   const message = useMessageTrip(booking.id);
+
+  useEffect(() => {
+    let live = true;
+    listPaymentMethods()
+      .then((rows) => {
+        if (live) setPayMethods(rows);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [booking.id]);
+  const defaultWallet = payMethods.find((m) => m.isDefault) || payMethods[0] || null;
 
   useEffect(() => {
     if (pending || !currentEnd || days < 1) {
@@ -284,7 +302,40 @@ export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
           </Button>
         )}
         {!noRoom && Number.isFinite(total) && total > 0 ? (
-          <p className="trip-muted trip-center">{`We'll hold ${formatMoney(total)} on ${cardName(booking)}. You're only charged if ${host} approves.`}</p>
+          <>
+            <p className="trip-muted trip-center">
+              {`We'll hold ${formatMoney(total)} on ${
+                defaultWallet
+                  ? walletMethodLabel(defaultWallet)
+                  : cardName(booking)
+              }. You're only charged if ${host} approves.`}
+            </p>
+            <button
+              type="button"
+              className="ld-link trip-center"
+              onClick={() => setWalletOpen((v) => !v)}
+            >
+              {walletOpen ? 'Hide wallet options' : 'Use Apple Pay or Google Pay'}
+            </button>
+            {walletOpen ? (
+              <WalletExpressCheckout
+                className="trip-wallet"
+                tripTotalDollars={total}
+                onSaved={async ({ paymentMethodId }) => {
+                  try {
+                    await updateBookingPaymentMethod(booking.id, paymentMethodId);
+                    const rows = await listPaymentMethods();
+                    setPayMethods(rows);
+                    setWalletOpen(false);
+                    onChanged();
+                  } catch (err) {
+                    setError(errorText(err, 'Could not switch payment method.'));
+                  }
+                }}
+                onError={(message) => setError(message)}
+              />
+            ) : null}
+          </>
         ) : null}
       </div>
     </Shell>

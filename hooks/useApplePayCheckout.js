@@ -8,17 +8,34 @@ function formatAmount(dollars) {
   return Number(dollars).toFixed(2);
 }
 
-function buildApplePayParams(label, totalDollars) {
+/**
+ * Apple Pay cart for saving a card (SetupIntent). Uses a Deferred line when the
+ * SDK supports PaymentType.Deferred (iOS 15+); otherwise Immediate with $0.
+ *
+ * Full Apple Pay deferredPaymentRequest / MPAN: as of stripe-react-native 0.76,
+ * PlatformPay.PaymentRequestType only has Recurring | AutomaticReload | MultiMerchant
+ * — not Deferred. Prefer upgrading past 0.45 toward latest; use Deferred cart items
+ * for the sheet copy until Stripe adds deferredPaymentRequest. Keep behind
+ * EXPO_PUBLIC_APPLE_PAY_ENABLED.
+ */
+function buildApplePaySetupParams(label, totalDollars, deferredDateSec) {
   const amount = formatAmount(totalDollars);
+  const Deferred = PlatformPay.PaymentType?.Deferred;
+  const cartItem = Deferred
+    ? {
+        label,
+        amount,
+        paymentType: Deferred,
+        deferredDate: deferredDateSec,
+      }
+    : {
+        label,
+        amount: '0.00',
+        paymentType: PlatformPay.PaymentType.Immediate,
+      };
   return {
     applePay: {
-      cartItems: [
-        {
-          label,
-          amount,
-          paymentType: PlatformPay.PaymentType.Immediate,
-        },
-      ],
+      cartItems: [cartItem],
       merchantCountryCode: 'CA',
       currencyCode: 'CAD',
     },
@@ -26,11 +43,11 @@ function buildApplePayParams(label, totalDollars) {
 }
 
 /**
- * Apple Pay for booking checkout — charge via PaymentIntent or save a card via SetupIntent.
+ * Apple Pay — save via SetupIntent (off_session). No pay-in-full path.
+ * Behind EXPO_PUBLIC_APPLE_PAY_ENABLED for the next build (prepare only).
  */
 export function useApplePayCheckout() {
-  const { isPlatformPaySupported, confirmPlatformPayPayment, confirmPlatformPaySetupIntent } =
-    useStripe();
+  const { isPlatformPaySupported, confirmPlatformPaySetupIntent } = useStripe();
   const [supported, setSupported] = useState(false);
 
   useEffect(() => {
@@ -51,52 +68,29 @@ export function useApplePayCheckout() {
     };
   }, [isPlatformPaySupported]);
 
-  const payForBooking = useCallback(
-    async ({ amountDollars, description, metadata }) => {
-      const amountCents = Math.round(Number(amountDollars) * 100);
-      if (!Number.isFinite(amountCents) || amountCents < 50) {
-        throw new Error('Invalid payment amount');
-      }
-      const { clientSecret, paymentIntentId } = await paymentsApi.createPaymentIntent({
-        amountCents,
-        currency: 'cad',
-        metadata,
-      });
-      if (!isStripeClientSecret(clientSecret)) {
-        throw new Error('Apple Pay is not available on the server yet.');
-      }
-      const { error, paymentIntent } = await confirmPlatformPayPayment(
-        clientSecret,
-        buildApplePayParams(description || 'Vehicle rental', amountDollars),
-      );
-      if (error) {
-        throw new Error(error.message || 'Apple Pay failed');
-      }
-      const status = paymentIntent?.status;
-      if (status && status !== 'Succeeded' && status !== 'succeeded') {
-        throw new Error('Payment was not completed');
-      }
-      return {
-        paymentIntentId: paymentIntent?.id || paymentIntentId,
-        paymentMethod: {
-          type: 'apple_pay',
-          paymentMethodId: paymentIntent?.paymentMethodId,
-        },
-      };
-    },
-    [confirmPlatformPayPayment],
-  );
-
+  /**
+   * Save Apple Pay as the guest’s default payment method (SetupIntent).
+   * Replaces the old payForBooking PaymentIntent path.
+   */
   const savePaymentMethod = useCallback(
-    async ({ amountDollars, description }) => {
+    async ({ amountDollars, description, deferredPaymentDateMs } = {}) => {
       const { clientSecret } = await paymentsApi.createSetupIntent();
       if (!isStripeClientSecret(clientSecret)) {
         throw new Error('Apple Pay is not available on the server yet.');
       }
       const displayAmount = Number(amountDollars) > 0 ? Number(amountDollars) : 0;
+      const deferredSec = Math.floor(
+        (Number(deferredPaymentDateMs) > 0
+          ? Number(deferredPaymentDateMs)
+          : Date.now() + 8 * 60 * 60 * 1000) / 1000,
+      );
       const { error, setupIntent } = await confirmPlatformPaySetupIntent(
         clientSecret,
-        buildApplePayParams(description || 'Save payment method', displayAmount),
+        buildApplePaySetupParams(
+          description || 'Rent Your Ride — charged when your host accepts',
+          displayAmount,
+          deferredSec,
+        ),
       );
       if (error) {
         throw new Error(error.message || 'Apple Pay failed');
@@ -112,9 +106,16 @@ export function useApplePayCheckout() {
         paymentMethodId,
         brand: 'apple_pay',
         last4: 'Pay',
+        walletType: 'apple_pay',
       };
     },
     [confirmPlatformPaySetupIntent],
+  );
+
+  /** @deprecated Use savePaymentMethod — wallets are saved, not charged at checkout. */
+  const payForBooking = useCallback(
+    async (opts) => savePaymentMethod(opts),
+    [savePaymentMethod],
   );
 
   return { supported, payForBooking, savePaymentMethod };

@@ -19,6 +19,7 @@ import {
 } from '../book/tripWindow';
 import { useBookingQuote } from '../book/useBookingQuote';
 import AddCardPanel, { getStripePromise } from '../components/AddCardPanel';
+import WalletExpressCheckout, { walletMethodLabel } from '../components/WalletExpressCheckout';
 import {
   BookedScreen,
   CardDeclinedScreen,
@@ -78,11 +79,6 @@ const EXTRA_COPY: Record<'unlimitedKm' | 'fuel' | 'cleaning', { name: string; su
 
 const TRIP_FEE_NOTE =
   'The trip fee helps keep the platform safe and reliable, and pays for support when you need it.';
-
-function brand(b?: string): string {
-  if (!b) return 'Card';
-  return b.charAt(0).toUpperCase() + b.slice(1).toLowerCase();
-}
 
 function errorPayload(err: unknown): Record<string, unknown> | null {
   if (!(err instanceof ApiError)) return null;
@@ -380,6 +376,7 @@ export default function CheckoutPage() {
         brand: selected.brand,
         last4: selected.last4,
         funding: selected.funding,
+        walletType: selected.walletType ?? null,
       },
       instantBooking: listing.instantBooking === true,
       guestName,
@@ -592,18 +589,36 @@ export default function CheckoutPage() {
                   Pay with
                 </h2>
                 {methodsLoading && methods.length === 0 ? <Skeleton height={56} radius={18} /> : null}
+                {!selected && !methodsLoading ? (
+                  <>
+                    <WalletExpressCheckout
+                      className="ck-wallet"
+                      tripTotalDollars={total}
+                      dark={typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark'}
+                      onSaved={async ({ paymentMethodId }) => {
+                        await refreshMethods(paymentMethodId);
+                      }}
+                      onError={(message) => setSubmitError(message)}
+                    />
+                    <p className="ck-hint ck-hint--center ck-wallet-or">or pay with card</p>
+                  </>
+                ) : null}
                 {selected ? (
                   <div className="ck-pay">
                     <span className="ck-pay__icon" aria-hidden>
                       <CardIcon size={20} />
                     </span>
                     <span className="ck-pay__text">
-                      {brand(selected.brand)} ending {selected.last4}
+                      {walletMethodLabel({
+                        walletType: selected.walletType,
+                        brand: selected.brand,
+                        last4: selected.last4,
+                      })}
                     </span>
                     <button
                       type="button"
                       className="ld-link"
-                      aria-label={`Change payment method (${brand(selected.brand)} ending ${selected.last4})`}
+                      aria-label={`Change payment method (${walletMethodLabel(selected)})`}
                       onClick={() => setPayOpen(true)}
                     >
                       Change
@@ -790,6 +805,16 @@ export default function CheckoutPage() {
           />
         ) : (
           <div className="ck-methods">
+            <WalletExpressCheckout
+              className="ck-wallet"
+              tripTotalDollars={total}
+              onSaved={async ({ paymentMethodId }) => {
+                setAddingCard(false);
+                setPayOpen(false);
+                await refreshMethods(paymentMethodId);
+              }}
+            />
+            <p className="ck-hint ck-hint--center ck-wallet-or">or pay with card</p>
             <ul role="radiogroup" aria-label="Cards">
               {methods.map((m) => (
                 <li key={m.id}>
@@ -805,7 +830,11 @@ export default function CheckoutPage() {
                   >
                     <CardIcon size={20} />
                     <span>
-                      {brand(m.brand)} ending {m.last4}
+                      {walletMethodLabel({
+                        walletType: m.walletType,
+                        brand: m.brand,
+                        last4: m.last4,
+                      })}
                     </span>
                     {m.id === methodId ? <CheckIcon size={18} /> : null}
                   </button>

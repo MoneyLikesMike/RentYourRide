@@ -12,11 +12,12 @@ export type StripePaymentMethod = {
   cardholderName?: string | null;
   country?: string | null;
   postalCode?: string | null;
+  /** Present when the card was added via Apple Pay or Google Pay. */
+  walletType?: 'apple_pay' | 'google_pay' | null;
 };
 
 export async function createSetupIntent(): Promise<{
   clientSecret: string;
-  customerId: string;
 }> {
   return apiFetch('v1/payments/setup-intent', {
     method: 'POST',

@@ -152,6 +152,14 @@ describe('admin booking detail helpers', () => {
     assert.equal(notifyChannelLabel('inbox'), 'In-app');
     assert.equal(notifyChannelLabel('sms'), 'SMS');
     assert.equal(formatCardLabel({ brand: 'visa', last4: '0341' }), 'Visa •••• 0341');
+    assert.equal(
+      formatCardLabel({ brand: 'visa', last4: '4242', walletType: 'apple_pay' }),
+      'Apple Pay · Visa •••• 4242',
+    );
+    assert.equal(
+      formatCardLabel({ brand: 'mastercard', last4: '4444', walletType: 'google_pay' }),
+      'Google Pay · Mastercard •••• 4444',
+    );
   });
 
   it('fills 72A8-style timeline from readings and photo URL timestamps', () => {

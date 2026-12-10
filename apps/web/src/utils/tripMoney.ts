@@ -168,7 +168,14 @@ export function cardName(booking: Trip): string {
   const card: Record<string, any> = booking?.selectedPaymentMethod || {};
   const last4 = card.last4 || card.card?.last4;
   const brand = String(card.brand || card.card?.brand || 'Card');
-  return last4 ? `${brand.charAt(0).toUpperCase()}${brand.slice(1)} ending ${last4}` : 'your card';
+  const pretty = `${brand.charAt(0).toUpperCase()}${brand.slice(1)}`;
+  const cardBit = last4 ? `${pretty} •••• ${last4}` : pretty;
+  const wallet = String(card.walletType || card.wallet || '')
+    .toLowerCase()
+    .replace(/-/g, '_');
+  if (wallet === 'apple_pay' || wallet === 'applepay') return `Apple Pay · ${cardBit}`;
+  if (wallet === 'google_pay' || wallet === 'googlepay') return `Google Pay · ${cardBit}`;
+  return last4 ? `${pretty} ending ${last4}` : 'your card';
 }
 
 export function cardLast4(booking: Trip): string {

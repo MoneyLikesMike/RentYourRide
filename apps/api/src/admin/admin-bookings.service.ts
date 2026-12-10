@@ -631,6 +631,7 @@ export class AdminBookingsService {
       const resolved = {
         brand: String(fromCust.brand || 'Card'),
         last4: String(fromCust.last4 || '').replace(/\D/g, '').slice(-4) || null,
+        walletType: (fromCust as { walletType?: string | null }).walletType ?? null,
       };
       resolved.brand = resolved.brand.charAt(0).toUpperCase() + resolved.brand.slice(1);
       this.pmCache.set(piId, resolved);
@@ -639,6 +640,7 @@ export class AdminBookingsService {
         id: pmId,
         brand: resolved.brand,
         last4: resolved.last4,
+        walletType: resolved.walletType,
       };
       await this.bookings.save(booking).catch((err) => {
         this.log.warn(
