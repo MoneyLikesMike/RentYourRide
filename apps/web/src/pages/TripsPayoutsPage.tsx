@@ -133,6 +133,20 @@ function PayoutsBody() {
 
   if (loading) return <p className="profile-status">Loading…</p>;
 
+  if (error) {
+    return (
+      <div className="trips-page">
+        <div className="trips-page-head">
+          <h1 className="trips-page-title">Payouts</h1>
+        </div>
+        <p className="profile-status" role="alert">{error}</p>
+        <button type="button" className="primary-btn" onClick={() => window.location.reload()}>
+          Try again
+        </button>
+      </div>
+    );
+  }
+
   if (showEmpty) {
     return (
       <div className="trips-page">

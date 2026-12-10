@@ -232,6 +232,17 @@ function Body() {
     );
   }
 
+  if (error) {
+    return (
+      <div className="acct-page host-payouts">
+        <Note tone="error" title="Couldn’t load payouts">
+          <p>{error}</p>
+          <Button onClick={() => void load()}>Try again</Button>
+        </Note>
+      </div>
+    );
+  }
+
   if (showEmpty) {
     return (
       <div className="acct-page host-payouts">
@@ -259,13 +270,6 @@ function Body() {
           Payout settings
         </Button>
       </div>
-
-      {error ? (
-        <Note tone="error" title="Couldn’t load payouts">
-          <p>{error}</p>
-          <Button onClick={() => void load()}>Try again</Button>
-        </Note>
-      ) : null}
 
       {failed ? (
         <Link to="/hosting/payouts/bank" className="host-payouts__banner host-payouts__banner--error">
