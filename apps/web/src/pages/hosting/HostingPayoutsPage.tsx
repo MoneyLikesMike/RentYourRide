@@ -20,6 +20,7 @@ import {
   Skeleton,
 } from '../../components/ui';
 import { formatCadMoney } from '../../utils/formatMoney';
+import { isHostListingRemoved } from '../../utils/listingStatus';
 
 function payoutStatusPill(status: string): { label: string; tone: 'mint' | 'yellow' | 'grey' | 'red' } {
   const s = String(status || '').toLowerCase();
@@ -136,11 +137,12 @@ function Body() {
     setLoading(true);
     setError(null);
     try {
-      const [listings, status, s] = await Promise.all([
-        listHostListings().catch(() => []),
+      const [listingsRaw, status, s] = await Promise.all([
+        listHostListings(),
         payoutsAccountStatus().catch(() => null),
         payoutsSummary().catch(() => null),
       ]);
+      const listings = listingsRaw.filter((listing) => !isHostListingRemoved(listing));
       const stripeReady = isPayoutAccountReady(status);
       if (!stripeReady) {
         try {

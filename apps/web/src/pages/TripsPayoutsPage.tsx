@@ -11,6 +11,7 @@ import {
   type PayoutsSummary,
 } from '../api/payouts';
 import GetPaidGate from '../components/GetPaidGate';
+import { isHostListingRemoved } from '../utils/listingStatus';
 import ProfileLayout from '../components/ProfileLayout';
 
 function PayoutsBody() {
@@ -31,11 +32,12 @@ function PayoutsBody() {
       setLoading(true);
       setError(null);
       try {
-        const [listings, status, s] = await Promise.all([
-          listHostListings().catch(() => []),
+        const [listingsRaw, status, s] = await Promise.all([
+          listHostListings(),
           payoutsAccountStatus().catch(() => null),
           payoutsSummary().catch(() => null),
         ]);
+        const listings = listingsRaw.filter((listing) => !isHostListingRemoved(listing));
         const stripeReady = isPayoutAccountReady(status);
         const express = !!status?.express;
         if (!stripeReady) {

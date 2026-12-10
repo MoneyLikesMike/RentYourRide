@@ -10,7 +10,7 @@
     "build:prod": "tsc --noEmit && vite build --mode production",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "../api/node_modules/.bin/tsx --test src/components/articleMarkdown.spec.ts src/utils/tripDates.spec.ts src/utils/listingCardMeta.spec.ts src/utils/formatSearchPlaceLabel.spec.ts src/api/placesAutocompleteParams.spec.ts src/utils/listingAvailability.spec.ts src/utils/tripsList.spec.ts src/utils/autoMessages.spec.ts src/utils/listRideDraft.spec.ts src/utils/wizardSteps.spec.ts"
+    "test": "../api/node_modules/.bin/tsx --test src/components/articleMarkdown.spec.ts src/utils/tripDates.spec.ts src/utils/listingCardMeta.spec.ts src/utils/formatSearchPlaceLabel.spec.ts src/api/placesAutocompleteParams.spec.ts src/utils/listingAvailability.spec.ts src/utils/tripsList.spec.ts src/utils/autoMessages.spec.ts src/utils/listRideDraft.spec.ts src/utils/wizardSteps.spec.ts src/utils/listingStatus.spec.ts"
   },
   "dependencies": {
     "@googlemaps/js-api-loader": "^2.1.1",
