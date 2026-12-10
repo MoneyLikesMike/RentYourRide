@@ -41,7 +41,8 @@ export default function ApplePayCheckoutButton({
         onPress={onPress}
         type={type}
         appearance={PlatformPay.ButtonStyle.Black}
-        borderRadius={BUTTON_RADIUS}
+        // New Arch / stripe-react-native 0.77: buttonBorderRadius is Int32.
+        borderRadius={Math.round(BUTTON_RADIUS)}
         disabled={disabled}
         style={styles.nativeButton}
       />
