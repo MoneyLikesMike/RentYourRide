@@ -141,11 +141,11 @@ function WalletExpressInner({
           },
           paymentMethodOrder: ['applePay', 'googlePay'],
           wallets: {
-            // 'always' still only appears in Safari / Chrome that support the wallet.
-            // 'auto' hides Apple Pay unless the device already has a card in Wallet,
-            // which the iOS Simulator usually does not.
+            // Apple Pay stays 'always' so Safari / the iOS Simulator still show it
+            // without a card already in Wallet. Google Pay stays 'auto' so it only
+            // appears where the browser reports it available (not iPhone Safari).
             applePay: 'always',
-            googlePay: 'always',
+            googlePay: 'auto',
           },
           layout: { maxColumns: 2, maxRows: 1, overflow: 'auto' },
           applePay: {
