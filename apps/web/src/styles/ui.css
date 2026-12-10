@@ -1159,7 +1159,8 @@ a.ui-list-row:hover {
 /* Trips / Host: dark active pill (boards). Explore keeps the light pill. */
 .ui-header__link--active.ui-header__link--solid {
   background: var(--ui-night-road);
-  color: var(--ui-bg);
+  /* Always light on night-road — --ui-bg is dark in dark mode. */
+  color: var(--ui-white);
 }
 .ui-header__actions {
   display: flex;
@@ -1385,10 +1386,11 @@ a.ui-list-row:hover {
 }
 .ui-sidenav__link[aria-current='page'] {
   background: var(--ui-night-road);
-  color: var(--ui-bg);
+  /* Always light on night-road — --ui-bg is dark in dark mode. */
+  color: var(--ui-white);
 }
 .ui-sidenav__link[aria-current='page'] .ui-sidenav__icon {
-  color: var(--ui-bg);
+  color: var(--ui-white);
 }
 .ui-sidenav__icon {
   display: flex;
