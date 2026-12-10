@@ -4,9 +4,9 @@ import { ApiError } from '../../api/http';
 import { listHostListings } from '../../api/hostListings';
 import {
   isPayoutAccountReady,
-  payoutRequirements,
   payoutsAccountStatus,
   payoutsSummary,
+  summaryHasPayoutActivity,
   type PayoutsSummary,
 } from '../../api/payouts';
 import GetPaidGate from '../../components/GetPaidGate';
@@ -136,9 +136,10 @@ function Body() {
     setLoading(true);
     setError(null);
     try {
-      const [listings, status] = await Promise.all([
+      const [listings, status, s] = await Promise.all([
         listHostListings().catch(() => []),
         payoutsAccountStatus().catch(() => null),
+        payoutsSummary().catch(() => null),
       ]);
       const stripeReady = isPayoutAccountReady(status);
       if (!stripeReady) {
@@ -154,7 +155,12 @@ function Body() {
       } catch {
         local = false;
       }
-      const hasHub = listings.length > 0 || stripeReady || local;
+      const hasConnect = !!status?.hasAccount || !!s?.hasAccount;
+      const hasHistory = summaryHasPayoutActivity(s);
+      // Hub whenever Connect exists, payout history/balance exists, or a ride is listed.
+      // "List a ride first" only when there is no account and no payout history.
+      const hasHub =
+        listings.length > 0 || stripeReady || local || hasConnect || hasHistory;
       if (forceEmpty || !hasHub) {
         setShowEmpty(true);
         setNeedsOnboarding(false);
@@ -162,19 +168,12 @@ function Body() {
         return;
       }
       setShowEmpty(false);
-      if (!status?.hasAccount && !stripeReady && !local) {
+      if (!hasConnect && !hasHistory && !stripeReady && !local) {
         setNeedsOnboarding(true);
-        return;
-      }
-      if (!stripeReady && !local) {
-        setNeedsOnboarding(true);
+        setSummary(null);
         return;
       }
       setNeedsOnboarding(false);
-      const [s] = await Promise.all([
-        payoutsSummary().catch(() => null),
-        payoutRequirements().catch(() => null),
-      ]);
       setSummary(s);
       const months = s?.months || [];
       const current =

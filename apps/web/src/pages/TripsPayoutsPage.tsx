@@ -7,6 +7,7 @@ import {
   isPayoutAccountReady,
   payoutsAccountStatus,
   payoutsSummary,
+  summaryHasPayoutActivity,
   type PayoutsSummary,
 } from '../api/payouts';
 import GetPaidGate from '../components/GetPaidGate';
@@ -30,9 +31,10 @@ function PayoutsBody() {
       setLoading(true);
       setError(null);
       try {
-        const [listings, status] = await Promise.all([
+        const [listings, status, s] = await Promise.all([
           listHostListings().catch(() => []),
           payoutsAccountStatus().catch(() => null),
+          payoutsSummary().catch(() => null),
         ]);
         const stripeReady = isPayoutAccountReady(status);
         const express = !!status?.express;
@@ -49,26 +51,27 @@ function PayoutsBody() {
         } catch {
           local = false;
         }
-        const hasHub = listings.length > 0 || stripeReady || local;
+        const hasConnect = !!status?.hasAccount || !!s?.hasAccount;
+        const hasHistory = summaryHasPayoutActivity(s);
+        const hasHub =
+          listings.length > 0 || stripeReady || local || hasConnect || hasHistory;
         if (!cancelled) {
           setIsExpress(express);
           if (forceEmpty || !hasHub) {
             setShowEmpty(true);
+            setNeedsOnboarding(false);
+            setSummary(null);
             return;
           }
           setShowEmpty(false);
-          // New hosts (no Connect account) always use the Custom setup form —
-          // never POST /connect/onboarding-link (that used to create Express).
-          if (!status?.hasAccount && !stripeReady && !local) {
+          // New hosts (no Connect, no history) use Get Paid — never Express onboarding-link.
+          if (!hasConnect && !hasHistory && !stripeReady && !local) {
             setNeedsOnboarding(true);
+            setSummary(null);
             return;
           }
-          if (!isPayoutAccountReady(status) && !local) {
-            setNeedsOnboarding(true);
-            return;
-          }
-          const s = await payoutsSummary().catch(() => null);
-          if (!cancelled) setSummary(s);
+          setNeedsOnboarding(false);
+          setSummary(s);
         }
       } catch (err) {
         if (!cancelled) {
