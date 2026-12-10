@@ -168,6 +168,8 @@ function PaymentsBody() {
         <h2 className="acct-section">Payment methods</h2>
         <WalletExpressCheckout
           className="acct-wallet"
+          footer="payments-hint"
+          dark={typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark'}
           onSaved={async () => {
             trackEvent('card_added');
             toast.show('Wallet saved');
@@ -175,7 +177,6 @@ function PaymentsBody() {
           }}
           onError={(message) => toast.show(message, 'error')}
         />
-        <p className="acct-muted acct-wallet-hint">Add Apple Pay or Google Pay where your browser supports it. Or add a card below.</p>
         {loading ? <p className="acct-muted">Loading…</p> : null}
         {!loading && sorted.length === 0 ? (
           <div className="acct-empty">

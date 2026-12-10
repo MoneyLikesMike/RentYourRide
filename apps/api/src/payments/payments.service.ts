@@ -227,7 +227,13 @@ export class PaymentsService {
     if (this.isFreshlyAdded(pm)) {
       this.notifyCardAdded(userId, paymentMethodId);
     }
-    return { ok: true };
+    // walletType comes from Stripe card.wallet.type (not the client expressPaymentType).
+    return {
+      ok: true,
+      walletType: normalizeWalletType(pm.card?.wallet?.type ?? null),
+      brand: pm.card?.brand ?? 'card',
+      last4: pm.card?.last4 ?? null,
+    };
   }
 
   /** Cards are attached to Stripe from the client, so clients report the add. */

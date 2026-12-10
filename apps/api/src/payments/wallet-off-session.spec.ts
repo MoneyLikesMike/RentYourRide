@@ -232,4 +232,24 @@ describe('wallet off-session payments', () => {
     assert.equal(snap.brand, 'visa');
     assert.equal(snap.last4, '4242');
   });
+
+  it('set-default returns walletType from Stripe card.wallet.type after confirmSetup', async () => {
+    const svc = buildService({
+      paymentMethods: {
+        // Old enough that set-default skips the new-card email side effect.
+        retrieve: async () => ({
+          ...applePayPm,
+          created: Math.floor(Date.now() / 1000) - 3600,
+        }),
+      },
+      customers: {
+        update: async () => ({ id: 'cus_1' }),
+      },
+    });
+    const out = await svc.setDefaultPaymentMethod('guest-1', 'pm_apple');
+    assert.equal(out.ok, true);
+    assert.equal(out.walletType, 'apple_pay');
+    assert.equal(out.brand, 'visa');
+    assert.equal(out.last4, '4242');
+  });
 });

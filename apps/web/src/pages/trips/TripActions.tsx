@@ -321,6 +321,13 @@ export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
               <WalletExpressCheckout
                 className="trip-wallet"
                 tripTotalDollars={total}
+                deferredPaymentDateMs={
+                  Number(booking.replyDeadline) > 0
+                    ? Number(booking.replyDeadline)
+                    : Date.now() + 8 * 60 * 60 * 1000
+                }
+                footer="or-card"
+                dark={typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark'}
                 onSaved={async ({ paymentMethodId }) => {
                   try {
                     await updateBookingPaymentMethod(booking.id, paymentMethodId);

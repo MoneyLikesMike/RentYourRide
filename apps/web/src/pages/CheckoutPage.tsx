@@ -19,7 +19,10 @@ import {
 } from '../book/tripWindow';
 import { useBookingQuote } from '../book/useBookingQuote';
 import AddCardPanel, { getStripePromise } from '../components/AddCardPanel';
-import WalletExpressCheckout, { walletMethodLabel } from '../components/WalletExpressCheckout';
+import WalletExpressCheckout, {
+  hostReplyDeadlineMs,
+  walletMethodLabel,
+} from '../components/WalletExpressCheckout';
 import {
   BookedScreen,
   CardDeclinedScreen,
@@ -589,19 +592,21 @@ export default function CheckoutPage() {
                   Pay with
                 </h2>
                 {methodsLoading && methods.length === 0 ? <Skeleton height={56} radius={18} /> : null}
-                {!selected && !methodsLoading ? (
-                  <>
-                    <WalletExpressCheckout
-                      className="ck-wallet"
-                      tripTotalDollars={total}
-                      dark={typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark'}
-                      onSaved={async ({ paymentMethodId }) => {
-                        await refreshMethods(paymentMethodId);
-                      }}
-                      onError={(message) => setSubmitError(message)}
-                    />
-                    <p className="ck-hint ck-hint--center ck-wallet-or">or pay with card</p>
-                  </>
+                {!methodsLoading ? (
+                  <WalletExpressCheckout
+                    className="ck-wallet"
+                    tripTotalDollars={total}
+                    deferredPaymentDateMs={hostReplyDeadlineMs({
+                      instantBooking: instant,
+                      pickupMs: trip?.start ?? null,
+                    })}
+                    footer="or-card"
+                    dark={typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark'}
+                    onSaved={async ({ paymentMethodId }) => {
+                      await refreshMethods(paymentMethodId);
+                    }}
+                    onError={(message) => setSubmitError(message)}
+                  />
                 ) : null}
                 {selected ? (
                   <div className="ck-pay">
@@ -808,13 +813,18 @@ export default function CheckoutPage() {
             <WalletExpressCheckout
               className="ck-wallet"
               tripTotalDollars={total}
+              deferredPaymentDateMs={hostReplyDeadlineMs({
+                instantBooking: instant,
+                pickupMs: trip?.start ?? null,
+              })}
+              footer="or-card"
+              dark={typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark'}
               onSaved={async ({ paymentMethodId }) => {
                 setAddingCard(false);
                 setPayOpen(false);
                 await refreshMethods(paymentMethodId);
               }}
             />
-            <p className="ck-hint ck-hint--center ck-wallet-or">or pay with card</p>
             <ul role="radiogroup" aria-label="Cards">
               {methods.map((m) => (
                 <li key={m.id}>

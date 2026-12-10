@@ -19,19 +19,26 @@ import { getStripePromise, isWebStripeConfigured } from './AddCardPanel';
 
 export type WalletSaved = {
   paymentMethodId: string;
-  walletType: 'apple_pay' | 'google_pay';
+  walletType: 'apple_pay' | 'google_pay' | null;
 };
+
+type Footer = 'or-card' | 'payments-hint';
 
 type Props = {
   /** Trip total in dollars — shown as an Apple Pay deferred info line. */
   tripTotalDollars?: number;
-  /** When the host must accept by (ms). Defaults ~8 hours from now. */
+  /** Host reply deadline / charge-by time (ms). Instant book: pickup. Else min(now+8h, pickup). */
   deferredPaymentDateMs?: number;
   onSaved: (saved: WalletSaved) => void;
   onError?: (message: string) => void;
   /** Dark UI uses the dark wallet button variant. */
   dark?: boolean;
   className?: string;
+  /**
+   * Shown under the buttons only when Apple Pay or Google Pay is available
+   * (from Express Checkout onReady).
+   */
+  footer?: Footer;
 };
 
 function WalletExpressInner({
@@ -41,6 +48,7 @@ function WalletExpressInner({
   onError,
   dark,
   className,
+  footer,
 }: Props) {
   const stripe = useStripe();
   const elements = useElements();
@@ -85,13 +93,13 @@ function WalletExpressInner({
         const paymentMethodId = typeof pm === 'string' ? pm : pm?.id;
         if (!paymentMethodId) throw new Error('No payment method from wallet');
 
-        await setDefaultPaymentMethod(paymentMethodId);
+        const def = await setDefaultPaymentMethod(paymentMethodId);
         await reportPaymentMethodAdded(paymentMethodId).catch(() => undefined);
 
-        const expressType = String(event.expressPaymentType || '').toLowerCase();
-        const walletType: 'apple_pay' | 'google_pay' =
-          expressType.includes('google') ? 'google_pay' : 'apple_pay';
-        onSaved({ paymentMethodId, walletType });
+        onSaved({
+          paymentMethodId,
+          walletType: def.walletType ?? null,
+        });
       } catch (err) {
         const message =
           err instanceof Error ? err.message : 'Could not save wallet payment method';
@@ -104,16 +112,13 @@ function WalletExpressInner({
     [stripe, elements, onSaved, onError],
   );
 
-  if (!visible && !busy) {
-    // Still mount ECE so onReady can fire; hide the empty chrome until a wallet is available.
-  }
-
   return (
     <div
       className={className}
       style={visible ? undefined : { display: 'none' }}
       aria-busy={busy || undefined}
       data-wallet-express=""
+      hidden={!visible}
     >
       <ExpressCheckoutElement
         options={{
@@ -134,7 +139,7 @@ function WalletExpressInner({
           applePay: {
             deferredPaymentRequest: {
               paymentDescription: 'Rent Your Ride — charged when your host accepts',
-              managementURL: 'https://rentyourride.ca/profile/payments',
+              managementURL: 'https://www.rentyourride.ca/profile/payments',
               deferredBilling: {
                 amount: amountCents > 0 ? amountCents : 100,
                 label: 'Trip total (if approved)',
@@ -146,6 +151,14 @@ function WalletExpressInner({
         onReady={onReady}
         onConfirm={onConfirm}
       />
+      {visible && footer === 'or-card' ? (
+        <p className="ck-hint ck-hint--center ck-wallet-or">or pay with card</p>
+      ) : null}
+      {visible && footer === 'payments-hint' ? (
+        <p className="acct-muted acct-wallet-hint">
+          Add Apple Pay or Google Pay where your browser supports it. Or add a card below.
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -171,6 +184,21 @@ export default function WalletExpressCheckout(props: Props) {
       <WalletExpressInner {...props} />
     </Elements>
   );
+}
+
+/** Host reply / charge-by time for Apple Pay deferredPaymentDate. */
+export function hostReplyDeadlineMs(opts: {
+  instantBooking?: boolean;
+  pickupMs?: number | null;
+  nowMs?: number;
+}): number {
+  const now = Number.isFinite(opts.nowMs) ? Number(opts.nowMs) : Date.now();
+  const pickup =
+    opts.pickupMs != null && Number.isFinite(opts.pickupMs) ? Number(opts.pickupMs) : null;
+  if (opts.instantBooking && pickup != null) return pickup;
+  const windowEnd = now + 8 * 60 * 60 * 1000;
+  if (pickup == null) return windowEnd;
+  return Math.min(windowEnd, pickup);
 }
 
 export function walletMethodLabel(opts: {

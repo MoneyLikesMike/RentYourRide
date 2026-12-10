@@ -35,5 +35,13 @@ Screens aim to match the **Apple Pay & Google Pay** boards (official wallet butt
 - **Web → fedev** (`WEB_INSTANCE_ID=i-0e67f72c2e674b39f AWS_PROFILE=dev npm run web:deploy:testing`) — https://fedev.rentyourride.ca
 - Note: shell had a stale `WEB_INSTANCE_ID` pointing at prod web; always override to WebASG `i-0e67f72c2e674b39f` for fedev.
 
+## P1.1 (Claude fedev check)
+- Checkout always shows wallet buttons at the top of Pay with (even with a saved Visa), then “or pay with card”, then the selected row.
+- “or pay with card” / Payments hint only render when ECE `onReady` reports Apple Pay or Google Pay (footer lives inside `WalletExpressCheckout`).
+- `deferredPaymentRequest.managementURL` → `https://www.rentyourride.ca/profile/payments`.
+- `walletType` comes from Stripe `card.wallet.type` via set-default response (not `expressPaymentType`).
+- `deferredPaymentDate` uses host reply deadline: instant → pickup; else `min(now+8h, pickup)`.
+- Redeployed bedev API + fedev web after this pass.
+
 ## Claude QA
 Test on **fedev** in Safari (Apple Pay) and Chrome (Google Pay): checkout, Payment methods, extension.

@@ -43,7 +43,12 @@ export async function reportPaymentMethodAdded(
 
 export async function setDefaultPaymentMethod(
   paymentMethodId: string,
-): Promise<{ ok?: boolean }> {
+): Promise<{
+  ok?: boolean;
+  walletType?: 'apple_pay' | 'google_pay' | null;
+  brand?: string | null;
+  last4?: string | null;
+}> {
   return apiFetch('v1/payments/methods/default', {
     method: 'POST',
     json: { paymentMethodId },
