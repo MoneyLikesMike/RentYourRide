@@ -29,5 +29,11 @@ Branch `apple-pay` off `main`. **bedev + fedev only.**
 ## Design canvas
 Screens aim to match the **Apple Pay & Google Pay** boards (official wallet buttons, selected wallet label, Add Apple Pay / Google Pay next to Add card).
 
+## Deploy (this pass)
+- Commit: `af98a76` on `apple-pay`
+- **API → bedev** (`AWS_PROFILE=dev npm run api:deploy:dev`) — health ok
+- **Web → fedev** (`WEB_INSTANCE_ID=i-0e67f72c2e674b39f AWS_PROFILE=dev npm run web:deploy:testing`) — https://fedev.rentyourride.ca
+- Note: shell had a stale `WEB_INSTANCE_ID` pointing at prod web; always override to WebASG `i-0e67f72c2e674b39f` for fedev.
+
 ## Claude QA
 Test on **fedev** in Safari (Apple Pay) and Chrome (Google Pay): checkout, Payment methods, extension.
