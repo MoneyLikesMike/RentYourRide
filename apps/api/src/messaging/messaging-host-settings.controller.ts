@@ -5,6 +5,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Put,
   Req,
@@ -86,6 +87,7 @@ export class MessagingHostSettingsController {
   }
 
   @Put('host-settings/saved-replies/:id')
+  @Patch('host-settings/saved-replies/:id')
   updateSavedReply(
     @Req() req,
     @Param('id', ParseUUIDPipe) id: string,

@@ -35,6 +35,7 @@ import './styles/scenes.css';
 import './styles/trips-w3.css';
 import './styles/marketing.css';
 import './styles/account-w6.css';
+import './styles/hosting-w5.css';
 
 installRadioGroups();
 createRoot(document.getElementById('root')!).render(

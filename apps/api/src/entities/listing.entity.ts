@@ -13,6 +13,7 @@ import { honestHostRating } from '../common/listing-rating';
 import { UserEntity } from './user.entity';
 import { listingTimeZone } from '../bookings/booking-time';
 import { listingDisplayTitle } from '../listings/listing-display-title';
+import { orderPhotosForGuests } from '../listings/listing-photos';
 import { listingStatus, normalizeSmartPricingDto } from '../listings/listing-status';
 import { hostCalendarData } from '../listings/host-calendar-data';
 
@@ -184,7 +185,8 @@ export class ListingEntity {
       title: listingDisplayTitle(this.title, this.vehicleData),
       description: this.description ?? '',
       vehicleType: this.vehicleType,
-      photos: this.photos ?? [],
+      // Same ordered cover-first list guests see (normalizes bare string URIs too).
+      photos: orderPhotosForGuests(this.photos ?? []),
       pricePerDay: Number(this.pricePerDay),
       weeklyDiscount: this.weeklyDiscount ?? '',
       monthlyDiscount: this.monthlyDiscount ?? '',

@@ -131,7 +131,10 @@ export class HostListingsController {
   @Get(':id/preview')
   async preview(@ReqUser() user: UserEntity, @Param('id') id: string) {
     const listing = await this.listings.findForHost(user.id, id);
-    return withApproximateLocation(await this.listings.toPublicDetailDto(listing));
+    const dto = await this.listings.toHostPreviewDto(listing);
+    const approx = withApproximateLocation(dto);
+    // Host checklist still needs the real pickup; guests only see city + approx map.
+    return { ...approx, pickupAddress: listing.pickupAddress };
   }
 
   @Get(':id/calendar')

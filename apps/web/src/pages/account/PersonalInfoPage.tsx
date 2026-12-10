@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api/http';
 import type { ParsedPlace } from '../../api/maps';
 import { deleteAvatar, patchMe, uploadAvatar, type MeUser } from '../../api/users';
@@ -33,6 +34,9 @@ function addressLines(me: MeUser): { line1: string; line2: string } {
 function PersonalBody() {
   const { me, setMe } = useAccount();
   const toast = useToast();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const returnTo = params.get('return') || '';
   const fileRef = useRef<HTMLInputElement | null>(null);
   const locked = !!me.licenseVerified;
   const [firstName, setFirstName] = useState(me.firstName || '');
@@ -65,6 +69,10 @@ function PersonalBody() {
       setMe(next);
       trackEvent('avatar_changed');
       toast.show('Photo updated');
+      if (returnTo.startsWith('/') && !returnTo.startsWith('//')) {
+        navigate(returnTo);
+        return;
+      }
     } catch {
       toast.show('We couldn’t update your photo. Try again.', 'error');
     } finally {

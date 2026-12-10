@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable } from '@nestjs/comm
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import Stripe from 'stripe';
-import { In, Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
 import { emailTypoUserMessage } from '../common/email-domain-typos';
 import { BookingEntity } from '../entities/booking.entity';
 import { ListingEntity } from '../entities/listing.entity';
@@ -47,6 +47,7 @@ export class PayoutsService {
     @InjectRepository(BookingEntity)
     private readonly bookings: Repository<BookingEntity>,
     private readonly notifications: NotificationsService,
+    private readonly dataSource: DataSource,
   ) {
     const key = this.config.get<string>('STRIPE_SECRET_KEY');
     this.stripe = key ? new Stripe(key) : null;
@@ -101,70 +102,82 @@ export class PayoutsService {
       };
     }
 
-    let accountId = user.stripeConnectAccountId;
-    if (accountId) {
-      const existing = await this.stripe.accounts.retrieve(accountId);
-      if (existing.type === 'express') {
-        const link = await this.stripe.accountLinks.create({
-          account: accountId,
-          refresh_url: dto.refreshUrl || 'https://bedev.rentyourride.ca',
-          return_url: dto.returnUrl || 'https://bedev.rentyourride.ca',
-          type: existing.details_submitted ? 'account_update' : 'account_onboarding',
-        });
-        return {
-          url: link.url,
-          express: true,
-          detailsSubmitted: existing.details_submitted === true,
-          payoutsEnabled: existing.payouts_enabled === true,
-          requiresOnboarding: true,
-        };
-      }
-    }
+    // Serialize create/setup per user so a double-click cannot open two Custom accounts.
+    return this.dataSource.transaction(async (manager) => {
+      await manager.query('SELECT pg_advisory_xact_lock(hashtext($1::text))', [
+        `payout:setup:${userId}`,
+      ]);
 
-    const urlInput = { publishedListingId: await this.firstLiveListingId(userId) };
-    if (!accountId) {
-      const created = await this.stripe.accounts.create(customAccountCreateParams(dto, ip, new Date(), urlInput) as never);
-      accountId = created.id;
-      await this.users.setStripeConnectAccountId(userId, accountId);
-      await this.users.setStripeTos(userId, new Date(), ip);
-      const representative = representativeParams(dto);
-      if (representative) await this.stripe.accounts.createPerson(accountId, representative as never);
-    } else {
-      const businessType = dto.businessType === 'company' ? 'company' : 'individual';
-      await this.stripe.accounts.update(accountId, {
-        email: dto.email,
-        business_type: businessType,
-        business_profile: { mcc: RENTAL_MCC, product_description: PRODUCT_DESCRIPTION, url: payoutBusinessUrl(urlInput) },
-        ...(businessType === 'individual'
-          ? { individual: (customAccountCreateParams({ ...dto, tosAccepted: true }, ip, new Date(), urlInput) as { individual?: unknown }).individual }
-          : {}),
-      } as never);
-      try {
-        await this.stripe.accounts.createExternalAccount(accountId, {
-          external_account: externalAccount(dto),
-          default_for_currency: true,
-        });
-      } catch (err) {
-        const stripeError = err as Stripe.errors.StripeError;
-        if (stripeError?.code !== 'bank_account_exists') {
-          const param = stripeError?.param ?? '';
-          if (/account_number|routing_number|external_account/.test(param)) {
-            throw new BadRequestException(stripeError?.message || 'Please check your bank details.');
+      const locked = await this.users.requireById(userId);
+      let accountId = locked.stripeConnectAccountId;
+
+      if (accountId) {
+        const existing = await this.stripe!.accounts.retrieve(accountId);
+        if (existing.type === 'express') {
+          const link = await this.stripe!.accountLinks.create({
+            account: accountId,
+            refresh_url: dto.refreshUrl || 'https://bedev.rentyourride.ca',
+            return_url: dto.returnUrl || 'https://bedev.rentyourride.ca',
+            type: existing.details_submitted ? 'account_update' : 'account_onboarding',
+          });
+          return {
+            url: link.url,
+            express: true,
+            detailsSubmitted: existing.details_submitted === true,
+            payoutsEnabled: existing.payouts_enabled === true,
+            requiresOnboarding: true,
+          };
+        }
+      }
+
+      const urlInput = { publishedListingId: await this.firstLiveListingId(userId) };
+      if (!accountId) {
+        const created = await this.stripe!.accounts.create(
+          customAccountCreateParams(dto, ip, new Date(), urlInput) as never,
+          { idempotencyKey: `connect-setup:${userId}` },
+        );
+        accountId = created.id;
+        await this.users.setStripeConnectAccountId(userId, accountId);
+        await this.users.setStripeTos(userId, new Date(), ip);
+        const representative = representativeParams(dto);
+        if (representative) await this.stripe!.accounts.createPerson(accountId, representative as never);
+      } else {
+        const businessType = dto.businessType === 'company' ? 'company' : 'individual';
+        await this.stripe!.accounts.update(accountId, {
+          email: dto.email,
+          business_type: businessType,
+          business_profile: { mcc: RENTAL_MCC, product_description: PRODUCT_DESCRIPTION, url: payoutBusinessUrl(urlInput) },
+          ...(businessType === 'individual'
+            ? { individual: (customAccountCreateParams({ ...dto, tosAccepted: true }, ip, new Date(), urlInput) as { individual?: unknown }).individual }
+            : {}),
+        } as never);
+        try {
+          await this.stripe!.accounts.createExternalAccount(accountId, {
+            external_account: externalAccount(dto),
+            default_for_currency: true,
+          });
+        } catch (err) {
+          const stripeError = err as Stripe.errors.StripeError;
+          if (stripeError?.code !== 'bank_account_exists') {
+            const param = stripeError?.param ?? '';
+            if (/account_number|routing_number|external_account/.test(param)) {
+              throw new BadRequestException(stripeError?.message || 'Please check your bank details.');
+            }
           }
         }
       }
-    }
 
-    const acct = await this.stripe.accounts.retrieve(accountId);
-    return {
-      url: null,
-      express: false,
-      detailsSubmitted: acct.details_submitted === true,
-      payoutsEnabled: acct.payouts_enabled === true,
-      requiresOnboarding: false,
-      currentlyDue: acct.requirements?.currently_due ?? [],
-      eventuallyDue: acct.requirements?.eventually_due ?? [],
-    };
+      const acct = await this.stripe!.accounts.retrieve(accountId);
+      return {
+        url: null,
+        express: false,
+        detailsSubmitted: acct.details_submitted === true,
+        payoutsEnabled: acct.payouts_enabled === true,
+        requiresOnboarding: false,
+        currentlyDue: acct.requirements?.currently_due ?? [],
+        eventuallyDue: acct.requirements?.eventually_due ?? [],
+      };
+    });
   }
 
   async requirements(userId: string) {
@@ -377,7 +390,44 @@ export class PayoutsService {
     const latest = payouts[0] ?? null;
     const failed = latest?.status === 'failed' ? latest : null;
     const weekParts = await this.sentWeekParts(userId);
-    const listed = [...payouts, ...weekParts].sort((a, b) => Date.parse(String(b.date)) - Date.parse(String(a.date)));
+    // Enrich recent Stripe payouts with guest names for the dashboard list.
+    // Skip week-* rows here — those are internal transfers, not bank payouts.
+    const recentStripe = payouts.slice(0, 8);
+    const enriched = await mapWithCap(recentStripe, 3, async (payout) => {
+      try {
+        const built = await this.tripsInPayout(accountId, payout.id);
+        const guests = [
+          ...new Set(
+            built.trips
+              .map((trip) => String(trip.guest || '').trim())
+              .filter(Boolean),
+          ),
+        ];
+        const tripCount = built.trips.length;
+        const label = guests.length
+          ? `${guests.join(', ')} · ${tripCount} trip${tripCount === 1 ? '' : 's'}`
+          : payout.bankLast4
+            ? `Ending ${payout.bankLast4}`
+            : 'Payout';
+        return { ...payout, guests, tripCount, label };
+      } catch {
+        return {
+          ...payout,
+          guests: [] as string[],
+          tripCount: 0,
+          label: payout.bankLast4 ? `Ending ${payout.bankLast4}` : 'Payout',
+        };
+      }
+    });
+    const enrichedById = new Map(enriched.map((row) => [row.id, row]));
+    const stripeListed = payouts.map((payout) => enrichedById.get(payout.id) ?? {
+      ...payout,
+      guests: [] as string[],
+      tripCount: 0,
+      label: payout.bankLast4 ? `Ending ${payout.bankLast4}` : 'Payout',
+    });
+    // Week parts stay available for trip screens but are not bank payouts.
+    const listed = [...stripeListed, ...weekParts].sort((a, b) => Date.parse(String(b.date)) - Date.parse(String(a.date)));
     const paidThisYear = payouts
       .filter((payout) => payout.status === 'paid' && new Date(String(payout.date)).getFullYear() === year)
       .reduce((sum, payout) => sum + Number(payout.amount || 0), 0);
@@ -492,6 +542,15 @@ export class PayoutsService {
     let otherCents = built.otherCents;
     const gap = amountCents - tripCents - otherCents;
     if (gap !== 0) otherCents += gap;
+    const tripEnds = built.trips
+      .map((trip) => Number(trip.end))
+      .filter((ms) => Number.isFinite(ms) && ms > 0);
+    const endedAt = tripEnds.length ? Math.max(...tripEnds) : null;
+    const sentAt = payout.created ? payout.created * 1000 : null;
+    const arrivedAt =
+      payout.status === 'paid' && payout.arrival_date
+        ? payout.arrival_date * 1000
+        : null;
     return {
       id: payout.id,
       amount: amountCents / 100,
@@ -504,6 +563,9 @@ export class PayoutsService {
       trips: built.trips,
       otherAdjustments: otherCents / 100,
       total: amountCents / 100,
+      endedAt,
+      sentAt,
+      arrivedAt,
     };
   }
 
@@ -816,22 +878,40 @@ export class PayoutsService {
     const feeCents = weekSlice
       ? Math.max(0, Math.round(dailyCents * spanDays) - weekSlice.amountCents)
       : earnings.serviceFeeCents;
+    // Partial trip transfer (common for extensions) — still show rate × days + fee.
+    const isExtension =
+      !weekSlice &&
+      !stored &&
+      part.afterCents === 0 &&
+      part.tripCents > 0 &&
+      part.tripCents !== earnings.hostNetCents;
+    const extensionDays = isExtension
+      ? Math.max(1, Math.round(part.tripCents / Math.max(1, dailyCents - Math.round(dailyCents * 0.25))))
+      : spanDays;
+    const extensionFee = isExtension
+      ? Math.max(0, Math.round(dailyCents * extensionDays) - part.tripCents)
+      : feeCents;
     return {
       id: stored ? `${booking.id}:${stored.n}` : booking.id,
       title,
       guest: guestFirstName(booking.guest, snapshot),
       partLabel: stored
         ? hostPayoutPartLabel(stored, listingTimeZone(snapshot))
-        : null,
+        : isExtension
+          ? 'Trip extension'
+          : null,
       start: weekSlice ? weekSlice.blockStart : start,
       end: weekSlice ? weekSlice.blockEnd : end,
-      days: spanDays,
+      days: isExtension ? extensionDays : spanDays,
       daily: dailyCents / 100,
-      fee: feeCents / 100,
-      extras: weekSlice ? 0 : earnings.extrasTotalCents / 100,
-      delivery: weekSlice ? 0 : earnings.deliveryFeeCents / 100,
+      fee: (isExtension ? extensionFee : feeCents) / 100,
+      extras: weekSlice || isExtension ? 0 : earnings.extrasTotalCents / 100,
+      delivery: weekSlice || isExtension ? 0 : earnings.deliveryFeeCents / 100,
       afterTrip: part.afterCents / 100,
-      breakdown: weekSlice ? true : (!stored && part.tripCents > 0 && part.tripCents === earnings.hostNetCents),
+      breakdown:
+        weekSlice || isExtension
+          ? true
+          : !stored && part.tripCents > 0 && part.tripCents === earnings.hostNetCents,
       earned: earnedCents / 100,
     };
   }

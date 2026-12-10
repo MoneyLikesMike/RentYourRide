@@ -44,6 +44,8 @@ import { sanitizeHostBioForDisplay } from '../utils/hostBioDisplay';
 import { listingToBlockedCalendarData, tripOverlapsBlocked } from '../utils/listingAvailability';
 import {
   formatListingTripLabel,
+  getHostDisplayRating,
+  getHostTripCount,
   getListingDisplayRating,
   getListingTripCount,
   listingHasGuestReviews,
@@ -53,6 +55,7 @@ import { rideName } from '../utils/rideName';
 import { validateTripDates, tripDatesErrorMessage } from '../utils/tripDates';
 import { useCrispAvoidBottomBar } from '../components/CrispChat';
 import { formatDailyKm } from '../utils/dailyKm';
+import { formatListingVehicleType } from '../utils/wizardSteps';
 
 export type ListingDetailNavState = {
   dates?: SearchTripDates;
@@ -310,9 +313,10 @@ export default function ListingDetailPage() {
     const canonical = `${SITE_ORIGIN}/find-your-car/${listingId}`;
     const where = listing.city?.trim();
     const price = money(listing.pricePerDay);
-    const title = [`Rent a ${listing.title}`, where ? `in ${where}` : '', '| Rent Your Ride'].filter(Boolean).join(' ');
+    const displayName = rideName(listing);
+    const title = [`Rent a ${displayName}`, where ? `in ${where}` : '', '| Rent Your Ride'].filter(Boolean).join(' ');
     const description = [
-      `Rent this ${listing.title}`,
+      `Rent this ${displayName}`,
       where ? `in ${where}` : '',
       `from ${price}/day on Rent Your Ride.`,
       featureSummary ? `Features include ${featureSummary}.` : '',
@@ -324,7 +328,7 @@ export default function ListingDetailPage() {
     const jsonLd: Record<string, unknown> = {
       '@context': 'https://schema.org',
       '@type': 'Product',
-      name: listing.title,
+      name: displayName,
       description: listing.description || description,
       url: canonical,
       ...(media.length
@@ -372,7 +376,7 @@ export default function ListingDetailPage() {
           itemListElement: [
             { name: 'Home', item: `${SITE_ORIGIN}/` },
             { name: 'Find Your Ride', item: `${SITE_ORIGIN}/find-your-car` },
-            { name: listing.title, item: canonical },
+            { name: displayName, item: canonical },
           ].map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: c.item })),
         },
       ],
@@ -419,13 +423,17 @@ export default function ListingDetailPage() {
     );
   }
 
-  const rating = getListingDisplayRating(listing);
-  const trips = getListingTripCount(listing);
-  const hasReviews = listingHasGuestReviews(listing);
+  const listingRating = getListingDisplayRating(listing);
+  const listingTrips = getListingTripCount(listing);
+  const hasListingReviews = listingHasGuestReviews(listing);
+  const hostRating = getHostDisplayRating(listing);
+  const hostTrips = getHostTripCount(listing);
+  const hostIsNew = hostTrips === 0;
+  const rideIsNew = listingTrips === 0 && !hasListingReviews;
   const vd = listing.vehicleData ?? {};
   const transmission = titleCase(String(vd.transmission ?? vd.transmissionType ?? ''));
   const seats = vd.seats ? `${vd.seats} seats` : '';
-  const facts = [titleCase(vehicleType), transmission, seats].filter(Boolean);
+  const facts = [formatListingVehicleType(vehicleType), transmission, seats].filter(Boolean);
   const weekly = percent(listing.weeklyDiscount);
   const monthly = percent(listing.monthlyDiscount);
   const km = kmPerDay(listing.dailyKm);
@@ -462,14 +470,18 @@ export default function ListingDetailPage() {
             ) : null}
             <h1 className="ld-title">{name}</h1>
             <p className="ld-sub">
-              {hasReviews && rating != null ? (
-                <span className="ld-sub__rating">
-                  <StarIcon size={14} /> <strong>{rating.toFixed(1)}</strong>
-                </span>
+              {rideIsNew ? (
+                <Pill tone="yellow">New</Pill>
+              ) : hasListingReviews && listingRating != null ? (
+                <>
+                  <span className="ld-sub__rating">
+                    <StarIcon size={14} /> <strong>{listingRating.toFixed(1)}</strong>
+                  </span>
+                  <span>· {formatListingTripLabel(listing)}</span>
+                </>
               ) : (
-                <Pill tone="yellow">New host</Pill>
+                <span>{formatListingTripLabel(listing)}</span>
               )}
-              <span>· {formatListingTripLabel(listing)}</span>
               {facts.length ? <span>· {facts.join(' · ')}</span> : null}
             </p>
           </div>
@@ -527,12 +539,14 @@ export default function ListingDetailPage() {
                   <p className="ld-host__name">Hosted by {listing.hostName || 'a local host'}</p>
                 )}
                 <p className="ld-host__meta">
-                  {hasReviews && rating != null ? (
+                  {!hostIsNew && hostRating != null ? (
                     <>
-                      <StarIcon size={12} /> {rating.toFixed(1)} ·{' '}
+                      <StarIcon size={12} /> {hostRating.toFixed(1)} ·{' '}
                     </>
                   ) : null}
-                  {trips > 0 ? `${trips} ${trips === 1 ? 'trip' : 'trips'}` : 'New to Rent Your Ride'}
+                  {hostIsNew
+                    ? 'New to Rent Your Ride'
+                    : `${hostTrips} ${hostTrips === 1 ? 'trip' : 'trips'}`}
                   {listing.hostJoinedYear != null ? ` · Joined ${listing.hostJoinedYear}` : ''}
                 </p>
               </div>
@@ -634,8 +648,9 @@ export default function ListingDetailPage() {
                   <div>
                     <p className="ld-newhost__title">No reviews yet</p>
                     <p className="ld-newhost__text">
-                      {listing.hostName || 'This host'} is new to Rent Your Ride. Every host is verified, and every trip
-                      has a signed agreement and check-in photos.
+                      {hostIsNew
+                        ? `${listing.hostName || 'This host'} is new to Rent Your Ride. Every host is verified, and every trip has a signed agreement and check-in photos.`
+                        : 'This ride has no reviews yet. Every host is verified, and every trip has a signed agreement and check-in photos.'}
                     </p>
                   </div>
                 </div>

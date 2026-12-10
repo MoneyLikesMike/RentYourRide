@@ -25,9 +25,10 @@ export default function SideNav({ title, items, activePath, label = 'Section' }:
     <nav className="ui-sidenav" aria-label={label}>
       {title ? <div className="ui-sidenav__title">{title}</div> : null}
       {items.map((it) => {
+        const pathOnly = it.to.split('?')[0] || it.to;
         const active = it.exact
-          ? activePath === it.to
-          : activePath === it.to || activePath.startsWith(`${it.to}/`);
+          ? activePath === pathOnly
+          : activePath === pathOnly || activePath.startsWith(`${pathOnly}/`);
         return (
           <SmartLink
             key={it.to}

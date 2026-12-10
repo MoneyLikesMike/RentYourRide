@@ -30,6 +30,21 @@ export type HostListingBody = {
   licenseProvince?: string | null;
   vehicleData?: Record<string, unknown> | null;
   availability?: Array<{ start: string; end: string }>;
+  active?: boolean;
+  snoozedUntil?: string | null;
+  smartPricing?: Record<string, unknown>;
+  hours?: Record<string, unknown>;
+  noticeMinutes?: number;
+  turnoverMinutes?: number;
+  minTripDays?: number;
+  maxTripDays?: number;
+  deliveryEnabled?: boolean;
+  deliveryRadiusKm?: number | null;
+  draftStep?: number | null;
+  applyHostingDefaults?: boolean;
+  checkInInstructions?: string | null;
+  checkOutInstructions?: string | null;
+  instantBookTermsAcceptedAt?: string | null;
 };
 
 export type VinDecodeResult = {
@@ -105,16 +120,58 @@ export async function uploadHostListingPhoto(
   id: string,
   file: File,
   mediaType?: 'image' | 'video',
+  meta?: { slot?: string; order?: number; durationSec?: number },
 ): Promise<{ uri: string; listing: ListingDetail }> {
   const form = new FormData();
   form.append('file', file);
   const type =
     mediaType || (isVideoFile(file) ? 'video' : 'image');
   form.append('mediaType', type);
+  if (meta?.slot) form.append('slot', meta.slot);
+  if (meta?.order != null) form.append('order', String(meta.order));
+  if (meta?.durationSec != null) form.append('durationSec', String(meta.durationSec));
   return apiFetch(`v1/host/listings/${encodeURIComponent(id)}/photos`, {
     method: 'POST',
     body: form,
   });
+}
+
+export async function previewHostListing(id: string): Promise<ListingDetail> {
+  return apiFetch<ListingDetail>(
+    `v1/host/listings/${encodeURIComponent(id)}/preview`,
+    { method: 'GET' },
+  );
+}
+
+export async function hostListingCalendar(
+  id: string,
+  month: string,
+): Promise<unknown> {
+  const qs = new URLSearchParams({ month });
+  return apiFetch(
+    `v1/host/listings/${encodeURIComponent(id)}/calendar?${qs}`,
+    { method: 'GET' },
+  );
+}
+
+export async function hostBlockedDays(
+  id: string,
+  body: { add?: string[]; remove?: string[] },
+): Promise<ListingDetail | { availability?: Array<{ start: string; end: string }> }> {
+  return apiFetch(
+    `v1/host/listings/${encodeURIComponent(id)}/blocked-days`,
+    { method: 'PUT', json: body },
+  );
+}
+
+/** Snooze / unsnooze via the same PATCH the app uses. */
+export async function snoozeHostListing(
+  id: string,
+  snoozedUntil: string | null,
+): Promise<ListingDetail> {
+  return patchHostListing(id, snoozedUntil
+    ? { snoozedUntil, active: false }
+    : { snoozedUntil: null, active: true });
 }
 
 /**
@@ -217,7 +274,22 @@ export type ListRideDraft = {
   video: File | string | null;
   /** Host blocked dates + hours (CalendarScreen parity). */
   calendarData: ListRideCalendarData | null;
+  /** W5 wizard fields (app Host* screens). */
+  smartPricingOn: boolean;
+  smartBelowPct: 5 | 10 | 15;
+  smartFloor: string;
+  smartCeiling: string;
+  noticeMinutes: number;
+  turnoverMinutes: number;
+  hoursMode: 'always' | 'set' | 'by_day';
+  hoursOpen: string;
+  hoursClose: string;
+  instantBooking: boolean;
+  deliveryRadiusKm: number;
 };
+
+/** Default shown on Price step and listing km copy when extras.kmOverageFee is unset. */
+export const DEFAULT_KM_OVERAGE_FEE = 0.25;
 
 export function emptyListRideDraft(): ListRideDraft {
   return {
@@ -238,7 +310,7 @@ export function emptyListRideDraft(): ListRideDraft {
     odometer: '',
     licensePlate: '',
     licenseProvince: '',
-    neverHadSalvageTitle: true,
+    neverHadSalvageTitle: false,
     vehicleData: null,
     advanceNotice: '1 day',
     shortestTrip: '1 day',
@@ -247,7 +319,7 @@ export function emptyListRideDraft(): ListRideDraft {
     pricePerDay: '65',
     weeklyDiscount: '10%',
     monthlyDiscount: '20%',
-    kmOverageFee: 0.25,
+    kmOverageFee: DEFAULT_KM_OVERAGE_FEE,
     deliveryEnabled: false,
     deliveryPrice: '50',
     extrasUnlimitedKmOn: false,
@@ -263,6 +335,17 @@ export function emptyListRideDraft(): ListRideDraft {
     photos: [null, null, null, null, null, null],
     video: null,
     calendarData: null,
+    smartPricingOn: true,
+    smartBelowPct: 10,
+    smartFloor: '',
+    smartCeiling: '',
+    noticeMinutes: 30,
+    turnoverMinutes: 120,
+    hoursMode: 'always',
+    hoursOpen: '09:00',
+    hoursClose: '21:00',
+    instantBooking: true,
+    deliveryRadiusKm: 10,
   };
 }
 
@@ -299,6 +382,16 @@ export function draftToListingBody(
     [draft.year, draft.make, draft.model].filter(Boolean).join(' ') ||
     'My vehicle';
 
+  const noticeMinutes = Number(draft.noticeMinutes);
+  const turnoverMinutes = Number(draft.turnoverMinutes);
+  const minTripDays = Number(String(draft.shortestTrip).replace(/\D/g, '')) || 1;
+  const maxRaw = String(draft.longestTrip || '');
+  const maxTripDays = /month/i.test(maxRaw)
+    ? 30
+    : /week/i.test(maxRaw)
+      ? (Number(maxRaw.replace(/\D/g, '')) || 1) * 7
+      : Number(maxRaw.replace(/\D/g, '')) || 14;
+
   return {
     city: draft.city || 'Winnipeg',
     title,
@@ -310,8 +403,41 @@ export function draftToListingBody(
     deliveryPrice: draft.deliveryEnabled
       ? Number(draft.deliveryPrice) || 0
       : 0,
+    deliveryEnabled: draft.deliveryEnabled,
+    deliveryRadiusKm: draft.deliveryEnabled ? draft.deliveryRadiusKm : null,
     dailyKm: draft.dailyKm || null,
-    instantBooking: draft.advanceNotice === 'Instant booking',
+    instantBooking: draft.instantBooking,
+    noticeMinutes: Number.isFinite(noticeMinutes) ? noticeMinutes : 30,
+    turnoverMinutes: Number.isFinite(turnoverMinutes) ? turnoverMinutes : 120,
+    minTripDays,
+    maxTripDays,
+    hours:
+      draft.hoursMode === 'always'
+        ? { mode: '24h' }
+        : draft.hoursMode === 'by_day'
+          ? {
+              mode: 'byDay',
+              byDay: {
+                mon: { from: draft.hoursOpen, until: draft.hoursClose },
+                tue: { from: draft.hoursOpen, until: draft.hoursClose },
+                wed: { from: draft.hoursOpen, until: draft.hoursClose },
+                thu: { from: draft.hoursOpen, until: draft.hoursClose },
+                fri: { from: draft.hoursOpen, until: draft.hoursClose },
+                sat: { from: draft.hoursOpen, until: draft.hoursClose },
+                sun: { from: draft.hoursOpen, until: draft.hoursClose },
+              },
+            }
+          : {
+              mode: 'same',
+              pickup: { from: draft.hoursOpen, until: draft.hoursClose },
+              return: { from: draft.hoursOpen, until: draft.hoursClose },
+            },
+    smartPricing: {
+      enabled: draft.smartPricingOn,
+      belowPct: draft.smartBelowPct || 10,
+      minDaily: draft.smartFloor ? Number(draft.smartFloor) : null,
+      maxDaily: draft.smartCeiling ? Number(draft.smartCeiling) : null,
+    },
     latitude: draft.latitude,
     longitude: draft.longitude,
     pickupAddress:
@@ -320,6 +446,8 @@ export function draftToListingBody(
     vin: draft.vin.trim() || null,
     carFeatures: draft.carFeatures,
     extras,
+    checkInInstructions: draft.checkInInstructions.trim() || null,
+    checkOutInstructions: draft.checkOutInstructions.trim() || null,
     licensePlate: draft.licensePlate.trim() || null,
     licenseProvince: draft.licenseProvince.trim() || null,
     vehicleData: {
@@ -361,11 +489,13 @@ export function listingToDraft(listing: ListingDetail): ListRideDraft {
   const media = listing.photos ?? [];
   const videoEntry = media.find((p) => isListingVideo(p));
   const videoUri = videoEntry
-    ? videoEntry.uri || videoEntry.url || null
+    ? typeof videoEntry === 'string'
+      ? videoEntry
+      : videoEntry.uri || videoEntry.url || null
     : null;
   const photoUrls = media
     .filter((p) => !isListingVideo(p))
-    .map((p) => p.uri || p.url || '')
+    .map((p) => (typeof p === 'string' ? p : p.uri || p.url || ''))
     .filter(Boolean);
   const photos: Array<File | string | null> = [
     null,
@@ -401,19 +531,25 @@ export function listingToDraft(listing: ListingDetail): ListRideDraft {
     odometer: str(vd.odometer),
     licensePlate: str(listing.licensePlate),
     licenseProvince: str(listing.licenseProvince),
-    neverHadSalvageTitle: vd.neverHadSalvageTitle !== false,
+    neverHadSalvageTitle: vd.neverHadSalvageTitle === true,
     vehicleData: { ...vd },
     advanceNotice: listing.instantBooking
       ? 'Instant booking'
       : str(extras.advanceNotice, '1 day'),
     shortestTrip: str(extras.shortestTrip, '1 day'),
     longestTrip: str(extras.longestTrip, '2 weeks'),
-    dailyKm: listing.dailyKm || '200 km',
+    dailyKm: (() => {
+      const raw = String(listing.dailyKm || '200 km');
+      const match = raw.match(/(\d+)\s*km/i);
+      return match ? `${match[1]} km` : raw || '200 km';
+    })(),
     pricePerDay: String(Math.round(Number(listing.pricePerDay) || 65)),
     weeklyDiscount: listing.weeklyDiscount || '10%',
     monthlyDiscount: listing.monthlyDiscount || '20%',
-    kmOverageFee:
-      typeof extras.kmOverageFee === 'number' ? extras.kmOverageFee : 0.25,
+    kmOverageFee: (() => {
+      const n = Number(extras.kmOverageFee);
+      return Number.isFinite(n) && n >= 0 ? n : DEFAULT_KM_OVERAGE_FEE;
+    })(),
     deliveryEnabled: deliveryPrice > 0,
     deliveryPrice: String(deliveryPrice || 50),
     extrasUnlimitedKmOn: Boolean(unlimitedKm.enabled),
@@ -423,13 +559,67 @@ export function listingToDraft(listing: ListingDetail): ListRideDraft {
     extrasFuelPrice: String(Number(fuel.price) || 80),
     extrasCleaningPrice: String(Number(cleaning.price) || 50),
     description: listing.description || '',
-    checkInInstructions: str(extras.checkInInstructions),
-    checkOutInstructions: str(extras.checkOutInstructions),
+    checkInInstructions: str(
+      listing.checkInInstructions ?? extras.checkInInstructions,
+    ),
+    checkOutInstructions: str(
+      listing.checkOutInstructions ?? extras.checkOutInstructions,
+    ),
     carFeatures: Array.isArray(listing.carFeatures)
       ? [...listing.carFeatures]
       : [],
     photos,
     video: videoUri,
     calendarData: apiRangesToCalendarData(listing.availability),
+    smartPricingOn:
+      listing.smartPricing === true ||
+      (listing.smartPricing != null &&
+        typeof listing.smartPricing === 'object' &&
+        listing.smartPricing.enabled === true),
+    smartBelowPct: (() => {
+      const pct =
+        listing.smartPricing != null &&
+        typeof listing.smartPricing === 'object' &&
+        Number(listing.smartPricing.belowPct);
+      return pct === 5 || pct === 15 ? pct : 10;
+    })(),
+    smartFloor: String(
+      listing.smartPricing != null &&
+        typeof listing.smartPricing === 'object' &&
+        listing.smartPricing.minDaily != null
+        ? listing.smartPricing.minDaily
+        : '',
+    ),
+    smartCeiling: String(
+      listing.smartPricing != null &&
+        typeof listing.smartPricing === 'object' &&
+        listing.smartPricing.maxDaily != null
+        ? listing.smartPricing.maxDaily
+        : '',
+    ),
+    noticeMinutes:
+      listing.noticeMinutes == null ? 30 : Number(listing.noticeMinutes),
+    turnoverMinutes:
+      listing.turnoverMinutes == null ? 120 : Number(listing.turnoverMinutes),
+    hoursMode: (() => {
+      const mode = listing.hours != null && typeof listing.hours === 'object'
+        ? String(listing.hours.mode || '')
+        : '';
+      if (mode === 'same' || mode === 'set') return 'set';
+      if (mode === 'byDay' || mode === 'by_day') return 'by_day';
+      return 'always';
+    })(),
+    hoursOpen: (() => {
+      const h = listing.hours != null && typeof listing.hours === 'object' ? listing.hours : null;
+      const pickup = h && typeof h.pickup === 'object' && h.pickup ? (h.pickup as Record<string, unknown>) : null;
+      return String(pickup?.from || h?.open || '09:00');
+    })(),
+    hoursClose: (() => {
+      const h = listing.hours != null && typeof listing.hours === 'object' ? listing.hours : null;
+      const pickup = h && typeof h.pickup === 'object' && h.pickup ? (h.pickup as Record<string, unknown>) : null;
+      return String(pickup?.until || h?.close || '21:00');
+    })(),
+    instantBooking: listing.instantBooking !== false,
+    deliveryRadiusKm: Number(listing.deliveryRadiusKm) || 10,
   };
 }

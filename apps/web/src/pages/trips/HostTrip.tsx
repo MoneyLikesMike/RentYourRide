@@ -372,7 +372,7 @@ export function HostDetails({ booking, onNoShow, onCloseTrip, closing }: {
 
   const main = (
     <>
-      <TripHero photo={tripPhoto(booking)} alt={ride}>
+      <TripHero media={false} alt={ride}>
         <div className="trip-hero__chips">
           <StatusChip label={chip.label} tone={chip.tone} />
           <span className="trip-muted">Trip #{tripNumber(booking)}</span>
@@ -504,7 +504,7 @@ export function HostDetails({ booking, onNoShow, onCloseTrip, closing }: {
           <span>You earn</span>
           <span>{moneyLabel(youEarn)}</span>
         </div>
-        <Button variant="link" href="/profile/trips/payouts">
+        <Button variant="link" href="/hosting/payouts">
           Payout details
         </Button>
       </TripCardBox>
@@ -539,7 +539,7 @@ export function HostClosed({ booking }: { booking: Trip }) {
 
   const main = (
     <>
-      <TripHero photo={tripPhoto(booking)} alt={displayTitle(booking)}>
+      <TripHero media={false} alt={displayTitle(booking)}>
         <div className="trip-hero__chips">
           <StatusChip label={noShow ? 'No-show' : expired ? 'Expired' : declined ? 'Declined' : 'Cancelled'} tone="grey" />
         </div>

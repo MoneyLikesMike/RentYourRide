@@ -125,8 +125,14 @@ export type PublicListingDto = {
   hostName: string;
   /** Public profile link (`/u/:id`). Safe now that profiles are first-name only. */
   hostUserId?: string;
+  /** Host-wide completed trips (home “New hosts” strip). */
   hostTrips: number;
+  /** Listing-scoped average from guestReviews on this ride. */
   hostRating: number;
+  /** Host-wide average when provided (detail Hosted by card). */
+  hostTrustRating?: number;
+  /** Completed trips on this ride (search cards + detail title). */
+  listingTrips?: number;
   guestReviews: unknown[];
   hostPhotoUri?: string;
   hostJoinedYear?: number;

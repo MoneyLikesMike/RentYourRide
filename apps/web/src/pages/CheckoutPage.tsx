@@ -466,7 +466,7 @@ export default function CheckoutPage() {
   const instant = listing?.instantBooking === true;
 
   return (
-    <PageShell width="content">
+    <PageShell width="content" pageBg="page">
       <PageMeta title="Review and request | Rent Your Ride" noindex />
       <div className="ck">
         <button type="button" className="ld-back" onClick={() => navigate(listingPath)}>

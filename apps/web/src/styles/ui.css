@@ -565,6 +565,15 @@ textarea.ui-field__input {
   color: var(--ui-text);
   box-shadow: 0 1px 3px rgba(23, 37, 42, 0.14);
 }
+/* Dark selected segment (Upcoming / Past on trips boards). */
+.ui-segmented--solid {
+  background: var(--ui-fill);
+}
+.ui-segmented--solid button[aria-checked='true'] {
+  background: var(--ui-night-road);
+  color: var(--ui-bg);
+  box-shadow: none;
+}
 .ui-segmented__count {
   min-width: 20px;
   height: 20px;
@@ -884,8 +893,8 @@ a.ui-list-row:hover {
   flex: 0 0 auto;
   border-radius: 50%;
   overflow: hidden;
-  background: var(--ui-info-tint);
-  color: var(--ui-success);
+  background: linear-gradient(135deg, var(--ui-teal), var(--ui-deep-teal));
+  color: var(--ui-bg);
   font-family: var(--ui-font);
   font-weight: 800;
   line-height: 1;
@@ -1147,6 +1156,11 @@ a.ui-list-row:hover {
 .ui-header__link--active {
   background: var(--ui-fill);
 }
+/* Trips / Host: dark active pill (boards). Explore keeps the light pill. */
+.ui-header__link--active.ui-header__link--solid {
+  background: var(--ui-night-road);
+  color: var(--ui-bg);
+}
 .ui-header__actions {
   display: flex;
   align-items: center;
@@ -1287,6 +1301,19 @@ a.ui-list-row:hover {
 .ui-shell--page {
   background: var(--ui-page);
 }
+/* 88px teal strip behind the floating header, then white page (DESIGN-FIDELITY §1B). */
+.ui-shell--header-strip {
+  background:
+    linear-gradient(var(--ui-page), var(--ui-page)) 0 0 / 100% 88px no-repeat,
+    var(--ui-bg);
+}
+@media (max-width: 767px) {
+  .ui-shell--header-strip {
+    background:
+      linear-gradient(var(--ui-page), var(--ui-page)) 0 0 / 100% 72px no-repeat,
+      var(--ui-bg);
+  }
+}
 .ui-shell__main {
   flex: 1;
   width: 100%;
@@ -1325,12 +1352,13 @@ a.ui-list-row:hover {
 .ui-sidenav {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 12px;
-  border-radius: var(--ui-radius-card);
-  background: var(--ui-surface);
-  box-shadow: var(--ui-shadow-card);
-  min-width: 240px;
+  gap: 4px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  min-width: 260px;
+  width: 260px;
   box-sizing: border-box;
 }
 .ui-sidenav__title {
@@ -1356,8 +1384,11 @@ a.ui-list-row:hover {
   background: var(--ui-fill);
 }
 .ui-sidenav__link[aria-current='page'] {
-  background: rgba(58, 175, 169, 0.16);
-  color: var(--ui-success);
+  background: var(--ui-night-road);
+  color: var(--ui-bg);
+}
+.ui-sidenav__link[aria-current='page'] .ui-sidenav__icon {
+  color: var(--ui-bg);
 }
 .ui-sidenav__icon {
   display: flex;

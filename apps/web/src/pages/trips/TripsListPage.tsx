@@ -4,15 +4,15 @@ import { acceptBooking, listBookings } from '../../api/bookings';
 import { listHostListings } from '../../api/hostListings';
 import type { ListingDetail } from '../../api/listings';
 import { useAuth } from '../../auth/AuthContext';
-import HeroCanvas from '../../components/home/HeroCanvas';
+import { HOSTING_NAV } from '../../components/hosting/nav';
 import { TripCardBig, TripRow } from '../../components/trips/TripCard';
 import PageMeta from '../../components/PageMeta';
-import { Button, ChipGroup, PageShell, Segmented, SideNav, Skeleton, StateScreen, useToast } from '../../components/ui';
+import { Button, ChipGroup, Illustration, PageShell, Segmented, SideNav, Skeleton, StateScreen, useToast } from '../../components/ui';
 import { cx } from '../../components/ui/cx';
 import { SearchIcon } from '../../components/ui/icons';
 import { rideName } from '../../utils/rideName';
 import { trackEvent } from '../../utils/analytics';
-import { formatTripRangeShort, tripWallDate } from '../../utils/tripLocalDate';
+import { formatTripRangeShort } from '../../utils/tripLocalDate';
 import { getHostNetEarnings } from '../../utils/hostBookingEarnings';
 import {
   checkInOpensAt,
@@ -57,7 +57,6 @@ import {
 
 const ROLE_KEY = 'ryr_trips_role_v1';
 const HOUR = 60 * 60 * 1000;
-const MONTHS_UP = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
 type Role = 'guest' | 'host';
 type Tab = 'upcoming' | 'past';
@@ -105,9 +104,7 @@ function Fold({ title, detail, open, onToggle, children }: { title: string; deta
 function EmptyTrips({ hasPast }: { hasPast: boolean }) {
   return (
     <div className="tlist-empty">
-      <div className="tlist-empty__road">
-        <HeroCanvas top={0.35} carSize={48} speed={0.6} className="tlist-empty__canvas" />
-      </div>
+      <Illustration name="noRides" size={168} label={hasPast ? 'Nothing coming up' : 'No trips yet'} />
       <h2 className="tlist-empty__title">{hasPast ? 'Nothing coming up' : 'No trips yet'}</h2>
       <p className="tlist-empty__text">When you book a ride, your trip and check-in live here.</p>
       <Button href="/find-your-car" icon={<SearchIcon size={18} />}>
@@ -319,43 +316,18 @@ function HostUpcoming({ trips, now, onAccept, busyId }: { trips: Trip[]; now: nu
     const dollars = getHostNetEarnings(b);
     return Number.isFinite(dollars) ? `You earn ${formatMoney(dollars)}` : '';
   };
-  const guestTitle = (b: Trip) => `${personName(b, 'guest')} · ${modelName(b)}`;
-  const dated = (b: Trip) => {
-    const wall = tripWallDate(b.bookingDates, 'start', b.listingSnapshot);
-    return (
-      <TripRow
-        key={b.id}
-        href={tripHref(b)}
-        leading="date"
-        date={wall ? { mon: MONTHS_UP[wall.m - 1], day: wall.d } : null}
-        title={`${modelName(b)} · ${personName(b, 'guest')}`}
-        detail={[formatTripRangeShort(b.bookingDates, b.listingSnapshot), earn(b)].filter(Boolean).join(' · ')}
-      />
-    );
-  };
+  const dated = (b: Trip) => (
+    <TripRow
+      key={b.id}
+      href={tripHref(b)}
+      leading="photo"
+      photo={tripPhoto(b)}
+      title={`${modelName(b)} · ${personName(b, 'guest')}`}
+      detail={[formatTripRangeShort(b.bookingDates, b.listingSnapshot), earn(b)].filter(Boolean).join(' · ')}
+    />
+  );
   return (
     <>
-      {groups.inspect.length ? (
-        <Section title="Ready to inspect" count={groups.inspect.length}>
-          {groups.inspect.map((b) => (
-            <TripRow key={b.id} href={tripHref(b)} leading="initial" initial={personName(b, 'guest')} title={guestTitle(b)} detail={formatTripRangeShort(b.bookingDates, b.listingSnapshot)} chip={{ label: 'Returned · inspect', tone: 'yellow' }} />
-          ))}
-        </Section>
-      ) : null}
-      {groups.missed.length ? (
-        <Section title="Pickup passed" count={groups.missed.length}>
-          {groups.missed.map((b) => (
-            <TripRow key={b.id} href={tripHref(b)} leading="initial" initial={personName(b, 'guest')} title={guestTitle(b)} detail={formatTripRangeShort(b.bookingDates, b.listingSnapshot)} chip={{ label: 'Not checked in', tone: 'warn' }} />
-          ))}
-        </Section>
-      ) : null}
-      {groups.open.length ? (
-        <Section title="Return overdue" count={groups.open.length}>
-          {groups.open.map((b) => (
-            <TripRow key={b.id} href={tripHref(b)} leading="initial" initial={personName(b, 'guest')} title={guestTitle(b)} detail={formatTripRangeShort(b.bookingDates, b.listingSnapshot)} chip={{ label: openTripNote(b), tone: 'warn' }} />
-          ))}
-        </Section>
-      ) : null}
       {groups.reply.length ? (
         <Section title="Needs your reply" count={groups.reply.length}>
           {groups.reply.map((b) => {
@@ -364,13 +336,16 @@ function HostUpcoming({ trips, now, onAccept, busyId }: { trips: Trip[]; now: nu
               <TripRow
                 key={b.id}
                 href={tripHref(b)}
-                leading="initial"
-                initial={personName(b, 'guest')}
+                leading="photo"
+                photo={tripPhoto(b)}
                 title={`${personName(b, 'guest')} wants your ${modelName(b)}`}
                 detail={[formatTripRangeShort(b.bookingDates, b.listingSnapshot), earn(b)].filter(Boolean).join(' · ')}
                 chip={{ label: `Reply in ${formatReplyLeft(left)}`, tone: left != null && left < HOUR ? 'warn' : 'mint' }}
                 actions={
                   <>
+                    <Button size="sm" href={tripHref(b)}>
+                      Review
+                    </Button>
                     <Button size="sm" variant="secondary" href={`${tripHref(b)}/decline`}>
                       Decline
                     </Button>
@@ -385,19 +360,31 @@ function HostUpcoming({ trips, now, onAccept, busyId }: { trips: Trip[]; now: nu
         </Section>
       ) : null}
       {groups.today.length ? (
-        <Section title="Today" count={todayHeading(now)}>
+        <Section title={`Today · ${todayHeading(now)}`}>
           {groups.today.map((b) => {
             const pickup = hostTodayKind(b) === 'pickup';
             const time = pickup ? b.bookingDates?.startTime : b.bookingDates?.endTime;
-            const label = hostCheckInChip(b, now) || (pickup ? null : 'Inspect when it’s back');
+            const checkIn = hostCheckInChip(b, now);
             return (
               <TripRow
                 key={b.id}
                 href={tripHref(b)}
-                leading="icon"
+                leading="photo"
+                photo={tripPhoto(b)}
                 title={pickup ? `Pickup at ${time || '10:00 AM'}` : `Return at ${time || 'the return time'}`}
                 detail={`${personName(b, 'guest')} · ${displayTitle(b)}`}
-                chip={label ? { label, tone: 'mint' } : null}
+                chip={checkIn ? { label: checkIn, tone: 'mint' } : null}
+                actions={
+                  pickup ? (
+                    <Button size="sm" href={`${tripHref(b)}/check-in`}>
+                      Check in with guest
+                    </Button>
+                  ) : (
+                    <Button size="sm" href={tripHref(b)}>
+                      Inspect when it’s back
+                    </Button>
+                  )
+                }
               />
             );
           })}
@@ -412,14 +399,89 @@ function HostUpcoming({ trips, now, onAccept, busyId }: { trips: Trip[]; now: nu
               <TripRow
                 key={b.id}
                 href={extension ? `${tripHref(b)}/extension` : tripHref(b)}
-                leading="initial"
-                initial={personName(b, 'guest')}
+                leading="photo"
+                photo={tripPhoto(b)}
                 title={`${personName(b, 'guest')} has your ${modelName(b)}`}
                 detail={extension ? 'Extension requested' : returnLine(b, now).text}
                 chip={extension ? { label: 'Extension requested', tone: 'warn' } : checkIn ? { label: checkIn, tone: 'mint' } : null}
+                actions={
+                  extension ? (
+                    <Button size="sm" href={`${tripHref(b)}/extension`}>
+                      Review
+                    </Button>
+                  ) : checkIn ? (
+                    <Button size="sm" href={`${tripHref(b)}/check-in`}>
+                      Check in with guest
+                    </Button>
+                  ) : (
+                    <Button size="sm" href={tripHref(b)}>
+                      Inspect when it’s back
+                    </Button>
+                  )
+                }
               />
             );
           })}
+        </Section>
+      ) : null}
+      {groups.inspect.length ? (
+        <Section title="Ready to inspect" count={groups.inspect.length}>
+          {groups.inspect.map((b) => (
+            <TripRow
+              key={b.id}
+              href={tripHref(b)}
+              leading="photo"
+              photo={tripPhoto(b)}
+              title={`${personName(b, 'guest')} · ${modelName(b)}`}
+              detail={formatTripRangeShort(b.bookingDates, b.listingSnapshot)}
+              chip={{ label: 'Returned · inspect', tone: 'yellow' }}
+              actions={
+                <Button size="sm" href={`${tripHref(b)}/inspection`}>
+                  Inspect
+                </Button>
+              }
+            />
+          ))}
+        </Section>
+      ) : null}
+      {groups.missed.length ? (
+        <Section title="Pickup passed" count={groups.missed.length}>
+          {groups.missed.map((b) => (
+            <TripRow
+              key={b.id}
+              href={tripHref(b)}
+              leading="photo"
+              photo={tripPhoto(b)}
+              title={`${personName(b, 'guest')} · ${modelName(b)}`}
+              detail={formatTripRangeShort(b.bookingDates, b.listingSnapshot)}
+              chip={{ label: 'Not checked in', tone: 'warn' }}
+              actions={
+                <Button size="sm" href={tripHref(b)}>
+                  Review
+                </Button>
+              }
+            />
+          ))}
+        </Section>
+      ) : null}
+      {groups.open.length ? (
+        <Section title="Return overdue" count={groups.open.length}>
+          {groups.open.map((b) => (
+            <TripRow
+              key={b.id}
+              href={tripHref(b)}
+              leading="photo"
+              photo={tripPhoto(b)}
+              title={`${personName(b, 'guest')} · ${modelName(b)}`}
+              detail={formatTripRangeShort(b.bookingDates, b.listingSnapshot)}
+              chip={{ label: openTripNote(b), tone: 'warn' }}
+              actions={
+                <Button size="sm" href={tripHref(b)}>
+                  Review
+                </Button>
+              }
+            />
+          ))}
         </Section>
       ) : null}
       {groups.week.length ? (
@@ -470,7 +532,7 @@ function HostPast({ trips, now }: { trips: Trip[]; now: number }) {
             {rating ? ` · ${rating} ★` : ''}
           </span>
         </div>
-        <Button variant="link" href="/profile/trips/payouts">
+        <Button variant="link" href="/hosting/payouts">
           Payouts ›
         </Button>
       </div>
@@ -524,7 +586,7 @@ function HostEmpty({ rides }: { rides: ListingDetail[] }) {
         illustration="noRides"
         title="List your ride"
         text="Trips you host show up here once a ride is listed."
-        actions={<Button href="/profile/list-your-ride">List your ride</Button>}
+        actions={<Button href="/list-your-ride">List your ride</Button>}
       />
     );
   }
@@ -536,7 +598,7 @@ function HostEmpty({ rides }: { rides: ListingDetail[] }) {
       actions={
         <>
           <Button href={`/profile/edit-ride/${encodeURIComponent(String(rides[0].id))}`}>Update availability</Button>
-          <Button variant="secondary" href="/profile/list-your-ride">
+          <Button variant="secondary" href="/list-your-ride">
             List another ride
           </Button>
         </>
@@ -710,27 +772,36 @@ export default function TripsListPage() {
           />
         ) : null}
       </div>
-      <div className="tlist-tabs" role="tablist" aria-label="When">
-        {(['upcoming', 'past'] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            role="tab"
-            aria-selected={tab === t}
-            className={cx('tlist-tab', tab === t && 'is-on')}
-            onClick={() => setView({ tab: t })}
-          >
-            {t === 'upcoming' ? 'Upcoming' : 'Past'}
-            {loading ? null : <span> · {t === 'upcoming' ? upCount : pastCount}</span>}
-          </button>
-        ))}
+      <div className="tlist-when">
+        <Segmented
+          label="When"
+          tone="solid"
+          value={tab}
+          onChange={(v) => setView({ tab: v as 'upcoming' | 'past' })}
+          options={[
+            {
+              value: 'upcoming',
+              label: loading ? 'Upcoming' : `Upcoming · ${upCount}`,
+            },
+            {
+              value: 'past',
+              label: loading ? 'Past' : `Past · ${pastCount}`,
+            },
+          ]}
+        />
       </div>
       <div role="tabpanel">{body}</div>
     </div>
   );
 
+  const hostingNav = HOSTING_NAV.map((item) =>
+    item.to.startsWith('/profile/trips')
+      ? { ...item, badge: hostUp.reply.length || undefined }
+      : item,
+  );
+
   return (
-    <PageShell tabBar>
+    <PageShell tabBar pageBg={effectiveRole === 'host' ? 'headerStrip' : 'white'}>
       <PageMeta title="Trips | Rent Your Ride" noindex />
       {effectiveRole === 'host' ? (
         <div className="tlist-hostlayout">
@@ -738,11 +809,7 @@ export default function TripsListPage() {
             title="Hosting"
             label="Hosting"
             activePath="/profile/trips"
-            items={[
-              { to: '/profile/your-rides', label: 'Your rides' },
-              { to: '/profile/trips', label: 'Requests and trips', badge: hostUp.reply.length || undefined },
-              { to: '/profile/trips/payouts', label: 'Payouts' },
-            ]}
+            items={hostingNav}
           />
           {content}
         </div>

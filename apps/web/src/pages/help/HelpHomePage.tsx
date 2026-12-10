@@ -95,8 +95,8 @@ export default function HelpHomePage() {
         canonical={`${SITE_ORIGIN}/help`}
         jsonLd={breadcrumbLd([{ name: 'Help centre', path: '/help' }])}
       />
-      <div className="mkt">
-        <header className="mkt__hero">
+      <div className="mkt mkt--banded">
+        <header className="mkt__intro">
           <h1 className="mkt__title">How can we help?</h1>
           <div className="mkt-search">
             <label className="ui-sr-only" htmlFor="help-search">

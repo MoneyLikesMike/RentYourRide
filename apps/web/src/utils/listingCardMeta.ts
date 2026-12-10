@@ -55,13 +55,15 @@ type ListingForCard = ListingSummary & {
   carFeatures?: string[];
   vehicleData?: Record<string, unknown>;
   guestReviews?: unknown[];
+  listingTrips?: number;
   driveType?: string;
   seats?: number | string;
   weeklyDiscount?: string;
   monthlyDiscount?: string;
 };
 
-function formatVehicleType(listing: ListingForCard): string | null {
+/** App type labels — SUV stays SUV (same as utils/listingCardMeta.js). */
+export function formatListingVehicleType(listing: ListingForCard): string | null {
   const raw = String(listing.vehicleType || '').trim();
   if (!raw) return null;
   const upper = raw.toUpperCase().replace(/\s+/g, ' ');
@@ -71,28 +73,42 @@ function formatVehicleType(listing: ListingForCard): string | null {
     SEDAN: 'Sedan',
     SUVS: 'SUV',
     SUV: 'SUV',
-    PICKUP: 'Pickup',
-    '4DR PICKUP': 'Pickup',
-    '2DR PICKUP': 'Pickup',
-    'PICKUP TRUCK': 'Pickup',
+    PICKUP: 'Truck',
+    '4DR PICKUP': 'Truck',
+    '2DR PICKUP': 'Truck',
+    'PICKUP TRUCK': 'Truck',
     VAN: 'Van',
     'COMMERCIAL TRUCK': 'Truck',
     TRUCK: 'Truck',
-    MOTORHOME: 'Motorhome',
-    'MOPEDS AND MOTORCYCLES': 'Motorcycle',
-    MOTORCYCLE: 'Motorcycle',
-    BUSES: 'Bus',
-    BUS: 'Bus',
+    MOTORHOME: 'RV',
+    RV: 'RV',
+    'MOPEDS AND MOTORCYCLES': 'Moped',
+    MOTORCYCLE: 'Moped',
+    MOPED: 'Moped',
+    BUSES: 'Van',
+    BUS: 'Van',
+    HATCHBACK: 'Hatchback',
+    COUPE: 'Coupe',
+    WAGON: 'Wagon',
+    CONVERTIBLE: 'Convertible',
   };
   if (map[upper]) return map[upper];
-  if (/pickup/i.test(upper)) return 'Pickup';
+  if (/pickup|truck/i.test(upper)) return 'Truck';
   if (/\bsuv\b/i.test(upper)) return 'SUV';
+  if (/sedan/i.test(upper)) return 'Sedan';
+  if (/van|bus/i.test(upper)) return 'Van';
+  if (/motorhome|rv/i.test(upper)) return 'RV';
+  if (/moped|motor/i.test(upper)) return 'Moped';
   return raw
     .toLowerCase()
     .split(/[\s\n]+/)
     .filter(Boolean)
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(' ');
+}
+
+function formatVehicleType(listing: ListingForCard): string | null {
+  return formatListingVehicleType(listing);
 }
 
 function driveLabel(listing: ListingForCard): string | null {
@@ -132,14 +148,22 @@ export function formatListingSpecsLine(listing: ListingForCard): string {
     .join(' · ');
 }
 
+/** True when this ride has no completed trips (prefer listingTrips when present). */
 export function isNewHostListing(listing: ListingForCard): boolean {
+  if (listing.listingTrips != null) {
+    const n = Number(listing.listingTrips);
+    return !(Number.isFinite(n) && n > 0);
+  }
   const trips = Number(listing.hostTrips ?? 0);
   return !(Number.isFinite(trips) && trips > 0);
 }
 
+/** Card subline: listing-scoped ★ / trips when API sends listingTrips. */
 export function formatListingTrustLine(listing: ListingForCard): string | null {
   if (isNewHostListing(listing)) return null;
-  const trips = Math.floor(Number(listing.hostTrips) || 0);
+  const trips = Math.floor(
+    Number(listing.listingTrips != null ? listing.listingTrips : listing.hostTrips) || 0,
+  );
   const tripsLabel = trips === 1 ? '1 trip' : `${trips} trips`;
   const reviews = Array.isArray(listing.guestReviews) ? listing.guestReviews : [];
   if (reviews.length === 0) return tripsLabel;
