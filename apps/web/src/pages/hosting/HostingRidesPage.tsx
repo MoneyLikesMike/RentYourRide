@@ -28,6 +28,7 @@ import {
 import { formatCadMoney } from '../../utils/formatMoney';
 import {
   draftStepsDone,
+  isHostListingRemoved,
   listingPriceSummary,
   listingStatus,
   listingStatusLabel,
@@ -150,7 +151,7 @@ function Body() {
           }
         }),
       );
-      setRides(withSuggest);
+      setRides(withSuggest.filter((listing) => !isHostListingRemoved(listing)));
       const now = new Date();
       const year = now.getFullYear();
       const month = now.getMonth() + 1;

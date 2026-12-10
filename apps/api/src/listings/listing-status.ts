@@ -24,6 +24,19 @@ export function listingStatus(listing: {
   return 'unpublished';
 }
 
+/** Soft-deleted host rides: Remove listing clears VIN and sets active/published false. */
+export function isListingRemoved(listing: {
+  published?: boolean | null;
+  active?: boolean | null;
+  vin?: string | null;
+  extras?: Record<string, unknown> | null;
+}): boolean {
+  const extras = listing.extras && typeof listing.extras === 'object' ? listing.extras : null;
+  if (extras && (extras.deletedAt || extras.removedAt)) return true;
+  // Drafts stay active=true until removed; unpublished after publish keep their VIN.
+  return listing.published !== true && listing.active === false && !listing.vin;
+}
+
 export function normalizeSmartPricingDto(raw: unknown): SmartPricingDto | null {
   if (raw == null) return null;
   if (raw === true) return { enabled: true, belowPct: 10, minDaily: null, maxDaily: null };

@@ -38,7 +38,7 @@ import {
 } from '../bookings/listing-availability';
 import { honestHostRating } from '../common/listing-rating';
 import { toPublicListingDto, PublicListingDto } from './public-listing.dto';
-import { listingStatus } from './listing-status';
+import { listingStatus, normalizeSmartPricingDto, isListingRemoved } from './listing-status';
 import { PayoutsService } from '../payouts/payouts.service';
 
 type HostListingWrite = Partial<ListingEntity> & { applyHostingDefaults?: boolean };
@@ -469,11 +469,12 @@ export class ListingsService {
   }
 
   async hostList(hostUserId: string): Promise<ListingEntity[]> {
-    return this.repo.find({
+    const rows = await this.repo.find({
       where: { hostUserId },
       relations: ['host'],
       order: { createdAt: 'DESC' },
     });
+    return rows.filter((row) => !isListingRemoved(row));
   }
 
   async vinTaken(vin: string): Promise<boolean> {
@@ -626,6 +627,10 @@ export class ListingsService {
     }
     listing.active = false;
     listing.published = false;
+    listing.extras = {
+      ...(listing.extras && typeof listing.extras === 'object' ? listing.extras : {}),
+      deletedAt: new Date().toISOString(),
+    };
     // The VIN unique index blocks the same car from being listed again.
     listing.vin = null;
     if (listing.vehicleData && typeof listing.vehicleData === 'object') {
