@@ -6,6 +6,7 @@ import { isApplePayConfigured, isStripeClientSecret } from '../constants/stripe'
 import {
   APPLE_PAY_DEFERRED_TOTAL_LABEL,
   APPLE_PAY_MANAGEMENT_URL,
+  APPLE_PAY_MERCHANT_CART_LABEL,
   APPLE_PAY_PAYMENT_DESCRIPTION,
   formatPaymentMethodLabel,
   hostReplyDeadlineMs,
@@ -21,33 +22,53 @@ function formatAmount(dollars) {
 /**
  * Apple Pay cart for SetupIntent.
  *
- * Full Apple Pay deferredPaymentRequest / merchant-token (paymentDescription +
- * managementURL + deferredBilling) is still NOT in PlatformPay as of
- * stripe-react-native 0.77 — PaymentRequestType is only Recurring |
- * AutomaticReload | MultiMerchant. We keep PaymentType.Deferred cart items
- * (iOS 15+) for the sheet total + date. managementURL is documented for when
- * Stripe adds a Deferred request type: {@link APPLE_PAY_MANAGEMENT_URL}.
+ * Apple uses the LAST cart item's label as the payee ("Pay <label>"), so the
+ * merchant name is always last. Checkout / extension: trip line + Rent Your
+ * Ride (both Deferred). Payments (no trip): single pending Immediate line.
+ *
+ * Full deferredPaymentRequest / merchant-token is still NOT in PlatformPay as
+ * of stripe-react-native 0.77. managementURL is ready when Stripe adds it:
+ * {@link APPLE_PAY_MANAGEMENT_URL}.
  */
 function buildApplePaySetupParams(totalDollars, deferredDateSec) {
   const amount = formatAmount(totalDollars);
+  const hasTripAmount = Number(totalDollars) > 0;
   const Deferred = PlatformPay.PaymentType?.Deferred;
-  const cartItems = Deferred
-    ? [
-        {
-          label: APPLE_PAY_DEFERRED_TOTAL_LABEL,
-          amount,
-          paymentType: Deferred,
-          deferredDate: deferredDateSec,
-        },
-      ]
-    : [
-        {
-          label: APPLE_PAY_PAYMENT_DESCRIPTION,
-          amount: '0.00',
-          paymentType: PlatformPay.PaymentType.Immediate,
-          isPending: true,
-        },
-      ];
+  let cartItems;
+  if (!hasTripAmount) {
+    cartItems = [
+      {
+        label: APPLE_PAY_MERCHANT_CART_LABEL,
+        amount: '0.00',
+        paymentType: PlatformPay.PaymentType.Immediate,
+        isPending: true,
+      },
+    ];
+  } else if (Deferred) {
+    cartItems = [
+      {
+        label: APPLE_PAY_DEFERRED_TOTAL_LABEL,
+        amount,
+        paymentType: Deferred,
+        deferredDate: deferredDateSec,
+      },
+      {
+        label: APPLE_PAY_MERCHANT_CART_LABEL,
+        amount,
+        paymentType: Deferred,
+        deferredDate: deferredDateSec,
+      },
+    ];
+  } else {
+    cartItems = [
+      {
+        label: APPLE_PAY_MERCHANT_CART_LABEL,
+        amount,
+        paymentType: PlatformPay.PaymentType.Immediate,
+        isPending: true,
+      },
+    ];
+  }
   return {
     applePay: {
       cartItems,

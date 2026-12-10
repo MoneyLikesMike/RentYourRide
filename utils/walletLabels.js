@@ -51,4 +51,6 @@ export function hostReplyDeadlineMs(opts = {}) {
 export const APPLE_PAY_MANAGEMENT_URL = 'https://www.rentyourride.ca/profile/payments';
 export const APPLE_PAY_PAYMENT_DESCRIPTION =
   'Rent Your Ride — charged when your host accepts';
+/** Last cart-item label becomes Apple's payee ("Pay <label>"). */
+export const APPLE_PAY_MERCHANT_CART_LABEL = 'Rent Your Ride';
 export const APPLE_PAY_DEFERRED_TOTAL_LABEL = 'Trip total (if approved)';
