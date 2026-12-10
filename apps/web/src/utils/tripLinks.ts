@@ -15,7 +15,7 @@ export function tripLinkFor(data: NotificationData): string | null {
   const type = normalizeType(data?.type);
   if (type === 'credit_earned') return '/profile/invite';
   if (['payout_sent', 'payout_arrived', 'payout_failed', 'payout_requirement', 'payout_setup'].includes(type)) {
-    return '/profile/trips/payouts';
+    return '/hosting/payouts';
   }
   if (type === 'payment_fallback_used' || type === 'payment_method_removed') return '/profile/payments';
   if (type === 'listing_unsnoozed' && data.listingId) return `/profile/edit-ride/${encodeURIComponent(String(data.listingId))}`;
