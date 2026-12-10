@@ -27,6 +27,11 @@ snippet = f"""
             add_header Cache-Control "no-cache" always;
         }}
 
+        location = /.well-known/apple-developer-merchantid-domain-association {{
+            default_type application/octet-stream;
+            add_header Cache-Control "public, max-age=3600" always;
+        }}
+
         location ^~ /assets/ {{
             add_header Cache-Control "public, max-age=31536000, immutable" always;
             try_files $uri =404;
@@ -48,6 +53,12 @@ text = re.sub(
 )
 text = re.sub(
     r"\n[ \t]*location \^~ /assets/\s*\{[^}]*\}\s*",
+    "\n",
+    text,
+    flags=re.S,
+)
+text = re.sub(
+    r"\n[ \t]*location = /\.well-known/apple-developer-merchantid-domain-association\s*\{[^}]*\}\s*",
     "\n",
     text,
     flags=re.S,

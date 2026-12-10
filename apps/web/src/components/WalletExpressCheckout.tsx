@@ -66,6 +66,15 @@ function WalletExpressInner({
 
   const onReady = useCallback((event: StripeExpressCheckoutElementReadyEvent) => {
     const methods = event.availablePaymentMethods;
+    if (import.meta.env.MODE !== 'production') {
+      console.info('[wallet] ECE ready', {
+        applePay: Boolean(methods?.applePay),
+        googlePay: Boolean(methods?.googlePay),
+        link: Boolean(methods?.link),
+        paypal: Boolean(methods?.paypal),
+        amazonPay: Boolean(methods?.amazonPay),
+      });
+    }
     setVisible(Boolean(methods?.applePay || methods?.googlePay));
   }, []);
 
@@ -132,14 +141,17 @@ function WalletExpressInner({
           },
           paymentMethodOrder: ['applePay', 'googlePay'],
           wallets: {
-            applePay: 'auto',
-            googlePay: 'auto',
+            // 'always' still only appears in Safari / Chrome that support the wallet.
+            // 'auto' hides Apple Pay unless the device already has a card in Wallet,
+            // which the iOS Simulator usually does not.
+            applePay: 'always',
+            googlePay: 'always',
           },
           layout: { maxColumns: 2, maxRows: 1, overflow: 'auto' },
           applePay: {
             deferredPaymentRequest: {
               paymentDescription: 'Rent Your Ride — charged when your host accepts',
-              managementURL: 'https://www.rentyourride.ca/profile/payments',
+              managementURL: `${window.location.origin}/profile/payments`,
               deferredBilling: {
                 amount: amountCents > 0 ? amountCents : 100,
                 label: 'Trip total (if approved)',
