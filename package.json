@@ -34,7 +34,9 @@
     "eas:submit:ios": "eas submit --platform ios --latest --profile production",
     "ios:archive": "bash scripts/ios-archive-testflight.sh",
     "ios:testflight:upload": "bash scripts/push-testflight.sh",
-    "admin:deploy:legacy:prod": "bash scripts/deploy-admin-legacy-prod.sh"
+    "admin:deploy:legacy:prod": "bash scripts/deploy-admin-legacy-prod.sh",
+    "lint:undef": "eslint screens components hooks utils --max-warnings 0",
+    "test": "npm run lint:undef"
   },
   "dependencies": {
     "@didit-protocol/sdk-react-native": "^4.0.8",
@@ -86,10 +88,13 @@
   },
   "devDependencies": {
     "@babel/core": "^7.20.0",
+    "@babel/eslint-parser": "^7.29.17",
     "@react-native-community/cli": "^15.1.3",
     "@react-native-community/cli-platform-android": "^15.1.3",
     "@react-native-community/cli-platform-ios": "^15.1.3",
     "@types/react": "^19.1.8",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "typescript": "~5.8.3"
   },
   "private": true
