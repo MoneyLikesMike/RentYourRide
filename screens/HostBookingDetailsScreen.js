@@ -20,6 +20,7 @@ import ClosedTrip from '../components/trips/ClosedTrip';
 import { formatAddressLine, samePlace } from '../utils/formatAddress';
 import {
   canFinishHostCheckIn,
+  hostCheckInDone,
   hostPhotosBlockedReason,
   hostReturnLocked,
   hostReturnPhotosSaved,

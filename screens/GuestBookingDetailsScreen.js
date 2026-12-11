@@ -23,6 +23,7 @@ import useTripBooking from '../components/trips/useTripBooking';
 import { formatTripDateTime } from '../utils/guestBookingFormat';
 import { listingFromBookingSnapshot } from '../utils/bookingListing';
 import { navigateToUserProfile, navigateToVehicleDetail } from '../utils/navigateRootStack';
+import { openBookingChat } from '../utils/openBookingChat';
 import { backFromTrip } from '../utils/tripNavigation';
 import UpcomingTrip from '../components/trips/UpcomingTrip';
 import ActiveTrip, { isTripInProgress } from '../components/trips/ActiveTrip';
