@@ -114,7 +114,6 @@ import {
   hostNetCentsForPricing,
   lateCancellationKeep,
   planExtensionHostPayout,
-  serviceFeeRateForHost,
 } from './host-earnings';
 import {
   hostCannotCancelTrip,
@@ -347,7 +346,7 @@ export class BookingsService {
       prepaidCleanFee,
       selectedDeliveryFee,
       subtotal,
-    }, { rate: serviceFeeRateForHost(listing.hostUserId) });
+    });
 
     const selectedExtras = [
       input.extraPrepaidClean
@@ -2346,7 +2345,6 @@ export class BookingsService {
       dailyKm: listing.dailyKm,
       unlimitedKm,
       baseAmount: smart ? stayBase({ smart: true, pricePerDay, days: extraDays, dayPrices: extraDayPrices }) : null,
-      serviceFeeRate: serviceFeeRateForHost(booking.hostUserId),
     });
     return { ...quote, ...bounds, currentEndMs: currentEnd, newEndMs };
   }
@@ -2601,8 +2599,7 @@ export class BookingsService {
     const usedDays = Math.min(bookedDays, Math.max(1, getTripBillingDays(startMs, actualEnd)));
     const unusedDays = bookedDays - usedDays;
     if (unusedDays < 1) throw new BadRequestException('No unused days to refund');
-    const earnings = hostEarningsForPricing(booking.pricing as Record<string, unknown>);
-    const dailyRateCents = earnings.dailyRateTotalCents;
+    const dailyRateCents = hostEarningsForPricing(booking.pricing as Record<string, unknown>).dailyRateTotalCents;
     const refundCents = Math.round((dailyRateCents * unusedDays) / bookedDays);
     if (refundCents < 1 || !booking.stripePaymentIntentId) {
       throw new BadRequestException('Nothing to refund');
@@ -2612,7 +2609,7 @@ export class BookingsService {
       reason === 'unsafe' ? 'Unused days · unsafe car' : 'Unused days · breakdown',
       refundCents,
     );
-    const hostShareCents = hostShareOfRefundedDailyRate(refundCents, 1 - earnings.serviceFeeRate);
+    const hostShareCents = hostShareOfRefundedDailyRate(refundCents);
     const finalAlreadySent = Boolean(life.hostTransferId)
       || (life.hostPayoutParts || []).some((part) => part.kind === 'final' && part.transferId);
     const hostShareRecovered = finalAlreadySent ? 0 : hostShareCents;
@@ -3022,13 +3019,7 @@ export class BookingsService {
     const hostReturnAt = Number(life.hostCheckoutTripEndedAt);
     const guestEnd = Number(life.guestCheckedOutAt);
     const due = Number((booking.bookingDates as { end?: number })?.end);
-    const pricing = (booking.pricing || {}) as {
-      tripDays?: number;
-      pricePerDay?: number;
-      discountedTripSubtotal?: number;
-      prepaidFuelFee?: number;
-      serviceFeeRate?: number;
-    };
+    const pricing = (booking.pricing || {}) as { tripDays?: number; pricePerDay?: number; discountedTripSubtotal?: number; prepaidFuelFee?: number };
     const days = Number(pricing.tripDays) || 1;
     const extras = (Array.isArray(booking.extras) ? booking.extras : []) as Array<{ key?: string }>;
     const unlimited = extras.some((extra) => String(extra?.key) === 'kms') || /unlimited/i.test(String(listing?.dailyKm || ''));
@@ -3063,9 +3054,6 @@ export class BookingsService {
       prepaidFuelBought: extras.some((extra) => String(extra?.key) === 'fuel'),
       prepaidCleanBought: extras.some((extra) => String(extra?.key) === 'clean'),
       dailyRateCents: discounted > 0 ? Math.round((discounted * 100) / days) : Math.round(Number(pricing.pricePerDay || listing?.pricePerDay || 0) * 100),
-      hostFeeRate: Number.isFinite(Number(pricing.serviceFeeRate))
-        ? Number(pricing.serviceFeeRate)
-        : serviceFeeRateForHost(booking.hostUserId),
     };
   }
 
@@ -3336,10 +3324,9 @@ export class BookingsService {
         dates.end,
       );
       if (aligned) {
-        const savedRate = Number((aligned as { serviceFeeRate?: number }).serviceFeeRate);
         booking.pricing = {
           ...aligned,
-          ...hostEarningsPricingFields(aligned, Number.isFinite(savedRate) ? { rate: savedRate } : {}),
+          ...hostEarningsPricingFields(aligned),
         };
       }
     }
