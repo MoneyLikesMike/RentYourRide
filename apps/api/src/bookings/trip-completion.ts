@@ -1,4 +1,5 @@
 import { stripServerWrittenKeys } from './agreement-record';
+import { tripCompletionRulesEnabled } from '../common/runtime-env';
 
 /**
  * Who may end a trip, and when.
@@ -60,7 +61,9 @@ export function transitionVerdict(
   role: TripRole,
   b: TripLike,
   now: number,
+  enabled: boolean = tripCompletionRulesEnabled(),
 ): TransitionVerdict {
+  if (!enabled) return OK;
   if (next === 'checkout_pending') {
     if (role === 'host' && !tripMayEnd(b, now)) {
       return { ok: false, message: "The trip hasn't ended yet. The guest ends it, or it ends at the return time." };
@@ -84,14 +87,24 @@ export function transitionVerdict(
 }
 
 /** Charges and no-charge closes also end the trip, so they follow the same rule. */
-export function hostMayCloseTrip(b: TripLike, now: number): TransitionVerdict {
+export function hostMayCloseTrip(
+  b: TripLike,
+  now: number,
+  enabled: boolean = tripCompletionRulesEnabled(),
+): TransitionVerdict {
+  if (!enabled) return OK;
   return tripMayEnd(b, now)
     ? OK
     : { ok: false, message: "The trip hasn't ended yet. Charges open after the guest returns the ride or the return time passes." };
 }
 
 /** Host payout for a finished trip only after a real end. */
-export function payoutMayRelease(b: TripLike, now: number): boolean {
+export function payoutMayRelease(
+  b: TripLike,
+  now: number,
+  enabled: boolean = tripCompletionRulesEnabled(),
+): boolean {
+  if (!enabled) return true;
   if (b.status !== 'completed') return true; // weekly parts for a live trip follow their own rule
   return tripMayEnd(b, now);
 }
@@ -155,13 +168,16 @@ const HOST_CHECKOUT_STATUSES = new Set([
  */
 export function sanitizeLifecyclePatch(
   patch: Record<string, unknown>,
-  ctx: { role: TripRole; booking: TripLike; now: number },
+  ctx: { role: TripRole; booking: TripLike; now: number; rules?: boolean },
 ): Record<string, unknown> {
   const picked: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(patch || {})) {
     if (CLIENT_LIFECYCLE_KEYS.has(key) && value !== undefined) picked[key] = value;
   }
   const safe = stripServerWrittenKeys(picked);
+  // The key allowlist and server-written-key stripping above are always on.
+  // Who may stamp the two "trip over" times is part of the trip completion rules.
+  if (!(ctx.rules ?? tripCompletionRulesEnabled())) return safe;
   const before = life(ctx.booking);
   const status = String(ctx.booking.status || '');
 

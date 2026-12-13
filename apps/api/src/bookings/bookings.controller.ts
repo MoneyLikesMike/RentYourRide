@@ -20,6 +20,8 @@ import { ConfigService } from '@nestjs/config';
 import { diskStorage } from 'multer';
 import { mkdirSync, statSync, unlinkSync } from 'fs';
 import { uploadsSubdir } from '../common/uploads-path';
+import { BookingStatus } from '../entities/booking.entity';
+import { tripCompletionRulesEnabled } from '../common/runtime-env';
 import {
   PHOTO_KINDS,
   safeUploadFilename,
@@ -270,11 +272,13 @@ export class BookingsController {
   @UseGuards(AuthGuard('jwt'))
   @ApiBearerAuth()
   async complete(@ReqUser() user: UserEntity, @Param('id') id: string) {
-    // Completing is only for a trip the guest has returned (checkout_pending).
-    // The service also checks who is asking and whether the trip may end.
-    return this.bookings.transitionStatus(user.id, id, 'completed', [
-      'checkout_pending',
-    ]);
+    // With TRIP_COMPLETION_RULES on, completing is only for a trip the guest
+    // has returned (checkout_pending); the service also checks who is asking
+    // and whether the trip may end.
+    const allowedFrom: BookingStatus[] = tripCompletionRulesEnabled()
+      ? ['checkout_pending']
+      : ['checkout_pending', 'active', 'extended', 'extension_declined', 'checkin_pending'];
+    return this.bookings.transitionStatus(user.id, id, 'completed', allowedFrom);
   }
 
   @Post(':id/lifecycle')

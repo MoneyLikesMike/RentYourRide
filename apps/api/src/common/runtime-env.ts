@@ -51,6 +51,16 @@ export function devShortcutsEnabled(env: Env = process.env): boolean {
   return flag && !isLiveProduction(env);
 }
 
+/**
+ * Trip completion rules (who may end a trip and when, server-stamped
+ * check-out times, payout held until a real end). Off unless
+ * TRIP_COMPLETION_RULES is 1 or true. The lifecycle key allowlist is not part
+ * of this switch and is always on.
+ */
+export function tripCompletionRulesEnabled(env: Env = process.env): boolean {
+  return env.TRIP_COMPLETION_RULES === '1' || env.TRIP_COMPLETION_RULES === 'true';
+}
+
 export function jwtSecretProblem(secret: string | undefined | null): string | null {
   const value = (secret ?? '').trim();
   if (!value) return 'JWT_SECRET is not set';

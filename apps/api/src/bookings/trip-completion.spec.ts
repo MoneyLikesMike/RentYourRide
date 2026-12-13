@@ -8,6 +8,9 @@ import {
   tripMayEnd,
 } from './trip-completion';
 
+// The rules are behind TRIP_COMPLETION_RULES; most tests run with it on.
+process.env.TRIP_COMPLETION_RULES = '1';
+
 const NOW = Date.UTC(2026, 11, 13, 12, 0, 0);
 const HOUR = 3600_000;
 const trip = (status: string, endOffset: number, lifecycle: Record<string, unknown> = {}) => ({
@@ -68,6 +71,43 @@ describe('host payout', () => {
     assert.equal(payoutMayRelease(trip('completed', 5 * HOUR), NOW), false);
     assert.equal(payoutMayRelease(trip('completed', 5 * HOUR, { guestCheckedOutAt: 1 }), NOW), true);
     assert.equal(payoutMayRelease(trip('completed', -HOUR), NOW), true);
+  });
+});
+
+describe('with TRIP_COMPLETION_RULES off', () => {
+  const off = false;
+  it('changes nothing about completing, closing or paying', () => {
+    assert.equal(transitionVerdict('completed', 'host', trip('active', 5 * HOUR), NOW, off).ok, true);
+    assert.equal(transitionVerdict('checkout_pending', 'host', trip('active', 5 * HOUR), NOW, off).ok, true);
+    assert.equal(hostMayCloseTrip(trip('checkout_pending', 5 * HOUR), NOW, off).ok, true);
+    assert.equal(payoutMayRelease(trip('completed', 5 * HOUR), NOW, off), true);
+  });
+
+  it('keeps the key allowlist and server-key stripping, but leaves the two timestamps as sent', () => {
+    const safe = sanitizeLifecyclePatch(
+      {
+        guestCheckedOutAt: 123,
+        hostCheckoutTripEndedAt: 456,
+        stripeChargeId: 'ch_other',
+        hostTransferId: 'tr_1',
+        afterTripCharges: { status: 'none' },
+        guestReturnPhotos: ['x'],
+      },
+      { role: 'host', booking: trip('active', 5 * HOUR), now: NOW, rules: off },
+    );
+    assert.deepEqual(safe, { guestCheckedOutAt: 123, hostCheckoutTripEndedAt: 456 });
+  });
+
+  it('the env switch is read at call time', () => {
+    const before = process.env.TRIP_COMPLETION_RULES;
+    try {
+      delete process.env.TRIP_COMPLETION_RULES;
+      assert.equal(transitionVerdict('completed', 'host', trip('active', 5 * HOUR), NOW).ok, true);
+      process.env.TRIP_COMPLETION_RULES = '1';
+      assert.equal(transitionVerdict('completed', 'host', trip('active', 5 * HOUR), NOW).ok, false);
+    } finally {
+      process.env.TRIP_COMPLETION_RULES = before;
+    }
   });
 });
 

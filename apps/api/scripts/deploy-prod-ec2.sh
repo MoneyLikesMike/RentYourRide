@@ -91,6 +91,7 @@ AWS_REGION=${AWS_REGION}
 UPLOADS_DIR=/home/ec2-user/rentyourride-uploads
 ADMIN_BASE_URL=https://admin.rentyourride.ca
 PUBLIC_WEB_ORIGIN=https://www.rentyourride.ca
+TRIP_COMPLETION_RULES=${TRIP_COMPLETION_RULES:-0}
 ENV
 
 append_env() {
@@ -156,6 +157,7 @@ cat > "$PARAMS" <<'REMOTE'
     "UPLOADS_DIR=/home/ec2-user/rentyourride-uploads",
     "mkdir -p $UPLOADS_DIR/listings $UPLOADS_DIR/avatars $UPLOADS_DIR/articles $UPLOADS_DIR/team /home/ec2-user/tmp",
     "chown -R ec2-user:ec2-user $UPLOADS_DIR /home/ec2-user/tmp",
+    "if [ -d $APP_DIR ]; then rm -rf $APP_DIR.rollback && cp -a $APP_DIR $APP_DIR.rollback; fi",
     "rm -rf $APP_DIR && mkdir -p $APP_DIR /tmp/nest-extract",
     "aws s3 cp s3://prod-ryrbs/deploy/nest-api-deploy.tgz /tmp/nest-api-deploy.tgz --region us-east-2",
     "aws s3 cp s3://prod-ryrbs/deploy/nest-api.env $APP_DIR/.env --region us-east-2",
