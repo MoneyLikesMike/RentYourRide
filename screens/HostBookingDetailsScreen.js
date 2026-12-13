@@ -192,6 +192,14 @@ function sentDate(ms, booking) {
   return `Sent ${formatted}`;
 }
 
+/** A trip closed early: the payout is sent once the guest returns the ride or the booked end passes. */
+function heldUntilEndLine(releaseBy, booking) {
+  const when = partDate(releaseBy, booking);
+  return when
+    ? `Held until the guest returns the ride or ${when}, then sent automatically.`
+    : 'Held until the guest returns the ride or the return time, then sent automatically.';
+}
+
 function tripPayoutLine(booking) {
   const schedule = booking?.hostPayoutSchedule;
   if (schedule?.mode === 'sent') return sentDate(schedule.sentAt, booking);
@@ -201,6 +209,7 @@ function tripPayoutLine(booking) {
       ? `Held while we look at a breakdown report. Sent by ${when} at the latest.`
       : 'Held while we look at a breakdown report.';
   }
+  if (schedule?.mode === 'awaiting_end') return heldUntilEndLine(schedule.releaseBy, booking);
   if (schedule?.mode === 'pending') return 'Pending: finish payout setup';
   if (schedule?.mode === 'long' && schedule.nextDueAt) {
     return `Next part: ${partMoney(schedule.nextAmountCents)} on ${partDate(schedule.nextDueAt, booking)} · Week ${schedule.week} of ${schedule.weeks}`;
@@ -217,6 +226,7 @@ function chargePayoutLine(booking, payoutLabel) {
   const charges = booking?.afterTripCharges;
   if (!charges || charges.status === 'none' || charges.status === 'refunded') return '';
   const status = String(charges.payoutStatus || '');
+  if (status === 'held') return heldUntilEndLine(booking?.bookingDates?.end, booking);
   const transferred = Boolean(charges.transferId) || status === 'paid';
   if (!transferred || status === 'pending' || status === 'support') return 'Pending: finish payout setup';
   return paidOutLine(

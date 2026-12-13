@@ -32,7 +32,8 @@ export type PlannedHostPayoutPart = {
 };
 
 export type HostPayoutScheduleView = {
-  mode: 'sent' | 'pending' | 'short' | 'long' | 'held';
+  /** `awaiting_end`: closed early; sent after the guest returns the ride or at `releaseBy` (the booked end). */
+  mode: 'sent' | 'pending' | 'short' | 'long' | 'held' | 'awaiting_end';
   sentAt: number | null;
   nextAmountCents: number | null;
   nextDueAt: number | null;
@@ -273,6 +274,8 @@ export function hostPayoutScheduleForBooking(input: {
   parts: StoredHostPayoutPart[];
   hostTransferId?: string | null;
   hostTransferredAt?: number | null;
+  /** Set while a trip closed early waits for the guest to return the ride or the booked end. */
+  holdUntilEndMs?: number | null;
   nowMs: number;
 }): HostPayoutScheduleView {
   const completed = input.status === 'completed';
@@ -290,6 +293,17 @@ export function hostPayoutScheduleForBooking(input: {
       week: null,
       weeks: null,
       releaseBy: null,
+    };
+  }
+  if (completed && Number(input.holdUntilEndMs) > 0) {
+    return {
+      mode: 'awaiting_end',
+      sentAt: null,
+      nextAmountCents: null,
+      nextDueAt: null,
+      week: null,
+      weeks: null,
+      releaseBy: Number(input.holdUntilEndMs),
     };
   }
   if (breakdownHoldOpen(input.breakdownHold, input.nowMs)) {

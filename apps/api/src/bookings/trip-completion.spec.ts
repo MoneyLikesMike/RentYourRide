@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  hostMayCloseTrip,
+  hostMayCloseStatus,
+  payoutHeldUntilEnd,
   payoutMayRelease,
   sanitizeLifecyclePatch,
   transitionVerdict,
   tripMayEnd,
 } from './trip-completion';
+import { hostPayoutScheduleForBooking } from './host-payout-schedule';
+import { payoutRetryDue } from './after-trip-payout';
 
 // The rules are behind TRIP_COMPLETION_RULES; most tests run with it on.
 process.env.TRIP_COMPLETION_RULES = '1';
@@ -28,22 +31,19 @@ describe('when a trip may end', () => {
 });
 
 describe('completing a trip', () => {
-  it('nobody completes from check-in or an active trip', () => {
+  it('the guest cannot complete from check-in or an active trip', () => {
     for (const status of ['checkin_pending', 'active', 'extended', 'extension_declined', 'confirmed']) {
-      for (const role of ['guest', 'host'] as const) {
-        const v = transitionVerdict('completed', role, trip(status, -HOUR, { guestCheckedOutAt: NOW }), NOW);
-        assert.equal(v.ok, false, `${role} from ${status}`);
-      }
+      assert.equal(transitionVerdict('completed', 'guest', trip(status, -HOUR, { guestCheckedOutAt: NOW }), NOW).ok, false, status);
     }
   });
 
-  it('the host cannot complete early, but can once the guest has returned or the time has passed', () => {
-    assert.equal(transitionVerdict('completed', 'host', trip('checkout_pending', 5 * HOUR), NOW).ok, false);
-    assert.equal(
-      transitionVerdict('completed', 'host', trip('checkout_pending', 5 * HOUR, { guestCheckedOutAt: NOW - HOUR }), NOW).ok,
-      true,
-    );
-    assert.equal(transitionVerdict('completed', 'host', trip('checkout_pending', -HOUR), NOW).ok, true);
+  it('the host may close a started trip at any time, but not one that never started', () => {
+    for (const status of ['active', 'extended', 'extension_declined', 'checkout_pending']) {
+      assert.equal(transitionVerdict('completed', 'host', trip(status, 5 * HOUR), NOW).ok, true, status);
+    }
+    for (const status of ['checkin_pending', 'confirmed', 'pending_host']) {
+      assert.equal(transitionVerdict('completed', 'host', trip(status, 5 * HOUR), NOW).ok, false, status);
+    }
   });
 
   it('the guest completes only when both sides have checked out', () => {
@@ -54,22 +54,40 @@ describe('completing a trip', () => {
     );
   });
 
-  it('the host cannot start checkout early; the guest can end their own trip', () => {
-    assert.equal(transitionVerdict('checkout_pending', 'host', trip('active', 5 * HOUR), NOW).ok, false);
+  it('either side can start checkout once the trip is under way', () => {
+    assert.equal(transitionVerdict('checkout_pending', 'host', trip('active', 5 * HOUR), NOW).ok, true);
     assert.equal(transitionVerdict('checkout_pending', 'guest', trip('active', 5 * HOUR), NOW).ok, true);
-    assert.equal(transitionVerdict('checkout_pending', 'host', trip('active', -HOUR), NOW).ok, true);
   });
 
-  it('charges and no-charge closes follow the same rule', () => {
-    assert.equal(hostMayCloseTrip(trip('checkout_pending', 5 * HOUR), NOW).ok, false);
-    assert.equal(hostMayCloseTrip(trip('checkout_pending', 5 * HOUR, { guestCheckedOutAt: 1 }), NOW).ok, true);
+  it('only started trips are closable by the host', () => {
+    assert.equal(hostMayCloseStatus('active'), true);
+    assert.equal(hostMayCloseStatus('extended'), true);
+    assert.equal(hostMayCloseStatus('confirmed'), false);
+    assert.equal(hostMayCloseStatus('active', false), false);
   });
 });
 
-describe('host payout', () => {
-  it('a completed trip pays only after a real end', () => {
-    assert.equal(payoutMayRelease(trip('completed', 5 * HOUR), NOW), false);
-    assert.equal(payoutMayRelease(trip('completed', 5 * HOUR, { guestCheckedOutAt: 1 }), NOW), true);
+describe('host payout hold', () => {
+  it('a trip closed early is held until the booked end', () => {
+    const t = trip('completed', 5 * HOUR, { hostCheckoutTripEndedAt: NOW });
+    assert.equal(payoutMayRelease(t, NOW), false);
+    assert.equal(payoutHeldUntilEnd(t, NOW), NOW + 5 * HOUR);
+  });
+
+  it('releases once the guest has checked out', () => {
+    const t = trip('completed', 5 * HOUR, { hostCheckoutTripEndedAt: NOW - 1, guestCheckedOutAt: NOW });
+    assert.equal(payoutMayRelease(t, NOW), true);
+    assert.equal(payoutHeldUntilEnd(t, NOW), null);
+  });
+
+  it('releases automatically when the booked end time passes', () => {
+    const t = trip('completed', 5 * HOUR, { hostCheckoutTripEndedAt: NOW });
+    assert.equal(payoutMayRelease(t, NOW + 5 * HOUR - 1), false);
+    assert.equal(payoutMayRelease(t, NOW + 5 * HOUR), true);
+    assert.equal(payoutHeldUntilEnd(t, NOW + 6 * HOUR), null);
+  });
+
+  it('a normal trip past its end is never held', () => {
     assert.equal(payoutMayRelease(trip('completed', -HOUR), NOW), true);
   });
 });
@@ -77,10 +95,11 @@ describe('host payout', () => {
 describe('with TRIP_COMPLETION_RULES off', () => {
   const off = false;
   it('changes nothing about completing, closing or paying', () => {
-    assert.equal(transitionVerdict('completed', 'host', trip('active', 5 * HOUR), NOW, off).ok, true);
+    assert.equal(transitionVerdict('completed', 'guest', trip('active', 5 * HOUR), NOW, off).ok, true);
     assert.equal(transitionVerdict('checkout_pending', 'host', trip('active', 5 * HOUR), NOW, off).ok, true);
-    assert.equal(hostMayCloseTrip(trip('checkout_pending', 5 * HOUR), NOW, off).ok, true);
+    assert.equal(hostMayCloseStatus('active', off), false);
     assert.equal(payoutMayRelease(trip('completed', 5 * HOUR), NOW, off), true);
+    assert.equal(payoutHeldUntilEnd(trip('completed', 5 * HOUR), NOW, off), null);
   });
 
   it('keeps the key allowlist and server-key stripping, but leaves the two timestamps as sent', () => {
@@ -102,9 +121,9 @@ describe('with TRIP_COMPLETION_RULES off', () => {
     const before = process.env.TRIP_COMPLETION_RULES;
     try {
       delete process.env.TRIP_COMPLETION_RULES;
-      assert.equal(transitionVerdict('completed', 'host', trip('active', 5 * HOUR), NOW).ok, true);
+      assert.equal(payoutHeldUntilEnd(trip('completed', 5 * HOUR), NOW), null);
       process.env.TRIP_COMPLETION_RULES = '1';
-      assert.equal(transitionVerdict('completed', 'host', trip('active', 5 * HOUR), NOW).ok, false);
+      assert.equal(payoutHeldUntilEnd(trip('completed', 5 * HOUR), NOW), NOW + 5 * HOUR);
     } finally {
       process.env.TRIP_COMPLETION_RULES = before;
     }
@@ -140,24 +159,52 @@ describe('lifecycle patches from the apps', () => {
     );
   });
 
-  it('a host cannot forge the trip end before the trip can end', () => {
+  it('only the host stamps hostCheckoutTripEndedAt, with the server clock, and never twice', () => {
     const ask = { hostCheckoutTripEndedAt: 1 };
-    assert.deepEqual(sanitizeLifecyclePatch(ask, { role: 'host', booking: trip('active', 5 * HOUR), now: NOW }), {});
     assert.deepEqual(sanitizeLifecyclePatch(ask, { role: 'guest', booking: trip('checkout_pending', -HOUR), now: NOW }), {});
+    assert.deepEqual(sanitizeLifecyclePatch(ask, { role: 'host', booking: trip('confirmed', 5 * HOUR), now: NOW }), {});
+    assert.deepEqual(sanitizeLifecyclePatch(ask, { role: 'host', booking: trip('active', 5 * HOUR), now: NOW }), {
+      hostCheckoutTripEndedAt: NOW,
+    });
     assert.deepEqual(
-      sanitizeLifecyclePatch(ask, { role: 'host', booking: trip('checkout_pending', 5 * HOUR, { guestCheckedOutAt: 5 }), now: NOW }),
-      { hostCheckoutTripEndedAt: NOW },
+      sanitizeLifecyclePatch(ask, { role: 'host', booking: trip('checkout_pending', 5 * HOUR, { hostCheckoutTripEndedAt: 9 }), now: NOW }),
+      { hostCheckoutTripEndedAt: 9 },
     );
   });
 
-  it('forging both stamps via lifecycle does not let the host complete early', () => {
+  it('a host stamping both keys only gets their own, and the guest stamp never moves the payout hold', () => {
     let booking = trip('active', 5 * HOUR);
     const hostPatch = sanitizeLifecyclePatch(
       { guestCheckedOutAt: 1, hostCheckoutTripEndedAt: 1 },
       { role: 'host', booking, now: NOW },
     );
     booking = { ...booking, lifecycle: hostPatch };
-    assert.deepEqual(hostPatch, {});
+    assert.deepEqual(hostPatch, { hostCheckoutTripEndedAt: NOW });
     assert.equal(tripMayEnd(booking, NOW), false);
+  });
+});
+
+describe('payout hold shows up for the host and retries', () => {
+  it('the payout schedule says awaiting_end with the release time while held', () => {
+    const view = hostPayoutScheduleForBooking({
+      status: 'completed',
+      startMs: NOW - 48 * HOUR,
+      endMs: NOW + 5 * HOUR,
+      tripDays: 2,
+      hostNetCents: 10000,
+      dailyPortionCents: 10000,
+      extrasCents: 0,
+      deliveryCents: 0,
+      parts: [],
+      holdUntilEndMs: NOW + 5 * HOUR,
+      nowMs: NOW,
+    });
+    assert.equal(view.mode, 'awaiting_end');
+    assert.equal(view.releaseBy, NOW + 5 * HOUR);
+  });
+
+  it('a held charge payout is retried each pass until the hold lifts', () => {
+    assert.equal(payoutRetryDue({ payoutStatus: 'held', transferId: null, nextPayoutRetryAt: null }, NOW), true);
+    assert.equal(payoutRetryDue({ payoutStatus: 'paid', transferId: 'tr_1' }, NOW), false);
   });
 });

@@ -41,6 +41,7 @@ import {
   payoutFigures,
   bookedTripDays,
 } from '../bookings/host-payout-schedule';
+import { payoutHeldUntilEnd } from '../bookings/trip-completion';
 import { hostEarningsForPricing, hostNetDollarsForPricing } from '../bookings/host-earnings';
 import { getTripBillingDays } from '../bookings/trip-billing-days';
 import {
@@ -328,6 +329,7 @@ export class AdminBookingsService {
       parts: Array.isArray(lifecycle.hostPayoutParts) ? lifecycle.hostPayoutParts : [],
       hostTransferId: (lifecycle.hostTransferId as string | null) ?? null,
       hostTransferredAt: (lifecycle.hostTransferredAt as number | null) ?? null,
+      holdUntilEndMs: booking.status === 'completed' ? payoutHeldUntilEnd(booking, Date.now()) : null,
       nowMs: Date.now(),
     });
 
