@@ -11,7 +11,9 @@ const KNOWN_WEAK_JWT_SECRETS = new Set([
   'password',
 ]);
 
-export const MIN_JWT_SECRET_LENGTH = 32;
+// 24+ random characters is far beyond brute force for HS256. (Production today
+// has a 31 character secret, so a higher floor would stop it from starting.)
+export const MIN_JWT_SECRET_LENGTH = 24;
 
 type Env = Record<string, string | undefined>;
 

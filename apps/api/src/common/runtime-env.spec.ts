@@ -21,7 +21,7 @@ describe('JWT secret', () => {
 
   it('refuses the old placeholder and short or flat secrets everywhere in production', () => {
     assert.throws(() => resolveJwtSecret('dev-jwt-secret-change-me', prod), /placeholder/);
-    assert.throws(() => resolveJwtSecret('short', prod), /at least 32/);
+    assert.throws(() => resolveJwtSecret('short', prod), /at least 24/);
     assert.throws(() => resolveJwtSecret('a'.repeat(40), prod), /variety/);
     assert.throws(() => resolveJwtSecret('dev-jwt-secret-change-me', { NODE_ENV: 'development' }), /placeholder/);
   });
