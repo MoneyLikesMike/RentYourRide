@@ -196,8 +196,8 @@ function sentDate(ms, booking) {
 function heldUntilEndLine(releaseBy, booking) {
   const when = partDate(releaseBy, booking);
   return when
-    ? `Held until the guest returns the ride or ${when}, then sent automatically.`
-    : 'Held until the guest returns the ride or the return time, then sent automatically.';
+    ? `Scheduled for ${when}. Sent sooner if the guest returns the ride first.`
+    : 'Scheduled for the return time. Sent sooner if the guest returns the ride first.';
 }
 
 function tripPayoutLine(booking) {
@@ -209,7 +209,7 @@ function tripPayoutLine(booking) {
       ? `Held while we look at a breakdown report. Sent by ${when} at the latest.`
       : 'Held while we look at a breakdown report.';
   }
-  if (schedule?.mode === 'awaiting_end') return heldUntilEndLine(schedule.releaseBy, booking);
+  if (schedule?.heldUntilEnd) return heldUntilEndLine(schedule.releaseBy, booking);
   if (schedule?.mode === 'pending') return 'Pending: finish payout setup';
   if (schedule?.mode === 'long' && schedule.nextDueAt) {
     return `Next part: ${partMoney(schedule.nextAmountCents)} on ${partDate(schedule.nextDueAt, booking)} · Week ${schedule.week} of ${schedule.weeks}`;

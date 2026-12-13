@@ -185,7 +185,7 @@ describe('lifecycle patches from the apps', () => {
 });
 
 describe('payout hold shows up for the host and retries', () => {
-  it('the payout schedule says awaiting_end with the release time while held', () => {
+  it('the payout schedule is scheduled for the booked end while held, readable by older builds', () => {
     const view = hostPayoutScheduleForBooking({
       status: 'completed',
       startMs: NOW - 48 * HOUR,
@@ -199,8 +199,14 @@ describe('payout hold shows up for the host and retries', () => {
       holdUntilEndMs: NOW + 5 * HOUR,
       nowMs: NOW,
     });
-    assert.equal(view.mode, 'awaiting_end');
+    assert.equal(view.heldUntilEnd, true);
     assert.equal(view.releaseBy, NOW + 5 * HOUR);
+    // What a build that predates the flag renders: "Next part: $100.00 on <date> · Week 1 of 1".
+    assert.equal(view.mode, 'long');
+    assert.equal(view.nextDueAt, NOW + 5 * HOUR);
+    assert.equal(view.nextAmountCents, 10000);
+    assert.equal(view.week, 1);
+    assert.equal(view.weeks, 1);
   });
 
   it('a held charge payout is retried each pass until the hold lifts', () => {
