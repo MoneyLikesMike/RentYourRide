@@ -28,6 +28,12 @@ import {
 import { diskStorage } from 'multer';
 import { mkdirSync, unlinkSync } from 'fs';
 import { uploadsSubdir } from '../common/uploads-path';
+import {
+  PHOTO_KINDS,
+  safeUploadFilename,
+  uploadFileFilter,
+  verifyStoredUpload,
+} from '../common/upload-security';
 import { MessagingService } from './messaging.service';
 import { ArchiveBodyDto, MuteBodyDto, ReportBodyDto } from './messaging-host-settings.controller';
 
@@ -164,22 +170,10 @@ export class MessagingController {
           mkdirSync(dir, { recursive: true });
           cb(null, dir);
         },
-        filename: (_req, file, cb) => {
-          const ext = file.originalname.includes('.')
-            ? file.originalname.split('.').pop()
-            : 'jpg';
-          cb(null, `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`);
-        },
+        filename: safeUploadFilename(PHOTO_KINDS),
       }),
       limits: { fileSize: MAX_CHAT_IMAGE_BYTES },
-      fileFilter: (_req, file, cb) => {
-        const mime = String(file.mimetype || '').toLowerCase();
-        if (CHAT_IMAGE_MIME.has(mime) || mime.startsWith('image/')) {
-          cb(null, true);
-          return;
-        }
-        cb(new BadRequestException('Only JPEG, PNG, or WebP photos are allowed.') as Error, false);
-      },
+      fileFilter: uploadFileFilter(PHOTO_KINDS, 'Only JPEG, PNG, WebP, or HEIC photos are allowed.'),
     }),
   )
   async sendPhoto(
@@ -194,6 +188,7 @@ export class MessagingController {
       unlinkQuiet(file.path);
       throw new BadRequestException('Photo must be under 10 MB.');
     }
+    verifyStoredUpload(file, PHOTO_KINDS, 'Only JPEG, PNG, WebP, or HEIC photos are allowed.');
     const base =
       this.config.get<string>('PUBLIC_BASE_URL') ||
       `http://127.0.0.1:${Number(process.env.PORT) || 8080}`;

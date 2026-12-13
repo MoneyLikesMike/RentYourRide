@@ -5,6 +5,8 @@ import appleSignin from 'apple-signin-auth';
 export type VerifiedAppleProfile = {
   sub: string;
   email: string | null;
+  /** False only when Apple says the email claim is not verified. */
+  emailVerified?: boolean;
   /** JWT iat, seconds. Used to refuse a sign-in that is not fresh. */
   issuedAt?: number;
 };
@@ -53,9 +55,13 @@ export class AppleAuthService {
           : null;
       const rawIssued = (payload as unknown as { iat?: number | string }).iat;
       const issuedAt = typeof rawIssued === 'number' ? rawIssued : Number(rawIssued);
+      const rawVerified = (payload as unknown as { email_verified?: boolean | string })
+        .email_verified;
+      const emailVerified = !(rawVerified === false || rawVerified === 'false');
       return {
         sub: payload.sub,
         email,
+        emailVerified,
         issuedAt: Number.isFinite(issuedAt) ? issuedAt : undefined,
       };
     } catch (err) {
