@@ -293,10 +293,10 @@ function tripPayoutLine(booking: Trip, zone: string): string {
       ? `Held while we look at a breakdown report. Sent by ${day(schedule.releaseBy)} at the latest.`
       : 'Held while we look at a breakdown report.';
   }
-  if (schedule?.mode === 'awaiting_end') {
+  if (schedule?.heldUntilEnd) {
     return schedule.releaseBy
-      ? `Held until the guest returns the ride or ${day(schedule.releaseBy)}, then sent automatically.`
-      : 'Held until the guest returns the ride or the return time, then sent automatically.';
+      ? `Scheduled for ${day(schedule.releaseBy)}. Sent sooner if the guest returns the ride first.`
+      : 'Scheduled for the return time. Sent sooner if the guest returns the ride first.';
   }
   if (schedule?.mode === 'pending') return 'Pending: finish payout setup';
   if (schedule?.mode === 'long' && schedule.nextDueAt) {
