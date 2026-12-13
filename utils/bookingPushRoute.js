@@ -50,12 +50,16 @@ export function bookingPushRoute(data) {
   if (type === 'listing_unsnoozed' && data.listingId) {
     return { kind: 'root', name: 'ListRideStack', params: { screen: 'ManageRideScreen', params: { listingId: String(data.listingId) } } };
   }
-  if (type === 'request_expired') {
-    return { kind: 'tab', name: 'RentalManagerScreen', params: { role: 'host', when: 'upcoming' } };
-  }
-
   const bookingId = data?.bookingId ? String(data.bookingId) : null;
   const host = data.role === 'host';
+
+  if (type === 'request_expired') {
+    // The guest's notice opens their trip. The host's keeps opening the upcoming list.
+    if (data.role === 'guest' && bookingId) {
+      return { kind: 'nested', name: 'GuestBookingDetailsScreen', params: { bookingId } };
+    }
+    return { kind: 'tab', name: 'RentalManagerScreen', params: { role: 'host', when: 'upcoming' } };
+  }
 
   if (type === 'request_reply_reminder' && bookingId) {
     return { kind: 'nested', name: 'HostRequestScreen', params: { bookingId } };

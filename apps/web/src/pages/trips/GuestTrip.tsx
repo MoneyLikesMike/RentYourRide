@@ -67,6 +67,7 @@ import {
   personName,
   replyRemainingMs,
   tripEndMs,
+  mergedNote,
   tripNumber,
   tripPhoto,
   tripZone,
@@ -875,6 +876,7 @@ function happened(booking: Trip, host: string, zone: string): string {
   const who = String(booking.cancelledBy || booking.cancelledByRole || '').toLowerCase();
   const date = atLabel(booking.cancelledAt || booking.paymentRefundedAt || booking.declinedAt, zone).split(' at ')[0];
   const amount = moneyLabel(booking.pricing?.grandTotal);
+  if (mergedNote(booking)) return mergedNote(booking);
   if (isClosedNoShow(booking) || status === 'no_show') return 'You were marked as a no-show';
   if (booking.lateCancel) return 'Late cancellation';
   if (status === 'declined') return `${host} declined · you weren't charged`;
@@ -888,7 +890,8 @@ export function GuestClosed({ booking }: { booking: Trip }) {
   const status = String(booking.status || '').toLowerCase();
   const declined = status === 'declined';
   const noShow = isClosedNoShow(booking);
-  const hostCancelled = String(booking.cancelledBy || booking.cancelledByRole || '').toLowerCase() === 'host';
+  const merged = Boolean(mergedNote(booking));
+  const hostCancelled = !merged && String(booking.cancelledBy || booking.cancelledByRole || '').toLowerCase() === 'host';
   const late = booking.lateCancel as Record<string, any> | undefined;
   const lateChargeFailed = Boolean(
     late && (String(late.status || '') === 'declined' || String(late.status || '') === 'support' || (Number(late.guestCents) > 0 && !late.stripeChargeId && !late.paymentIntentId)),
@@ -900,7 +903,7 @@ export function GuestClosed({ booking }: { booking: Trip }) {
   const start = tripWallMoment(booking.bookingDates, 'start', booking.listingSnapshot);
   const similarHref = `/find-your-car${booking.listingSnapshot?.city ? `?city=${encodeURIComponent(String(booking.listingSnapshot.city))}` : ''}`;
   const listingHref = `/find-your-car/${encodeURIComponent(booking.listingId)}`;
-  const chip = noShow ? 'No-show' : declined ? 'Declined' : late ? 'Late cancellation' : 'Cancelled';
+  const chip = merged ? 'Moved to extension' : noShow ? 'No-show' : declined ? 'Declined' : late ? 'Late cancellation' : 'Cancelled';
 
   const lines: ReceiptLine[] = noShow
     ? [
@@ -914,7 +917,9 @@ export function GuestClosed({ booking }: { booking: Trip }) {
     lines.push({ label: 'Paid', amount: moneyLabel(total) });
     lines.push({ label: `Kept by ${host} · 1 day, late cancellation`, amount: moneyLabel(kept) });
   }
-  const finalLabel = noShow
+  const finalLabel = merged
+    ? mergedNote(booking)
+    : noShow
     ? [atLabel(booking.noShow?.chargedAt, zone).split(' at ')[0] ? `Charged ${atLabel(booking.noShow?.chargedAt, zone).split(' at ')[0]}` : '', last4 ? cardName(booking) : '', 'No-show'].filter(Boolean).join(' · ')
     : declined
       ? 'Not charged'
@@ -923,7 +928,9 @@ export function GuestClosed({ booking }: { booking: Trip }) {
         : late
           ? `Refunded to ${last4 ? cardName(booking) : 'your card'}`
           : 'Refund';
-  const finalAmount = noShow
+  const finalAmount = merged
+    ? '—'
+    : noShow
     ? moneyLabel(Number(booking.noShow?.guestCents) / 100)
     : declined
       ? '$0.00'

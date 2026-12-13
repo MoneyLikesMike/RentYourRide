@@ -34,7 +34,10 @@
       "devApiUrl": "https://bedev.rentyourride.ca",
       "stripePublishableKey": "",
       "stripeMerchantIdentifier": "",
-      "crispWebsiteId": "065277e6-bbc9-4e14-936d-66e377740234"
+      "crispWebsiteId": "065277e6-bbc9-4e14-936d-66e377740234",
+      "eas": {
+        "projectId": "2db48105-5545-44e1-b076-9d4a21434ae3"
+      }
     },
     "plugins": [
       "expo-font",
@@ -91,6 +94,7 @@
           }
         }
       ]
-    ]
+    ],
+    "owner": "rentyourride"
   }
 }

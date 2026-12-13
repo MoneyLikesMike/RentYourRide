@@ -146,6 +146,12 @@ export function checkInOpensAt(booking) {
   return /\d:\d{2}\s/.test(when.time) ? when.time : when.time.replace(/(\d+)\s/, '$1:00 ');
 }
 
+/** "Moved to extension on RYR-6BFA" for a daily booking folded into an extension, else ''. */
+export function mergedNote(booking) {
+  const note = booking?.mergedInto?.note;
+  return typeof note === 'string' ? note : '';
+}
+
 export function pastReason(booking, viewer = 'guest') {
   const status = String(booking?.status || '').toLowerCase();
   if (isClosedNoShow(booking)) return 'No-show';
@@ -153,6 +159,7 @@ export function pastReason(booking, viewer = 'guest') {
     return viewer === 'host' ? 'Declined by you' : 'Declined by host · Not charged';
   }
   if (status !== 'cancelled') return '';
+  if (mergedNote(booking)) return mergedNote(booking);
   if (booking.cancelReason === 'reply_timeout') return 'Expired';
   const who = String(booking.cancelledBy || booking.cancelledByRole || '').toLowerCase();
   if (viewer === 'host') {

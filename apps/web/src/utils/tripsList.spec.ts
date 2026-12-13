@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { calendarFit } from './hostTripCopy';
-import { guestReturned, hostCheckInChip, hostTodayKind, splitHostUpcoming, type Trip } from './tripsList';
+import { guestReturned, hostCheckInChip, hostTodayKind, mergedNote, pastReason, splitHostUpcoming, type Trip } from './tripsList';
 
 const DAY = 86400000;
 const NOW = Date.UTC(2026, 11, 6, 18);
@@ -82,5 +82,24 @@ describe('calendarFit', () => {
     const fit = calendarFit(ask, [other]);
     assert.equal(fit.kind, 'conflict');
     assert.match(fit.text, /Nov 27 – Dec 7/);
+  });
+});
+
+describe('daily booking moved into an extension', () => {
+  const merged = trip('m', 'cancelled', NOW - 3 * DAY, NOW - 2 * DAY, {
+    mergedInto: { bookingId: 'x', tripNumber: 'RYR-6BFA', note: 'Moved to extension on RYR-6BFA' },
+    cancelledBy: 'guest',
+  });
+
+  it('reads "Moved to extension on RYR-xxxx" for guest and host', () => {
+    assert.equal(mergedNote(merged), 'Moved to extension on RYR-6BFA');
+    assert.equal(pastReason(merged, 'guest'), 'Moved to extension on RYR-6BFA');
+    assert.equal(pastReason(merged, 'host'), 'Moved to extension on RYR-6BFA');
+  });
+
+  it('an ordinary cancelled trip is unchanged', () => {
+    const plain = trip('p', 'cancelled', NOW - 3 * DAY, NOW - 2 * DAY, { cancelledBy: 'guest' });
+    assert.equal(mergedNote(plain), '');
+    assert.equal(pastReason(plain, 'guest'), 'Cancelled by you · Refunded');
   });
 });

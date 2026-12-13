@@ -28,6 +28,7 @@ import {
   transitionVerdict,
 } from './trip-completion';
 import { hostReplyClock, savedRequestGate } from './saved-request';
+import { mergedViewOf } from './merged-booking';
 import { qaAccountEmail, qaToolsAllowed } from '../auth/qa-account';
 import {
   RENTAL_TERMS_VERSION,
@@ -165,6 +166,14 @@ function statusLabel(status: BookingStatus): string | null {
 }
 
 /** Present a booking to an API viewer with listingSnapshot redacted as needed. */
+/** What a guest or host sees about a daily booking folded into an extension (no internal fields). */
+function guestFacingMergedView(lifecycle: Record<string, unknown> | null | undefined) {
+  const view = mergedViewOf(lifecycle);
+  if (!view) return null;
+  const { mergedBy: _mergedBy, ...rest } = view;
+  return rest;
+}
+
 function presentBooking(booking: BookingEntity, viewerUserId: string) {
   const base = booking.toMobileDto();
   const snap = {
@@ -222,6 +231,7 @@ function presentBooking(booking: BookingEntity, viewerUserId: string) {
         holdUntilEndMs: booking.status === 'completed' ? payoutHeldUntilEnd(booking, Date.now()) : null,
         nowMs: Date.now(),
       }),
+      mergedInto: guestFacingMergedView(booking.lifecycle),
     },
     booking.status,
     viewerIsHost,

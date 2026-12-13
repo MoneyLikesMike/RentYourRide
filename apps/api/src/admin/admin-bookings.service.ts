@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
 import moment from 'moment-timezone';
@@ -42,6 +42,10 @@ import {
   bookedTripDays,
 } from '../bookings/host-payout-schedule';
 import { payoutHeldUntilEnd } from '../bookings/trip-completion';
+import { mergedByLabel, mergedViewOf } from '../bookings/merged-booking';
+import { TRIP_IN_PROGRESS_STATUSES } from '../bookings/host-payout-schedule';
+import { ADMIN_STATUS_TABS, isReturnOverdueRow, resolveAdminStatusFilter } from './admin-status-filter';
+import { isInspectWaitingRow } from './admin-overview.service';
 import { hostEarningsForPricing, hostNetDollarsForPricing } from '../bookings/host-earnings';
 import { getTripBillingDays } from '../bookings/trip-billing-days';
 import {
@@ -112,8 +116,13 @@ export class AdminBookingsService {
   async list(opts: AdminBookingsListOptionsDto) {
     const q = opts.q?.trim();
     // Trip # / text search looks across every status (SPEC A1.1).
-    const tab = (q ? 'all' : opts.status?.trim() || 'all') as AdminBookingStatusTab;
-    const statuses = statusesForAdminTab(tab);
+    const filter = resolveAdminStatusFilter(q ? 'all' : opts.status);
+    if (!filter) {
+      throw new BadRequestException(
+        `Unknown trip status "${opts.status}". Use one of: ${ADMIN_STATUS_TABS.join(', ')}.`,
+      );
+    }
+    const statuses = filter.statuses;
     const qb = this.bookings
       .createQueryBuilder('booking')
       .leftJoinAndSelect('booking.guest', 'guest')
@@ -191,25 +200,27 @@ export class AdminBookingsService {
       const attention = opts.attention.trim().toLowerCase();
       const nowMs = Date.now();
       if (attention === 'returns_overdue') {
-        // On the road and return time has passed — not yet closed/completed.
-        qb.andWhere(`booking.status = 'ongoing'`).andWhere(
-          `CAST(booking.booking_dates->>'end' AS BIGINT) < :attentionNowMs`,
-          { attentionNowMs: nowMs },
-        );
+        // Out on the road and past the booked end. Same rule as the Overview card, so the count matches.
+        const candidates = await this.bookings
+          .createQueryBuilder('b')
+          .select(['b.id', 'b.status', 'b.bookingDates'])
+          .where('b.status IN (:...statuses)', { statuses: TRIP_IN_PROGRESS_STATUSES })
+          .getMany();
+        const ids = candidates.filter((b) => isReturnOverdueRow(b, nowMs)).map((b) => b.id);
+        if (ids.length) qb.andWhere('booking.id IN (:...attentionIds)', { attentionIds: ids });
+        else qb.andWhere('1 = 0');
       } else if (attention === 'awaiting_inspection') {
-        // Returned / awaiting inspection for 24h+
-        qb.andWhere(`booking.status IN ('returned','awaiting_inspection','pending_inspection')`).andWhere(
-          `(
-            CASE
-              WHEN booking.lifecycle->>'returnedAt' ~ '^[0-9]+$'
-                THEN CAST(booking.lifecycle->>'returnedAt' AS BIGINT)
-              WHEN booking.lifecycle->>'returnedAt' IS NOT NULL
-                THEN EXTRACT(EPOCH FROM (booking.lifecycle->>'returnedAt')::timestamptz) * 1000
-              ELSE EXTRACT(EPOCH FROM booking.updated_at) * 1000
-            END
-          ) < :attentionCutoffMs`,
-          { attentionCutoffMs: nowMs - 24 * 60 * 60 * 1000 },
-        );
+        // In return for 24h+ with no host return photos. Same rule as the Overview card.
+        const candidates = await this.bookings
+          .createQueryBuilder('b')
+          .select(['b.id', 'b.lifecycle', 'b.updatedAt'])
+          .where('b.status = :status', { status: 'checkout_pending' })
+          .getMany();
+        const ids = candidates
+          .filter((b) => isInspectWaitingRow({ lifecycle: b.lifecycle, updatedAt: b.updatedAt }, nowMs))
+          .map((b) => b.id);
+        if (ids.length) qb.andWhere('booking.id IN (:...attentionIds)', { attentionIds: ids });
+        else qb.andWhere('1 = 0');
       }
     }
 
@@ -379,6 +390,7 @@ export class AdminBookingsService {
         guest: { id: booking.guestUserId, fullName: fullName(booking.guest) },
         stripePaymentIntentId: booking.stripePaymentIntentId,
         conversationId: conversation?.id ?? null,
+        mergedInto: adminMergedInto(lifecycle),
       },
       pricing: {
         ...pricing,
@@ -599,7 +611,7 @@ export class AdminBookingsService {
       notifyAttempts: notifyAttempts.map((row) => ({
         ...row,
         channelLabel: notifyChannelLabel(row.channel),
-        templateLabel: notifyTemplateLabel(row),
+        templateLabel: row.templateLabel || notifyTemplateLabel(row),
       })),
     };
   }
@@ -745,5 +757,18 @@ function sanitizeReport(item: unknown, index: number) {
     photos,
     handledAt,
     handledBy: typeof row.handledBy === 'string' ? row.handledBy : null,
+  };
+}
+/** "Merged into RYR-xxxx" block for the admin trip page (null for a normal booking). */
+function adminMergedInto(lifecycle: Record<string, unknown>) {
+  const view = mergedViewOf(lifecycle);
+  if (!view) return null;
+  return {
+    bookingId: view.bookingId,
+    tripNumber: view.tripNumber,
+    extensionId: view.extensionId,
+    mergedAt: view.mergedAt ? new Date(view.mergedAt).toISOString() : null,
+    by: mergedByLabel(view.mergedBy),
+    note: `Merged into ${view.tripNumber}`,
   };
 }

@@ -25,6 +25,7 @@ import type { AdminBookingStatusTab } from '../api/types';
 import StatusPill from '../components/StatusPill';
 import { colors } from '../constants/brand';
 import { formatMoney, formatWinnipegDateTime } from '../utils/format';
+import { tripTabFromParam } from '../utils/tripTabs';
 
 const TABS: { key: AdminBookingStatusTab; label: string }[] = [
   { key: 'requests', label: 'Requests' },
@@ -43,7 +44,7 @@ export default function TripsPage() {
   const navigate = useNavigate();
   const theme = useTheme();
   const phone = useMediaQuery(theme.breakpoints.down('sm'));
-  const status = (params.get('status') as AdminBookingStatusTab) || 'requests';
+  const status = tripTabFromParam(params.get('status'));
   const q = params.get('q') ?? '';
   const [query, setQuery] = useState(q);
   const [page, setPage] = useState(1);

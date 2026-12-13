@@ -47,6 +47,7 @@ import {
   openTripNote,
   replyRemainingMs,
   returnWasDue,
+  mergedNote,
   tripNumber,
   tripPhoto,
   tripZone,
@@ -531,7 +532,10 @@ export function HostClosed({ booking }: { booking: Trip }) {
   const date = atLabel(booking.cancelledAt || booking.declinedAt, zone).split(' at ')[0];
   const earnings = noShow ? hostNoShowEarnings(booking) : hostCancellationEarnings(booking);
   const expired = String(booking.cancelReason || '') === 'reply_timeout';
-  const happened = noShow
+  const mergedText = mergedNote(booking);
+  const happened = mergedText
+    ? mergedText
+    : noShow
     ? "Guest didn't show up"
     : expired
       ? "Request expired · you didn't reply in time"
@@ -540,13 +544,15 @@ export function HostClosed({ booking }: { booking: Trip }) {
         : who === 'host'
           ? `You cancelled${date ? ` on ${date}` : ''}`
           : `${guest} cancelled${date ? ` on ${date}` : ''}`;
-  const noPayout = declined ? 'No payout · You declined' : who === 'host' ? 'No payout · You cancelled' : `No payout · ${guest} cancelled`;
+  const noPayout = mergedText
+    ? `No separate payout · see Trip #${String(booking.mergedInto?.tripNumber || '').replace(/^RYR-/, '')}`
+    : declined ? 'No payout · You declined' : who === 'host' ? 'No payout · You cancelled' : `No payout · ${guest} cancelled`;
 
   const main = (
     <>
       <TripHero media={false} alt={displayTitle(booking)}>
         <div className="trip-hero__chips">
-          <StatusChip label={noShow ? 'No-show' : expired ? 'Expired' : declined ? 'Declined' : 'Cancelled'} tone="grey" />
+          <StatusChip label={mergedText ? 'Moved to extension' : noShow ? 'No-show' : expired ? 'Expired' : declined ? 'Declined' : 'Cancelled'} tone="grey" />
         </div>
         <h1 className="trip-hero__title">{`${guest}’s trip`}</h1>
         <p className="trip-hero__meta">{`${displayTitle(booking)} · ${tripRange(booking)} · Trip #${tripNumber(booking)}`}</p>

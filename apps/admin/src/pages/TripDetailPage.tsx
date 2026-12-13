@@ -251,6 +251,20 @@ export default function TripDetailPage() {
             <Typography fontWeight={800} mb={1} sx={{ whiteSpace: 'nowrap' }}>
               {summary.tripNumber}
             </Typography>
+            {summary.mergedInto ? (
+              <Alert severity="info" sx={{ mb: 1 }}>
+                <Link to={`/trips/${summary.mergedInto.bookingId}`} style={{ fontWeight: 800 }}>
+                  {summary.mergedInto.note}
+                </Link>
+                {' · '}
+                {summary.mergedInto.mergedAt
+                  ? formatWinnipegDateTime(summary.mergedInto.mergedAt)
+                  : 'time not recorded'}
+                {' · '}
+                {summary.mergedInto.by}. The guest's payment was moved to the extension; nothing was
+                refunded or charged again.
+              </Alert>
+            ) : null}
             <Stack direction="row" gap={1} flexWrap="wrap">
               <ChipLink to={`/members/${summary.host.id}`} label={`Host · ${summary.host.fullName}`} />
               <ChipLink to={`/members/${summary.guest.id}`} label={`Guest · ${summary.guest.fullName}`} />
@@ -587,6 +601,7 @@ export default function TripDetailPage() {
                     <TableCell>When</TableCell>
                     <TableCell>Channel</TableCell>
                     <TableCell>What was sent</TableCell>
+                    <TableCell>Result</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -605,6 +620,7 @@ export default function TripDetailPage() {
                         <TableCell>
                           {String(row.templateLabel ?? row.template ?? row.event ?? '—')}
                         </TableCell>
+                        <TableCell>{String(row.resultLabel ?? '—')}</TableCell>
                       </TableRow>
                     );
                   })}

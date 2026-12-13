@@ -185,11 +185,18 @@ export function checkInOpensAt(booking: Trip): string {
   );
 }
 
+/** "Moved to extension on RYR-6BFA" for a daily booking folded into an extension, else ''. */
+export function mergedNote(booking: Trip): string {
+  const note = booking?.mergedInto?.note;
+  return typeof note === 'string' ? note : '';
+}
+
 export function pastReason(booking: Trip, viewer: 'guest' | 'host' = 'guest'): string {
   const status = String(booking?.status || '').toLowerCase();
   if (isClosedNoShow(booking)) return 'No-show';
   if (status === 'declined') return viewer === 'host' ? 'Declined by you' : 'Declined by host · Not charged';
   if (status !== 'cancelled') return '';
+  if (mergedNote(booking)) return mergedNote(booking);
   if (booking.cancelReason === 'reply_timeout') return 'Expired';
   const who = String(booking.cancelledBy || booking.cancelledByRole || '').toLowerCase();
   if (viewer === 'host') {

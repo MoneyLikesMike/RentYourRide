@@ -27,6 +27,7 @@ import {
   returnSoonBody,
 } from './trip-push-copy';
 import { inboxTripLine, presentInboxText, presentInboxTitle, shortInboxDate, shortInboxTripRange, shortVehicleName } from './inbox-copy';
+import { dispatchEventLabel, dispatchResultLabel, guestNoticeCopy, GuestNoticeKind } from './guest-notice-copy';
 import { PinpointService } from './pinpoint.service';
 import { TemplateName } from './template-names';
 import { TemplateVariablesBuilder } from './template-variables.builder';
@@ -101,6 +102,12 @@ type NotifyOpts = {
   };
 };
 
+/** What notifyUser did for the push and the in-app row (for the admin "Notifications sent" list). */
+export type NotifyOutcome = {
+  push: 'none' | 'sent' | 'failed' | 'no_token' | 'off';
+  inApp: 'none' | 'written' | 'duplicate' | 'failed';
+};
+
 @Injectable()
 export class NotificationsService {
   private readonly log = new Logger(NotificationsService.name);
@@ -157,7 +164,7 @@ export class NotificationsService {
     return prefs.pushNotif;
   }
 
-  private run(task: Promise<void>): void {
+  private run(task: Promise<unknown>): void {
     task.catch((err) =>
       this.log.warn('Notification dispatch failed', err instanceof Error ? err.stack : err),
     );
@@ -166,7 +173,7 @@ export class NotificationsService {
   private async writeInApp(
     userId: string,
     row: NonNullable<NotifyOpts['inApp']>,
-  ): Promise<void> {
+  ): Promise<'written' | 'duplicate' | 'failed'> {
     try {
       await this.inApp.insert({
         userId,
@@ -179,17 +186,20 @@ export class NotificationsService {
         dedupeKey: row.dedupeKey,
         readAt: null,
       });
+      return 'written';
     } catch (err) {
-      if (isUniqueViolation(err)) return;
+      if (isUniqueViolation(err)) return 'duplicate';
       this.log.warn(
         `in-app insert failed key=${row.dedupeKey}: ${
           err instanceof Error ? err.message : String(err)
         }`,
       );
+      return 'failed';
     }
   }
 
-  private async notifyUser(user: Recipient, opts: NotifyOpts): Promise<void> {
+  private async notifyUser(user: Recipient, opts: NotifyOpts): Promise<NotifyOutcome> {
+    const outcome: NotifyOutcome = { push: 'none', inApp: 'none' };
     const jobs: Promise<unknown>[] = [];
     const transactional = !!opts.transactional;
     const prefs = resolveNotificationPrefs(user.notificationSettings);
@@ -197,7 +207,7 @@ export class NotificationsService {
 
     // Topic off blocks non-transactional notifications entirely (except trips/account).
     if (!transactional && !topicAllows(opts.topic, prefs)) {
-      return;
+      return { push: 'off', inApp: 'none' };
     }
 
     if (opts.email && this.wantsEmail(user, gate)) {
@@ -218,13 +228,17 @@ export class NotificationsService {
       jobs.push(this.pinpoint.sendSms(user.phone, opts.sms));
     }
     // Push only when explicitly requested — do not auto-mirror SMS (legacy channel rules).
+    if (opts.push && !this.wantsPush(user, gate)) outcome.push = 'off';
     if (opts.push && this.wantsPush(user, gate)) {
       const pushBody = opts.push.body ?? opts.sms;
       if (pushBody) {
         jobs.push(
           (async () => {
             const tokens = await this.pushTokens.tokensForUser(user.id);
-            if (!tokens.length) return;
+            if (!tokens.length) {
+              outcome.push = 'no_token';
+              return;
+            }
             const result = await this.expoPush.send(
               tokens.map((to) => ({
                 to,
@@ -233,6 +247,7 @@ export class NotificationsService {
                 data: opts.push?.data,
               })),
             );
+            outcome.push = result.sent ? 'sent' : 'failed';
             for (const dead of result.deadTokens || []) {
               await this.pushTokens.unregisterToken(dead);
             }
@@ -261,9 +276,14 @@ export class NotificationsService {
       }
     }
     if (inApp && !transactional) {
-      jobs.push(this.writeInApp(user.id, inApp));
+      jobs.push(
+        this.writeInApp(user.id, inApp).then((state) => {
+          outcome.inApp = state;
+        }),
+      );
     }
     await Promise.allSettled(jobs);
+    return outcome;
   }
 
   private async loadBooking(bookingId: string): Promise<BookingNotificationContext | null> {
@@ -335,7 +355,78 @@ export class NotificationsService {
     );
   }
 
-  /** Guest + host: email+sms+push. */
+  /** Push + inbox row for the guest. Tapping either opens the trip (data.type + bookingId + role). */
+  private guestNotice(ctx: BookingNotificationContext, kind: GuestNoticeKind) {
+    const dates = (ctx.booking.bookingDates ?? {}) as { start?: number; end?: number };
+    const copy = guestNoticeCopy(kind, {
+      hostFirstName: ctx.host.firstName ?? '',
+      vehicle: ctx.vehicleLabel(),
+      range: shortInboxTripRange(Number(dates.start) || 0, Number(dates.end) || 0, ctx.tz),
+    });
+    const bookingId = ctx.booking.id;
+    const data = { type: copy.type, bookingId, role: 'guest', title: copy.title };
+    return {
+      copy,
+      opts: {
+        topic: 'trips' as const,
+        push: { body: copy.pushBody, data },
+        inApp: {
+          type: copy.type,
+          title: copy.title,
+          body: copy.inboxBody,
+          bookingId,
+          listingId: ctx.booking.listingId,
+          routeData: data,
+          dedupeKey: `${copy.type}:${bookingId}:guest`,
+        },
+      },
+    };
+  }
+
+  /** One row per channel in the admin "Notifications sent" list. */
+  private async logGuestNotice(
+    ctx: BookingNotificationContext,
+    event: GuestNoticeKind,
+    outcome: NotifyOutcome,
+  ): Promise<void> {
+    const base = {
+      bookingId: ctx.booking.id,
+      listingId: ctx.booking.listingId,
+      hostMemberId: ctx.host.id,
+      guestMemberId: ctx.guest.id,
+      stripeRefundId: null,
+      event,
+    };
+    try {
+      if (outcome.inApp !== 'none') {
+        await this.appendDispatchLog({
+          ...base,
+          channel: 'in_app',
+          status: outcome.inApp === 'failed' ? 'failed' : outcome.inApp === 'duplicate' ? 'skipped' : 'sent',
+          reason: outcome.inApp === 'duplicate' ? 'already_sent' : null,
+        });
+      }
+      if (outcome.push !== 'none') {
+        await this.appendDispatchLog({
+          ...base,
+          channel: 'push',
+          status: outcome.push === 'sent' ? 'sent' : outcome.push === 'failed' ? 'failed' : 'skipped',
+          reason:
+            outcome.push === 'no_token' ? 'no_push_token' : outcome.push === 'off' ? 'push_off' : null,
+        });
+      }
+    } catch (err) {
+      this.log.warn(
+        `guest notice log failed id=${ctx.booking.id}`,
+        err instanceof Error ? err.message : err,
+      );
+    }
+  }
+
+  /**
+   * Guest + host: email+sms+push. The guest also gets an inbox row and a push that opens the trip
+   * (the same for a host accept and an instant-book confirm).
+   */
   bookingApproved(bookingId: string): void {
     this.run(
       (async () => {
@@ -351,14 +442,16 @@ export class NotificationsService {
           ctx.startLabel(),
           ctx.endLabel(),
         );
-        await this.notifyUser(ctx.guest, {
+        const notice = this.guestNotice(ctx, 'booking_approved');
+        const guestOutcome = await this.notifyUser(ctx.guest, {
           sms: renterSms,
           email: {
             template: TemplateName.BookingRequestConfirmedGuest,
             vars: ctx.approveGuestVars(),
           },
-          push: {},
+          ...notice.opts,
         });
+        await this.logGuestNotice(ctx, 'booking_approved', guestOutcome);
         await this.notifyUser(ctx.host, {
           sms: hostSms,
           email: {
@@ -380,14 +473,16 @@ export class NotificationsService {
         const guestSms = SmsCopy.bookingDeniedGuest(ctx.host.firstName ?? 'Host');
         const hostSms = SmsCopy.bookingDeniedHost(ctx.guest.firstName ?? 'Guest');
         try {
-          await this.notifyUser(ctx.guest, {
+          const notice = this.guestNotice(ctx, 'booking_denied');
+          const guestOutcome = await this.notifyUser(ctx.guest, {
             sms: guestSms,
             email: {
               template: TemplateName.YourBookingRequestWasDenied,
               vars: ctx.baseBookingVars(),
             },
-            push: {},
+            ...notice.opts,
           });
+          await this.logGuestNotice(ctx, 'booking_denied', guestOutcome);
         } catch (err) {
           this.log.warn(
             `bookingDenied guest notify failed id=${bookingId}`,
@@ -423,17 +518,12 @@ export class NotificationsService {
         const hostSms = SmsCopy.bookingRequestExpiredHost(ctx.guest.firstName ?? 'Guest');
         const data = { type: 'request_expired', bookingId };
         try {
-          await this.notifyUser(ctx.guest, { sms: guestSms, push: { body: guestSms, data } });
-          await this.inApp.insert({
-            userId: ctx.guest.id,
-            type: 'request_expired',
-            title: 'Request expired',
-            body: guestSms,
-            bookingId,
-            listingId: ctx.booking.listingId,
-            dedupeKey: `request-expired-${bookingId}-guest`,
-            readAt: null,
+          const notice = this.guestNotice(ctx, 'request_expired');
+          const guestOutcome = await this.notifyUser(ctx.guest, {
+            sms: guestSms,
+            ...notice.opts,
           });
+          await this.logGuestNotice(ctx, 'request_expired', guestOutcome);
         } catch (err) {
           this.log.warn(
             `request expired guest notify failed id=${bookingId}`,
@@ -1564,6 +1654,8 @@ export class NotificationsService {
     return rows.map((row) => ({
       id: row.id,
       event: row.event,
+      templateLabel: dispatchEventLabel(row.event),
+      resultLabel: dispatchResultLabel(row.status, row.reason),
       channel: row.channel,
       status: row.status,
       reason: row.reason,
@@ -1642,6 +1734,9 @@ export class NotificationsService {
           },
         })),
       );
+      for (const dead of push.deadTokens || []) {
+        await this.pushTokens.unregisterToken(dead);
+      }
       return push.sent
         ? { status: 'sent' }
         : { status: 'failed', reason: push.reason ?? 'push_provider_error' };
@@ -1917,10 +2012,12 @@ export class NotificationsService {
     status: string;
     reason?: string | null;
     detail?: Record<string, unknown> | null;
+    event?: string;
   }): Promise<void> {
+    const event = input.event ?? HOST_CANCEL_NOTIFY_EVENT;
     const row = this.dispatchLogs.create({
       bookingId: input.bookingId,
-      event: HOST_CANCEL_NOTIFY_EVENT,
+      event,
       channel: input.channel,
       status: input.status,
       reason: input.reason ?? null,
@@ -1932,7 +2029,7 @@ export class NotificationsService {
     });
     await this.dispatchLogs.save(row);
     this.log.log(
-      `notify attempt event=${HOST_CANCEL_NOTIFY_EVENT} channel=${input.channel} status=${input.status} reason=${input.reason ?? ''} bookingId=${input.bookingId} listingId=${input.listingId ?? ''} hostMemberId=${input.hostMemberId ?? ''} guestMemberId=${input.guestMemberId ?? ''} stripeRefundId=${input.stripeRefundId ?? ''}`,
+      `notify attempt event=${event} channel=${input.channel} status=${input.status} reason=${input.reason ?? ''} bookingId=${input.bookingId} listingId=${input.listingId ?? ''} hostMemberId=${input.hostMemberId ?? ''} guestMemberId=${input.guestMemberId ?? ''} stripeRefundId=${input.stripeRefundId ?? ''}`,
     );
   }
 
