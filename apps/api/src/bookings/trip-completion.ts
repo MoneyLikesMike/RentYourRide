@@ -5,12 +5,11 @@ import { tripCompletionRulesEnabled } from '../common/runtime-env';
  * Who may end a trip, and when.
  *
  * - A trip ends through the return flow: the guest returns the ride
- *   (checkout), the host closes it (charges or no charges), or the return day
- *   passes and the host closes it.
- * - The host cannot end a trip before its end time unless the guest has
- *   checked out.
- * - Nobody can jump to `completed` from check-in or an active trip.
- * - Host payout follows a real end only.
+ *   (checkout), or the host closes it (charges or no charges). Once the trip
+ *   has started the host may close it at any time; the guest cannot complete
+ *   a trip on their own.
+ * - The host's payout is what waits: it is held until the guest has checked
+ *   out or the booked end time has passed, then released automatically.
  */
 
 export type TripRole = 'guest' | 'host';
@@ -49,64 +48,70 @@ export type TransitionVerdict = { ok: true } | { ok: false; message: string };
 
 const OK: TransitionVerdict = { ok: true };
 
+/** Statuses where the trip has started and the guest has not returned the ride yet. */
+export const HOST_CLOSABLE_LIVE_STATUSES: ReadonlySet<string> = new Set([
+  'active',
+  'extended',
+  'extension_declined',
+]);
+
 /**
  * Extra rules on top of the allowed-from list.
- * - `checkout_pending`: the guest can end their own trip any time; the host
- *   only when the trip may end.
- * - `completed`: only from `checkout_pending`, by the host once the trip may
- *   end, or by either side once both have checked out.
+ * - `checkout_pending`: either side may start it once the trip has started.
+ * - `completed`: from `checkout_pending` by the host at any time, or by the
+ *   guest once both have checked out; from a started trip only by the host.
+ *   Money is held separately (see `payoutHeldUntilEnd`).
  */
 export function transitionVerdict(
   next: string,
   role: TripRole,
   b: TripLike,
-  now: number,
+  _now: number,
   enabled: boolean = tripCompletionRulesEnabled(),
 ): TransitionVerdict {
   if (!enabled) return OK;
-  if (next === 'checkout_pending') {
-    if (role === 'host' && !tripMayEnd(b, now)) {
-      return { ok: false, message: "The trip hasn't ended yet. The guest ends it, or it ends at the return time." };
-    }
-    return OK;
-  }
   if (next === 'completed') {
-    if (b.status !== 'checkout_pending') {
-      return { ok: false, message: 'A trip can only be completed after the guest returns the ride.' };
+    if (b.status === 'checkout_pending') {
+      if (role === 'host') return OK;
+      const l = life(b);
+      const both = l.guestCheckedOutAt != null && l.hostCheckoutTripEndedAt != null;
+      return both ? OK : { ok: false, message: 'The host closes the trip after the return check.' };
     }
-    const l = life(b);
-    const both = l.guestCheckedOutAt != null && l.hostCheckoutTripEndedAt != null;
-    if (role === 'host') {
-      return tripMayEnd(b, now)
-        ? OK
-        : { ok: false, message: "The trip hasn't ended yet. The guest ends it, or it ends at the return time." };
-    }
-    return both ? OK : { ok: false, message: 'The host closes the trip after the return check.' };
+    if (role === 'host' && HOST_CLOSABLE_LIVE_STATUSES.has(String(b.status))) return OK;
+    return { ok: false, message: 'A trip can only be completed after the guest returns the ride.' };
   }
   return OK;
 }
 
-/** Charges and no-charge closes also end the trip, so they follow the same rule. */
-export function hostMayCloseTrip(
+/** Can the host close (charges or no charges) a trip in this status? */
+export function hostMayCloseStatus(status: string, enabled: boolean = tripCompletionRulesEnabled()): boolean {
+  if (!enabled) return false;
+  return HOST_CLOSABLE_LIVE_STATUSES.has(status);
+}
+
+/**
+ * The host's payout waits until the guest has checked out or the booked end
+ * time has passed. Returns the time the hold ends (the booked end) while the
+ * payout is held, or null when it may be paid.
+ */
+export function payoutHeldUntilEnd(
   b: TripLike,
   now: number,
   enabled: boolean = tripCompletionRulesEnabled(),
-): TransitionVerdict {
-  if (!enabled) return OK;
-  return tripMayEnd(b, now)
-    ? OK
-    : { ok: false, message: "The trip hasn't ended yet. Charges open after the guest returns the ride or the return time passes." };
+): number | null {
+  if (!enabled) return null;
+  if (tripMayEnd(b, now)) return null;
+  return tripEndMs(b) ?? now;
 }
 
-/** Host payout for a finished trip only after a real end. */
+/** Host trip payout for a finished trip only after a real end. */
 export function payoutMayRelease(
   b: TripLike,
   now: number,
   enabled: boolean = tripCompletionRulesEnabled(),
 ): boolean {
-  if (!enabled) return true;
   if (b.status !== 'completed') return true; // weekly parts for a live trip follow their own rule
-  return tripMayEnd(b, now);
+  return payoutHeldUntilEnd(b, now, enabled) == null;
 }
 
 /**
@@ -163,8 +168,8 @@ const HOST_CHECKOUT_STATUSES = new Set([
 
 /**
  * What a guest or host may write through /lifecycle. The two "trip over"
- * stamps are written with the server's clock, only by the right person, and
- * only when that person really can end the trip.
+ * stamps are written with the server's clock and only by the right person:
+ * the guest stamps `guestCheckedOutAt`, the host `hostCheckoutTripEndedAt`.
  */
 export function sanitizeLifecyclePatch(
   patch: Record<string, unknown>,
@@ -189,7 +194,7 @@ export function sanitizeLifecyclePatch(
     }
   }
   if ('hostCheckoutTripEndedAt' in safe) {
-    if (ctx.role === 'host' && HOST_CHECKOUT_STATUSES.has(status) && tripMayEnd(ctx.booking, ctx.now)) {
+    if (ctx.role === 'host' && HOST_CHECKOUT_STATUSES.has(status)) {
       safe.hostCheckoutTripEndedAt = before.hostCheckoutTripEndedAt ?? ctx.now;
     } else {
       delete safe.hostCheckoutTripEndedAt;

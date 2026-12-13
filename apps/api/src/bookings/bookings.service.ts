@@ -19,9 +19,10 @@ import { isConfirmedTripStatus } from '../notifications/host-cancel-notify';
 import { PaymentsService } from '../payments/payments.service';
 import { PaymentAuthenticationRequiredException } from '../payments/authentication-required';
 import { assertIdentityVerified } from '../common/user-verification';
-import { devShortcutsEnabled } from '../common/runtime-env';
+import { devShortcutsEnabled, tripCompletionRulesEnabled } from '../common/runtime-env';
 import {
-  hostMayCloseTrip,
+  hostMayCloseStatus,
+  payoutHeldUntilEnd,
   payoutMayRelease,
   sanitizeLifecyclePatch,
   transitionVerdict,
@@ -134,7 +135,7 @@ type TripPayoutLife = {
   hostTransferId?: string;
   hostTransferredAt?: number;
   hostTransferAmountCents?: number;
-  hostPayoutStatus?: 'paid' | 'pending' | 'support' | null;
+  hostPayoutStatus?: 'paid' | 'pending' | 'support' | 'held' | null;
   hostPayoutPendingSince?: number | null;
   hostNextPayoutRetryAt?: number | null;
   hostPayoutSupportFlaggedAt?: number | null;
@@ -218,6 +219,7 @@ function presentBooking(booking: BookingEntity, viewerUserId: string) {
         parts: Array.isArray(life.hostPayoutParts) ? life.hostPayoutParts : [],
         hostTransferId: life.hostTransferId ?? null,
         hostTransferredAt: life.hostTransferredAt ?? null,
+        holdUntilEndMs: booking.status === 'completed' ? payoutHeldUntilEnd(booking, Date.now()) : null,
         nowMs: Date.now(),
       }),
     },
@@ -1444,6 +1446,13 @@ export class BookingsService {
     // status change that waits on the host.
     if (justCheckedIn) this.notifications.bookingCheckedIn(b.id);
     if (justCheckedOut) this.notifications.bookingCheckedOut(b.id);
+    // The host closed the trip before the guest returned the ride: the guest checking
+    // out lifts the payout hold, so release the host's trip payout now.
+    if (justCheckedOut && b.status === 'completed' && tripCompletionRulesEnabled()) {
+      await this.settleHostTripPayout(b).catch((err) => {
+        this.log.warn(`Payout release after checkout failed id=${b.id}`, err instanceof Error ? err.message : err);
+      });
+    }
     return presentBooking(b, userId);
   }
 
@@ -1525,9 +1534,10 @@ export class BookingsService {
     }
     const payable = ['active', 'extended', 'extension_declined', 'checkout_pending', 'completed'];
     if (!payable.includes(b.status)) return;
-    // A finished trip pays only after a real end (guest returned, or the return time passed).
+    // A trip the host closed early pays once the guest has returned the ride or the
+    // booked end has passed. The hourly retry releases it then.
     if (!payoutMayRelease(b, now)) {
-      this.log.warn(`Payout held for booking ${b.id}: completed before the trip could end`);
+      this.log.debug(`Payout held for booking ${b.id} until the guest returns the ride or the booked end`);
       return;
     }
     await this.noteBreakdownHold(b, now);
@@ -2418,10 +2428,6 @@ export class BookingsService {
       if (closed) return closed;
     }
     const { booking, facts } = await this.chargeContext(hostId, bookingId);
-    if (booking.status !== 'completed') {
-      const verdict = hostMayCloseTrip(booking, Date.now());
-      if (!verdict.ok) throw new BadRequestException(verdict.message);
-    }
     if (booking.stripePaymentIntentId) {
       const siblings = await this.bookingsRepo.find({
         where: { stripePaymentIntentId: booking.stripePaymentIntentId },
@@ -2785,7 +2791,7 @@ export class BookingsService {
   async retryPendingAfterTripPayouts(): Promise<number> {
     const rows = await this.bookingsRepo
       .createQueryBuilder('booking')
-      .where(`booking.lifecycle->'afterTripCharges'->>'payoutStatus' IN (:...states)`, { states: ['pending', 'support'] })
+      .where(`booking.lifecycle->'afterTripCharges'->>'payoutStatus' IN (:...states)`, { states: ['pending', 'support', 'held'] })
       .getMany();
     let tried = 0;
     for (const booking of rows) {
@@ -2794,8 +2800,9 @@ export class BookingsService {
         stripeChargeId?: string | null;
       }) | null;
       if (!charges || !payoutRetryDue(charges, Date.now())) continue;
-      tried += 1;
       const payout = await this.settleHostPayout(booking, Number(charges.hostCents) || 0, charges.stripeChargeId || null);
+      if (payout.payoutStatus === 'held' && charges.payoutStatus === 'held') continue;
+      tried += 1;
       booking.lifecycle = {
         ...(booking.lifecycle ?? {}),
         afterTripCharges: {
@@ -2817,6 +2824,18 @@ export class BookingsService {
     if (!(hostCents > 0)) {
       return {
         payoutStatus: 'paid' as const,
+        payoutPendingSince: null,
+        nextPayoutRetryAt: null,
+        supportFlaggedAt: null,
+        transferId: null,
+        flaggedSupport: false,
+      };
+    }
+    // Closed before the guest returned the ride or the booked end: keep the host's
+    // share until then. The hourly retry sends it once the hold lifts.
+    if (payoutHeldUntilEnd(booking, Date.now()) != null) {
+      return {
+        payoutStatus: 'held' as const,
         payoutPendingSince: null,
         nextPayoutRetryAt: null,
         supportFlaggedAt: null,
@@ -2993,7 +3012,12 @@ export class BookingsService {
     const booking = await this.bookingsRepo.findOne({ where: { id: bookingId } });
     if (!booking) throw new NotFoundException('Booking not found');
     if (booking.hostUserId !== hostId) throw new ForbiddenException();
-    if (booking.status !== 'completed' && booking.status !== 'checkout_pending') {
+    if (
+      booking.status !== 'completed'
+      && booking.status !== 'checkout_pending'
+      // With the trip rules on, the host may close a started trip early; the payout waits.
+      && !hostMayCloseStatus(booking.status)
+    ) {
       throw new BadRequestException('Charges are available after the trip ends');
     }
     const listing = await this.listingsRepo.findOne({ where: { id: booking.listingId } });

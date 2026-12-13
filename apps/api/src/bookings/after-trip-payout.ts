@@ -1,7 +1,8 @@
 export const PAYOUT_RETRY_MS = 24 * 60 * 60 * 1000;
 export const PAYOUT_SUPPORT_AFTER_MS = 7 * PAYOUT_RETRY_MS;
 
-export type PayoutStatus = 'paid' | 'pending' | 'support';
+/** `held`: waiting for the guest to return the ride or the booked end time (nothing is wrong). */
+export type PayoutStatus = 'paid' | 'pending' | 'support' | 'held';
 
 export type PayoutState = {
   payoutStatus: PayoutStatus | null;
@@ -45,6 +46,7 @@ export function applyPayoutAttempt(
 export function payoutRetryDue(state: Partial<PayoutState> | null | undefined, now: number): boolean {
   if (!state?.payoutStatus || state.payoutStatus === 'paid') return false;
   if (state.transferId) return false;
+  if (state.payoutStatus === 'held') return true; // re-checked every pass until the hold lifts
   if (state.payoutStatus !== 'pending' && state.payoutStatus !== 'support') return false;
   const next = Number(state.nextPayoutRetryAt);
   return !Number.isFinite(next) || next <= 0 || next <= now;

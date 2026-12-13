@@ -272,11 +272,12 @@ export class BookingsController {
   @UseGuards(AuthGuard('jwt'))
   @ApiBearerAuth()
   async complete(@ReqUser() user: UserEntity, @Param('id') id: string) {
-    // With TRIP_COMPLETION_RULES on, completing is only for a trip the guest
-    // has returned (checkout_pending); the service also checks who is asking
-    // and whether the trip may end.
+    // With TRIP_COMPLETION_RULES on, completing is for a returned trip
+    // (checkout_pending) or, for the host, a started one; the service checks who
+    // is asking. The host's payout is held until the guest returns the ride or
+    // the booked end passes.
     const allowedFrom: BookingStatus[] = tripCompletionRulesEnabled()
-      ? ['checkout_pending']
+      ? ['checkout_pending', 'active', 'extended', 'extension_declined']
       : ['checkout_pending', 'active', 'extended', 'extension_declined', 'checkin_pending'];
     return this.bookings.transitionStatus(user.id, id, 'completed', allowedFrom);
   }
