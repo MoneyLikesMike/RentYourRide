@@ -19,11 +19,8 @@ const Stripe = require(path.join(
 ));
 
 const TEST_DOMAINS = ['fedev.rentyourride.ca'];
-const LIVE_DOMAINS = [
-  'www.rentyourride.ca',
-  'app.rentyourride.ca',
-  'rentyourride.ca',
-];
+// Only hosts that serve the customer web app (and the Apple merchant file) belong here.
+const LIVE_DOMAINS = ['www.rentyourride.ca', 'app.rentyourride.ca'];
 
 const args = new Set(process.argv.slice(2));
 const env = args.has('--env=live') ? 'live' : 'test';
