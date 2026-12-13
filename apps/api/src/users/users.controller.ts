@@ -21,6 +21,12 @@ import { IsBoolean, IsOptional, IsString, MinLength, ValidateNested } from 'clas
 import { Type } from 'class-transformer';
 import { mkdirSync } from 'fs';
 import { uploadsSubdir } from '../common/uploads-path';
+import {
+  PHOTO_KINDS,
+  safeUploadFilename,
+  uploadFileFilter,
+  verifyStoredUpload,
+} from '../common/upload-security';
 import { ReqUser } from '../common/req-user.decorator';
 import { UsersService } from './users.service';
 import { ConfigService } from '@nestjs/config';
@@ -300,17 +306,15 @@ export class UsersController {
           mkdirSync(dir, { recursive: true });
           cb(null, dir);
         },
-        filename: (_req, file, cb) => {
-          const ext = file.originalname.includes('.')
-            ? file.originalname.split('.').pop()
-            : 'jpg';
-          cb(null, `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`);
-        },
+        filename: safeUploadFilename(PHOTO_KINDS),
       }),
       limits: { fileSize: 8 * 1024 * 1024 },
+      fileFilter: uploadFileFilter(PHOTO_KINDS, 'Only JPEG, PNG, WebP, or HEIC photos are allowed.'),
     }),
   )
   async avatar(@ReqUser() user, @UploadedFile() file: Express.Multer.File) {
+    if (!file) throw new BadRequestException('Choose a photo to upload.');
+    verifyStoredUpload(file, PHOTO_KINDS, 'Only JPEG, PNG, WebP, or HEIC photos are allowed.');
     const base =
       this.config.get<string>('PUBLIC_BASE_URL') || `http://127.0.0.1:${Number(process.env.PORT) || 8080}`;
     const url = `${base.replace(/\/$/, '')}/v1/uploads/avatars/${file.filename}`;

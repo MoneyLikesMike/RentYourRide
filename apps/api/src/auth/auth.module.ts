@@ -14,6 +14,7 @@ import { SmsService } from './sms.service';
 import { GoogleAuthService } from './google-auth.service';
 import { AppleAuthService } from './apple-auth.service';
 import { UsersModule } from '../users/users.module';
+import { resolveJwtSecret } from '../common/runtime-env';
 
 @Module({
   imports: [
@@ -28,7 +29,7 @@ import { UsersModule } from '../users/users.module';
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
-        secret: config.get<string>('JWT_SECRET') || 'dev-jwt-secret-change-me',
+        secret: resolveJwtSecret(config.get<string>('JWT_SECRET')),
         signOptions: { expiresIn: '15m' },
       }),
     }),

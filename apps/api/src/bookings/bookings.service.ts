@@ -19,6 +19,13 @@ import { isConfirmedTripStatus } from '../notifications/host-cancel-notify';
 import { PaymentsService } from '../payments/payments.service';
 import { PaymentAuthenticationRequiredException } from '../payments/authentication-required';
 import { assertIdentityVerified } from '../common/user-verification';
+import { devShortcutsEnabled } from '../common/runtime-env';
+import {
+  hostMayCloseTrip,
+  payoutMayRelease,
+  sanitizeLifecyclePatch,
+  transitionVerdict,
+} from './trip-completion';
 import { hostReplyClock, savedRequestGate } from './saved-request';
 import { qaAccountEmail, qaToolsAllowed } from '../auth/qa-account';
 import {
@@ -27,7 +34,6 @@ import {
   photoListKey,
   readingsKey,
   readingsLocked,
-  stripServerWrittenKeys,
   termsOnAccept,
   termsOnCreate,
   wordCount,
@@ -108,6 +114,7 @@ import {
   hostNetCentsForPricing,
   lateCancellationKeep,
   planExtensionHostPayout,
+  serviceFeeRateForHost,
 } from './host-earnings';
 import {
   hostCannotCancelTrip,
@@ -340,7 +347,7 @@ export class BookingsService {
       prepaidCleanFee,
       selectedDeliveryFee,
       subtotal,
-    });
+    }, { rate: serviceFeeRateForHost(listing.hostUserId) });
 
     const selectedExtras = [
       input.extraPrepaidClean
@@ -1199,7 +1206,7 @@ export class BookingsService {
     body?: Record<string, unknown>,
   ) {
     const pickup = Number(dates?.start);
-    const exposed = process.env.ALLOW_DEV_SHORTCUTS === '1' || process.env.ALLOW_DEV_SHORTCUTS === 'true';
+    const exposed = devShortcutsEnabled();
     const minutes = Number(body?.devReplyMinutes);
     const windowMs = exposed && Number.isFinite(minutes) && minutes > 0 && minutes <= 180
       ? minutes * 60 * 1000
@@ -1256,7 +1263,7 @@ export class BookingsService {
   }
 
   async devFinish(userId: string, id: string) {
-    if (process.env.ALLOW_DEV_SHORTCUTS !== '1' && process.env.ALLOW_DEV_SHORTCUTS !== 'true') {
+    if (!devShortcutsEnabled()) {
       throw new NotFoundException();
     }
     const booking = await this.bookingsRepo.findOne({ where: { id }, relations: ['guest'] });
@@ -1437,7 +1444,11 @@ export class BookingsService {
       throw new ForbiddenException();
     }
     const before = (b.lifecycle ?? {}) as Record<string, unknown>;
-    const safePatch = stripServerWrittenKeys(patch);
+    const safePatch = sanitizeLifecyclePatch(patch, {
+      role: b.hostUserId === userId ? 'host' : 'guest',
+      booking: b,
+      now: Date.now(),
+    });
     const justCheckedIn = before.guestCheckedInAt == null && safePatch.guestCheckedInAt != null;
     const justCheckedOut = before.guestCheckedOutAt == null && safePatch.guestCheckedOutAt != null;
     b.lifecycle = { ...before, ...safePatch };
@@ -1463,6 +1474,8 @@ export class BookingsService {
     if (!allowedFrom.includes(b.status)) {
       throw new BadRequestException('Invalid transition');
     }
+    const verdict = transitionVerdict(next, b.hostUserId === userId ? 'host' : 'guest', b, Date.now());
+    if (!verdict.ok) throw new BadRequestException(verdict.message);
     const prev = b.status;
     if (next === 'checkout_pending' && prev === 'extension_pending') {
       const pending = await this.extensionsRepo.find({
@@ -1525,6 +1538,11 @@ export class BookingsService {
     }
     const payable = ['active', 'extended', 'extension_declined', 'checkout_pending', 'completed'];
     if (!payable.includes(b.status)) return;
+    // A finished trip pays only after a real end (guest returned, or the return time passed).
+    if (!payoutMayRelease(b, now)) {
+      this.log.warn(`Payout held for booking ${b.id}: completed before the trip could end`);
+      return;
+    }
     await this.noteBreakdownHold(b, now);
     life = (b.lifecycle ?? {}) as TripPayoutLife;
     if (!this.payments.isConfigured()) return;
@@ -2328,6 +2346,7 @@ export class BookingsService {
       dailyKm: listing.dailyKm,
       unlimitedKm,
       baseAmount: smart ? stayBase({ smart: true, pricePerDay, days: extraDays, dayPrices: extraDayPrices }) : null,
+      serviceFeeRate: serviceFeeRateForHost(booking.hostUserId),
     });
     return { ...quote, ...bounds, currentEndMs: currentEnd, newEndMs };
   }
@@ -2413,6 +2432,10 @@ export class BookingsService {
       if (closed) return closed;
     }
     const { booking, facts } = await this.chargeContext(hostId, bookingId);
+    if (booking.status !== 'completed') {
+      const verdict = hostMayCloseTrip(booking, Date.now());
+      if (!verdict.ok) throw new BadRequestException(verdict.message);
+    }
     if (booking.stripePaymentIntentId) {
       const siblings = await this.bookingsRepo.find({
         where: { stripePaymentIntentId: booking.stripePaymentIntentId },
@@ -2578,7 +2601,8 @@ export class BookingsService {
     const usedDays = Math.min(bookedDays, Math.max(1, getTripBillingDays(startMs, actualEnd)));
     const unusedDays = bookedDays - usedDays;
     if (unusedDays < 1) throw new BadRequestException('No unused days to refund');
-    const dailyRateCents = hostEarningsForPricing(booking.pricing as Record<string, unknown>).dailyRateTotalCents;
+    const earnings = hostEarningsForPricing(booking.pricing as Record<string, unknown>);
+    const dailyRateCents = earnings.dailyRateTotalCents;
     const refundCents = Math.round((dailyRateCents * unusedDays) / bookedDays);
     if (refundCents < 1 || !booking.stripePaymentIntentId) {
       throw new BadRequestException('Nothing to refund');
@@ -2588,7 +2612,7 @@ export class BookingsService {
       reason === 'unsafe' ? 'Unused days · unsafe car' : 'Unused days · breakdown',
       refundCents,
     );
-    const hostShareCents = hostShareOfRefundedDailyRate(refundCents);
+    const hostShareCents = hostShareOfRefundedDailyRate(refundCents, 1 - earnings.serviceFeeRate);
     const finalAlreadySent = Boolean(life.hostTransferId)
       || (life.hostPayoutParts || []).some((part) => part.kind === 'final' && part.transferId);
     const hostShareRecovered = finalAlreadySent ? 0 : hostShareCents;
@@ -2998,7 +3022,13 @@ export class BookingsService {
     const hostReturnAt = Number(life.hostCheckoutTripEndedAt);
     const guestEnd = Number(life.guestCheckedOutAt);
     const due = Number((booking.bookingDates as { end?: number })?.end);
-    const pricing = (booking.pricing || {}) as { tripDays?: number; pricePerDay?: number; discountedTripSubtotal?: number; prepaidFuelFee?: number };
+    const pricing = (booking.pricing || {}) as {
+      tripDays?: number;
+      pricePerDay?: number;
+      discountedTripSubtotal?: number;
+      prepaidFuelFee?: number;
+      serviceFeeRate?: number;
+    };
     const days = Number(pricing.tripDays) || 1;
     const extras = (Array.isArray(booking.extras) ? booking.extras : []) as Array<{ key?: string }>;
     const unlimited = extras.some((extra) => String(extra?.key) === 'kms') || /unlimited/i.test(String(listing?.dailyKm || ''));
@@ -3033,6 +3063,9 @@ export class BookingsService {
       prepaidFuelBought: extras.some((extra) => String(extra?.key) === 'fuel'),
       prepaidCleanBought: extras.some((extra) => String(extra?.key) === 'clean'),
       dailyRateCents: discounted > 0 ? Math.round((discounted * 100) / days) : Math.round(Number(pricing.pricePerDay || listing?.pricePerDay || 0) * 100),
+      hostFeeRate: Number.isFinite(Number(pricing.serviceFeeRate))
+        ? Number(pricing.serviceFeeRate)
+        : serviceFeeRateForHost(booking.hostUserId),
     };
   }
 
@@ -3303,9 +3336,10 @@ export class BookingsService {
         dates.end,
       );
       if (aligned) {
+        const savedRate = Number((aligned as { serviceFeeRate?: number }).serviceFeeRate);
         booking.pricing = {
           ...aligned,
-          ...hostEarningsPricingFields(aligned),
+          ...hostEarningsPricingFields(aligned, Number.isFinite(savedRate) ? { rate: savedRate } : {}),
         };
       }
     }

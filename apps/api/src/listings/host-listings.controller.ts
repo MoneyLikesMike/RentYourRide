@@ -24,26 +24,18 @@ import { withApproximateLocation } from './approximate-location';
 import { ListingsService } from './listings.service';
 import { ConfigService } from '@nestjs/config';
 import { UserEntity } from '../entities/user.entity';
+import {
+  PHOTO_OR_VIDEO_KINDS,
+  VIDEO_KINDS,
+  safeUploadFilename,
+  uploadFileFilter,
+  verifyStoredUpload,
+} from '../common/upload-security';
 
 /** Keep in sync with mobile `constants/listingMedia.js`. */
 const MAX_LISTING_VIDEOS = 1;
 const MAX_LISTING_VIDEO_BYTES = 50 * 1024 * 1024;
 const MAX_LISTING_VIDEO_SECONDS = 30;
-const VIDEO_MIME_ALLOW = new Set([
-  'video/mp4',
-  'video/quicktime',
-  'video/x-m4v',
-  'video/webm',
-]);
-const IMAGE_MIME_ALLOW = new Set([
-  'image/jpeg',
-  'image/jpg',
-  'image/png',
-  'image/webp',
-  'image/heic',
-  'image/heif',
-]);
-
 function unlinkQuiet(path: string | undefined) {
   if (!path) return;
   try {
@@ -170,33 +162,14 @@ export class HostListingsController {
           mkdirSync(dir, { recursive: true });
           cb(null, dir);
         },
-        filename: (_req, file, cb) => {
-          const ext = file.originalname.includes('.')
-            ? file.originalname.split('.').pop()
-            : 'jpg';
-          cb(null, `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`);
-        },
+        filename: safeUploadFilename(PHOTO_OR_VIDEO_KINDS),
       }),
       // Multer ceiling; videos are re-checked at 50 MB below.
       limits: { fileSize: 100 * 1024 * 1024 },
-      fileFilter: (_req, file, cb) => {
-        const mime = String(file.mimetype || '').toLowerCase();
-        if (
-          IMAGE_MIME_ALLOW.has(mime) ||
-          VIDEO_MIME_ALLOW.has(mime) ||
-          mime.startsWith('image/') ||
-          mime.startsWith('video/')
-        ) {
-          cb(null, true);
-          return;
-        }
-        cb(
-          new BadRequestException(
-            'Only JPEG/PNG/WebP photos or MP4/MOV videos are allowed.',
-          ) as Error,
-          false,
-        );
-      },
+      fileFilter: uploadFileFilter(
+        PHOTO_OR_VIDEO_KINDS,
+        'Only JPEG/PNG/WebP/HEIC photos or MP4/MOV videos are allowed.',
+      ),
     }),
   )
   async photo(
@@ -208,16 +181,20 @@ export class HostListingsController {
     if (!file) {
       throw new BadRequestException('Choose a photo or video to upload.');
     }
-    const mime = String(file.mimetype || '').toLowerCase();
+    // Magic bytes decide what this file really is; the extension follows.
+    const sniffed = verifyStoredUpload(
+      file,
+      PHOTO_OR_VIDEO_KINDS,
+      'Only JPEG/PNG/WebP/HEIC photos or MP4/MOV videos are allowed.',
+    );
     const declared = String(body?.mediaType || '').toLowerCase();
-    const type: 'image' | 'video' =
-      declared === 'video' || mime.startsWith('video/') ? 'video' : 'image';
+    const type: 'image' | 'video' = VIDEO_KINDS.has(sniffed) ? 'video' : 'image';
+    if (declared === 'video' && type !== 'video') {
+      unlinkQuiet(file.path);
+      throw new BadRequestException('Use an MP4 or MOV video (up to 30 seconds).');
+    }
 
     if (type === 'video') {
-      if (mime && !VIDEO_MIME_ALLOW.has(mime) && !mime.startsWith('video/')) {
-        unlinkQuiet(file.path);
-        throw new BadRequestException('Use an MP4 or MOV video (up to 30 seconds).');
-      }
       if (file.size > MAX_LISTING_VIDEO_BYTES) {
         unlinkQuiet(file.path);
         throw new BadRequestException(

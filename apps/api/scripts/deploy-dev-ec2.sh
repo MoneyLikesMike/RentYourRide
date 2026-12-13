@@ -55,6 +55,7 @@ NODE_ENV=production
 AWS_REGION=${AWS_REGION}
 SMS_EXPOSE_CODE=1
 ALLOW_DEV_SHORTCUTS=1
+TRIP_COMPLETION_RULES=1
 UPLOADS_DIR=/home/ec2-user/rentyourride-uploads
 ENV
 if [ -n "$STRIPE" ] && [ "$STRIPE" != "null" ]; then

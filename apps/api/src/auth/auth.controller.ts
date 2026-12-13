@@ -4,6 +4,8 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsString, Length, MinLength, IsEmail, IsOptional, IsIn, Equals } from 'class-validator';
 import { AuthService } from './auth.service';
 import { clientIpFromRequest } from './phone-otp-policy';
+import { albClientIp } from '../common/ip-rate-limiter';
+import { AUTH_LIMITS, RateLimit, RateLimitGuard } from '../common/rate-limit.guard';
 
 export class RegisterDto {
   @IsEmail()
@@ -117,6 +119,7 @@ export class AppleLoginDto {
 }
 
 @ApiTags('auth')
+@UseGuards(RateLimitGuard)
 @Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
@@ -134,6 +137,7 @@ export class AuthController {
     return this.auth.acceptTerms(req.user.id);
   }
 
+  @RateLimit(AUTH_LIMITS.login)
   @Post('login')
   @HttpCode(200)
   async login(@Body() body: LoginDto) {
@@ -147,10 +151,11 @@ export class AuthController {
     return this.auth.qaLogin(String(body?.email || ''));
   }
 
+  @RateLimit(AUTH_LIMITS.adminLogin)
   @Post('admin/login')
   @HttpCode(200)
-  async adminLogin(@Body() body: LoginDto) {
-    return this.auth.adminLogin(body.email, body.password);
+  async adminLogin(@Req() req, @Body() body: LoginDto) {
+    return this.auth.adminLogin(body.email, body.password, albClientIp(req));
   }
 
   @Post('google')
@@ -165,18 +170,21 @@ export class AuthController {
     return this.auth.loginWithApple(body);
   }
 
+  @RateLimit(AUTH_LIMITS.refresh)
   @Post('refresh')
   @HttpCode(200)
   async refresh(@Body() body: RefreshDto) {
     return this.auth.refresh(body.refreshToken);
   }
 
+  @RateLimit(AUTH_LIMITS.forgot)
   @Post('password/forgot')
   @HttpCode(200)
   async forgot(@Body() body: ForgotDto) {
     return this.auth.forgotPassword(body.email);
   }
 
+  @RateLimit(AUTH_LIMITS.reset)
   @Post('password/reset')
   @HttpCode(200)
   async reset(@Body() body: ResetDto) {
@@ -197,6 +205,7 @@ export class AuthController {
 
   @UseGuards(AuthGuard('jwt'))
   @ApiBearerAuth()
+  @RateLimit(AUTH_LIMITS.verifyCode)
   @Post('finish-phone-verification')
   @HttpCode(200)
   async finishPhoneVerification(@Req() req, @Body() body: FinishPhoneVerificationDto) {
@@ -213,6 +222,7 @@ export class AuthController {
 
   @UseGuards(AuthGuard('jwt'))
   @ApiBearerAuth()
+  @RateLimit(AUTH_LIMITS.verifyCode)
   @Post('finish-email-verification')
   @HttpCode(200)
   async finishEmailVerification(
@@ -222,6 +232,7 @@ export class AuthController {
     return this.auth.finishEmailVerification(req.user.id, body.code);
   }
 
+  @RateLimit(AUTH_LIMITS.tokenLink)
   @Post('verify-email')
   @HttpCode(200)
   async verifyEmail(@Body() body: { token: string }) {
@@ -236,6 +247,7 @@ export class AuthController {
     return this.auth.startEmailChange(req.user.id, body.email);
   }
 
+  @RateLimit(AUTH_LIMITS.tokenLink)
   @Post('confirm-email-change')
   @HttpCode(200)
   async confirmEmailChange(@Body() body: { token: string }) {

@@ -91,6 +91,11 @@ export class UserEntity {
   @Column({ name: 'otp_expires_at', type: 'timestamptz', nullable: true })
   otpExpiresAt: Date | null;
 
+  /** Wrong tries against the current phone code. The code is dead after 5. */
+  @Exclude()
+  @Column({ name: 'phone_otp_attempts', type: 'int', default: 0 })
+  phoneOtpAttempts: number;
+
   @Column({ name: 'address_line', type: 'varchar', length: 512, nullable: true })
   addressLine: string | null;
 

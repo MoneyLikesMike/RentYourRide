@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -28,6 +29,12 @@ import { mkdirSync } from 'fs';
 import { diskStorage } from 'multer';
 import { AdminGuard } from '../common/admin.guard';
 import { uploadsSubdir } from '../common/uploads-path';
+import {
+  PHOTO_KINDS,
+  safeUploadFilename,
+  uploadFileFilter,
+  verifyStoredUpload,
+} from '../common/upload-security';
 import { TeamService } from './team.service';
 
 export class CreateTeamMemberDto {
@@ -129,17 +136,15 @@ export class AdminTeamController {
           mkdirSync(dir, { recursive: true });
           cb(null, dir);
         },
-        filename: (_req, file, cb) => {
-          const ext = file.originalname.includes('.')
-            ? file.originalname.split('.').pop()
-            : 'jpg';
-          cb(null, `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`);
-        },
+        filename: safeUploadFilename(PHOTO_KINDS),
       }),
       limits: { fileSize: 8 * 1024 * 1024 },
+      fileFilter: uploadFileFilter(PHOTO_KINDS, 'Only JPEG, PNG, WebP, or HEIC photos are allowed.'),
     }),
   )
   uploadPhoto(@UploadedFile() file: Express.Multer.File) {
+    if (!file) throw new BadRequestException('Choose a photo to upload.');
+    verifyStoredUpload(file, PHOTO_KINDS, 'Only JPEG, PNG, WebP, or HEIC photos are allowed.');
     const base =
       this.config.get<string>('PUBLIC_BASE_URL') ||
       `http://127.0.0.1:${Number(process.env.PORT) || 8080}`;

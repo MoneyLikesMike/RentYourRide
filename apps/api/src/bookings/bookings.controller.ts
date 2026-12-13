@@ -20,6 +20,14 @@ import { ConfigService } from '@nestjs/config';
 import { diskStorage } from 'multer';
 import { mkdirSync, statSync, unlinkSync } from 'fs';
 import { uploadsSubdir } from '../common/uploads-path';
+import { BookingStatus } from '../entities/booking.entity';
+import { tripCompletionRulesEnabled } from '../common/runtime-env';
+import {
+  PHOTO_KINDS,
+  safeUploadFilename,
+  uploadFileFilter,
+  verifyStoredUpload,
+} from '../common/upload-security';
 import { ReqUser } from '../common/req-user.decorator';
 import { UserEntity } from '../entities/user.entity';
 import { BookingsService, QuoteInput } from './bookings.service';
@@ -264,13 +272,13 @@ export class BookingsController {
   @UseGuards(AuthGuard('jwt'))
   @ApiBearerAuth()
   async complete(@ReqUser() user: UserEntity, @Param('id') id: string) {
-    return this.bookings.transitionStatus(user.id, id, 'completed', [
-      'checkout_pending',
-      'active',
-      'extended',
-      'extension_declined',
-      'checkin_pending',
-    ]);
+    // With TRIP_COMPLETION_RULES on, completing is only for a trip the guest
+    // has returned (checkout_pending); the service also checks who is asking
+    // and whether the trip may end.
+    const allowedFrom: BookingStatus[] = tripCompletionRulesEnabled()
+      ? ['checkout_pending']
+      : ['checkout_pending', 'active', 'extended', 'extension_declined', 'checkin_pending'];
+    return this.bookings.transitionStatus(user.id, id, 'completed', allowedFrom);
   }
 
   @Post(':id/lifecycle')
@@ -317,30 +325,13 @@ export class BookingsController {
           mkdirSync(dir, { recursive: true });
           cb(null, dir);
         },
-        filename: (_req, file, cb) => {
-          const ext = file.originalname.includes('.')
-            ? file.originalname.split('.').pop()
-            : 'jpg';
-          cb(
-            null,
-            `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`,
-          );
-        },
+        filename: safeUploadFilename(PHOTO_KINDS),
       }),
       limits: { fileSize: MAX_CONDITION_IMAGE_BYTES },
-      fileFilter: (_req, file, cb) => {
-        const mime = String(file.mimetype || '').toLowerCase();
-        if (CONDITION_IMAGE_MIME.has(mime) || mime.startsWith('image/')) {
-          cb(null, true);
-          return;
-        }
-        cb(
-          new BadRequestException(
-            'Only JPEG, PNG, or WebP photos are allowed.',
-          ) as Error,
-          false,
-        );
-      },
+      fileFilter: uploadFileFilter(
+        PHOTO_KINDS,
+        'Only JPEG, PNG, WebP, or HEIC photos are allowed.',
+      ),
     }),
   )
   async conditionPhotoFile(
@@ -360,6 +351,7 @@ export class BookingsController {
       unlinkQuiet(file.path);
       throw new BadRequestException('Photo must be under 10 MB.');
     }
+    verifyStoredUpload(file, PHOTO_KINDS, 'Only JPEG, PNG, WebP, or HEIC photos are allowed.');
     try {
       await this.bookings.getOne(user.id, id);
     } catch (err) {
