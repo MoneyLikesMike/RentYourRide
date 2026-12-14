@@ -3,13 +3,67 @@
     "name": "YouSentAReservationRequest",
     "subject": "You Sent A Booking Request",
     "htmlFile": "html/YouSentAReservationRequest.html",
-    "textPart": "Your Booking Request Was Sent\n\nHi {{Renter.FirstName}}, your request is with {{Host.FirstName}}. This isn’t a confirmed booking yet — you’ll hear back within 24 hours.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nPrice details\n{{Booking.PricePerDay}} × {{Booking.TripDaysLabel}} {{Booking.BaseTripSubtotal}}\nTrip fee {{Booking.TripFee}}\nTotal {{Booking.GuestPayTotal}}\nWe’ve checked your card. You’re only charged if {{Host.FirstName}} accepts. If they don’t, any hold is released.\nView your request ({{Url.Trip}})\nMessage {{Host.FirstName}} ({{Url.Messages}})\nNeed to cancel? Read our cancellation policy ({{Url.CancellationPolicy}}) first — fees may apply.\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+    "textPart": "Your Booking Request Was Sent\n\nHi {{Renter.FirstName}}, your request is with {{Host.FirstName}}. This isn’t a confirmed booking yet — you’ll hear back {{Booking.ReplyWhen}}.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nPrice details\n{{Booking.PricePerDay}} × {{Booking.TripDaysLabel}} {{Booking.BaseTripSubtotal}}\nTrip fee {{Booking.TripFee}}\nTotal {{Booking.GuestPayTotal}}\nWe’ve checked your card. You’re only charged if {{Host.FirstName}} accepts. If they don’t, any hold is released.\nView your request ({{Url.Trip}})\nMessage {{Host.FirstName}} ({{Url.Messages}})\nNeed to cancel? Read our cancellation policy ({{Url.CancellationPolicy}}) first — fees may apply.\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
     "name": "BookingRequest",
     "subject": "You Have A Booking Request 😊",
     "htmlFile": "html/BookingRequest.html",
-    "textPart": "Someone Would Like To Book Your Ride!\n\nHi {{Host.FirstName}}, {{Renter.FirstName}} would like to book your ride. Reply within 24 hours or the request expires.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nGuest {{Renter.FirstName}}\nPrice details\n{{Booking.PricePerDay}} × {{Booking.TripDaysLabel}} {{Booking.BaseTripSubtotal}}\nService fee {{Booking.ServiceFeeMinus}}\nYou earn {{Booking.HostRecieveTotal}}\nAccept ({{Url.Trip}}) Decline ({{Url.TripDecline}})\nQuestions first? Message {{Renter.FirstName}} ({{Url.Messages}})\nIf you accept and later cancel, penalties may apply. Read our cancellation policy ({{Url.CancellationPolicy}}).\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+    "textPart": "Someone Would Like To Book Your Ride!\n\nHi {{Host.FirstName}}, {{Renter.FirstName}} would like to book your ride. Reply {{Booking.ReplyWhen}} or the request expires.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nGuest {{Renter.FirstName}}\nPrice details\n{{Booking.PricePerDay}} × {{Booking.TripDaysLabel}} {{Booking.BaseTripSubtotal}}\nService fee {{Booking.ServiceFeeMinus}}\nYou earn {{Booking.HostRecieveTotal}}\nAccept ({{Url.Trip}}) Decline ({{Url.TripDecline}})\nQuestions first? Message {{Renter.FirstName}} ({{Url.Messages}})\nIf you accept and later cancel, penalties may apply. Read our cancellation policy ({{Url.CancellationPolicy}}).\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "BookingRequestConfirmedGuest",
+    "subject": "{{Booking.GuestConfirmSubject}}",
+    "htmlFile": "html/BookingRequestConfirmedGuest.html",
+    "textPart": "You’re Booked!\n\n{{Booking.GuestConfirmLead}}\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nHost {{Host.FirstName}}\nPrice details\n{{Booking.PricePerDay}} × {{Booking.TripDaysLabel}} {{Booking.BaseTripSubtotal}}\nTrip fee {{Booking.TripFee}}\n{{Booking.ChargeTotalLabel}} {{Booking.GuestPayTotal}}\n1\nMessage {{Host.FirstName}} to plan the pick-up.\n2\nBring your driver’s licence.\n3\nCheck in with photos in the app when you pick up the ride.\nView your trip ({{Url.Trip}})\nMessage {{Host.FirstName}} ({{Url.Messages}})\nNeed to cancel? Read our cancellation policy ({{Url.CancellationPolicy}}) first — fees may apply.\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "ConfirmedBookingRequestHost",
+    "subject": "{{Booking.HostConfirmSubject}}",
+    "htmlFile": "html/ConfirmedBookingRequestHost.html",
+    "textPart": "You Confirmed A Booking\n\n{{Booking.HostConfirmLead}}\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nGuest {{Renter.FirstName}}\nPrice details\n{{Booking.PricePerDay}} × {{Booking.TripDaysLabel}} {{Booking.BaseTripSubtotal}}\nService fee {{Booking.ServiceFeeMinus}}\nYou earn {{Booking.HostRecieveTotal}}\nView the trip ({{Url.Trip}})\nMessage {{Renter.FirstName}} ({{Url.Messages}})\nIf you cancel now, penalties may apply. Read our cancellation policy ({{Url.CancellationPolicy}}).\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "YourBookingRequestWasDenied",
+    "subject": "Your Booking Request Wasn’t Accepted",
+    "htmlFile": "html/YourBookingRequestWasDenied.html",
+    "textPart": "Let’s Find You Another Ride\n\nHi {{Renter.FirstName}}, {{Host.FirstName}} couldn’t take your request for {{Booking.DateRangeShort}}. You weren’t charged, and any hold on your card is released.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nFind another ride ({{Url.FindARide}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "YouDeniedABookingRequest",
+    "subject": "You Declined A Booking Request",
+    "htmlFile": "html/YouDeniedABookingRequest.html",
+    "textPart": "You Declined A Request\n\nHi {{Host.FirstName}}, you declined {{Renter.FirstName}}’s request for {{Booking.DateRangeShort}}. We’ve let them know.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nTip: keep your calendar up to date so you only get requests you can take.\nUpdate your calendar ({{Url.Calendar}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "BookingRequestExpiredGuest",
+    "subject": "Your Booking Request Expired",
+    "htmlFile": "html/BookingRequestExpiredGuest.html",
+    "textPart": "Your Request Expired\n\nHi {{Renter.FirstName}}, {{Host.FirstName}} didn’t reply {{Booking.ReplyWhen}}, so your request expired. You weren’t charged, and any hold on your card is released.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nFind another ride ({{Url.FindARide}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "BookingRequestExpiredHost",
+    "subject": "A Booking Request Expired",
+    "htmlFile": "html/BookingRequestExpiredHost.html",
+    "textPart": "A Request Expired\n\nHi {{Host.FirstName}}, {{Renter.FirstName}}’s request for {{Booking.DateRangeShort}} expired because it wasn’t answered {{Booking.ReplyWhen}}.\nTurn on Instant Book to skip requests.\nTurn on Instant Book ({{Url.InstantBook}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "YouCancelledYourTripGuest",
+    "subject": "Your Trip Was Cancelled",
+    "htmlFile": "html/YouCancelledYourTripGuest.html",
+    "textPart": "Your Trip Was Cancelled\n\n{{Booking.CancelLead}}\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nPrice details\nPaid {{Booking.PaidAmount}}\nCancellation fee {{Booking.CancellationFee}}\n{{Booking.RefundTotalLabel}} {{Booking.RefundAmount}}\nFind another ride ({{Url.FindARide}})\nSee how refunds work in our cancellation policy ({{Url.CancellationPolicy}}).\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "HostCancelledYourTripGuest",
+    "subject": "{{Host.FirstName}} Cancelled Your Trip",
+    "htmlFile": "html/HostCancelledYourTripGuest.html",
+    "textPart": "Your Host Cancelled\n\nHi {{Renter.FirstName}}, we’re sorry — {{Host.FirstName}} had to cancel your trip. You’ll get a full refund.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nPrice details\nPaid {{Booking.PaidAmount}}\n{{Booking.FullRefundLabel}} {{Booking.RefundAmount}}\nFind another ride ({{Url.FindARide}})\nContact support ({{Url.Contact}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "GuestCancelledTripHost",
+    "subject": "{{Renter.FirstName}} Cancelled Their Trip",
+    "htmlFile": "html/GuestCancelledTripHost.html",
+    "textPart": "A Trip Was Cancelled\n\nHi {{Host.FirstName}}, {{Renter.FirstName}} cancelled their trip in your {{Vehicle.Model}}. Your calendar is open again for those dates.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nView your calendar ({{Url.Calendar}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
     "name": "YourTripEndsIn2HoursGuest",
