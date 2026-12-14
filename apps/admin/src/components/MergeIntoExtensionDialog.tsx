@@ -41,12 +41,14 @@ function range(t: MergeTripRow): string {
 export default function MergeIntoExtensionDialog({
   bookingId,
   tripNumber,
+  guestName,
   open,
   onClose,
   onDone,
 }: {
   bookingId: string;
   tripNumber: string;
+  guestName: string;
   open: boolean;
   onClose: () => void;
   onDone: () => void;
@@ -82,9 +84,8 @@ export default function MergeIntoExtensionDialog({
       <DialogContent>
         <Stack spacing={2} mt={1}>
           <Typography color="text.secondary" fontWeight={600}>
-            The guest&apos;s payment for this trip is moved onto an extension of their earlier trip. The extension
-            runs from the earlier trip&apos;s end to this trip&apos;s end, and days are rounded up. Hours between the
-            two trips are paid: if that adds days, the guest&apos;s saved card is charged for them. This trip is then
+            {guestName}&apos;s payment moves onto an extension of their earlier trip.
+            {plan?.extra ? ' The gap is charged to their saved card.' : ''} Days are rounded up. This trip is then
             cancelled and shows where it went.
           </Typography>
 
@@ -137,12 +138,12 @@ export default function MergeIntoExtensionDialog({
                   <Line label="Days added to the parent" value={`${plan.daysAdded} (→ ${plan.parentDaysAfter} total)`} />
                   <Line label="Parent now ends" value={formatWinnipegDateTime(plan.newEndMs)} />
                   <Line label="Price of the extension" value={formatMoney(plan.totalCents)} />
-                  <Line label="Covered by this trip's payment" value={`${formatMoney(plan.amountCents)} (${plan.paymentIntentId})`} />
+                  <Line label="Already paid" value={`${formatMoney(plan.amountCents)} (${plan.paymentIntentId})`} />
                   <Line
-                    label="Extra charge to the guest"
+                    label="Extra charge"
                     value={
                       plan.extra
-                        ? `${formatMoney(plan.extra.cents)} (${plan.extra.days} extra day${plan.extra.days === 1 ? '' : 's'}, ${plan.extra.gapHours} h gap)`
+                        ? `${formatMoney(plan.extra.cents)} (${plan.extra.days} gap day${plan.extra.days === 1 ? '' : 's'}, ${plan.extra.gapHours} h)`
                         : 'None'
                     }
                   />

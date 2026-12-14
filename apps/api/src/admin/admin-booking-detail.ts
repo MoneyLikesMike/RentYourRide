@@ -634,6 +634,8 @@ export function hostPayoutSlices(input: {
     hostPayoutCents?: number | null;
     hostTransferId?: string | null;
     updatedAt?: Date | string | null;
+    status?: string | null;
+    pricing?: Record<string, unknown> | null;
   }>;
 }): { slices: HostPayoutSlice[]; summaryLabel: string } {
   const life = input.lifecycle || {};
@@ -765,9 +767,10 @@ export function hostPayoutSlices(input: {
   for (const ext of input.extensions || []) {
     const cents = Math.max(0, Math.round(Number(ext.hostPayoutCents) || 0));
     if (!cents && !ext.hostTransferId && !ext.hostPayoutStatus) continue;
+    const gap = typeof ext.pricing?.gapBeforeBookingId === 'string' && ext.pricing.gapBeforeBookingId;
     slices.push({
       kind: 'extension',
-      label: 'Extension',
+      label: gap ? 'Merge gap days' : 'Extension',
       amountCents: cents,
       status: ext.hostPayoutStatus ?? null,
       statusLabel: hostPayoutPlainLabel({
@@ -805,7 +808,7 @@ function money2(n: number): number {
 }
 
 export type GuestPaidChargeLine = {
-  kind: 'original' | 'extension' | 'trip';
+  kind: 'original' | 'extension' | 'trip' | 'merged' | 'merge_gap';
   label: string;
   pricePerDay: number;
   days: number;

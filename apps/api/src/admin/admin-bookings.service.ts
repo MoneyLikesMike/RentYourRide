@@ -49,6 +49,12 @@ import { isInspectWaitingRow } from './admin-overview.service';
 import { hostEarningsForPricing, hostNetDollarsForPricing } from '../bookings/host-earnings';
 import { getTripBillingDays } from '../bookings/trip-billing-days';
 import {
+  extensionHostNetCents,
+  guestPaidFromRecords,
+  mergeGapCharges,
+  type PaidExtension,
+} from './admin-guest-paid';
+import {
   buildBookingTimeline,
   chargeKeyLabel,
   formatCardLabel,
@@ -362,20 +368,10 @@ export class AdminBookingsService {
 
     const paymentMethod = await this.resolvePaymentMethod(booking);
     const showCancellation = ['cancelled', 'declined', 'no_show'].includes(booking.status);
-    const approvedExtensionDays = extensions
-      .filter((e) => e.status === 'approved')
-      .reduce((sum, e) => {
-        const extPricing = (e.pricing ?? {}) as Record<string, unknown>;
-        const days =
-          Number(extPricing.tripDays) ||
-          getTripBillingDays(toEpochMs(e.previousEndMs) ?? 0, toEpochMs(e.newEndMs) ?? 0);
-        return sum + (Number.isFinite(days) ? days : 0);
-      }, 0);
     const creditsDollars = creditRows
       .filter((row) => Number(row.amount) < 0)
       .reduce((sum, row) => sum + Math.abs(Number(row.amount) || 0), 0);
-    const paidSplit = guestPaidSplit(pricing, {
-      extensionDays: approvedExtensionDays,
+    const paidSplit = guestPaidFromRecords(pricing, extensions as unknown as PaidExtension[], {
       creditsDollars,
     });
 
@@ -411,7 +407,7 @@ export class AdminBookingsService {
             label: formatCardLabel(paymentMethod),
           }
         : null,
-      chargeAttempts: charges.map((c) => ({
+      chargeAttempts: [...charges.map((c) => ({
         id: c.id,
         chargeKey: c.chargeKey,
         chargeLabel: chargeKeyLabel(c.chargeKey),
@@ -422,7 +418,7 @@ export class AdminBookingsService {
         createdAt: c.createdAt,
         updatedAt: c.updatedAt,
         canRefund: c.status !== 'refunded' && !!c.chargeKey,
-      })),
+      })), ...mergeGapCharges(extensions as unknown as PaidExtension[])],
       extensions: extensions.map((e) => {
         const previousEndMs = toEpochMs(e.previousEndMs);
         const newEndMs = toEpochMs(e.newEndMs);
@@ -459,7 +455,7 @@ export class AdminBookingsService {
       cancellation: showCancellation
         ? {
             declineReason: booking.declineReason,
-            cancelledBy: lifecycle.cancelledBy ?? lifecycle.cancelledByRole ?? null,
+            cancelledBy: mergedCancelledBy(lifecycle) ?? lifecycle.cancelledBy ?? lifecycle.cancelledByRole ?? null,
             cancelledAt: msToIso(lifecycle.cancelledAt) ?? msToIso(lifecycle.declinedAt),
             policy: lifecycle.cancellationPolicy ?? lifecycle.cancelPolicy ?? null,
             refundCents: lifecycle.cancelRefundCents ?? null,
@@ -476,9 +472,14 @@ export class AdminBookingsService {
             : '';
         const tripTransfer =
           hostTransferRaw && hostTransferRaw !== afterTransfer ? hostTransferRaw : null;
+        // The trip's host earnings already include its extensions; the trip slice is what is left once each
+        // extension is listed on its own, so the parts add up to the host's total.
+        const extensionNetCents = (extensions as unknown as PaidExtension[])
+          .filter((e) => e.status === 'approved')
+          .reduce((sum, e) => sum + extensionHostNetCents(e), 0);
         const payoutSlices = hostPayoutSlices({
           lifecycle,
-          tripAmountCents: figures.hostNetCents,
+          tripAmountCents: Math.max(0, figures.hostNetCents - extensionNetCents),
           extensions,
         });
         let slices = payoutSlices.slices;
@@ -761,6 +762,14 @@ function sanitizeReport(item: unknown, index: number) {
     handledBy: typeof row.handledBy === 'string' ? row.handledBy : null,
   };
 }
+/** A trip folded into another trip's extension was cancelled by the merge, not by a person. */
+function mergedCancelledBy(lifecycle: Record<string, unknown>): string | null {
+  const view = mergedViewOf(lifecycle);
+  if (!view) return null;
+  const type = view.mergedBy?.type;
+  return type === 'admin' ? 'Admin (merged)' : type === 'system' ? 'System (merged)' : 'Merged';
+}
+
 /** "Merged into RYR-xxxx" block for the admin trip page (null for a normal booking). */
 function adminMergedInto(lifecycle: Record<string, unknown>) {
   const view = mergedViewOf(lifecycle);

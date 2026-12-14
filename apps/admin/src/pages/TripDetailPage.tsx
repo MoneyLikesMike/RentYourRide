@@ -960,6 +960,7 @@ export default function TripDetailPage() {
         }}
       />
       <MergeIntoExtensionDialog
+        guestName={summary.guest.fullName}
         bookingId={id!}
         tripNumber={summary.tripNumber}
         open={mergeOpen}
@@ -1109,7 +1110,10 @@ type GuestPaidLine = {
   pricePerDay?: number;
   days?: number;
   rateTimesDays?: number;
+  discount?: number;
   tripFee?: number;
+  lateFee?: number;
+  other?: number;
   credits?: number;
   total?: number;
   summary?: string;
@@ -1126,8 +1130,20 @@ function GuestPaidLineBlock({ line }: { line: GuestPaidLine }) {
         {line.label}
       </Typography>
       <Line label="Rate × days" value={rate} />
+      {Number(line.discount) ? (
+        <Line label="Discount" value={`−${formatMoneyDollars(Number(line.discount))}`} />
+      ) : null}
       {Number(line.tripFee) ? (
         <Line label="Trip fee" value={formatMoneyDollars(Number(line.tripFee))} />
+      ) : null}
+      {Number(line.lateFee) ? (
+        <Line label="Late extension fee" value={formatMoneyDollars(Number(line.lateFee))} />
+      ) : null}
+      {Number(line.other) ? (
+        <Line
+          label="Extras and delivery"
+          value={`${Number(line.other) < 0 ? '−' : ''}${formatMoneyDollars(Math.abs(Number(line.other)))}`}
+        />
       ) : null}
       {Number(line.credits) ? (
         <Line
