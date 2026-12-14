@@ -3587,6 +3587,7 @@ export class BookingsService {
         chargeKey,
       };
       booking.lifecycle = { ...(booking.lifecycle ?? {}), afterTripCharges: record };
+      await this.bookingsRepo.save(booking);
       this.notifications.afterTripCharges(booking.id, quote.guestCents, false);
       return record;
     } catch (err) {
@@ -3605,6 +3606,7 @@ export class BookingsService {
         chargeKey,
       };
       booking.lifecycle = { ...(booking.lifecycle ?? {}), afterTripCharges: record };
+      await this.bookingsRepo.save(booking);
       this.notifications.afterTripCharges(booking.id, quote.guestCents, true);
       if (giveUp) {
         await this.messaging.postBookingSystemMessage(
