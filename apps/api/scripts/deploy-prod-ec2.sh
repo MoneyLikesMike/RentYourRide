@@ -16,6 +16,9 @@ cd "$ROOT"
 npm run build
 rm -rf /tmp/ryr-nest-deploy && mkdir -p /tmp/ryr-nest-deploy/migrations
 cp -r dist package.json package-lock.json scripts /tmp/ryr-nest-deploy/
+# The built email templates: the API renders them itself when EMAIL_TRANSPORT=ses (src/notifications/email-render.ts).
+mkdir -p /tmp/ryr-nest-deploy/email-templates
+cp -r email-templates/html email-templates/templates.json /tmp/ryr-nest-deploy/email-templates/
 # Production uses TYPEORM_SYNCHRONIZE=0 — ship SQL migrations and apply on the host.
 cp -f src/migrations/*.sql /tmp/ryr-nest-deploy/migrations/
 (cd /tmp/ryr-nest-deploy && COPYFILE_DISABLE=1 tar -czf /tmp/nest-api-deploy.tgz .)

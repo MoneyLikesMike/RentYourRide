@@ -13,6 +13,9 @@ cd "$ROOT"
 npm run build
 rm -rf /tmp/ryr-nest-deploy && mkdir -p /tmp/ryr-nest-deploy
 cp -r dist package.json package-lock.json scripts /tmp/ryr-nest-deploy/
+# The built email templates: the API renders them itself when EMAIL_TRANSPORT=ses (src/notifications/email-render.ts).
+mkdir -p /tmp/ryr-nest-deploy/email-templates
+cp -r email-templates/html email-templates/templates.json /tmp/ryr-nest-deploy/email-templates/
 # node_modules are installed on EC2 (Linux) — do not bundle macOS native addons like bcrypt
 (cd /tmp/ryr-nest-deploy && COPYFILE_DISABLE=1 tar -czf /tmp/nest-api-deploy.tgz .)
 
@@ -61,6 +64,8 @@ RENTAL_POLICY_EFFECTIVE_AT=${RENTAL_POLICY_EFFECTIVE_AT:-2026-12-01}
 # Redesigned transactional emails (all new templates, the return notices, and replaced plain-text emails).
 # On for bedev (the new layout passed a real Pinpoint test send). Prod stays off until the release.
 BRANDED_EMAILS_V2=${BRANDED_EMAILS_V2:-1}
+# Send the built templates straight through SES with click tracking off (Pinpoint always wraps links in awstrack.me).
+EMAIL_TRANSPORT=${EMAIL_TRANSPORT:-ses}
 UPLOADS_DIR=/home/ec2-user/rentyourride-uploads
 ENV
 if [ -n "$STRIPE" ] && [ "$STRIPE" != "null" ]; then

@@ -1,11 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PinpointClient, SendMessagesCommand } from '@aws-sdk/client-pinpoint';
+import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
 import {
   PinpointSMSVoiceV2Client,
   SendTextMessageCommand,
 } from '@aws-sdk/client-pinpoint-sms-voice-v2';
 import { PinpointSubstitutions } from './template-variables.builder';
+import { hasLocalTemplate, renderEmail } from './email-render';
+import { bareAddress, formatFromAddress, sesTransactionalInput } from './email-send';
 import { classifySmsFailure, SmsFailureKind } from './host-cancel-notify';
 import { commonEmailVars } from './email-links';
 import { publicWebOrigin } from '../common/public-web-origin';
@@ -23,6 +26,11 @@ export class PinpointService {
   private readonly smsClient: PinpointSMSVoiceV2Client | null;
   private readonly appId: string;
   private readonly senderAddress: string;
+  /** `Rent Your Ride <donotreply@…>`: the From header on every email. */
+  private readonly fromHeader: string;
+  private readonly ses: SESv2Client | null;
+  /** `ses` sends the built templates straight through SES with click tracking off; `pinpoint` uses Pinpoint templates. */
+  private readonly emailTransport: 'ses' | 'pinpoint';
   private readonly region: string;
   readonly adminEmail: string;
   /** Recent email delivery failure timestamps (for ops health). */
@@ -36,6 +44,12 @@ export class PinpointService {
     this.senderAddress =
       this.config.get<string>('AWS_PINPOINT_SENDER_ADDRESS')?.trim() ||
       (isProdApi ? 'donotreply@rentyourride.ca' : 'donotreply+dev@rentyourride.ca');
+    this.fromHeader = formatFromAddress(
+      this.senderAddress,
+      this.config.get<string>('EMAIL_FROM_NAME')?.trim() || undefined,
+    );
+    this.emailTransport =
+      (this.config.get<string>('EMAIL_TRANSPORT') ?? '').trim().toLowerCase() === 'ses' ? 'ses' : 'pinpoint';
     // Legacy backends used the literal "none" to disable admin mail; treat it as unset.
     const configuredAdmin = this.config.get<string>('ADMIN_EMAIL')?.trim();
     this.adminEmail =
@@ -46,9 +60,11 @@ export class PinpointService {
     if (this.region) {
       this.pinpoint = new PinpointClient({ region: this.region });
       this.smsClient = new PinpointSMSVoiceV2Client({ region: this.region });
+      this.ses = new SESv2Client({ region: this.region });
     } else {
       this.pinpoint = null;
       this.smsClient = null;
+      this.ses = null;
     }
 
     if (!this.appId) {
@@ -97,6 +113,10 @@ export class PinpointService {
     templateName: string,
     substitutions: PinpointSubstitutions,
   ): Promise<boolean> {
+    if (this.emailTransport === 'ses' && this.ses && hasLocalTemplate(templateName)) {
+      const viaSes = await this.sendTemplateEmailViaSes(to, templateName, substitutions);
+      if (viaSes !== 'fallback') return viaSes;
+    }
     if (!this.pinpoint || !this.appId) {
       this.log.warn(`[email-dev] To ${to} template=${templateName}`);
       return false;
@@ -109,7 +129,7 @@ export class PinpointService {
             Addresses: { [to]: { ChannelType: 'EMAIL' } },
             MessageConfiguration: {
               EmailMessage: {
-                FromAddress: this.senderAddress,
+                FromAddress: this.fromHeader,
                 // Shared layout links (header, footer, policy lines) first; the caller's own variables win.
                 Substitutions: {
                   ...commonEmailVars(publicWebOrigin({ get: (key) => this.config.get<string>(key) })),
@@ -142,6 +162,45 @@ export class PinpointService {
     }
   }
 
+  /**
+   * Sends a built template straight through SES, rendered here, with click tracking off for the message (Pinpoint
+   * always wraps links in awstrack.me redirects, which break universal links into the app).
+   * Returns the delivery result, or 'fallback' when SES itself failed, so the caller can try Pinpoint instead of
+   * losing the email. A template that cannot render (a variable missing) is not retried: Pinpoint would drop it too.
+   */
+  private async sendTemplateEmailViaSes(
+    to: string,
+    templateName: string,
+    substitutions: PinpointSubstitutions,
+  ): Promise<boolean | 'fallback'> {
+    let email;
+    try {
+      email = renderEmail(templateName, {
+        ...commonEmailVars(publicWebOrigin({ get: (key) => this.config.get<string>(key) })),
+        ...substitutions,
+      });
+    } catch (err) {
+      this.recordEmailFailure();
+      this.log.error(
+        `Email not sent to=${to} template=${templateName}: ${err instanceof Error ? err.message : err}`,
+      );
+      return false;
+    }
+    try {
+      const out = await this.ses!.send(
+        new SendEmailCommand(sesTransactionalInput({ from: this.fromHeader, to, email })),
+      );
+      this.log.log(`SES email sent to=${to} template=${templateName} id=${out.MessageId ?? ''}`);
+      return true;
+    } catch (err) {
+      this.log.error(
+        `SES email failed to=${to} template=${templateName} from=${bareAddress(this.fromHeader)}; trying Pinpoint`,
+        err instanceof Error ? err.message : err,
+      );
+      return 'fallback';
+    }
+  }
+
   async sendSimpleEmail(
     to: string,
     subject: string,
@@ -163,7 +222,7 @@ export class PinpointService {
             Addresses: { [to]: { ChannelType: 'EMAIL' } },
             MessageConfiguration: {
               EmailMessage: {
-                FromAddress: this.senderAddress,
+                FromAddress: this.fromHeader,
                 ...(replyToAddress?.trim()
                   ? { ReplyToAddresses: [replyToAddress.trim()] }
                   : {}),
@@ -208,7 +267,7 @@ export class PinpointService {
             Addresses: { [this.adminEmail]: { ChannelType: 'EMAIL' } },
             MessageConfiguration: {
               EmailMessage: {
-                FromAddress: this.senderAddress,
+                FromAddress: this.fromHeader,
                 SimpleEmail: {
                   Subject: { Data: subject },
                   TextPart: { Data: body },
