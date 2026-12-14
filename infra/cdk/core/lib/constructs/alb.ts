@@ -40,8 +40,14 @@ export class ApplicationLoadBalancerConstruct extends Construct {
 
     // HTTPS + HTTP (80 redirects to 443 — see infra/runbooks/alb-http-redirect.md)
     elbSecurityGroup.addIngressRule(Peer.anyIpv4(), Port.tcp(443));
-    elbSecurityGroup.addIngressRule(Peer.anyIpv4(), Port.tcp(80));
-    elbSecurityGroup.addIngressRule(Peer.anyIpv6(), Port.tcp(80));
+    // TEMPORARY: `-c skipHttpRedirect=true` leaves the port-80 rules and the redirect listener out of one deploy.
+    // On bedev they were created by hand (infra/runbooks/alb-http-redirect.md) and could not be imported into the
+    // stack yet, so deploying them would fail on "already exists". See PRODUCTION.md, "CoreStack: bedev redirect".
+    const skipHttpRedirect = this.node.tryGetContext("skipHttpRedirect") === "true";
+    if (!skipHttpRedirect) {
+      elbSecurityGroup.addIngressRule(Peer.anyIpv4(), Port.tcp(80));
+      elbSecurityGroup.addIngressRule(Peer.anyIpv6(), Port.tcp(80));
+    }
 
     this.loadBalancer = new ApplicationLoadBalancer(this, "RYRALB", {
       vpc: props.vpc,
@@ -52,12 +58,14 @@ export class ApplicationLoadBalancerConstruct extends Construct {
     const lb = this.loadBalancer;
 
     // Plain http:// must 301 to https:// so old links / typed URLs do not hang.
-    lb.addRedirect({
-      sourceProtocol: ApplicationProtocol.HTTP,
-      sourcePort: 80,
-      targetProtocol: ApplicationProtocol.HTTPS,
-      targetPort: 443,
-    });
+    if (!skipHttpRedirect) {
+      lb.addRedirect({
+        sourceProtocol: ApplicationProtocol.HTTP,
+        sourcePort: 80,
+        targetProtocol: ApplicationProtocol.HTTPS,
+        targetPort: 443,
+      });
+    }
 
     const listener = lb.addListener("Listener", {
       port: 443,

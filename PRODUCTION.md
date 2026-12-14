@@ -212,3 +212,33 @@ npm run eas:submit:ios
 - Mobile + EAS **still point at bedev** (`useDevApi: true` in `app.json`) — intentional until Phase A completes.
 - `TESTFLIGHT.md` is outdated (wrong bundle ID / version); use this doc and `app.json` instead.
 - Android (`com.rentyourrideca` on Play Store) is **out of scope** for this iOS cutover unless separately planned.
+
+
+---
+
+## CoreStack (CDK) before the prod email release
+
+`infra/cdk/core`. The instance role now gets, from CDK: `ses:SendEmail` on the domain and the From-address identity,
+`ses:ApplyTrackingConfigurationOverrides` on `*` (IAM has no resource scope for it), `sms-voice:SendTextMessage`, and the
+ops SMS-spend read statements. Deploy with `NODE_ENV=production npx cdk deploy CoreStack --profile ryr-prod` only when told.
+
+**TODO before the prod deploy (found on the bedev deploy, 2026-12-14):**
+
+1. **Jump box gets replaced by any CoreStack update.** `RYRDBSetup/JumpBox` uses `AmazonLinuxImage`, which resolves the
+   *latest* AMI from SSM on every update. `cdk diff` (even with a change set) does not show it, but the bedev deploy
+   replaced the jump box (`i-0e2ec07b03f5f9973` to `i-08c99449d4857a4a7`; `db:tunnel` in `apps/api/package.json` updated).
+   Prod has the same exposure: its jump box is `i-00978775490d34182` on `ami-074530ec0acc5c63b`, latest is
+   `ami-007d8aa8826948c8a`. Pin the AMI in CDK first (or accept the replacement and update the instance id after).
+2. **bedev redirect (port 80) is not in the bedev stack.** The listener and the two security-group rules were made by hand
+   (`infra/runbooks/alb-http-redirect.md`). `cdk import` of the listener is blocked by the same AMI re-resolution
+   ("modified resources [RYRDBSetupJumpBoxA0585B00]"), and rules inside a security group cannot be imported. bedev was
+   deployed with `-c skipHttpRedirect=true`, which leaves the listener and both rules out. Every bedev deploy needs that
+   flag until the listener is imported (after the AMI is pinned) and the two hand rules are revoked and recreated by CDK.
+   Remove the flag from `alb.ts` afterwards. Prod already has the listener and rules in its stack.
+3. **Prod drift (CoreStack, read-only check 2026-12-14):** the backend listener rule
+   `RYRALBSetupRYRALBListenerBackendAppRuleE80B4EEC` points at the hand-made `ryr-nest-api-prod-8081` target group (the
+   template has the old one) and has an extra path-pattern condition; the EC2 security group has a hand-made 8081 rule;
+   the redirect rules have a different description; the Redis subnet group name differs in case; the instance role has
+   hand-added inline policies. The IAM change does not touch these, but any CDK change to the backend rule would send
+   `backend.rentyourride.ca` back to the old target group.
+4. After the prod deploy, delete the hand-added prod inline policies `RyrSendOtpSms` and `RyrOpsSmsSpendRead` (now in CDK).

@@ -152,6 +152,26 @@ export class CoreStack extends cdk.Stack {
       actions: ['sns:Publish'],
       resources:['*']
     }))
+    // SMS (OTP and notifications) through End User Messaging. These two were hand-added inline policies
+    // (RyrBedevSmsSend / RyrSendOtpSms, RyrOpsSmsSpendRead); the API only calls SendTextMessage.
+    ec2MainRole.addToPolicy(new PolicyStatement({
+      sid: 'SmsSendText',
+      actions: ['sms-voice:SendTextMessage'],
+      resources: ['*'],
+    }))
+    // Ops health: SMS spend limits and the CloudWatch metrics behind the spend card.
+    ec2MainRole.addToPolicy(new PolicyStatement({
+      sid: 'OpsSmsSpendRead',
+      actions: [
+        'sns:GetSMSAttributes',
+        'sms-voice:DescribeSpendLimits',
+        'sms-voice:DescribeAccountAttributes',
+        'cloudwatch:GetMetricStatistics',
+        'cloudwatch:GetMetricData',
+        'cloudwatch:ListMetrics',
+      ],
+      resources: ['*'],
+    }))
     // ec2MainRole.addToPolicy(pinpointPolicy);
     // ec2MainRole.addToPolicy(sesPolicy);
 
