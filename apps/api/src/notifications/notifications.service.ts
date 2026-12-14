@@ -8,10 +8,7 @@ import { ListingEntity } from '../entities/listing.entity';
 import { UserEntity } from '../entities/user.entity';
 import {
   BookingNotificationContext,
-  extensionPaymentDetails,
   formatDateTime,
-  guestBreakdownVars,
-  hostBreakdownVars,
   listingVehicleVars,
 } from './booking-context';
 import {
@@ -62,6 +59,25 @@ import {
   requestHostEmailVars,
   type CancelEmailMoney,
 } from './email-vars-booking';
+import {
+  afterTripChargeEmailVars,
+  afterTripEmailTemplate,
+  type AfterTripChargeRecord,
+  checkedInGuestEmailVars,
+  checkedInHostEmailVars,
+  checkedOutGuestEmailVars,
+  checkedOutHostEmailVars,
+  extensionApprovedGuestEmailVars,
+  extensionApprovedHostEmailVars,
+  extensionCreatedGuestEmailVars,
+  extensionCreatedHostEmailVars,
+  extensionDeniedGuestEmailVars,
+  extensionDeniedHostEmailVars,
+  tripBeginningGuestEmailVars,
+  tripBeginningHostEmailVars,
+  tripEndingGuestEmailVars,
+  tripEndingHostEmailVars,
+} from './email-vars-trip';
 import { RENTAL_POLICY } from '../policy/rental-policy.generated';
 import {
   HOST_CANCEL_CHANNELS,
@@ -599,14 +615,14 @@ export class NotificationsService {
           sms: SmsCopy.bookingCheckedInGuest(ctx.host.firstName ?? 'Host'),
           email: {
             template: TemplateName.YoureCheckedInGuest,
-            vars: ctx.checkInGuestVars(),
+            vars: checkedInGuestEmailVars(ctx, this.webOrigin()),
           },
         });
         await this.notifyUser(ctx.host, {
           sms: SmsCopy.bookingCheckedInHost(ctx.guest.firstName ?? 'Guest'),
           email: {
             template: TemplateName.GuestHasCheckedInUsingYourRide,
-            vars: ctx.checkInHostVars(),
+            vars: checkedInHostEmailVars(ctx, this.webOrigin()),
           },
           push: {},
         });
@@ -624,14 +640,14 @@ export class NotificationsService {
           sms: SmsCopy.bookingCheckedOutGuest(ctx.host.firstName ?? 'Host'),
           email: {
             template: TemplateName.YoureCheckedOutGuest,
-            vars: ctx.baseBookingVars(),
+            vars: checkedOutGuestEmailVars(ctx, this.webOrigin()),
           },
         });
         await this.notifyUser(ctx.host, {
           sms: SmsCopy.bookingCheckedOutHost(ctx.guest.firstName ?? 'Guest'),
           email: {
             template: TemplateName.GuestCheckedOutOfYourRide,
-            vars: ctx.checkOutHostVars(),
+            vars: checkedOutHostEmailVars(ctx, this.webOrigin()),
           },
           push: {
             body: inspectionReadyBody(ctx.guest.firstName ?? 'Your guest', ctx.vehicleLabel()),
@@ -708,7 +724,7 @@ export class NotificationsService {
           sms: guestSms,
           email: {
             template: TemplateName.YourTripIsBeginningSoonGuest,
-            vars: ctx.tripReminderGuestVars(),
+            vars: tripBeginningGuestEmailVars(ctx, this.webOrigin()),
           },
           push: { body: guestSms },
         });
@@ -716,7 +732,7 @@ export class NotificationsService {
           sms: hostSms,
           email: {
             template: TemplateName.TripBeginningSoonHost,
-            vars: ctx.tripReminderHostVars(),
+            vars: tripBeginningHostEmailVars(ctx, this.webOrigin()),
           },
           push: { body: hostSms },
         });
@@ -736,7 +752,7 @@ export class NotificationsService {
           sms: guestSms,
           email: {
             template: TemplateName.YourTripIsEndingSoonGuest,
-            vars: ctx.tripEndingGuestVars(),
+            vars: tripEndingGuestEmailVars(ctx, this.webOrigin()),
           },
           push: {
             body: returnSoonBody(Number((ctx.booking.bookingDates as { end?: number })?.end), ctx.tz),
@@ -747,7 +763,7 @@ export class NotificationsService {
           sms: hostSms,
           email: {
             template: TemplateName.YourTripIsEndingSoonHost,
-            vars: ctx.tripEndingHostVars(),
+            vars: tripEndingHostEmailVars(ctx, this.webOrigin()),
           },
           push: { body: hostSms },
         });
@@ -1412,11 +1428,29 @@ export class NotificationsService {
           email: undefined,
           push: { body, data: { type: 'after_trip_charges', bookingId } },
         });
-        await this.pinpoint.sendSimpleEmail(
-          ctx.guest.email,
-          declined ? 'Update your card' : 'After-trip charges',
-          body,
+        const record = (ctx.booking.lifecycle as { afterTripCharges?: unknown } | null)?.afterTripCharges;
+        const template = afterTripEmailTemplate(
+          brandedEmailsV2Enabled(this.config.get<string>('BRANDED_EMAILS_V2')),
+          record,
+          declined,
         );
+        if (template) {
+          await this.pinpoint.sendTemplateEmail(
+            ctx.guest.email,
+            template,
+            afterTripChargeEmailVars(ctx, this.webOrigin(), {
+              guestCents,
+              declined,
+              record: record as AfterTripChargeRecord,
+            }),
+          );
+        } else {
+          await this.pinpoint.sendSimpleEmail(
+            ctx.guest.email,
+            declined ? 'Update your card' : 'After-trip charges',
+            body,
+          );
+        }
         try {
           await this.inApp.insert({
             userId: ctx.guest.id,
@@ -1443,27 +1477,10 @@ export class NotificationsService {
         if (!ext) return;
         const ctx = BookingNotificationContext.fromEntity(ext.booking);
         if (!ctx) return;
-        const startLabel = ctx.dateTimeLabel(Number(ext.previousEndMs));
-        const endLabel = ctx.dateTimeLabel(Number(ext.newEndMs));
         const guestSms = SmsCopy.extensionCreatedGuest();
         const hostSms = SmsCopy.extensionCreatedHost(ctx.guest.firstName ?? 'Guest');
-        const guestVars = new TemplateVariablesBuilder()
-          .init()
-          .setVariable('Renter.FirstName', ctx.guest.firstName ?? '')
-          .setVariable('Vehicle.Model', ctx.baseBookingVars()['Vehicle.Model']?.[0] ?? '')
-          .setVariable('Vehicle.CoverImage', ctx.baseBookingVars()['Vehicle.CoverImage']?.[0] ?? '')
-          .setVariable('Extension.StartDate', startLabel)
-          .setVariable('Extension.EndDate', endLabel)
-          .build();
-        const hostVars = new TemplateVariablesBuilder()
-          .init()
-          .mergeWith(guestVars)
-          .setVariable('Renter.Avatar', ctx.guest.avatarUrl ?? '')
-          .setVariable('Renter.RequestMessage', ext.guestMessage ?? '')
-          .setVariable('Host.FirstName', ctx.host.firstName ?? '')
-          .setVariable('Extension.PaymentDetails', this.extensionPaymentDetails(ext))
-          .mergeWith(this.extensionBreakdownVars(ext))
-          .build();
+        const guestVars = extensionCreatedGuestEmailVars(ctx, ext, this.webOrigin());
+        const hostVars = extensionCreatedHostEmailVars(ctx, ext, this.webOrigin());
         await this.notifyUser(ctx.guest, {
           sms: guestSms,
           email: { template: TemplateName.YouRequestedATripExtension, vars: guestVars },
@@ -1489,23 +1506,12 @@ export class NotificationsService {
         const guestSms = SmsCopy.extensionApprovedGuest(
           ctx.dateTimeLabel(Number(ext.newEndMs)),
         );
-        const extPricing = (ext.pricing ?? {}) as Record<string, unknown>;
-        const extDays = Number(extPricing.tripDays ?? 0);
-        const vars = new TemplateVariablesBuilder()
-          .init()
-          .setVariable('Renter.FirstName', ctx.guest.firstName ?? '')
-          .setVariable('Host.FirstName', ctx.host.firstName ?? '')
-          .setVariable('Vehicle.Model', ctx.baseBookingVars()['Vehicle.Model']?.[0] ?? '')
-          .setVariable('Vehicle.CoverImage', ctx.baseBookingVars()['Vehicle.CoverImage']?.[0] ?? '')
-          .setVariable('Extension.StartDate', ctx.dateTimeLabel(Number(ext.previousEndMs)))
-          .setVariable('Extension.EndDate', ctx.dateTimeLabel(Number(ext.newEndMs)))
-          .build();
         const returnWhen = pushWhen(Number(ext.newEndMs), ctx.tz);
         await this.notifyUser(ctx.guest, {
           sms: guestSms,
           email: {
             template: TemplateName.YourTripExtensionIsConfirmedGuest,
-            vars: { ...vars, ...guestBreakdownVars(extPricing, extDays) },
+            vars: extensionApprovedGuestEmailVars(ctx, ext, this.webOrigin()),
           },
           push: {
             body: extensionApprovedBody(ctx.host.firstName ?? 'Your host', returnWhen),
@@ -1515,7 +1521,7 @@ export class NotificationsService {
         await this.notifyUser(ctx.host, {
           email: {
             template: TemplateName.YouConfirmedATripExtension,
-            vars: { ...vars, ...hostBreakdownVars(extPricing, extDays) },
+            vars: extensionApprovedHostEmailVars(ctx, ext, this.webOrigin()),
           },
         });
       })(),
@@ -1530,20 +1536,8 @@ export class NotificationsService {
         if (!ext) return;
         const ctx = BookingNotificationContext.fromEntity(ext.booking);
         if (!ctx) return;
-        const startLabel = ctx.dateTimeLabel(Number(ext.previousEndMs));
-        const endLabel = ctx.dateTimeLabel(Number(ext.newEndMs));
-        const guestVars = new TemplateVariablesBuilder()
-          .init()
-          .mergeWith(ctx.baseBookingVars())
-          .setVariable('Extension.StartDate', startLabel)
-          .setVariable('Extension.EndDate', endLabel)
-          .build();
-        const hostVars = new TemplateVariablesBuilder()
-          .init()
-          .mergeWith(ctx.createRequestHostVars())
-          .setVariable('Extension.StartDate', startLabel)
-          .setVariable('Extension.EndDate', endLabel)
-          .build();
+        const guestVars = extensionDeniedGuestEmailVars(ctx, ext, this.webOrigin());
+        const hostVars = extensionDeniedHostEmailVars(ctx, ext, this.webOrigin());
         await this.notifyUser(ctx.guest, {
           sms: SmsCopy.extensionDeniedGuest(ctx.host.firstName ?? 'Host'),
           email: {
@@ -1571,15 +1565,6 @@ export class NotificationsService {
       where: { id: extensionId },
       relations: ['booking', 'booking.guest', 'booking.host', 'booking.listing'],
     });
-  }
-
-  private extensionPaymentDetails(ext: BookingExtensionEntity): string {
-    return extensionPaymentDetails(ext.pricing as Record<string, unknown>);
-  }
-
-  private extensionBreakdownVars(ext: BookingExtensionEntity) {
-    const p = (ext.pricing ?? {}) as Record<string, unknown>;
-    return hostBreakdownVars(p, Number(p.tripDays ?? 0));
   }
 
   async markTripReminderSent(

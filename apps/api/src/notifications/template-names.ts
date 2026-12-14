@@ -48,4 +48,8 @@ export enum TemplateName {
   YoureOverTwoHoursLateGuest = 'YoureOverTwoHoursLateGuest',
   /** One-off "we updated our Terms" email (scripts/terms-update-notice.cjs). */
   TermsUpdateNotice = 'TermsUpdateNotice',
+  /** Itemised after-trip charges. Sent only when BRANDED_EMAILS_V2=1 (plain text otherwise). */
+  AfterTripChargesGuest = 'AfterTripChargesGuest',
+  /** Card declined on after-trip charges. Sent only when BRANDED_EMAILS_V2=1. */
+  UpdateYourCardGuest = 'UpdateYourCardGuest',
 }
