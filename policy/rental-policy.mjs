@@ -7,7 +7,7 @@
  */
 
 export const POLICY = {
-  /** Returns and extensions within this long after the return time are free. */
+  /** Returns and extensions within this long after the return time don't incur late fees. */
   graceMinutes: 30,
 
   lateReturn: {
@@ -87,6 +87,23 @@ export function buildCopy(p = POLICY) {
   const window = `${p.autoExtendWindowHours} hours`;
   const chargeWindow = `${p.afterTrip.windowHours} hours`;
 
+  /**
+   * "We've updated our Terms" notice (in-app message and email), one source for the wording.
+   * Fragments start lowercase so they read in a sentence; the email capitalises each bullet.
+   */
+  const termsUpdateItems = [
+    'return reminders and a late notice',
+    'a late extension fee when a trip is extended after the return time (always shown before confirming)',
+    'booking the same ride again while you still have it now extends your trip',
+    'hosts can add a late return fee after a trip',
+    'Apple Pay and Google Pay are supported',
+  ];
+  const termsUpdateIntro = "We've updated our Terms of Service.";
+  const termsUpdateEffective = `These changes apply to bookings made on or after ${p.terms.effectiveLabel}.`;
+  const termsUpdateSummary =
+    `${termsUpdateIntro} What's new: ${termsUpdateItems.slice(0, -1).join(', ')}, and ${termsUpdateItems[termsUpdateItems.length - 1]}. `
+    + termsUpdateEffective;
+
   return {
     graceMinutes: p.graceMinutes,
     graceLabel: graceMins,
@@ -149,6 +166,11 @@ export function buildCopy(p = POLICY) {
       + `Late fees may apply.`,
     lateNoticeHost: `The guest hasn't returned the ride and the ${grace} grace period has ended. You can add a late return fee when you close the trip. Message them, or contact us if you can't reach them.`,
     lateFollowUpGuest: `You're now over ${hoursMinutes(p.reminders.lateFollowUpAfterMinutes)} late. A full day now applies. Return the ride or extend your trip.`,
+
+    termsUpdateIntro,
+    termsUpdateItems,
+    termsUpdateEffective,
+    termsUpdateSummary,
 
     // ---- Formal wording for the Terms of Service only (Guest, Host, vehicle). ----
     termsGraceNote: `A ${grace} grace period applies after the return time.`,

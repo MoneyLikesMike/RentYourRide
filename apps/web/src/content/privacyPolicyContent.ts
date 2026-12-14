@@ -178,7 +178,7 @@ export const PRIVACY_POLICY_BLOCKS: ContentBlock[] = [
     type: 'bullets',
     items: [
       'Allow secure access to our RYR Platform',
-      'create a tailored personal support experience',
+      'create a tailored personal customer support experience',
       'enable you to communicate with other Users on the RYR Platform by sending messages or information during the process of reserving or booking a rental',
       'send you messages for reminders, bookings, updates, security alerts, service, and information requested by you',
       'settle disputes and Claims',
@@ -213,7 +213,7 @@ export const PRIVACY_POLICY_BLOCKS: ContentBlock[] = [
   },
   {
     type: 'p',
-    text: 'Rent Your Ride may share Personal Information with Third Party Service Providers who are working with us or have a direct connection with us in terms of support and operating our business. These Third Party Service Providers may collect Personal Information from you for our use. An example of us disclosing Personal Information to a Third Party would be for the use of a photography company to get your contact information to shoot your vehicle.',
+    text: 'Rent Your Ride may share Personal Information with Third Party Service Providers who are working with us or have a direct connection with us in terms of customer support and operating our business. These Third Party Service Providers may collect Personal Information from you for our use. An example of us disclosing Personal Information to a Third Party would be for the use of a photography company to get your contact information to shoot your vehicle.',
   },
   {
     type: 'p',

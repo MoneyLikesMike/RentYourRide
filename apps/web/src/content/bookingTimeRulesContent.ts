@@ -41,7 +41,7 @@ export const BOOKING_TIME_RULES_BLOCKS: ContentBlock[] = [
 
   {
     type: 'p',
-    text: `${POLICY_COPY.graceNote} Returns and extensions within the grace period are free. If the return time and the grace period have passed and the guest still has the ride, the guest can still extend. ${POLICY_COPY.lateExtensionRule}`,
+    text: `${POLICY_COPY.graceNote} Returns and extensions within the grace period don't incur late fees. If the return time and the grace period have passed and the guest still has the ride, the guest can still extend. ${POLICY_COPY.lateExtensionRule}`,
   },
   {
     type: 'p',

@@ -29,7 +29,7 @@ export const ADDITIONAL_USAGE_POLICY_BLOCKS: ContentBlock[] = [
   { type: 'section', title: 'Extending late' },
   {
     type: 'p',
-    text: `${POLICY_COPY.graceNote} Returns and extensions within the grace period are free.`,
+    text: `${POLICY_COPY.graceNote} Returns and extensions within the grace period don't incur late fees.`,
   },
   {
     type: 'p',

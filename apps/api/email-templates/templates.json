@@ -177,6 +177,6 @@
     "name": "TermsUpdateNotice",
     "subject": "We've Updated Our Terms of Service",
     "htmlFile": "html/AccountTemplates/TermsUpdateNotice.html",
-    "textPart": "We've updated our Terms of Service. {{Terms.Intro}} Read the Terms: {{Terms.Url}}"
+    "textPart": "{{Terms.Intro}} What's new: {{Terms.Change1}}; {{Terms.Change2}}; {{Terms.Change3}}; {{Terms.Change4}}; {{Terms.Change5}}. {{Terms.Effective}} Read the full Terms: {{Terms.Url}}"
   }
 ]

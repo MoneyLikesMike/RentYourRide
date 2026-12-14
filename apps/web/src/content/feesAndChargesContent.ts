@@ -92,7 +92,7 @@ export const FEES_AND_CHARGES_BLOCKS: ContentBlock[] = [
   },
   {
     type: 'p',
-    text: `${POLICY_COPY.graceNote} Returns and extensions within the grace period are free.`,
+    text: `${POLICY_COPY.graceNote} Returns and extensions within the grace period don't incur late fees.`,
   },
   {
     type: 'p',

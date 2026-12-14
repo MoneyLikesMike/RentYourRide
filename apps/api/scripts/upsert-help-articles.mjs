@@ -144,7 +144,7 @@ function buildArticles(P, C) {
         para(
           C.graceNote,
           `Return the ride within ${grace} of the return time and there's no late charge.`,
-          'Extensions in that time are free of late fees too.',
+          'Extensions in that time don\'t incur late fees either.',
         ),
         bold('What a late return costs'),
         para("After the grace period, if you haven't extended and the ride isn't back, your host may charge you:"),
@@ -320,7 +320,7 @@ function buildArticles(P, C) {
         bold('The grace period'),
         para(
           `Guests have a ${graceAdj} grace period after the return time.`,
-          'Returns and extensions in that time are free.',
+          'Returns and extensions in that time don\'t incur late fees.',
         ),
         bold("What you'll hear from us"),
         para(

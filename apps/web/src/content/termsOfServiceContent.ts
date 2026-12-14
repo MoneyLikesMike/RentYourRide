@@ -583,7 +583,7 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '12.24',
-    text: `${POLICY_COPY.termsPaymentMethodsRule} By adding a Payment Method, including a card, Apple Pay or Google Pay, you authorize RYR, or third-party service providers acting on behalf of RYR, to charge it, even when you are not using the app at the time, for the amounts described in Sections 8 and 12.17, including late return fees that the Host adds as after-trip charges under Section 8.10, late extension fees and extension costs.`,
+    text: `${POLICY_COPY.termsPaymentMethodsRule} By adding a Payment Method, the Guest authorizes RYR, or third-party service providers acting on behalf of RYR, to charge it for the amounts described in Sections 8 and 12.17, including late return fees that the Host adds as after-trip charges under Section 8.10, late extension fees and extension costs.`,
   },
 
   { type: 'section', title: '13. — Taxes' },

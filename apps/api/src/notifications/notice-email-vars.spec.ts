@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { DEFAULT_PUBLIC_WEB_ORIGIN, publicWebOrigin } from '../common/public-web-origin';
 import { POLICY_COPY, RENTAL_POLICY } from '../policy/rental-policy.generated';
 import {
+  EMAIL_BANNER_SLUGS,
+  bannerUrl,
   brandedReturnEmailsEnabled,
+  emailBannersEnabled,
   returnEmailTemplate,
   returnNoticeEmailVars,
   sendBrandedEmail,
@@ -33,7 +38,7 @@ const htmlOf = (e: Entry) => readFileSync(join(ROOT, e.htmlFile), 'utf8');
 /** Variables a template renders, excluding Handlebars helpers. Pinpoint drops the email if any is missing. */
 function renderedVars(text: string): string[] {
   const vars = new Set<string>();
-  for (const m of text.matchAll(/\{\{\s*(?:#eq\s+)?([A-Za-z][\w.]*)/g)) {
+  for (const m of text.matchAll(/\{\{\s*(?:#(?:eq|if)\s+)?([A-Za-z][\w.]*)/g)) {
     if (m[1] !== 'else') vars.add(m[1]);
   }
   return [...vars];
@@ -210,23 +215,182 @@ describe('termsUpdateEmailVars', () => {
     );
   });
 
-  it('takes the dates and sentences from the shared policy', () => {
-    const v = termsUpdateEmailVars({ firstName: ' Alex ', webOrigin: 'https://app.rentyourride.ca/' });
+  it('takes the sentences and dates from the shared policy', () => {
+    const v = termsUpdateEmailVars({ firstName: ' Alex ', webOrigin: 'https://fedev.rentyourride.ca/' });
     assert.deepEqual(v['User.FirstName'], ['Alex']);
-    assert.match(v['Terms.Intro'][0], new RegExp(`take effect on ${RENTAL_POLICY.terms.effectiveLabel}`));
+    assert.deepEqual(v['Terms.Intro'], ["We've updated our Terms of Service."]);
+    assert.deepEqual(v['Terms.Effective'], [
+      `These changes apply to bookings made on or after ${RENTAL_POLICY.terms.effectiveLabel}.`,
+    ]);
     assert.deepEqual(v['Terms.EffectiveLabel'], [RENTAL_POLICY.terms.effectiveLabel]);
     assert.deepEqual(v['Terms.LastUpdated'], [RENTAL_POLICY.terms.lastUpdated]);
-    assert.deepEqual(v['Terms.Url'], ['https://app.rentyourride.ca/terms-conditions']);
-    assert.deepEqual(v['Terms.Change1'], [POLICY_COPY.lateReturnHostCharges]);
-    assert.deepEqual(v['Terms.Change2'], [POLICY_COPY.lateExtensionAgreement]);
-    assert.deepEqual(v['Terms.Change4'], [POLICY_COPY.paymentMethodsRule]);
-    assert.ok(POLICY_COPY.autoExtendRule.startsWith(v['Terms.Change3'][0]));
-    assert.match(v['Terms.Change3'][0], /\.$/);
+    assert.deepEqual(v['Terms.Url'], ['https://fedev.rentyourride.ca/terms-conditions']);
+    assert.deepEqual(v['Url.Home'], ['https://fedev.rentyourride.ca/']);
+  });
+
+  it('lists the five changes with a capital first letter, and no old Change vars', () => {
+    const v = termsUpdateEmailVars();
+    assert.equal(POLICY_COPY.termsUpdateItems.length, 5);
+    POLICY_COPY.termsUpdateItems.forEach((item, i) => {
+      const bullet = v[`Terms.Change${i + 1}`][0];
+      assert.equal(bullet, item.charAt(0).toUpperCase() + item.slice(1));
+      assert.match(bullet, /^[A-Z]/);
+    });
+    assert.equal(v['Terms.Change6'], undefined);
+    assert.equal(v['Terms.Change1'][0], 'Return reminders and a late notice');
+    assert.equal(v['Terms.Change5'][0], 'Apple Pay and Google Pay are supported');
+  });
+
+  it('the summary is the items and the effective date, and the template does not repeat the old wording', () => {
+    assert.equal(
+      POLICY_COPY.termsUpdateSummary,
+      "We've updated our Terms of Service. What's new: return reminders and a late notice, a late extension fee when a trip is " +
+        'extended after the return time (always shown before confirming), booking the same ride again while you still have it now ' +
+        'extends your trip, hosts can add a late return fee after a trip, and Apple Pay and Google Pay are supported. ' +
+        `These changes apply to bookings made on or after ${RENTAL_POLICY.terms.effectiveLabel}.`,
+    );
+    const html = htmlOf(manifest.find((e) => e.name === TemplateName.TermsUpdateNotice)!);
+    for (let i = 1; i <= 5; i += 1) assert.ok(html.includes(`{{Terms.Change${i}}}`), `Terms.Change${i}`);
+    assert.ok(html.includes('{{Terms.Effective}}'));
   });
 
   it('works with no options', () => {
-    const v = termsUpdateEmailVars();
+    const v = termsUpdateEmailVars({ env: {} });
     assert.deepEqual(v['User.FirstName'], ['there']);
-    assert.deepEqual(v['Terms.Url'], ['https://www.rentyourride.ca/terms-conditions']);
+    assert.deepEqual(v['Terms.Url'], [`${DEFAULT_PUBLIC_WEB_ORIGIN}/terms-conditions`]);
+    assert.deepEqual(v['Url.Home'], [`${DEFAULT_PUBLIC_WEB_ORIGIN}/`]);
   });
+});
+
+describe('terms-update-notice.cjs buildNotice', () => {
+  const { buildNotice } = createRequire(__filename)('../../scripts/terms-update-notice.cjs') as {
+    buildNotice: (copy: typeof POLICY_COPY, webOrigin: string) => Record<string, string>;
+  };
+
+  it('uses the shared summary: in-app body, email text and a website link', () => {
+    const n = buildNotice(POLICY_COPY, 'https://fedev.rentyourride.ca/');
+    assert.equal(n.body, `${POLICY_COPY.termsUpdateSummary} Tap to read the full Terms.`);
+    assert.equal(n.emailText, `${POLICY_COPY.termsUpdateSummary}\n\nRead the full Terms: https://fedev.rentyourride.ca/terms-conditions\n\nRent Your Ride`);
+    assert.equal(n.termsUrl, 'https://fedev.rentyourride.ca/terms-conditions');
+    assert.equal(n.title, "We've updated our Terms");
+  });
+});
+
+describe('website origin for email links', () => {
+  it('PUBLIC_WEB_ORIGIN wins, then WEB_BASE_URL, then WEB_PUBLIC_ORIGIN, then the production site', () => {
+    const all = { PUBLIC_WEB_ORIGIN: 'https://a.test/', WEB_BASE_URL: 'https://b.test', WEB_PUBLIC_ORIGIN: 'https://c.test' };
+    assert.equal(publicWebOrigin(all), 'https://a.test');
+    assert.equal(publicWebOrigin({ WEB_BASE_URL: 'https://b.test/', WEB_PUBLIC_ORIGIN: 'https://c.test' }), 'https://b.test');
+    assert.equal(publicWebOrigin({ WEB_PUBLIC_ORIGIN: 'https://c.test' }), 'https://c.test');
+    assert.equal(publicWebOrigin({}), DEFAULT_PUBLIC_WEB_ORIGIN);
+  });
+
+  it('never reads PUBLIC_BASE_URL (that is the API origin)', () => {
+    assert.equal(publicWebOrigin({ PUBLIC_BASE_URL: 'https://backend.rentyourride.ca' }), DEFAULT_PUBLIC_WEB_ORIGIN);
+  });
+
+  it('every link var is built from the origin passed in', () => {
+    const origin = 'https://fedev.rentyourride.ca';
+    const mine = { ...input, webOrigin: `${origin}/`, env: { EMAIL_BANNERS: '1' } };
+    for (const [kind, audience] of [['reminder2h', 'guest'], ['lateHost', 'host']] as const) {
+      const v = returnNoticeEmailVars({ ...mine, kind, audience });
+      for (const key of ['Notice.Url', 'Url.Home', 'Banner.Url']) assert.ok(v[key][0].startsWith(`${origin}/`), key);
+    }
+    const t = termsUpdateEmailVars({ webOrigin: origin, env: { EMAIL_BANNERS: '1' } });
+    for (const key of ['Terms.Url', 'Url.Home', 'Banner.Url']) assert.ok(t[key][0].startsWith(`${origin}/`), key);
+  });
+
+  it('Url.Home is the origin plus a slash', () => {
+    const v = returnNoticeEmailVars({ ...input, kind: 'reminder2h', audience: 'guest' });
+    assert.deepEqual(v['Url.Home'], ['https://www.rentyourride.ca/']);
+  });
+});
+
+describe('banner slot (Banner.Url)', () => {
+  const cases: Array<[ReturnNoticeKind, 'guest' | 'host', string]> = [
+    ['reminder2h', 'guest', 'ends-in-2-hours'],
+    ['reminder30m', 'guest', 'ends-in-30-minutes'],
+    ['lateGuest', 'guest', 'return-time-passed'],
+    ['lateHost', 'guest', 'return-time-passed'],
+    ['followUpGuest', 'guest', 'over-two-hours-late'],
+    ['lateHost', 'host', 'guest-not-returned-host'],
+  ];
+
+  it('is empty by default, so the text headline shows', () => {
+    for (const [kind, audience] of cases) {
+      assert.deepEqual(returnNoticeEmailVars({ ...input, kind, audience, env: {} })['Banner.Url'], ['']);
+    }
+    assert.deepEqual(termsUpdateEmailVars({ env: {} })['Banner.Url'], ['']);
+    assert.deepEqual(termsUpdateEmailVars({ env: { EMAIL_BANNERS: '0' } })['Banner.Url'], ['']);
+  });
+
+  it('is {web origin}/email/banners/<slug>.png only when EMAIL_BANNERS=1', () => {
+    const env = { EMAIL_BANNERS: '1' };
+    for (const [kind, audience, slug] of cases) {
+      const v = returnNoticeEmailVars({ ...input, kind, audience, env });
+      assert.deepEqual(v['Banner.Url'], [`https://www.rentyourride.ca/email/banners/${slug}.png`]);
+    }
+    assert.deepEqual(termsUpdateEmailVars({ env, webOrigin: 'https://fedev.rentyourride.ca' })['Banner.Url'], [
+      'https://fedev.rentyourride.ca/email/banners/terms-update.png',
+    ]);
+  });
+
+  it('the flag is on only for "1"', () => {
+    assert.equal(emailBannersEnabled(' 1 '), true);
+    for (const off of [undefined, null, '', '0', 'true']) assert.equal(emailBannersEnabled(off), false, String(off));
+    assert.equal(bannerUrl('terms-update', 'https://x.test/', { EMAIL_BANNERS: 'true' }), '');
+  });
+
+  it('six distinct slugs, and the README names each one', () => {
+    const slugs = Object.values(EMAIL_BANNER_SLUGS);
+    assert.equal(new Set(slugs).size, 6);
+    const readme = readFileSync(join(__dirname, '..', '..', '..', 'web', 'public', 'email', 'banners', 'README.md'), 'utf8');
+    for (const slug of slugs) assert.ok(readme.includes(`${slug}.png`), slug);
+  });
+
+  it('every new template has the slot, with the headline as the fallback', () => {
+    for (const name of NEW_TEMPLATES) {
+      const html = htmlOf(manifest.find((e) => e.name === name)!);
+      assert.match(html, /\{\{#if Banner\.Url\}\}<img src="\{\{Banner\.Url\}\}" alt="[^"]+" width="640" style="display:block;width:100%;max-width:640px;height:auto;border:0;">\{\{else\}\}/, name);
+      assert.ok(html.includes('{{/if}}'), name);
+      assert.match(html, /font-size: 30px[^>]*><strong>[^<]+<\/strong>/, `${name} headline fallback`);
+    }
+  });
+});
+
+describe('links in the six new templates', () => {
+  const ALLOWED_DIRECT = new Set([
+    'https://apps.apple.com/app/id1495074000',
+    'https://play.google.com/store/apps/details?id=com.rentyourrideca',
+    'https://www.instagram.com/rentyourride.ca/',
+    'https://www.facebook.com/rentyourride.ca/',
+    'https://www.linkedin.com/company/rent-your-ride',
+    'https://twitter.com/rentyourride',
+    'https://www.tiktok.com/@rentyourride',
+    'https://m.youtube.com/@rentyourride',
+  ]);
+
+  for (const name of NEW_TEMPLATES) {
+    it(`${name} has no MailerLite redirects, tracking, view-in-browser or unsubscribe`, () => {
+      const html = htmlOf(manifest.find((e) => e.name === name)!);
+      assert.doesNotMatch(html, /mlsend/i);
+      assert.doesNotMatch(html, /mailerlite/i);
+      assert.doesNotMatch(html, /view in browser|unsubscribe|data-link-type|data-link-id/i);
+      assert.doesNotMatch(html, /\ssrc=""/);
+      assert.doesNotMatch(html, /<a\s+href(?:\s|>)/, 'empty href');
+    });
+
+    it(`${name} only links to variables, the support address or the direct store and social URLs`, () => {
+      const html = htmlOf(manifest.find((e) => e.name === name)!);
+      const hrefs = [...html.matchAll(/\bhref="([^"]*)"/g)].map((m) => m[1]);
+      assert.ok(hrefs.length >= 10, `${name} has links`);
+      for (const href of hrefs) {
+        const ok =
+          /^\{\{[A-Za-z][\w.]*\}\}$/.test(href) || href === 'mailto:support@rentyourride.ca' || ALLOWED_DIRECT.has(href);
+        assert.ok(ok, `${name}: unexpected href ${href}`);
+      }
+      assert.ok(hrefs.includes('{{Url.Home}}'), `${name} links the website`);
+      for (const url of ALLOWED_DIRECT) assert.ok(hrefs.includes(url), `${name} links ${url}`);
+    });
+  }
 });

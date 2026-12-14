@@ -24,17 +24,16 @@
 
 /**
  * The notice wording. Pure (no database, no Nest), so it can be printed and tested on its own.
- * In-app body ends "Tap to read the full Terms."; the email swaps that for the link.
+ * The sentence comes from policy/rental-policy.mjs (POLICY_COPY.termsUpdateSummary), the same source as the
+ * email template's bullets. In-app body ends "Tap to read the full Terms."; the email swaps that for the link.
+ * `webOrigin` is the customer website (publicWebOrigin), never PUBLIC_BASE_URL (that is the API).
+ * Same text for guests and hosts.
  */
-function buildNotice(terms, baseUrl) {
-  const base = String(baseUrl).replace(/\/$/, '');
+function buildNotice(copy, webOrigin) {
+  const base = String(webOrigin).replace(/\/$/, '');
   const termsUrl = `${base}/terms-conditions`;
   const title = "We've updated our Terms";
-  const summary =
-    "We've updated our Terms of Service. What's new: a late return notice and reminders before your return time, " +
-    'a late extension fee when you extend after your return time (shown before you confirm), ' +
-    'the host may add a late return fee after the trip, and clearer wording on payment methods. ' +
-    `These changes apply to bookings made on or after ${terms.effectiveLabel}.`;
+  const summary = copy.termsUpdateSummary;
   const body = `${summary} Tap to read the full Terms.`;
   const emailSubject = title;
   const emailText = `${summary}\n\nRead the full Terms: ${termsUrl}\n\nRent Your Ride`;
@@ -50,10 +49,11 @@ async function sendTermsUpdateEmail(pinpoint, user, notice, opts = {}) {
     try {
       const { termsUpdateEmailVars } = require('../dist/notifications/notice-email-vars');
       const { TemplateName } = require('../dist/notifications/template-names');
+      const { publicWebOrigin } = require('../dist/common/public-web-origin');
       const sent = await pinpoint.sendTemplateEmail(
         user.email,
         TemplateName.TermsUpdateNotice,
-        termsUpdateEmailVars({ firstName: user.firstName, webOrigin: opts.webOrigin }),
+        termsUpdateEmailVars({ firstName: user.firstName, webOrigin: opts.webOrigin || publicWebOrigin(process.env) }),
       );
       if (sent) return true;
     } catch (err) {
@@ -91,12 +91,16 @@ async function main() {
   const { UserEntity } = require('../dist/entities/user.entity');
   const { InAppNotificationEntity } = require('../dist/entities/in-app-notification.entity');
   const { PinpointService } = require('../dist/notifications/pinpoint.service');
-  const { RENTAL_POLICY } = require('../dist/policy/rental-policy.generated');
+  const { RENTAL_POLICY, POLICY_COPY } = require('../dist/policy/rental-policy.generated');
+  const { publicWebOrigin } = require('../dist/common/public-web-origin');
   const { terms } = RENTAL_POLICY;
-  const notice = buildNotice(terms, process.env.PUBLIC_WEB_URL || process.env.PUBLIC_BASE_URL || 'https://app.rentyourride.ca');
+  // Requiring app.module above ran ConfigModule.forRoot(), which loads .env into process.env, so this sees
+  // PUBLIC_WEB_ORIGIN / WEB_BASE_URL. Never PUBLIC_BASE_URL: that is the API, not the website.
+  const webOrigin = publicWebOrigin(process.env);
+  const notice = buildNotice(POLICY_COPY, webOrigin);
   const { title, body } = notice;
 
-  console.log(`Notice for Terms ${terms.version} (effective ${terms.effectiveLabel})`);
+  console.log(`Notice for Terms ${terms.version} (effective ${terms.effectiveLabel}) | links use ${webOrigin}`);
   console.log('--- In-app notice (type=terms_update, data={ type: "terms_update" }) ---');
   console.log(`Title: ${title}`);
   console.log(`Body: ${body}`);
@@ -141,7 +145,7 @@ async function main() {
           });
           posted += 1;
           if (args.email && user.email) {
-            await sendTermsUpdateEmail(pinpoint, user, notice, { branded: args.branded });
+            await sendTermsUpdateEmail(pinpoint, user, notice, { branded: args.branded, webOrigin });
             emailed += 1;
             await sleep(args.delayMs);
           }

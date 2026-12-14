@@ -252,7 +252,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     audience: 'guest',
     question: 'What if I return the ride late?',
     answer: [
-      `${POLICY_COPY.graceNote} Returns and extensions within it are free.`,
+      `${POLICY_COPY.graceNote} Returns and extensions within it don't incur late fees.`,
       POLICY_COPY.lateReturnRule,
       POLICY_COPY.lateReturnHostCharges,
     ],
@@ -343,7 +343,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     audience: 'host',
     question: 'Late returns and late fees',
     answer: [
-      `${POLICY_COPY.graceNote.replace('You have a', 'Guests have a')} Returns and extensions within it are free.`,
+      `${POLICY_COPY.graceNote.replace('You have a', 'Guests have a')} Returns and extensions within it don't incur late fees.`,
       POLICY_COPY.lateNoticeHost,
       `After the grace period, a return ${RENTAL_POLICY.lateReturn.halfDayFromMinutes} minutes to under ${RENTAL_POLICY.lateReturn.fullDayFromMinutes / 60} hours late is charged half of the trip’s average daily rate. A return ${RENTAL_POLICY.lateReturn.fullDayFromMinutes / 60} hours or more late is charged a full day, and each further day is another full day. The guest also pays the trip fee, a ${POLICY_COPY.inconvenienceLabel} inconvenience fee that goes to you, and a ${POLICY_COPY.processingLabel} processing fee.`,
       'The late return charge is pre-filled and ticked when you close the trip. It’s only charged if you send it. Untick it or close with no charges and the guest isn’t charged for the late return.',

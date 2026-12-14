@@ -63,6 +63,16 @@ const DATA = {
     "lateNoticeGuest": "Your return time has passed and the 30-minute grace period has ended. Return the ride now or extend your trip. Late fees may apply.",
     "lateNoticeHost": "The guest hasn't returned the ride and the 30-minute grace period has ended. You can add a late return fee when you close the trip. Message them, or contact us if you can't reach them.",
     "lateFollowUpGuest": "You're now over 2 hours late. A full day now applies. Return the ride or extend your trip.",
+    "termsUpdateIntro": "We've updated our Terms of Service.",
+    "termsUpdateItems": [
+      "return reminders and a late notice",
+      "a late extension fee when a trip is extended after the return time (always shown before confirming)",
+      "booking the same ride again while you still have it now extends your trip",
+      "hosts can add a late return fee after a trip",
+      "Apple Pay and Google Pay are supported"
+    ],
+    "termsUpdateEffective": "These changes apply to bookings made on or after December 28, 2026.",
+    "termsUpdateSummary": "We've updated our Terms of Service. What's new: return reminders and a late notice, a late extension fee when a trip is extended after the return time (always shown before confirming), booking the same ride again while you still have it now extends your trip, hosts can add a late return fee after a trip, and Apple Pay and Google Pay are supported. These changes apply to bookings made on or after December 28, 2026.",
     "termsGraceNote": "A 30-minute grace period applies after the return time.",
     "termsLateReturnRule": "Returning the vehicle late is not permitted without the Host's approval. After a 30-minute grace period, a return 30 minutes to 1 hour 59 minutes late is charged half of the trip's average daily rate. A return 2 hours or more late is charged the full average daily rate, and each further day is another full day. The Guest also pays the 10% trip fee, a $20.00 inconvenience fee that goes to the Host, and a 10% processing fee.",
     "termsLateReturnCharges": "The Host may charge late return fees after the trip as an after-trip charge, to the Guest's saved Payment Method. The charge is pre-filled for the Host when the Host closes the trip and is made only if the Host sends it. If the Host closes the trip with no charges, or takes no action within 24 hours, nothing is charged for the late return. The late return fees in Section 8.7 and the late extension fee in Section 8.8 are never charged together for the same hours.",
