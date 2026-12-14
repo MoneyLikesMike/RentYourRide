@@ -87,7 +87,7 @@ export default function ExtensionResultScreen({ navigation, route }) {
   return (
     <Celebration
       onClose={back}
-      scene={<ExtensionRequestedArt />}
+      scene={<ExtensionRequestedArt fromDay={scene.fromDay} toDay={scene.toDay} month={scene.month} />}
       title="Request sent"
       subtitle={`${host} has been asked to extend your trip to ${when}. Until they approve, your return time stays the same.`}
       chips={[
@@ -119,8 +119,10 @@ function sceneDays(booking, outcome, paramEnd, paramPrev, paramDays) {
   const nextMs = Number(paramEnd) || Number(ext.newEndMs) || current;
   const prevMs = Number(paramPrev) || Number(ext.previousEndMs) || (nextMs ? nextMs - DAY : 0);
   const keptMs = outcome === 'declined' && ext.status === 'declined' ? (Number(ext.previousEndMs) || current) : current;
-  const shownMs = outcome === 'approved' ? nextMs : keptMs;
-  const fromMs = outcome === 'approved' ? prevMs : keptMs;
+  // Requested and approved both show the NEW return date; requested starts from the current one.
+  const showsNew = outcome === 'approved' || outcome === 'requested';
+  const shownMs = showsNew ? nextMs : keptMs;
+  const fromMs = outcome === 'approved' ? prevMs : outcome === 'requested' ? (Number(paramPrev) || Number(ext.previousEndMs) || current) : keptMs;
   const shown = wallDay(booking, shownMs);
   const from = wallDay(booking, fromMs);
   const tried = outcome === 'declined' && ext.status === 'declined' ? wallDay(booking, Number(ext.newEndMs)) : null;
@@ -129,7 +131,7 @@ function sceneDays(booking, outcome, paramEnd, paramPrev, paramDays) {
     : null;
   return {
     fromDay: from.day,
-    toDay: outcome === 'approved' ? shown.day : (tried?.day || ''),
+    toDay: showsNew ? shown.day : (tried?.day || ''),
     month: shown.month,
     label: shown.label,
     extraDays,

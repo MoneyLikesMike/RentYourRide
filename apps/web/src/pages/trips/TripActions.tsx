@@ -127,6 +127,15 @@ function Stars({ value, onChange, words }: { value: number; onChange: (n: number
 
 // ─── Extend (guest) ────────────────────────────────────────────────────────────
 
+
+/** The month and days for the extension calendar art: the new return date in the trip's time zone. */
+function extensionCalendar(fromMs: number | undefined, toMs: number | undefined, tz?: string) {
+  if (!toMs) return undefined;
+  const to = zoneWhenParts(Number(toMs), tz);
+  const from = fromMs ? zoneWhenParts(Number(fromMs), tz) : null;
+  return { month: to.monthShort, fromDay: from?.day, toDay: to.day };
+}
+
 export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
   const [days, setDays] = useState(1);
   const [quote, setQuote] = useState<ExtensionQuote | null>(null);
@@ -242,6 +251,7 @@ export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
       <Shell title="Request sent" onClose={onClose}>
         <Celebration
           scene="extensionRequested"
+          calendar={extensionCalendar(Number(booking.bookingDates?.end), sent.newEnd, booking.bookingDates?.timeZone as string | undefined)}
           title="Request sent"
           subtitle={`${host} has been asked to extend your trip to ${when}. Until they approve, your return time stays the same.`}
           chips={[{ label: `+${sent.days} day${sent.days === 1 ? '' : 's'}` }, ...(sent.total > 0 ? [{ label: `${formatMoney(sent.total)} if approved` }] : [])]}
@@ -391,6 +401,7 @@ export function ExtensionResultDialog({
       <Shell title="Request sent" onClose={onClose}>
         <Celebration
           scene="extensionRequested"
+          calendar={extensionCalendar(Number(ext.previousEndMs) || Number(shown?.prevEndMs) || Number(booking.bookingDates?.end), next, booking.bookingDates?.timeZone as string | undefined)}
           title="Request sent"
           subtitle={`${host} has been asked to extend your trip to ${when}. Until they approve, your return time stays the same.`}
           chips={[{ label: `+${days} day${days === 1 ? '' : 's'}` }, ...(Number.isFinite(cost) && cost > 0 ? [{ label: `${formatMoney(cost)} if approved` }] : [])]}
@@ -411,6 +422,7 @@ export function ExtensionResultDialog({
       <Shell title="Trip extended" onClose={onClose}>
         <Celebration
           scene="extensionApproved"
+          calendar={extensionCalendar(prev, next, booking.bookingDates?.timeZone as string | undefined)}
           title="Trip extended!"
           subtitle={`New return: ${when}.`}
           chips={extraDays ? [{ label: `+${extraDays} day${extraDays === 1 ? '' : 's'}` }] : []}
@@ -908,6 +920,8 @@ export function HostExtensionDialog({ booking, onClose, onChanged }: ActionProps
   const [busy, setBusy] = useState<'approve' | 'decline' | null>(null);
   const [error, setError] = useState('');
   const [approved, setApproved] = useState(false);
+  // Keep the dates from the moment of approval; the refresh afterwards can clear the extension.
+  const [approvedAt, setApprovedAt] = useState<{ fromMs?: number; toMs?: number }>({});
   const pending = booking.status === 'extension_pending';
 
   const reply = async (ok: boolean) => {
@@ -915,6 +929,7 @@ export function HostExtensionDialog({ booking, onClose, onChanged }: ActionProps
     setError('');
     try {
       await respondExtension(booking.id, ok);
+      if (ok) setApprovedAt({ fromMs: Number(ext.previousEndMs) || undefined, toMs: Number(ext.newEndMs) || undefined });
       onChanged();
       if (ok) setApproved(true);
       else onClose();
@@ -927,13 +942,15 @@ export function HostExtensionDialog({ booking, onClose, onChanged }: ActionProps
 
   if (approved) {
     const net = Number(ext.pricing?.hostReceiveTotal || 0);
+    const blockedW = approvedAt.toMs ? zoneWhenParts(approvedAt.toMs, tz) : nextW;
     return (
       <Shell title="Extension approved" onClose={onClose}>
         <Celebration
           scene="hostExtensionApproved"
+          calendar={extensionCalendar(approvedAt.fromMs, approvedAt.toMs, tz)}
           title="Extension approved"
           subtitle="The extra time is on the trip."
-          chips={[...(nextW ? [{ label: `${nextW.monthShort} ${nextW.day} blocked` }] : []), ...(net ? [{ label: `+${moneyLabel(net)}` }] : [])]}
+          chips={[...(blockedW ? [{ label: `${blockedW.monthShort} ${blockedW.day} blocked` }] : []), ...(net ? [{ label: `+${moneyLabel(net)}` }] : [])]}
           actions={<Button onClick={onClose}>See the trip</Button>}
         />
       </Shell>
