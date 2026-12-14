@@ -42,6 +42,7 @@ import { openTripHelp, useMessageTrip } from '../../utils/tripActions';
 import {
   displayTitle,
   formatReplyLeft,
+  hostCheckInChip,
   isClosedNoShow,
   isPastTrip,
   modelName,
@@ -257,7 +258,9 @@ function chipFor(booking: Trip, now: number): { label: string; tone: 'mint' | 'y
   if (status === 'completed') return { label: 'Completed', tone: 'mint' };
   const startMs = Number(booking.bookingDates?.start);
   if (['confirmed', 'checkin_pending'].includes(status) && startMs && startMs < now) return { label: 'Pickup passed', tone: 'yellow' };
-  if (['active', 'extended', 'extension_declined'].includes(status) && !photoList(booking.hostCheckInPhotos).length && !booking.hostCheckedInAt) {
+  // Same rule as the app: only while the host's check-in is still open (2 hours from the trip start).
+  // A trip that went ahead without it, or has readings saved, is simply in progress.
+  if (['active', 'extended', 'extension_declined'].includes(status) && !booking.hostCheckedInAt && hostCheckInChip(booking, now)) {
     return { label: 'Check-in not finished', tone: 'yellow' };
   }
   if (status === 'checkin_pending') return { label: 'Check-in', tone: 'mint' };
