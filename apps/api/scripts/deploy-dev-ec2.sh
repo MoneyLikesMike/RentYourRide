@@ -56,6 +56,8 @@ AWS_REGION=${AWS_REGION}
 SMS_EXPOSE_CODE=1
 ALLOW_DEV_SHORTCUTS=1
 TRIP_COMPLETION_RULES=1
+# New late-return / late-extension rules apply to bookings made on or after this date (bedev: already in force).
+RENTAL_POLICY_EFFECTIVE_AT=${RENTAL_POLICY_EFFECTIVE_AT:-2026-12-01}
 UPLOADS_DIR=/home/ec2-user/rentyourride-uploads
 ENV
 if [ -n "$STRIPE" ] && [ "$STRIPE" != "null" ]; then
