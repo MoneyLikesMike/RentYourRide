@@ -5,7 +5,7 @@ import {
   Effect,
   PolicyStatement,
 } from "aws-cdk-lib/aws-iam";
-import { CfnOutput } from "aws-cdk-lib";
+import { CfnOutput, Stack } from "aws-cdk-lib";
 import * as ssm from "aws-cdk-lib/aws-ssm";
 import * as ses from "aws-cdk-lib/aws-ses";
 import { EmailTemplates } from "./email-templates/email-templates";
@@ -19,6 +19,7 @@ export class EmailConstruct extends Construct {
   sesIdentity: ses.EmailIdentity;
   pinpointPolicy: PolicyStatement;
   sesPolicy: PolicyStatement;
+  sesTrackingPolicy: PolicyStatement;
 
 
   constructor(scope: Construct, id: string, props: EmailConstructProps) {
@@ -67,13 +68,30 @@ export class EmailConstruct extends Construct {
         resources: [pinpointAppArn], // Apply to the Pinpoint app
       });
 
+    // The API sends every email through SES (rendered from the templates in apps/api/email-templates, no Pinpoint).
+    // SES checks the identity of the From address: the verified domain, and the address itself when it is
+    // verified on its own (dev: donotreply+dev@, which has its own identity).
+    const stack = Stack.of(this);
+    const fromAddressIdentityArn = `arn:aws:ses:${stack.region}:${stack.account}:identity/${Utils.emailByEnvironment(props.nodeEnv)}`;
     this.sesPolicy = 
       new PolicyStatement({
+        sid: "SesSendFromRentYourRide",
         effect: Effect.ALLOW,
         actions: ["ses:SendEmail", "ses:SendRawEmail"],
-        resources: [this.sesIdentity.emailIdentityArn], // Change based on same or cross-account
+        resources: [this.sesIdentity.emailIdentityArn, fromAddressIdentityArn],
       });
-      
+
+    // Each message turns click tracking off (so links are not rewritten to awstrack.me and universal links open
+    // the app) and open tracking on, through ConfigurationOverrides. That action has no resource types in IAM, so
+    // it can only be granted on "*"; it only changes how the message the role itself sends is tracked.
+    this.sesTrackingPolicy =
+      new PolicyStatement({
+        sid: "SesPerMessageTrackingOverride",
+        effect: Effect.ALLOW,
+        actions: ["ses:ApplyTrackingConfigurationOverrides"],
+        resources: ["*"],
+      });
+
     const pinpointAppRef = this.pinpointApp.ref;
 
     new ssm.StringParameter(this, "PinpointAppRefParam", {

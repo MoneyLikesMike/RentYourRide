@@ -147,6 +147,7 @@ export class CoreStack extends cdk.Stack {
 
         ec2MainRole.addToPolicy(pinpoint.pinpointPolicy);
     ec2MainRole.addToPolicy(pinpoint.sesPolicy);
+    ec2MainRole.addToPolicy(pinpoint.sesTrackingPolicy);
     ec2MainRole.addToPolicy(new PolicyStatement({
       actions: ['sns:Publish'],
       resources:['*']

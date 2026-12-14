@@ -9,7 +9,8 @@ const ROOT = join(__dirname, '..', '..', 'email-templates');
 /** The web app serves apps/web/public, so {web origin}/email/<file> is apps/web/public/email/<file>. */
 const PUBLIC_EMAIL = join(__dirname, '..', '..', '..', 'web', 'public', 'email');
 const ASSET_ORIGIN = 'https://assets.example.test/email';
-const STORES = ['https://apps.apple.com/', 'https://play.google.com/'];
+/** The app is iOS only: the App Store is the only store a template may link. */
+const STORES = ['https://apps.apple.com/'];
 
 /** Words that must not appear in email copy (variable names like Renter.FirstName are removed first). */
 const BANNED_COPY = /\b(renter|renters|owner|owners|customer|customers)\b/i;
@@ -80,6 +81,12 @@ describe('redesigned emails (apps/api/email-templates/v2)', async () => {
       it('has no MailerLite links, no Unsubscribe, no storage.mlcdn.com', () => {
         assert.doesNotMatch(html, /clicks\.mlsend\.com|mlcdn|mailerlite/i);
         assert.doesNotMatch(html, /unsubscribe/i);
+      });
+
+      it('does not mention Google Play (there is no Android app)', () => {
+        assert.doesNotMatch(html, /play\.google\.com|google[\s-]?play/i);
+        assert.doesNotMatch(def.subject + def.preheader + JSON.stringify(def.body ?? ''), /play\.google\.com|google[\s-]?play/i);
+        assert.match(html, /badge-app-store\.png/);
       });
 
       it('only links to variables (website links), mailto, or the store listings', () => {

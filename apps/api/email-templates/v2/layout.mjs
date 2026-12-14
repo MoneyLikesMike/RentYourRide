@@ -30,10 +30,8 @@ export const COLORS = {
   pillBorder: '#C9E3E2',
 };
 
-// apps/web/src/constants/appStore.ts (it notes the app is iOS only). The Google Play listing is the one every
-// existing email already links; the design asks for both badges, so it stays until Michael decides.
+// apps/web/src/constants/appStore.ts. The app is iOS only for now, so the footer carries the App Store badge only.
 export const APP_STORE_URL = 'https://apps.apple.com/us/app/rent-your-ride/id1495074000';
-export const GOOGLE_PLAY_URL = 'https://play.google.com/store/apps/details?id=com.rentyourrideca';
 
 const FONT = "Nunito, 'Helvetica Neue', Helvetica, Arial, sans-serif";
 const S = (o) => Object.entries(o).map(([k, v]) => `${k}:${v}`).join(';');
@@ -260,7 +258,7 @@ const footer = () => `<tr><td align="center" style="padding:6px 36px 30px 36px;"
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
 <tr><td align="left" style="padding:0 0 10px 0;"><a href="{{Url.Home}}" target="_blank"><img src="{{Url.Assets}}/logo-footer.png" width="96" alt="Rent Your Ride" style="display:block;width:96px;height:auto;border:0;"></a></td></tr>
 <tr><td align="left" style="${S({ 'font-family': FONT, 'font-size': '13px', 'line-height': '1.6', color: COLORS.muted })}"><b style="color:${COLORS.body};">Rent Your Ride</b> · <a href="{{Url.Contact}}" target="_blank" style="color:${COLORS.muted};text-decoration:none;">800-136 Market Ave, Winnipeg, Manitoba R3B 3N2, Canada</a><br>You’re getting this because you have a Rent Your Ride account.</td></tr>
-<tr><td align="left" style="padding:12px 0 12px 0;"><a href="${APP_STORE_URL}" target="_blank" style="text-decoration:none;"><img src="{{Url.Assets}}/badge-app-store.png" height="36" alt="Download on the App Store" style="height:36px;width:auto;border:0;"></a>&nbsp;&nbsp;<a href="${GOOGLE_PLAY_URL}" target="_blank" style="text-decoration:none;"><img src="{{Url.Assets}}/badge-google-play.png" height="36" alt="Get it on Google Play" style="height:36px;width:auto;border:0;"></a></td></tr>
+<tr><td align="left" style="padding:12px 0 12px 0;"><a href="${APP_STORE_URL}" target="_blank" style="text-decoration:none;"><img src="{{Url.Assets}}/badge-app-store.png" height="36" alt="Download on the App Store" style="height:36px;width:auto;border:0;"></a></td></tr>
 <tr><td align="left" style="${S({ 'font-family': FONT, 'font-size': '13px', 'font-weight': 800 })}"><a href="{{Url.Help}}" target="_blank" style="color:${COLORS.tealDark};text-decoration:none;">Help centre</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="{{Url.Contact}}" target="_blank" style="color:${COLORS.tealDark};text-decoration:none;">Contact support</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="{{Url.NotificationSettings}}" target="_blank" style="color:${COLORS.tealDark};text-decoration:none;">Notification settings</a></td></tr>
 </table></td></tr>`;
 

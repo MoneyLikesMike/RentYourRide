@@ -2,7 +2,7 @@
 # Add prod EC2 IP to the server Google API key (same key as dev/bedev).
 set -euo pipefail
 
-export AWS_PROFILE="${AWS_PROFILE:-dev}"
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/aws-profile.sh"; ryr_aws_profile dev
 export AWS_REGION="${AWS_REGION:-us-east-2}"
 export GCP_PROJECT="${GCP_PROJECT:-rent-your-ride-ea006}"
 export GCP_KEY_NAME="${GCP_KEY_NAME:-projects/524622562399/locations/global/keys/bb26a6e0-858e-4ab4-9cb2-676924b7dd6e}"

@@ -62,7 +62,7 @@ Legacy Node backend on `:8080` stays running during transition. ALB routes **onl
 **Prerequisites**
 
 - AWS CLI profile `ryr-prod` (account `148761673904`, region `us-east-2`)
-- `ryr-prod-secrets` in Secrets Manager contains prod `DATABASE_URL`, `JWT_SECRET`, Stripe **live** keys, Pinpoint prod app, Didit prod webhook URL, etc.
+- `ryr-prod-secrets` in Secrets Manager contains prod `DATABASE_URL`, `JWT_SECRET`, Stripe **live** keys, Didit prod webhook URL, etc.
 - Prod EC2 instance ID (tag `ryr-prod-backend`):
 
   ```bash
@@ -73,18 +73,17 @@ Legacy Node backend on `:8080` stays running during transition. ALB routes **onl
 
 **Deploy Nest to prod EC2**
 
+Never `export AWS_PROFILE` in your shell: a leftover prod profile once pointed a dev deploy at prod. The deploy
+scripts ignore the ambient `AWS_PROFILE`; prod scripts need `RYR_AWS_PROFILE=ryr-prod` on the command line.
+
 ```bash
-export AWS_PROFILE=ryr-prod
-export BACKEND_INSTANCE_ID=i-xxxxxxxx   # from command above
-npm run api:deploy:prod
+BACKEND_INSTANCE_ID=i-xxxxxxxx RYR_AWS_PROFILE=ryr-prod npm run api:deploy:prod   # id from command above
 ```
 
 **Wire ALB** (`backend.rentyourride.ca` + `/v1/*` → Nest :8081):
 
 ```bash
-export AWS_PROFILE=ryr-prod
-export BACKEND_INSTANCE_ID=i-xxxxxxxx
-bash apps/api/scripts/setup-prod-alb.sh
+BACKEND_INSTANCE_ID=i-xxxxxxxx RYR_AWS_PROFILE=ryr-prod bash apps/api/scripts/setup-prod-alb.sh
 ```
 
 **Verify**
@@ -104,15 +103,14 @@ curl -s https://backend.rentyourride.ca/v1/health
 - Didit webhook → `https://backend.rentyourride.ca/v1/didit/webhook`
 - Stripe webhook → prod endpoint on Nest
 - Google Places API key — restrict to prod EC2 egress IP(s)
-- Pinpoint prod app + sender `donotreply@rentyourride.ca`
+- Email: SES only (no Pinpoint). Sender `Rent Your Ride <donotreply@rentyourride.ca>`; the instance role needs `ses:SendEmail` and `ses:ApplyTrackingConfigurationOverrides` (set in CDK, `infra/cdk/core`)
 
 ---
 
 ### Phase B — Production admin
 
 ```bash
-export AWS_PROFILE=ryr-prod
-npm run admin:deploy:prod
+RYR_AWS_PROFILE=ryr-prod npm run admin:deploy:prod
 ```
 
 Open `https://admin.rentyourride.ca`, sign in with an `admin` role user (`POST /v1/auth/admin/login`).

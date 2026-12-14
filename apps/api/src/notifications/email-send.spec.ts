@@ -45,18 +45,18 @@ describe('email-render.ts is the same renderer as the preview/test one', async (
 });
 
 describe('SES send input', () => {
-  it('turns click tracking off for the message and keeps the From display name', () => {
+  it('turns click tracking off and open tracking on for the message and keeps the From display name', () => {
     const email = { subject: 'S', html: '<p>h</p>', text: 't' };
     const input = sesTransactionalInput({ from: 'Rent Your Ride <donotreply@rentyourride.ca>', to: 'a@b.ca', email });
     assert.equal(input.FromEmailAddress, 'Rent Your Ride <donotreply@rentyourride.ca>');
     assert.deepEqual(input.Destination, { ToAddresses: ['a@b.ca'] });
-    assert.equal(input.ConfigurationOverrides?.Tracking?.ClickTrackingEnabled, 'DISABLED');
+    assert.deepEqual(input.ConfigurationOverrides?.Tracking, { ClickTrackingEnabled: 'DISABLED', OpenTrackingEnabled: 'ENABLED' });
     assert.equal(input.Content?.Simple?.Body?.Html?.Data, '<p>h</p>');
     assert.equal(input.Content?.Simple?.Body?.Text?.Data, 't');
   });
 });
 
-describe('PinpointService.sendTemplateEmail with EMAIL_TRANSPORT=ses', async () => {
+describe('PinpointService email goes out through SES only', async () => {
   const { emails, commonSample } = await loadV2();
   const def = emails.find((e) => e.name === TemplateName.YourTripEndsIn2HoursGuest)!;
   const subs = Object.fromEntries(Object.entries({ ...commonSample, ...def.sample }).map(([k, v]) => [k, [String(v)]]));
@@ -64,48 +64,65 @@ describe('PinpointService.sendTemplateEmail with EMAIL_TRANSPORT=ses', async () 
   const make = (env: Record<string, string>) => {
     const svc = new PinpointService({ get: (k: string) => env[k] } as unknown as ConfigService);
     const sesCalls: any[] = [];
-    const pinpointCalls: any[] = [];
-    return { svc, sesCalls, pinpointCalls, fake: (ses: (i: any) => Promise<any>, pin?: (i: any) => Promise<any>) => {
+    return { svc, sesCalls, fake: (ses: (i: any) => Promise<any>) => {
       (svc as any).ses = { send: async (c: any) => { sesCalls.push(c.input); return ses(c.input); } };
-      (svc as any).pinpoint = { send: async (c: any) => { pinpointCalls.push(c.input); return pin ? pin(c.input) : { MessageResponse: { Result: { 'a@b.ca': { DeliveryStatus: 'SUCCESSFUL' } } } }; } };
     } };
   };
-  const ENV = { AWS_REGION: 'us-east-2', AWS_PINPOINT_APP_ID: 'app', EMAIL_TRANSPORT: 'ses', AWS_PINPOINT_SENDER_ADDRESS: 'donotreply+dev@rentyourride.ca' };
+  const ENV = { AWS_REGION: 'us-east-2', AWS_PINPOINT_SENDER_ADDRESS: 'donotreply+dev@rentyourride.ca' };
 
-  it('renders here and sends through SES with click tracking off and the brand From name', async () => {
+  it('renders here and sends through SES: click tracking off, open tracking on, brand From name', async () => {
     const t = make(ENV);
     t.fake(async () => ({ MessageId: 'id1' }));
     assert.equal(await t.svc.sendTemplateEmail('a@b.ca', def.name, subs), true);
-    assert.equal(t.pinpointCalls.length, 0);
     const input = t.sesCalls[0];
     assert.equal(input.FromEmailAddress, 'Rent Your Ride <donotreply+dev@rentyourride.ca>');
-    assert.equal(input.ConfigurationOverrides.Tracking.ClickTrackingEnabled, 'DISABLED');
+    assert.deepEqual(input.ConfigurationOverrides.Tracking, { ClickTrackingEnabled: 'DISABLED', OpenTrackingEnabled: 'ENABLED' });
     assert.equal(input.Content.Simple.Subject.Data, 'Your Trip Ends In 2 Hours ⏰');
     assert.match(input.Content.Simple.Body.Html.Data, /Amara/);
     assert.doesNotMatch(input.Content.Simple.Body.Html.Data, /awstrack|\{\{/);
   });
 
-  it('falls back to Pinpoint (still with the From name) when SES fails', async () => {
-    const t = make(ENV);
-    t.fake(async () => { throw new Error('boom'); });
-    assert.equal(await t.svc.sendTemplateEmail('a@b.ca', def.name, subs), true);
-    assert.equal(t.sesCalls.length, 1);
-    assert.equal(t.pinpointCalls[0].MessageRequest.MessageConfiguration.EmailMessage.FromAddress, 'Rent Your Ride <donotreply+dev@rentyourride.ca>');
+  it('prefers EMAIL_FROM_ADDRESS, and defaults by environment', async () => {
+    const t = make({ AWS_REGION: 'us-east-2', EMAIL_FROM_ADDRESS: 'hello@rentyourride.ca', AWS_PINPOINT_SENDER_ADDRESS: 'old@rentyourride.ca' });
+    t.fake(async () => ({}));
+    await t.svc.sendTemplateEmail('a@b.ca', def.name, subs);
+    assert.equal(t.sesCalls[0].FromEmailAddress, 'Rent Your Ride <hello@rentyourride.ca>');
+    const prod = make({ AWS_REGION: 'us-east-2', PUBLIC_BASE_URL: 'https://backend.rentyourride.ca' });
+    prod.fake(async () => ({}));
+    await prod.svc.sendTemplateEmail('a@b.ca', def.name, subs);
+    assert.equal(prod.sesCalls[0].FromEmailAddress, 'Rent Your Ride <donotreply@rentyourride.ca>');
   });
 
-  it('does not send when a variable is missing (Pinpoint would drop it too)', async () => {
+  it('does not retry anywhere else when SES fails, and counts the failure', async () => {
+    const t = make(ENV);
+    t.fake(async () => { throw new Error('boom'); });
+    assert.equal(await t.svc.sendTemplateEmail('a@b.ca', def.name, subs), false);
+    assert.equal(t.sesCalls.length, 1);
+    assert.equal(t.svc.recentEmailFailureCount(60_000), 1);
+  });
+
+  it('does not send when a variable is missing or the template is unknown', async () => {
     const t = make(ENV);
     t.fake(async () => ({}));
     const { 'Notice.ReturnTime': _drop, ...rest } = subs;
     assert.equal(await t.svc.sendTemplateEmail('a@b.ca', def.name, rest), false);
-    assert.equal(t.sesCalls.length + t.pinpointCalls.length, 0);
+    assert.equal(await t.svc.sendTemplateEmail('a@b.ca', 'NotATemplate', subs), false);
+    assert.equal(t.sesCalls.length, 0);
   });
 
-  it('uses Pinpoint when the transport is not ses, with the From name', async () => {
-    const t = make({ ...ENV, EMAIL_TRANSPORT: 'pinpoint' });
+  it('sends plain-text mail (support replies, admin alerts) through SES with the same From and tracking', async () => {
+    const t = make(ENV);
     t.fake(async () => ({}));
-    assert.equal(await t.svc.sendTemplateEmail('a@b.ca', def.name, subs), true);
-    assert.equal(t.sesCalls.length, 0);
-    assert.equal(t.pinpointCalls[0].MessageRequest.MessageConfiguration.EmailMessage.FromAddress, 'Rent Your Ride <donotreply+dev@rentyourride.ca>');
+    assert.equal(await t.svc.sendSimpleEmail('a@b.ca', 'Hi', 'Body', 'help@rentyourride.ca'), true);
+    const input = t.sesCalls[0];
+    assert.equal(input.FromEmailAddress, 'Rent Your Ride <donotreply+dev@rentyourride.ca>');
+    assert.deepEqual(input.ReplyToAddresses, ['help@rentyourride.ca']);
+    assert.equal(input.Content.Simple.Body.Text.Data, 'Body');
+    assert.equal(input.ConfigurationOverrides.Tracking.ClickTrackingEnabled, 'DISABLED');
+  });
+
+  it('has no Pinpoint client any more', () => {
+    const t = make(ENV);
+    assert.equal((t.svc as any).pinpoint, undefined);
   });
 });

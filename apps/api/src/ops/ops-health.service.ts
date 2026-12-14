@@ -40,7 +40,7 @@ export class OpsHealthService {
       this.checkDatabase(),
       this.checkStripe(),
       this.checkDidit(),
-      this.checkPinpoint(),
+      this.checkEmail(),
       this.checkSmsSpend(),
       this.checkPeerApi(),
     ]);
@@ -167,35 +167,35 @@ export class OpsHealthService {
     }
   }
 
-  private async checkPinpoint(): Promise<OpsCheckResult> {
+  private async checkEmail(): Promise<OpsCheckResult> {
     if (!this.pinpoint.isEmailConfigured()) {
       return {
-        key: 'pinpoint',
-        label: 'Pinpoint email',
+        key: 'email',
+        label: 'Email (SES)',
         status: 'fail',
-        detail: 'Pinpoint is not configured (AWS_PINPOINT_APP_ID missing)',
+        detail: 'SES is not configured (AWS_REGION missing)',
       };
     }
     const recentFails = this.pinpoint.recentEmailFailureCount(15 * 60 * 1000);
     if (recentFails >= 3) {
       return {
-        key: 'pinpoint',
-        label: 'Pinpoint email',
+        key: 'email',
+        label: 'Email (SES)',
         status: 'fail',
         detail: `${recentFails} email delivery failures in the last 15 minutes`,
       };
     }
     if (recentFails > 0) {
       return {
-        key: 'pinpoint',
-        label: 'Pinpoint email',
+        key: 'email',
+        label: 'Email (SES)',
         status: 'warn',
         detail: `${recentFails} email delivery failure(s) in the last 15 minutes`,
       };
     }
     return {
-      key: 'pinpoint',
-      label: 'Pinpoint email',
+      key: 'email',
+      label: 'Email (SES)',
       status: 'ok',
       detail: `configured (admin → ${this.pinpoint.adminEmail})`,
     };

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Deploy Nest API to Production backend EC2 (port 8081). Requires ryr-prod AWS profile.
 set -euo pipefail
-export AWS_PROFILE="${AWS_PROFILE:-ryr-prod}"
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../scripts/lib/aws-profile.sh"; ryr_aws_profile prod
 export AWS_REGION="${AWS_REGION:-us-east-2}"
 BACKEND_INSTANCE_ID="${BACKEND_INSTANCE_ID:-i-09d2607ccc3bafef5}"
 BUCKET="${DEPLOY_BUCKET:-prod-ryrbs}"
@@ -16,7 +16,7 @@ cd "$ROOT"
 npm run build
 rm -rf /tmp/ryr-nest-deploy && mkdir -p /tmp/ryr-nest-deploy/migrations
 cp -r dist package.json package-lock.json scripts /tmp/ryr-nest-deploy/
-# The built email templates: the API renders them itself when EMAIL_TRANSPORT=ses (src/notifications/email-render.ts).
+# The built email templates: the API renders them itself and sends through SES (src/notifications/email-render.ts).
 mkdir -p /tmp/ryr-nest-deploy/email-templates
 cp -r email-templates/html email-templates/templates.json /tmp/ryr-nest-deploy/email-templates/
 # Production uses TYPEORM_SYNCHRONIZE=0 — ship SQL migrations and apply on the host.
@@ -34,8 +34,7 @@ DIDIT_CONSOLE_TEAM=$(echo "$SECRET" | jq -r '.DIDIT_CONSOLE_TEAM // empty')
 DIDIT_CONSOLE_APP=$(echo "$SECRET" | jq -r '.DIDIT_CONSOLE_APP // empty')
 PHONENUMBER=$(echo "$SECRET" | jq -r '.PHONENUMBER // empty')
 SMS_PROTECT_CONFIGURATION_ID=$(echo "$SECRET" | jq -r '.SMS_PROTECT_CONFIGURATION_ID // empty')
-PINPOINT_APP=$(echo "$SECRET" | jq -r '.AWS_PINPOINT_APP_ID // empty')
-PINPOINT_SENDER=$(echo "$SECRET" | jq -r '.AWS_PINPOINT_SENDER_ADDRESS // empty')
+EMAIL_FROM=$(echo "$SECRET" | jq -r '.EMAIL_FROM_ADDRESS // .AWS_PINPOINT_SENDER_ADDRESS // empty')
 ADMIN_EMAIL=$(echo "$SECRET" | jq -r '.ADMIN_EMAIL // empty')
 GEOCODE_KEY=$(echo "$SECRET" | jq -r '.GOOGLE_GEOCODING_API_KEY // .GOOGLE_MAPS_KEY // empty')
 PLACES_KEY=$(echo "$SECRET" | jq -r '.GOOGLE_PLACES_API_KEY // empty')
@@ -123,9 +122,9 @@ append_env DIDIT_CONSOLE_TEAM "$DIDIT_CONSOLE_TEAM"
 append_env DIDIT_CONSOLE_APP "$DIDIT_CONSOLE_APP"
 append_env PHONENUMBER "$PHONENUMBER"
 append_env SMS_PROTECT_CONFIGURATION_ID "$SMS_PROTECT_CONFIGURATION_ID"
-# RentYourRidePinpoint-production — without this every email is only logged.
-append_env AWS_PINPOINT_APP_ID "$PINPOINT_APP" "7cd30b694f16415999c21780666247b9"
-append_env AWS_PINPOINT_SENDER_ADDRESS "$PINPOINT_SENDER" "donotreply@rentyourride.ca"
+# Email goes out through SES (no Pinpoint). The From address is a verified SES identity; the name is "Rent Your Ride".
+append_env EMAIL_FROM_ADDRESS "$EMAIL_FROM" "donotreply@rentyourride.ca"
+append_env EMAIL_FROM_NAME "Rent Your Ride"
 append_env ADMIN_EMAIL "$ADMIN_EMAIL" "donotreply@rentyourride.ca"
 append_env MAILERLITE_API_TOKEN "$MAILERLITE_API_TOKEN"
 append_env MAILERLITE_GROUP_ID "$MAILERLITE_GROUP_ID"

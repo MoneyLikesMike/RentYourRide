@@ -3,6 +3,11 @@ import type { RenderedEmail } from './email-render';
 
 export const EMAIL_FROM_NAME = 'Rent Your Ride';
 
+/** Links stay ours (no awstrack.me rewrite); opens are still tracked. Per message, so no configuration set is needed. */
+const TRACKING: SendEmailCommandInput['ConfigurationOverrides'] = {
+  Tracking: { ClickTrackingEnabled: 'DISABLED', OpenTrackingEnabled: 'ENABLED' },
+};
+
 /**
  * The From header: `Rent Your Ride <donotreply@rentyourride.ca>`, so inboxes show the brand and not the address.
  * An address that already has a display name (`Name <a@b>`) is left as it is.
@@ -22,8 +27,8 @@ export function bareAddress(from: string): string {
 
 /**
  * A transactional email sent straight through SES. Click tracking is switched off for the message, so SES does
- * not wrap the links in awstrack.me redirects (those break universal links into the app). Pinpoint cannot
- * switch click tracking off; SES can, per request, through ConfigurationOverrides.
+ * not wrap the links in awstrack.me redirects (those break universal links into the app). It is switched off
+ * per request through ConfigurationOverrides; open tracking stays on (the account default).
  */
 export function sesTransactionalInput(args: {
   from: string;
@@ -44,6 +49,28 @@ export function sesTransactionalInput(args: {
         },
       },
     },
-    ConfigurationOverrides: { Tracking: { ClickTrackingEnabled: 'DISABLED' } },
+    ConfigurationOverrides: TRACKING,
+  };
+}
+
+/** A plain-text email (support replies, admin alerts) sent through SES. Same tracking rules as the templates. */
+export function sesPlainTextInput(args: {
+  from: string;
+  to: string;
+  subject: string;
+  body: string;
+  replyTo?: string;
+}): SendEmailCommandInput {
+  return {
+    FromEmailAddress: args.from,
+    Destination: { ToAddresses: [args.to] },
+    ...(args.replyTo?.trim() ? { ReplyToAddresses: [args.replyTo.trim()] } : {}),
+    Content: {
+      Simple: {
+        Subject: { Data: args.subject, Charset: 'UTF-8' },
+        Body: { Text: { Data: args.body, Charset: 'UTF-8' } },
+      },
+    },
+    ConfigurationOverrides: TRACKING,
   };
 }

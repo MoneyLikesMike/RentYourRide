@@ -25,7 +25,7 @@ Keep today’s MailerLite look, cleaned up. Reference renders: `reference/*.png`
   - small logo (96 px);
   - “Rent Your Ride · 800-136 Market Ave, Winnipeg, Manitoba R3B 3N2, Canada”;
   - “You’re getting this because you have a Rent Your Ride account.”;
-  - the real App Store and Google Play badges (36 px tall), linking to the store listings in `apps/web/src/constants/appStore.ts`;
+  - the real App Store badge (36 px tall; no Google Play badge, there is no Android app), linking to the store listing in `apps/web/src/constants/appStore.ts`;
   - links: Help centre · Contact support · Notification settings.
 - **No Unsubscribe link and no MailerLite tracking links (`clicks.mlsend.com`) anywhere.** Every link is a real `{{WEB_BASE_URL}}` link that opens the app if it’s installed.
 - Host images on our own domain: `apps/web/public/email/` → `https://www.rentyourride.ca/email/...`. Copy the logo, clouds, road and badge images there, so the emails no longer depend on storage.mlcdn.com.
