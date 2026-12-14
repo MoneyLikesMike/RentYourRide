@@ -60,7 +60,7 @@ TRIP_COMPLETION_RULES=1
 RENTAL_POLICY_EFFECTIVE_AT=${RENTAL_POLICY_EFFECTIVE_AT:-2026-12-01}
 # Redesigned transactional emails (all new templates, the return notices, and replaced plain-text emails).
 # Off until one real Pinpoint test send of the new layout has been checked; then bedev defaults to 1. Prod stays off.
-BRANDED_EMAILS_V2=${BRANDED_EMAILS_V2:-0}
+BRANDED_EMAILS_V2=${BRANDED_EMAILS_V2:-1}
 UPLOADS_DIR=/home/ec2-user/rentyourride-uploads
 ENV
 if [ -n "$STRIPE" ] && [ "$STRIPE" != "null" ]; then

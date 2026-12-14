@@ -19,7 +19,7 @@ export const BOOKING_SAMPLE = {
   'Host.FirstName': 'Dana',
   'Renter.FirstName': 'Amara',
   'Vehicle.Model': '2017 Ford Escape',
-  'Vehicle.CoverImage': `${O}/email/sample-car.jpg`,
+  'Vehicle.CoverImage': `${O}/email/sample-car.png`,
   'Booking.StartDate': 'December 9, 2026 at 10:00 AM CT',
   'Booking.EndDate': 'December 10, 2026 at 2:30 PM CT',
   'Booking.TripCode': 'RYR-4821',
