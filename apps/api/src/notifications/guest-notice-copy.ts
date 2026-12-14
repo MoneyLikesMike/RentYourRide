@@ -63,6 +63,17 @@ const SHARED_EVENT_LABELS: Record<string, string> = {
   extension_approved: 'Extension approved',
   extension_declined: 'Extension declined',
   trips_merged: 'Trips combined',
+  payout_setup: 'Payout setup needed',
+  guest_no_show: 'No-show',
+  booking_cancelled_by_host: 'Host cancelled the trip',
+  guest_trip_cancelled: 'Guest cancelled the trip',
+  after_trip_charges: 'After-trip charges',
+  review_reminder: 'Review reminder',
+  review_received: 'Review received',
+  trip_beginning_soon: 'Trip starting soon',
+  trip_ending_soon: 'Trip ending soon',
+  return_notice: 'Return time notice',
+  host_confirmed_trip_cancelled: 'Trip cancelled',
 };
 
 /**

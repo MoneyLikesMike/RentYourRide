@@ -651,7 +651,10 @@ export class NotificationsService {
         }
         try {
           if (v2 && ctx.host.email) {
-            await this.pinpoint.sendTemplateEmail(
+            await this.emailTemplateLogged(
+              ctx,
+              'request_expired',
+              'host',
               ctx.host.email,
               TemplateName.BookingRequestExpiredHost,
               expiredHostEmailVars(ctx, this.webOrigin()),
@@ -753,9 +756,11 @@ export class NotificationsService {
           webOrigin: this.webOrigin(),
         };
         await this.notifyUser(ctx.host, {
+          log: { ctx, event: 'review_reminder', role: 'host' },
           email: { template: TemplateName.WriteAReviewForGuestName, vars: reviewReminderHostVars(trip) },
         });
         await this.notifyUser(ctx.guest, {
+          log: { ctx, event: 'review_reminder', role: 'guest' },
           email: { template: TemplateName.WriteAReviewGuest, vars: reviewReminderGuestVars(trip) },
         });
       })(),
@@ -774,6 +779,7 @@ export class NotificationsService {
           webOrigin: this.webOrigin(),
         });
         await this.notifyUser(ctx.host, {
+          log: { ctx, event: 'review_received', role: 'host' },
           email: { template: TemplateName.GuestNameWroteAReview, vars },
         });
       })(),
@@ -792,6 +798,7 @@ export class NotificationsService {
           webOrigin: this.webOrigin(),
         });
         await this.notifyUser(ctx.guest, {
+          log: { ctx, event: 'review_received', role: 'guest' },
           email: { template: TemplateName.HostWroteYouAReview, vars },
         });
       })(),
@@ -807,6 +814,7 @@ export class NotificationsService {
         const guestSms = SmsCopy.tripBeginningSoonGuest();
         const hostSms = SmsCopy.tripBeginningSoonHost();
         await this.notifyUser(ctx.guest, {
+          log: { ctx, event: 'trip_beginning_soon', role: 'guest' },
           sms: guestSms,
           email: {
             template: TemplateName.YourTripIsBeginningSoonGuest,
@@ -815,6 +823,7 @@ export class NotificationsService {
           push: { body: guestSms },
         });
         await this.notifyUser(ctx.host, {
+          log: { ctx, event: 'trip_beginning_soon', role: 'host' },
           sms: hostSms,
           email: {
             template: TemplateName.TripBeginningSoonHost,
@@ -835,6 +844,7 @@ export class NotificationsService {
         const guestSms = SmsCopy.tripEndingSoonGuest(ctx.host.firstName ?? 'Host');
         const hostSms = SmsCopy.tripEndingSoonHost(ctx.guest.firstName ?? 'Guest');
         await this.notifyUser(ctx.guest, {
+          log: { ctx, event: 'trip_ending_soon', role: 'guest' },
           sms: guestSms,
           email: {
             template: TemplateName.YourTripIsEndingSoonGuest,
@@ -846,6 +856,7 @@ export class NotificationsService {
           },
         });
         await this.notifyUser(ctx.host, {
+          log: { ctx, event: 'trip_ending_soon', role: 'host' },
           sms: hostSms,
           email: {
             template: TemplateName.YourTripIsEndingSoonHost,
@@ -1372,7 +1383,10 @@ export class NotificationsService {
           push: { body, data: { type: 'payout_setup', bookingId, role: 'host' } },
         });
         if (this.brandedV2()) {
-          await this.pinpoint.sendTemplateEmail(
+          await this.emailTemplateLogged(
+            ctx,
+            'payout_setup',
+            'host',
             ctx.host.email,
             TemplateName.PayoutSetupNeeded,
             payoutSetupNeededVars({
@@ -1383,7 +1397,7 @@ export class NotificationsService {
             }),
           );
         } else {
-          await this.pinpoint.sendSimpleEmail(ctx.host.email, 'Finish payout setup', body);
+          await this.emailPlainLogged(ctx, 'payout_setup', 'host', ctx.host.email, 'Finish payout setup', body);
         }
       })(),
     );
@@ -1400,7 +1414,7 @@ export class NotificationsService {
           transactional: true,
           push: { body, data: { type: 'guest_no_show', bookingId, role: 'guest' } },
         });
-        await this.pinpoint.sendSimpleEmail(ctx.guest.email, "You didn't show up", body);
+        await this.emailPlainLogged(ctx, 'guest_no_show', 'guest', ctx.guest.email, "You didn't show up", body);
       })(),
     );
   }
@@ -1435,13 +1449,16 @@ export class NotificationsService {
         });
         const branded =
           this.brandedV2() && ctx.guest.email
-            ? await this.pinpoint.sendTemplateEmail(
+            ? await this.emailTemplateLogged(
+                ctx,
+                'booking_cancelled_by_host',
+                'guest',
                 ctx.guest.email,
                 TemplateName.HostCancelledYourTripGuest,
                 hostCancelledGuestEmailVars(ctx, this.webOrigin(), money),
               )
             : false;
-        if (!branded) await this.pinpoint.sendSimpleEmail(ctx.guest.email, 'Trip cancelled', body);
+        if (!branded) await this.emailPlainLogged(ctx, 'booking_cancelled_by_host', 'guest', ctx.guest.email, 'Trip cancelled', body);
       })(),
     );
   }
@@ -1485,13 +1502,16 @@ export class NotificationsService {
         });
         const branded =
           this.brandedV2() && ctx.guest.email
-            ? await this.pinpoint.sendTemplateEmail(
+            ? await this.emailTemplateLogged(
+                ctx,
+                'guest_trip_cancelled',
+                'guest',
                 ctx.guest.email,
                 TemplateName.YouCancelledYourTripGuest,
                 guestCancelledEmailVars(ctx, this.webOrigin(), money),
               )
             : false;
-        if (!branded) await this.pinpoint.sendSimpleEmail(ctx.guest.email, title, pushBody);
+        if (!branded) await this.emailPlainLogged(ctx, 'guest_trip_cancelled', 'guest', ctx.guest.email, title, pushBody);
       })(),
     );
   }
@@ -1507,7 +1527,10 @@ export class NotificationsService {
         if (!this.brandedV2()) return;
         const ctx = await this.loadBooking(bookingId);
         if (!ctx?.host.email) return;
-        await this.pinpoint.sendTemplateEmail(
+        await this.emailTemplateLogged(
+          ctx,
+          'guest_trip_cancelled',
+          'host',
           ctx.host.email,
           TemplateName.GuestCancelledTripHost,
           guestCancelledHostEmailVars(ctx, this.webOrigin(), money),
@@ -1538,7 +1561,10 @@ export class NotificationsService {
           declined,
         );
         if (template) {
-          await this.pinpoint.sendTemplateEmail(
+          await this.emailTemplateLogged(
+            ctx,
+            'after_trip_charges',
+            'guest',
             ctx.guest.email,
             template,
             afterTripChargeEmailVars(ctx, this.webOrigin(), {
@@ -1548,7 +1574,10 @@ export class NotificationsService {
             }),
           );
         } else {
-          await this.pinpoint.sendSimpleEmail(
+          await this.emailPlainLogged(
+            ctx,
+            'after_trip_charges',
+            'guest',
             ctx.guest.email,
             declined ? 'Update your card' : 'After-trip charges',
             body,
@@ -1867,6 +1896,11 @@ export class NotificationsService {
           channel,
           status: outcome.status,
           reason: outcome.reason ?? null,
+          detail: {
+            ...auditBase.detail,
+            role: 'host',
+            ...(outcome.template ? { template: outcome.template } : {}),
+          },
         });
       } catch (err) {
         const reason = err instanceof Error ? err.message : 'channel_error';
@@ -1994,7 +2028,7 @@ export class NotificationsService {
       stripeRefundId: string | null;
     },
     cancel?: { cancelledBy?: string; cancelMoney?: CancelEmailMoney },
-  ): Promise<{ status: 'sent' | 'failed' | 'skipped'; reason?: string }> {
+  ): Promise<{ status: 'sent' | 'failed' | 'skipped'; reason?: string; template?: string }> {
     const tokens = channel === 'push' ? await this.pushTokens.tokensForUser(ctx.host.id) : [];
     const plan = planHostCancelNotify({
       hasEmail: !!ctx.host.email?.trim(),
@@ -2040,7 +2074,7 @@ export class NotificationsService {
           TemplateName.GuestCancelledTripHost,
           guestCancelledHostEmailVars(ctx, this.webOrigin(), cancel.cancelMoney),
         );
-        if (branded) return { status: 'sent' };
+        if (branded) return { status: 'sent', template: TemplateName.GuestCancelledTripHost };
       }
       const ok = await this.pinpoint.sendSimpleEmail(
         ctx.host.email,
@@ -2048,8 +2082,8 @@ export class NotificationsService {
         copy.emailBody,
       );
       return ok
-        ? { status: 'sent' }
-        : { status: 'failed', reason: 'email_provider_error' };
+        ? { status: 'sent', template: 'Plain text' }
+        : { status: 'failed', reason: 'email_provider_error', template: 'Plain text' };
     }
 
     const sms = await this.pinpoint.sendSms(ctx.host.phone ?? '', copy.sms);
@@ -2300,6 +2334,81 @@ export class NotificationsService {
     return row?.status === 'queued';
   }
 
+  /**
+   * Sends a branded template email and writes it to the admin "Notifications sent" log, with the template
+   * name and the result. Use this for any booking email that does not go through notifyUser.
+   */
+  private async emailTemplateLogged(
+    ctx: BookingNotificationContext,
+    event: string,
+    role: 'guest' | 'host',
+    to: string | null | undefined,
+    template: string,
+    vars: Parameters<PinpointService['sendTemplateEmail']>[2],
+  ): Promise<boolean> {
+    if (!to?.trim()) {
+      await this.logEmailRow(ctx, event, role, template, 'skipped', 'no_email');
+      return false;
+    }
+    let ok = false;
+    try {
+      ok = (await this.pinpoint.sendTemplateEmail(to, template, vars)) === true;
+    } catch (err) {
+      this.log.warn(`email ${template} threw`, err instanceof Error ? err.message : err);
+    }
+    await this.logEmailRow(ctx, event, role, template, ok ? 'sent' : 'failed', ok ? null : 'email_failed');
+    return ok;
+  }
+
+  /** Same for the plain-text fallback emails. */
+  private async emailPlainLogged(
+    ctx: BookingNotificationContext,
+    event: string,
+    role: 'guest' | 'host',
+    to: string | null | undefined,
+    subject: string,
+    body: string,
+  ): Promise<boolean> {
+    if (!to?.trim()) {
+      await this.logEmailRow(ctx, event, role, 'Plain text', 'skipped', 'no_email');
+      return false;
+    }
+    let ok = false;
+    try {
+      ok = (await this.pinpoint.sendSimpleEmail(to, subject, body)) === true;
+    } catch (err) {
+      this.log.warn('plain email threw', err instanceof Error ? err.message : err);
+    }
+    await this.logEmailRow(ctx, event, role, 'Plain text', ok ? 'sent' : 'failed', ok ? null : 'email_failed');
+    return ok;
+  }
+
+  private async logEmailRow(
+    ctx: BookingNotificationContext,
+    event: string,
+    role: 'guest' | 'host',
+    template: string,
+    status: 'sent' | 'failed' | 'skipped',
+    reason: string | null,
+  ): Promise<void> {
+    try {
+      await this.appendDispatchLog({
+        bookingId: ctx.booking.id,
+        listingId: ctx.booking.listingId,
+        hostMemberId: ctx.host.id,
+        guestMemberId: ctx.guest.id,
+        stripeRefundId: null,
+        event,
+        channel: 'email',
+        status,
+        reason,
+        detail: { role, template },
+      });
+    } catch (err) {
+      this.log.warn(`email log failed id=${ctx.booking.id}`, err instanceof Error ? err.message : err);
+    }
+  }
+
   private async appendDispatchLog(input: {
     bookingId: string;
     listingId: string | null;
@@ -2439,19 +2548,22 @@ export class NotificationsService {
         const noticeParts = ctx.returnNoticeParts(RENTAL_POLICY.graceMinutes);
         const inboxFor = (k: ReturnNoticeKind) =>
           returnInboxCopy(k, { returnTime: noticeParts.returnTime, ride: ctx.vehicleLabel(), guestFirst: ctx.guest.firstName ?? '' });
-        const sendBranded = (user: Recipient, audience: 'guest' | 'host'): Promise<boolean> =>
-          branded && user.email && this.wantsEmail(user, { topic: 'trips' })
-            ? sendBrandedEmail(
-                this.pinpoint,
-                user.email,
-                returnEmailTemplate(kind, audience),
-                returnNoticeEmailVars({
-                  audience,
-                  bookingVars: ctx.v2Vars(audience, { webOrigin: this.webOrigin(), showAddress: true }),
-                  parts: noticeParts,
-                }),
-              )
-            : Promise.resolve(false);
+        const sendBranded = async (user: Recipient, audience: 'guest' | 'host'): Promise<boolean> => {
+          if (!(branded && user.email && this.wantsEmail(user, { topic: 'trips' }))) return false;
+          const template = returnEmailTemplate(kind, audience);
+          const sent = await sendBrandedEmail(
+            this.pinpoint,
+            user.email,
+            template,
+            returnNoticeEmailVars({
+              audience,
+              bookingVars: ctx.v2Vars(audience, { webOrigin: this.webOrigin(), showAddress: true }),
+              parts: noticeParts,
+            }),
+          );
+          await this.logEmailRow(ctx, 'return_notice', audience, template, sent ? 'sent' : 'failed', sent ? null : 'email_failed');
+          return sent;
+        };
         const toGuest = async () => {
           const brandedSent = await sendBranded(ctx.guest, 'guest');
           await this.notifyUser(ctx.guest, {

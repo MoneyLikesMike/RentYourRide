@@ -164,7 +164,7 @@ function service(ctx: BookingNotificationContext, opts: { emailOk?: boolean } = 
     },
   };
   const tokens = { tokensForUser: async () => ['ExponentPushToken[x]'], unregisterToken: async () => undefined };
-  const config = { get: () => 'true' };
+  const config = { get: () => '1' };
   const bookings = { findOne: async () => ({ ...ctx.booking, guest: ctx.guest, host: ctx.host }) };
   const inAppRepo = { insert: async (row: Record<string, unknown>) => void inbox.push(row) };
   const extension = {
@@ -266,5 +266,45 @@ describe('NotificationsService.extensionApproved', () => {
     await settle();
     assert.deepEqual(inbox.map((r) => r.title), ['Extension request sent', 'Amara wants to extend']);
     assert.ok(inbox.every((r) => !/24 hours/.test(String(r.body))));
+  });
+});
+
+describe('emails that skip notifyUser are logged too', () => {
+  const emailRows = (logs: Array<Record<string, unknown>>) =>
+    logs.filter((l) => l.channel === 'email').map((l) => [l.event, (l.detail as { role: string; template: string }).role, (l.detail as { template: string }).template, l.status]);
+
+  it('the host email when a guest cancels an unconfirmed trip', async () => {
+    const ctx = makeCtx();
+    const { svc, logs, emails } = service(ctx);
+    svc.guestCancelledUnconfirmedHost(ctx.booking.id);
+    await settle();
+    assert.deepEqual(emails.map((e) => e.template), ['GuestCancelledTripHost']);
+    assert.deepEqual(emailRows(logs), [['guest_trip_cancelled', 'host', 'GuestCancelledTripHost', 'sent']]);
+    assert.equal(dispatchEventLabel('guest_trip_cancelled', 'host', 'GuestCancelledTripHost'), 'Guest cancelled the trip (host) · GuestCancelledTripHost');
+  });
+
+  it('the host expiry email, and a failed send shows as failed', async () => {
+    const ctx = makeCtx();
+    const { svc, logs } = service(ctx, { emailOk: false });
+    svc.bookingRequestExpired(ctx.booking.id);
+    await settle();
+    const rows = emailRows(logs);
+    assert.ok(rows.some((r) => r[0] === 'request_expired' && r[1] === 'host' && r[2] === 'BookingRequestExpiredHost' && r[3] === 'failed'), JSON.stringify(rows));
+  });
+
+  it('the guest cancel emails (branded or plain) and the after-trip email', async () => {
+    const ctx = makeCtx();
+    const a = service(ctx);
+    a.svc.guestTripCancelled(ctx.booking.id, 5000);
+    a.svc.bookingCancelledByHost(ctx.booking.id);
+    await settle();
+    const rows = emailRows(a.logs);
+    assert.ok(rows.some((r) => r[0] === 'guest_trip_cancelled' && r[1] === 'guest' && r[2] === 'YouCancelledYourTripGuest' && r[3] === 'sent'));
+    assert.ok(rows.some((r) => r[0] === 'booking_cancelled_by_host' && r[1] === 'guest' && r[2] === 'HostCancelledYourTripGuest' && r[3] === 'sent'));
+
+    const b = service(ctx);
+    b.svc.afterTripCharges(ctx.booking.id, 4200, false);
+    await settle();
+    assert.ok(emailRows(b.logs).some((r) => r[0] === 'after_trip_charges' && r[1] === 'guest' && r[3] === 'sent'), JSON.stringify(emailRows(b.logs)));
   });
 });
