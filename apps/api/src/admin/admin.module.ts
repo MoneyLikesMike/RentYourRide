@@ -39,6 +39,7 @@ import { AdminSupportService } from './admin-support.service';
 import { AdminCrispController } from './admin-crisp.controller';
 import { AdminCrispService } from './admin-crisp.service';
 import { PayoutsModule } from '../payouts/payouts.module';
+import { AdminMergeExtensionService } from './admin-merge-extension.service';
 
 @Module({
   imports: [
@@ -80,6 +81,7 @@ import { PayoutsModule } from '../payouts/payouts.module';
   providers: [
     AdminUsersService,
     AdminBookingsService,
+    AdminMergeExtensionService,
     AdminListingsService,
     AdminAuditService,
     AdminOverviewService,

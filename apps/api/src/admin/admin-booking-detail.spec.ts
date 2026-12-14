@@ -282,6 +282,19 @@ describe('admin booking detail helpers', () => {
       }),
       /Paid .* · tr_123/,
     );
+    assert.equal(
+      hostPayoutPlainLabel({
+        kind: 'trip',
+        status: null,
+        heldUntilMs: Date.parse('2026-12-15T16:00:00.000Z'),
+      }),
+      'Held until Dec 15 (or when the guest returns the ride)',
+    );
+    // Paid wins over held.
+    assert.match(
+      hostPayoutPlainLabel({ status: 'paid', transferId: 'tr_1', heldUntilMs: Date.parse('2026-12-15T16:00:00.000Z') }),
+      /^Paid/,
+    );
   });
 
   it('splits RYR-72A8 trip vs after-trip when hostTransferId is the charges transfer', () => {

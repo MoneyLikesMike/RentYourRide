@@ -491,6 +491,7 @@ export class AdminBookingsService {
             : null,
           nextRetryAt: lifecycle.hostNextPayoutRetryAt,
           supportFlaggedAt: lifecycle.hostPayoutSupportFlaggedAt,
+          heldUntilMs: schedule.heldUntilEnd ? schedule.releaseBy : null,
           scheduledAt:
             lifecycle.hostPayoutScheduledAt ??
             lifecycle.hostPayoutPendingSince ??
@@ -536,6 +537,7 @@ export class AdminBookingsService {
             ? 'amount_mismatch'
             : (lifecycle.hostPayoutStatus ?? null),
           label,
+          heldUntil: schedule.heldUntilEnd && schedule.releaseBy ? new Date(schedule.releaseBy).toISOString() : null,
           summaryLabel: payoutSlices.summaryLabel,
           slices,
           schedule,

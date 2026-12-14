@@ -81,3 +81,58 @@ export async function refundBreakdown(
     json: reason ? { reason } : {},
   });
 }
+
+export interface MergeTripRow {
+  id: string;
+  tripNumber: string;
+  status: string;
+  startMs: number | null;
+  endMs: number | null;
+  grandTotal: number;
+}
+
+export interface MergeCandidates {
+  daily: MergeTripRow;
+  eligibleDaily: boolean;
+  parents: MergeTripRow[];
+}
+
+export interface MergePreview {
+  ok: boolean;
+  problems: string[];
+  warnings: string[];
+  daily: MergeTripRow;
+  parent: MergeTripRow;
+  plan: {
+    daysAdded: number;
+    parentDaysAfter: number;
+    previousEndMs: number;
+    newEndMs: number;
+    paymentIntentId: string;
+    amountCents: number;
+    hostShareCents: number;
+    payout: { mode: 'attach' | 'schedule' | 'none'; amountCents: number; transferId?: string };
+    parentStatusAfter: string;
+  } | null;
+}
+
+export async function fetchMergeCandidates(bookingId: string): Promise<MergeCandidates> {
+  return apiFetch(`v1/admin/bookings/${bookingId}/merge-candidates`, { method: 'GET' });
+}
+
+export async function fetchMergePreview(bookingId: string, parentId: string): Promise<MergePreview> {
+  return apiFetch(
+    `v1/admin/bookings/${bookingId}/merge-preview?parentId=${encodeURIComponent(parentId)}`,
+    { method: 'GET' },
+  );
+}
+
+export async function mergeIntoExtension(
+  bookingId: string,
+  parentId: string,
+): Promise<{ ok: boolean; parentId: string; parentTrip: string; extensionId: string }> {
+  return apiFetch(`v1/admin/bookings/${bookingId}/merge-into-extension`, {
+    method: 'POST',
+    json: { parentId },
+  });
+}

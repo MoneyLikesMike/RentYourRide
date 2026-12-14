@@ -557,6 +557,8 @@ export function hostPayoutPlainLabel(input: {
   nextRetryAt?: unknown;
   supportFlaggedAt?: unknown;
   scheduledAt?: unknown;
+  /** Payout held until the booked end (or the guest's return). Shown instead of "—" / "Scheduled". */
+  heldUntilMs?: unknown;
   /** Trip vs after-trip charges vs extension — never say "Charges" for a trip part. */
   kind?: HostPayoutLabelKind | null;
 }): string {
@@ -573,6 +575,10 @@ export function hostPayoutPlainLabel(input: {
   if (status === 'paid' || transfer) {
     const when = paidDate ? ` ${paidDate}` : '';
     return transfer ? `Paid${when} · ${transfer}` : `Paid${when}`.trim();
+  }
+  const heldDate = shortWinnipegDate(input.heldUntilMs);
+  if (heldDate && status !== 'paused' && status !== 'support' && !input.supportFlaggedAt) {
+    return `Held until ${heldDate} (or when the guest returns the ride)`;
   }
   if (status === 'paused') {
     return `${noun} payout paused`;

@@ -32,6 +32,7 @@ import {
 import { markTripReportHandled } from '../api/support';
 import CrispMessageDialog from '../components/CrispMessageDialog';
 import ConfirmDialog from '../components/ConfirmDialog';
+import MergeIntoExtensionDialog from '../components/MergeIntoExtensionDialog';
 import StatusPill from '../components/StatusPill';
 import { colors } from '../constants/brand';
 import {
@@ -71,6 +72,7 @@ export default function TripDetailPage() {
   } | null>(null);
   const [markReportId, setMarkReportId] = useState<string | null>(null);
   const [crispOpen, setCrispOpen] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
   const [crispToast, setCrispToast] = useState<{
     message: string;
     severity: 'success' | 'error';
@@ -253,16 +255,15 @@ export default function TripDetailPage() {
             </Typography>
             {summary.mergedInto ? (
               <Alert severity="info" sx={{ mb: 1 }}>
+                Merged into{' '}
                 <Link to={`/trips/${summary.mergedInto.bookingId}`} style={{ fontWeight: 800 }}>
-                  {summary.mergedInto.note}
-                </Link>
-                {' · '}
+                  {summary.mergedInto.tripNumber}
+                </Link>{' '}
+                as an extension ·{' '}
                 {summary.mergedInto.mergedAt
                   ? formatWinnipegDateTime(summary.mergedInto.mergedAt)
-                  : 'time not recorded'}
-                {' · '}
-                {summary.mergedInto.by}. The guest's payment was moved to the extension; nothing was
-                refunded or charged again.
+                  : 'time not recorded'}{' '}
+                · {summary.mergedInto.by}
               </Alert>
             ) : null}
             <Stack direction="row" gap={1} flexWrap="wrap">
@@ -274,6 +275,11 @@ export default function TripDetailPage() {
             <Button variant="contained" onClick={() => setCrispOpen(true)}>
               Message in Crisp
             </Button>
+            {summary.status === 'confirmed' ? (
+              <Button variant="outlined" onClick={() => setMergeOpen(true)}>
+                Merge into extension…
+              </Button>
+            ) : null}
             {stripePiUrl ? (
               <Button href={stripePiUrl} target="_blank" rel="noopener noreferrer" variant="outlined">
                 Open in Stripe
@@ -952,6 +958,13 @@ export default function TripDetailPage() {
           confirm?.action();
           setConfirm(null);
         }}
+      />
+      <MergeIntoExtensionDialog
+        bookingId={id!}
+        tripNumber={summary.tripNumber}
+        open={mergeOpen}
+        onClose={() => setMergeOpen(false)}
+        onDone={invalidate}
       />
       <ConfirmDialog
         open={!!markReportId}

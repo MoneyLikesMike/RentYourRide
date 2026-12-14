@@ -41,6 +41,8 @@ export function auditActionLabel(
       return 'Refunded breakdown';
     case 'after_trip_refund':
       return 'Refunded after-trip charge';
+    case 'merge_into_extension':
+      return 'Merged trip into extension';
     case 'ride_verify':
       return 'Verified listing';
     case 'ride_unverify':
