@@ -242,8 +242,11 @@ export function ListingsProvider({ children }) {
         }
         return [...map.values()];
       });
+      return true;
     } catch (e) {
       console.warn('[Listings] hostListListings failed', e?.message || e);
+      // Callers use this to tell "couldn't load" apart from "no rides".
+      return false;
     }
   }, [isAuthenticated, isReady, authUserId]);
 

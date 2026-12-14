@@ -81,7 +81,11 @@ export function cardTitle(brand?: string | null, last4?: string | null): string 
   return `${brandLabel(brand)} •••• ${last4 || '••••'}`;
 }
 
-export function ridesDetail(listed: number, drafts: number): string {
+export const RIDES_LOAD_FAILED = 'Couldn\u2019t load your rides';
+
+/** `failed` means the listings call errored, which is not the same as "no rides". */
+export function ridesDetail(listed: number, drafts: number, failed = false): string {
+  if (failed) return RIDES_LOAD_FAILED;
   if (listed === 0 && drafts === 0) return 'No rides yet';
   const parts: string[] = [];
   if (listed > 0) parts.push(`${listed} listed`);

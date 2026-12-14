@@ -18,7 +18,7 @@ import { getMe } from '../services/usersApi';
 import LogoutSheet from '../components/profile/LogoutSheet';
 import { ensureIdentityVerified, ensureHostProfilePhoto } from '../utils/verificationGates';
 import { resolveMediaUrl } from '../utils/mediaUrl';
-import { ridesListDetail } from '../utils/profileFormatters';
+import { RIDES_LOAD_FAILED, ridesListDetail } from '../utils/profileFormatters';
 
 function RowIcon({ name, colors }) {
   return (
@@ -70,6 +70,7 @@ export default function AccountManagementScreen({ navigation }) {
   const [licenseVerified, setLicenseVerified] = useState(null);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [photoFailed, setPhotoFailed] = useState(false);
+  const [ridesLoadFailed, setRidesLoadFailed] = useState(false);
 
   const displayName =
     [firstName, lastName]
@@ -106,11 +107,15 @@ export default function AccountManagementScreen({ navigation }) {
     }
   }, [getMyListings]);
 
-  const ridesDetail = ridesListDetail(listedCount, draftCount);
+  const ridesDetail = ridesLoadFailed && listedCount + draftCount === 0
+    ? RIDES_LOAD_FAILED
+    : ridesListDetail(listedCount, draftCount);
 
   useFocusEffect(
     useCallback(() => {
-      refreshMyListingsFromApi?.().catch(() => {});
+      refreshMyListingsFromApi?.()
+        .then((ok) => setRidesLoadFailed(ok === false))
+        .catch(() => setRidesLoadFailed(true));
       let cancelled = false;
       (async () => {
         try {

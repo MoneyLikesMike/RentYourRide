@@ -55,6 +55,8 @@ export function formatLivesIn(city, province) {
   return null;
 }
 
+export const RIDES_LOAD_FAILED = 'Couldn\u2019t load your rides';
+
 export function ridesListDetail(listed, drafts) {
   const l = Number(listed) || 0;
   const d = Number(drafts) || 0;
