@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Elements,
   ExpressCheckoutElement,
@@ -53,7 +53,13 @@ function WalletExpressInner({
   const stripe = useStripe();
   const elements = useElements();
   const [busy, setBusy] = useState(false);
-  const [visible, setVisible] = useState(false);
+  // Stripe says a wallet is available (onReady), and the button really has height. Apple Pay set to
+  // 'always' can be reported on browsers that render nothing, and "or pay with card" would hang
+  // under an empty gap.
+  const [available, setAvailable] = useState(false);
+  const [hasButton, setHasButton] = useState(false);
+  const visible = available && hasButton;
+  const boxRef = useRef<HTMLDivElement>(null);
   const [localError, setLocalError] = useState<string | null>(null);
 
   const amountCents = Math.max(
@@ -85,8 +91,22 @@ function WalletExpressInner({
         amazonPay: Boolean(methods?.amazonPay),
       });
     }
-    setVisible(Boolean(methods?.applePay || methods?.googlePay));
+    setAvailable(Boolean(methods?.applePay || methods?.googlePay));
   }, []);
+
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box || !available) {
+      setHasButton(false);
+      return;
+    }
+    const measure = () => setHasButton(box.getBoundingClientRect().height > 8);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watcher = new ResizeObserver(measure);
+    watcher.observe(box);
+    return () => watcher.disconnect();
+  }, [available]);
 
   const onConfirm = useCallback(
     async (event: StripeExpressCheckoutElementConfirmEvent) => {
@@ -148,11 +168,13 @@ function WalletExpressInner({
   return (
     <div
       className={className}
-      style={visible ? undefined : { display: 'none' }}
+      // Hidden until a button really shows; out of the flow (not display:none) so it can be measured.
+      style={visible ? undefined : { position: 'absolute', visibility: 'hidden', pointerEvents: 'none', width: '100%', maxWidth: 420 }}
       aria-busy={busy || undefined}
+      aria-hidden={visible ? undefined : true}
       data-wallet-express=""
-      hidden={!visible}
     >
+      <div ref={boxRef}>
       <ExpressCheckoutElement
         options={{
           buttonTheme: {
@@ -187,6 +209,7 @@ function WalletExpressInner({
         onReady={onReady}
         onConfirm={onConfirm}
       />
+      </div>
       {visible && footer === 'or-card' ? (
         <p className="ck-hint ck-hint--center ck-wallet-or">or pay with card</p>
       ) : null}

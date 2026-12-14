@@ -81,6 +81,17 @@ export function cardTitle(brand?: string | null, last4?: string | null): string 
   return `${brandLabel(brand)} •••• ${last4 || '••••'}`;
 }
 
+/** What a screen reader says for a saved card: "Visa ending 4242", "Apple Pay, Visa ending 4242". */
+export function paymentMethodName(opts: { walletType?: string | null; brand?: string | null; last4?: string | null }): string {
+  const last4 = opts.last4 ? String(opts.last4).replace(/\D/g, '').slice(-4) : '';
+  const brand = brandLabel(opts.brand);
+  const card = last4 ? `${brand} ending ${last4}` : brand;
+  const wallet = String(opts.walletType || '').toLowerCase().replace(/-/g, '_');
+  if (wallet === 'apple_pay' || wallet === 'applepay') return `Apple Pay, ${card}`;
+  if (wallet === 'google_pay' || wallet === 'googlepay') return `Google Pay, ${card}`;
+  return card;
+}
+
 export const RIDES_LOAD_FAILED = 'Couldn\u2019t load your rides';
 
 /** `failed` means the listings call errored, which is not the same as "no rides". */

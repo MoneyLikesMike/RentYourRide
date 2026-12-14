@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { paymentMethodName } from '../components/account/format';
 import {
   createBooking,
   previewAutoExtend,
@@ -923,6 +924,7 @@ export default function CheckoutPage() {
                     type="button"
                     role="radio"
                     aria-checked={m.id === methodId}
+                    aria-label={paymentMethodName({ walletType: m.walletType, brand: m.brand, last4: m.last4 })}
                     className={`ck-method${m.id === methodId ? ' is-on' : ''}`}
                     onClick={() => {
                       setMethodId(m.id);
