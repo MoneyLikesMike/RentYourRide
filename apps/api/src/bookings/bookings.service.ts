@@ -10,6 +10,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, LessThan, Repository } from 'typeorm';
 import { BookingEntity, BookingStatus } from '../entities/booking.entity';
 import { BookingChargeAttemptEntity } from '../entities/booking-charge-attempt.entity';
+import { hostEarningParts, type HostEarningPart } from './host-earning-parts';
 import { BookingExtensionEntity } from '../entities/booking-extension.entity';
 import { ListingEntity } from '../entities/listing.entity';
 import { UserEntity } from '../entities/user.entity';
@@ -1112,11 +1113,18 @@ export class BookingsService {
     if (b.guestUserId !== userId && b.hostUserId !== userId) {
       throw new ForbiddenException();
     }
-    const dto = presentBooking(b, userId);
+    const presented = presentBooking(b, userId);
     const ext = await this.extensionsRepo.findOne({
       where: { bookingId: b.id },
       order: { createdAt: 'DESC' },
     });
+    // The host's earnings card lists the trip and each extension on its own.
+    let earningParts: HostEarningPart[] | null = null;
+    if (ext && b.hostUserId === userId) {
+      const approved = await this.extensionsRepo.find({ where: { bookingId: b.id, status: 'approved' } });
+      earningParts = hostEarningParts(b.pricing as Record<string, unknown> | null, approved);
+    }
+    const dto = earningParts ? { ...presented, earningParts } : presented;
     if (!ext) return dto;
     let conflict = false;
     if (ext.status === 'pending') {

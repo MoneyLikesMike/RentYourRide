@@ -27,7 +27,7 @@
     "web:deploy:production": "bash scripts/deploy-web.sh production",
     "web:preview": "npm run preview --prefix apps/web",
     "web:typecheck": "npm run typecheck --prefix apps/web",
-    "test:host-fee-label": "apps/api/node_modules/.bin/tsx --test utils/hostFeeLabel.spec.js",
+    "test:host-fee-label": "apps/api/node_modules/.bin/tsx --test utils/hostFeeLabel.spec.js utils/hostEarningParts.spec.js",
     "test:return-state": "apps/api/node_modules/.bin/tsx --test utils/returnState.test.js",
     "test:listing-availability": "apps/api/node_modules/.bin/tsx --test utils/listingDraftPayload.spec.js",
     "test:listing-card-meta": "apps/api/node_modules/.bin/tsx --test utils/listingCardMeta.spec.js apps/web/src/utils/listingCardMeta.spec.ts",

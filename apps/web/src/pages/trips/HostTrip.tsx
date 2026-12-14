@@ -36,6 +36,7 @@ import {
 import { formatAddressLine } from '../../utils/formatAddress';
 import { getHostEarningsBreakdown, hostAfterTripDollars, hostAfterTripRows, hostCancellationEarnings, hostNoShowEarnings } from '../../utils/hostBookingEarnings';
 import { calendarFit, extraRows, guestFirstName, guestStats, hostEarnLines, hostQuote, verifiedChips } from '../../utils/hostTripCopy';
+import { earningPartRows, earningPartsServiceFee } from '../../utils/hostEarningParts';
 import { tripWallDate, tripWallMoment } from '../../utils/tripLocalDate';
 import { moneyLabel, photoList, tripCharge } from '../../utils/tripMoney';
 import { openTripHelp, useMessageTrip } from '../../utils/tripActions';
@@ -365,10 +366,13 @@ export function HostDetails({ booking, onNoShow, onCloseTrip, closing }: {
   const charges: Record<string, any> | undefined = booking.afterTripCharges;
   const windowOpen = status === 'checkout_pending' || (status === 'completed' && !charges);
 
+  const partRows = earningPartRows(booking, priced.discountKind);
   const earningLines: ReceiptLine[] = [
-    { label: `$${Number(priced.rate).toFixed(0)} × ${priced.days} day${priced.days === 1 ? '' : 's'}`, amount: moneyLabel(priced.base) },
-    ...(priced.savings > 0 ? [{ label: `${priced.discountKind} discount`, amount: `−${moneyLabel(priced.savings)}` }] : []),
-    { label: 'Service fee', detail: '25% of the daily rate', amount: `−${moneyLabel(earnings.serviceFee)}` },
+    ...(partRows ?? [
+      { label: `$${Number(priced.rate).toFixed(0)} × ${priced.days} day${priced.days === 1 ? '' : 's'}`, amount: moneyLabel(priced.base) },
+      ...(priced.savings > 0 ? [{ label: `${priced.discountKind} discount`, amount: `−${moneyLabel(priced.savings)}` }] : []),
+    ]),
+    { label: 'Service fee', detail: '25% of the daily rate', amount: `−${moneyLabel(earningPartsServiceFee(booking) ?? earnings.serviceFee)}` },
     ...(Array.isArray(booking.extras) ? (booking.extras as Array<Record<string, any>>) : [])
       .filter((e) => Number(e.amount) > 0)
       .map((e, i) => ({ label: e.label || e.name || 'Extra', detail: i === 0 ? 'Extras are paid to you in full' : undefined, amount: moneyLabel(e.amount) })),

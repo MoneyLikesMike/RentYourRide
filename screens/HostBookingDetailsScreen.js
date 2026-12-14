@@ -9,6 +9,7 @@ import { fonts, palette, shadow, useThemeColors } from '../constants/theme';
 import { useGuestBookings } from '../context/GuestBookingsContext';
 import { openCrispChat } from '../services/crispChat';
 import { getHostEarningsBreakdown, hostAfterTripDollars, hostAfterTripRows, hostNoShowEarnings } from '../utils/hostBookingEarnings';
+import { earningPartRows, earningPartsServiceFee } from '../utils/hostEarningParts';
 import { tripCharge } from '../utils/tripQuote';
 import * as bookingsApi from '../services/bookingsApi';
 import { payoutsAccountStatus } from '../services/payoutsApi';
@@ -296,6 +297,7 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
   const days = priced.days;
   const rate = priced.rate;
   const tripAmount = priced.base;
+  const partRows = earningPartRows(booking, priced.discountKind);
   const paidWeeks = (Array.isArray(booking?.hostPayoutParts) ? booking.hostPayoutParts : [])
     .filter((part) => part?.transferId && part.kind === 'week');
   const extensionClash = booking?.extension?.conflict === true;
@@ -485,9 +487,15 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
 
           <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
             <Text style={[styles.section, { color: colors.text }]}>Your earnings</Text>
-            <Money label={`$${Number(rate).toFixed(0)} × ${days} day${days === 1 ? '' : 's'}`} amount={cents(tripAmount)} />
-            {priced.savings > 0 ? <Money label={`${priced.discountKind} discount`} amount={`−${cents(priced.savings)}`} /> : null}
-            <Money label="Service fee" detail="25% of the daily rate" amount={`−${cents(earnings.serviceFee)}`} />
+            {partRows ? (
+              partRows.map((row, index) => <Money key={`part-${index}`} label={row.label} detail={row.detail} amount={row.amount} />)
+            ) : (
+              <>
+                <Money label={`$${Number(rate).toFixed(0)} × ${days} day${days === 1 ? '' : 's'}`} amount={cents(tripAmount)} />
+                {priced.savings > 0 ? <Money label={`${priced.discountKind} discount`} amount={`−${cents(priced.savings)}`} /> : null}
+              </>
+            )}
+            <Money label="Service fee" detail="25% of the daily rate" amount={`−${cents(earningPartsServiceFee(booking) ?? earnings.serviceFee)}`} />
             {extras.map((extra) => (
               <Money key={`earn-${extra.key || extra.label}`} label={EXTRA[extra.key]?.label || extra.label || 'Extra'} detail="Extras are paid to you in full" amount={cents(extra.amount)} />
             ))}
