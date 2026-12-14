@@ -252,20 +252,62 @@ What changed in CDK so that it matches what already runs (no behaviour change):
 - bedev has all of this deployed and imported (listener on port 80, the 8081 rule and the backend rule are now in the stack;
   the `skipHttpRedirect` flag is gone).
 
-**Prod procedure (read the change set first; run only after "go"):**
+**Done on prod, 2026-12-14 (infra step only):** one change set containing only the instance-role policy
+(`RYRCodeDeployInstanceProfileDefaultPolicy...`: `SesSendFromRentYourRide`, `SesPerMessageTrackingOverride`,
+`SmsSendText`, `OpsSmsSpendRead`) and the jump box AMI pin (stored in the template, no instance entry). The template for
+that run kept the backend listener rule, the ELB security group and `CDKMetadata` exactly as stored. The listener rules,
+security groups and jump box were compared before and after and are identical. `RyrSendOtpSms` / `RyrOpsSmsSpendRead`
+are still there (delete after the API release). Pre-state is in `/tmp/ryr-prod-pre/` (not in the repo).
 
-1. Review a fresh change set for the stack (create it with `aws cloudformation create-change-set` from the synthesized
-   template, or `cdk deploy --no-execute`). Expected: no `AWS::EC2::Instance` entry, only the instance-role policy
-   change that matters (`RYRCodeDeployInstanceProfileDefaultPolicy...`) plus Modify entries that change nothing in reality
-   (the backend rule is re-applied with the values it already has, the ELB security group re-applies its port 80 rules with
-   the description, plus dependent no-op modifications). A `Add ...SecurityGroupIngress ...:8081` entry means the hand-made
-   8081 rule has not been imported yet: **do not execute that change set** (it would fail on "duplicate" and roll back).
-2. Execute the change set **without** the 8081 resource (the synthesized template minus
-   `RYRDBSetupEC2SecurityGroupfromCoreStackRYRALBSetupELBSecurityGroupD6F054788081079ABF29`). This stores the AMI pin.
-3. `IMPORT` the 8081 rule: stored template + that one resource with `DeletionPolicy: Delete`, identifier = the rule id
-   (`aws ec2 describe-security-group-rules`, port 8081 on the EC2 group; `sgr-096b0b28bac3c51b2` on 2026-12-14). IMPORT only
-   works after step 2 because it forbids any other modified resource (the pin counts as one).
-4. `cdk diff` again: no differences (apart from a leftover `DeletionPolicy` on the imported rule).
+**Do not run a plain `cdk deploy CoreStack` on prod yet.** The code is ahead of the stored template in three places (below).
+A full deploy would Modify the live backend rule and re-apply the port-80 rules. Any prod change set must be built from a
+template where those three are kept as stored, until the plan below has been run.
+
+### Plan (not run): bring the three hand-made pieces under CDK without touching them live
+
+Principle: a CloudFormation `Modify` on the backend rule is never acceptable while the stored template still names the old
+target group `CoreSt-RYRAL-TVEX5JIDDQ1V`. If that update failed or was rolled back, CloudFormation would put the old target
+group back on `backend.rentyourride.ca` priority 1 and the prod API would return 502. So the rule is removed from the
+stack with Retain and imported back with its exact live properties, never modified.
+
+Rules for every step: build the change set first, read `describe-change-set` (with `--include-property-values`), and
+execute only if it contains exactly the entries listed. Save `describe-rules` / `describe-security-group-rules` before and
+compare after. Run the health URLs in `/tmp/ryr-prod-pre/health.sh` (backend `/v1/health`, `/v1/app/config`, www, app,
+admin, http redirect) before and after each step.
+
+**A. Backend listener rule** (`RYRALBSetupRYRALBListenerBackendAppRuleE80B4EEC`)
+
+1. Save the live rule (`aws elbv2 describe-rules`, priority 1): path-pattern `/v1/*`, host `backend.rentyourride.ca`,
+   forward to `ryr-nest-api-prod-8081/51cdaa8d098310c4`.
+2. Update 1: stored template + `DeletionPolicy: Retain` and `UpdateReplacePolicy: Retain` on the rule. Expected: one
+   entry, the rule, with no `Properties` change (metadata only). If any property shows, stop.
+3. Update 2: the same template with the rule resource removed. Expected: one entry, `Remove` of the rule. With Retain the
+   rule stays live. Confirm with `describe-rules` that priority 1 is unchanged and `/v1/health` still returns 200.
+4. Import: stored template + the rule written with the live properties above (condition order as live: path-pattern,
+   then host), `DeletionPolicy: Retain`, identifier = the live `RuleArn`. Expected: exactly one `Import`. The properties
+   in the import template must equal the live rule, or CloudFormation will treat the import as a modification.
+5. `cdk diff`: empty except the Retain policies. Then remove the Retain policies in one update that changes nothing else.
+
+**B. Port 8081 security group rule** (not in the stored template at all, so no Retain step)
+
+1. Import: stored template + `RYRDBSetupEC2SecurityGroupfromCoreStackRYRALBSetupELBSecurityGroupD6F054788081079ABF29`
+   with `DeletionPolicy: Retain`, identifier = rule id `sgr-096b0b28bac3c51b2` (re-check with
+   `describe-security-group-rules`). The AMI pin is already stored, so the import is no longer blocked. Expected: one `Import`.
+2. Remove the Retain policy in a metadata-only update.
+
+**C. Port-80 rule descriptions** (inline rules in the ELB security group; they cannot be imported)
+
+Changing an inline rule description makes CloudFormation revoke and re-authorize that rule, which can drop port 80 for a
+moment. To avoid touching the rules: change the *live* descriptions to the stored ones in place instead, and drop the custom
+description from `alb.ts` so code equals the stored template.
+
+1. `aws ec2 update-security-group-rule-descriptions-ingress` on the ELB group for `0.0.0.0/0:80` and `::/0:80` back to
+   `from 0.0.0.0/0:80` and `from ::/0:80` (this edits the description only; the rules stay in place).
+2. Remove the `"HTTP redirect to HTTPS"` descriptions in `lib/constructs/alb.ts` (bedev gets one revoke/re-add of its two
+   port-80 rules on its next deploy).
+3. Prod diff then shows no change on the ELB security group.
+
+After A to C, `cdk diff` against prod should be empty (metadata aside), and a plain `cdk deploy` is safe again.
 
 If a stack ends in `UPDATE_ROLLBACK_FAILED` for a listener rule that "was not found", the stack recorded a rule that was
 since deleted by hand: `continue-update-rollback --resources-to-skip <rule>`, remove the resource, import the real rule.
