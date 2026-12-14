@@ -175,7 +175,7 @@
 .wn-phone {
   flex: none;
   width: 250px;
-  height: 522px;
+  height: 480px;
   box-sizing: border-box;
   padding: 8px;
   border-radius: 37px;
@@ -184,7 +184,7 @@
 }
 .wn-phone__screen {
   width: 234px;
-  height: 506px;
+  height: 464px;
   border-radius: 29px;
   overflow: hidden;
   position: relative;
@@ -192,13 +192,13 @@
 }
 .wn-phone--sm {
   width: 209px;
-  height: 436px;
+  height: 401px;
   padding: 7px;
   border-radius: 31px;
 }
 .wn-phone--sm .wn-phone__screen {
   width: 195px;
-  height: 422px;
+  height: 387px;
   border-radius: 24px;
 }
 .wn-phone__img {
