@@ -1,5 +1,6 @@
 import { button, callout, infoStack, inlineLink, link, row, steps, text, tripCard } from '../layout.mjs';
 import { BOOKING_SAMPLE } from '../samples.mjs';
+import { COPY } from '../../../../../policy/rental-policy.mjs';
 
 /**
  * Return reminders, late notices and the Terms update (EMAILS.md "Return reminders & Terms").
@@ -126,12 +127,9 @@ export default [
     sample: {
       ...NOTICE_SAMPLE,
       'User.FirstName': 'Amara',
-      'Terms.Change1': 'Return reminders and a late notice',
-      'Terms.Change2': 'A late extension fee when a trip is extended after the return time (always shown before confirming)',
-      'Terms.Change3': 'Booking the same ride again while you still have it now extends your trip',
-      'Terms.Change4': 'Hosts can add a late return fee after a trip',
-      'Terms.Change5': 'Apple Pay and Google Pay are supported',
-      'Terms.EffectiveLabel': 'December 28, 2026',
+      // Sample data reads the same policy copy the API sends, so the preview never drifts (and never fixes a date).
+      ...Object.fromEntries(COPY.termsUpdateItems.map((item, i) => [`Terms.Change${i + 1}`, item])),
+      'Terms.EffectiveLabel': COPY.termsEffectiveLabel,
       'Terms.Url': 'https://fedev.rentyourride.ca/terms-conditions',
     },
   },

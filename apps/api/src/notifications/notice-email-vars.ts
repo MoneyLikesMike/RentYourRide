@@ -1,4 +1,6 @@
 import { DEFAULT_PUBLIC_WEB_ORIGIN } from '../common/public-web-origin';
+import { formatZonedDateLong } from '../bookings/booking-time';
+import { effectiveAtMs } from '../policy/late-policy';
 import { POLICY_COPY, RENTAL_POLICY } from '../policy/rental-policy.generated';
 import { TemplateName } from './template-names';
 import { TemplateVariablesBuilder, type PinpointSubstitutions } from './template-variables.builder';
@@ -110,16 +112,25 @@ export function returnNoticeEmailVars(input: ReturnNoticeEmailInput): PinpointSu
     .build();
 }
 
+const EFFECTIVE_TZ = 'America/Winnipeg';
+
+/**
+ * The date the new Terms apply from. It follows RENTAL_POLICY_EFFECTIVE_AT, the same value the API uses to decide
+ * which bookings fall under the new rules (set at the prod release with scripts/set-effective-date.mjs), so the
+ * email can never name a different day. When that is unset it falls back to the date in policy/rental-policy.mjs.
+ */
+export function termsEffectiveLabel(env: Record<string, string | undefined> = process.env): string {
+  const at = effectiveAtMs(env.RENTAL_POLICY_EFFECTIVE_AT);
+  return at == null ? RENTAL_POLICY.terms.effectiveLabel : formatZonedDateLong(at, EFFECTIVE_TZ);
+}
+
 export type TermsUpdateEmailOptions = {
   firstName?: string | null;
   /** Public website origin, no trailing slash (scripts pass `publicWebOrigin(process.env)`). Defaults to the production website. */
   webOrigin?: string;
+  /** Environment holding RENTAL_POLICY_EFFECTIVE_AT. Defaults to process.env; tests pass their own. */
+  env?: Record<string, string | undefined>;
 };
-
-/** "return reminders and a late notice" -> "Return reminders and a late notice". */
-function capitalizeFirst(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
 
 /**
  * Variables for the TermsUpdateNotice template. Call it once per user from scripts/terms-update-notice.cjs:
@@ -138,9 +149,9 @@ export function termsUpdateEmailVars(opts: TermsUpdateEmailOptions = {}): Pinpoi
   const builder = new TemplateVariablesBuilder()
     .init()
     .setVariable('User.FirstName', (opts.firstName ?? '').trim() || 'there');
-  POLICY_COPY.termsUpdateItems.forEach((item, i) => builder.setVariable(`Terms.Change${i + 1}`, capitalizeFirst(item)));
+  POLICY_COPY.termsUpdateItems.forEach((item, i) => builder.setVariable(`Terms.Change${i + 1}`, item));
   return builder
-    .setVariable('Terms.EffectiveLabel', RENTAL_POLICY.terms.effectiveLabel)
+    .setVariable('Terms.EffectiveLabel', termsEffectiveLabel(opts.env))
     .setVariable('Terms.Url', `${origin}/terms-conditions`)
     .build();
 }

@@ -13,6 +13,7 @@ import {
   returnEmailTemplate,
   returnNoticeEmailVars,
   sendBrandedEmail,
+  termsEffectiveLabel,
   termsUpdateEmailVars,
 } from './notice-email-vars';
 import { TemplateName } from './template-names';
@@ -166,13 +167,22 @@ describe('termsUpdateEmailVars', () => {
   it('takes the bullets and the date from the shared policy', () => {
     const v = termsUpdateEmailVars({ firstName: ' Alex ', webOrigin: `${ORIGIN}/` });
     assert.deepEqual(v['User.FirstName'], ['Alex']);
-    assert.deepEqual(v['Terms.EffectiveLabel'], [RENTAL_POLICY.terms.effectiveLabel]);
+    assert.deepEqual(v['Terms.EffectiveLabel'], [termsEffectiveLabel(process.env)]);
     assert.deepEqual(v['Terms.Url'], [`${ORIGIN}/terms-conditions`]);
     assert.equal(POLICY_COPY.termsUpdateItems.length, 5);
     POLICY_COPY.termsUpdateItems.forEach((item, i) => {
-      assert.equal(v[`Terms.Change${i + 1}`][0], item.charAt(0).toUpperCase() + item.slice(1));
+      assert.equal(v[`Terms.Change${i + 1}`][0], item);
+      assert.match(item, /^[A-Z].*\.$/, 'a sentence with a capital and a full stop');
     });
     assert.equal(v['Terms.Change6'], undefined);
+  });
+
+  it('names the day from RENTAL_POLICY_EFFECTIVE_AT, falling back to the policy file', () => {
+    const at = (value: string) => termsUpdateEmailVars({ env: { RENTAL_POLICY_EFFECTIVE_AT: value } })['Terms.EffectiveLabel'][0];
+    assert.equal(at('2027-01-05'), 'January 5, 2027');
+    assert.equal(at('2027-03-09T12:00:00Z'), 'March 9, 2027');
+    assert.equal(termsEffectiveLabel({}), RENTAL_POLICY.terms.effectiveLabel);
+    assert.equal(termsEffectiveLabel({ RENTAL_POLICY_EFFECTIVE_AT: 'not a date' }), RENTAL_POLICY.terms.effectiveLabel);
   });
 
   it('works with no options', () => {

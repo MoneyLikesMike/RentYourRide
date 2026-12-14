@@ -89,20 +89,19 @@ export function buildCopy(p = POLICY) {
 
   /**
    * "We've updated our Terms" notice (in-app message and email), one source for the wording.
-   * Fragments start lowercase so they read in a sentence; the email capitalises each bullet.
+   * Each item is a full sentence ending in a full stop, so it reads the same as a bullet in the email and
+   * inside the in-app summary.
    */
   const termsUpdateItems = [
-    'return reminders and a late notice',
-    'a late extension fee when a trip is extended after the return time (always shown before confirming)',
-    'booking the same ride again while you still have it now extends your trip',
-    'hosts can add a late return fee after a trip',
-    'Apple Pay and Google Pay are supported',
+    'Return reminders and a late notice.',
+    'A late extension fee when a trip is extended after the return time (always shown before confirming).',
+    'Booking the same ride again while you still have it now extends your trip.',
+    'Hosts can add a late return fee after a trip.',
+    'Apple Pay and Google Pay are supported.',
   ];
   const termsUpdateIntro = "We've updated our Terms of Service.";
   const termsUpdateEffective = `These changes apply to bookings made on or after ${p.terms.effectiveLabel}.`;
-  const termsUpdateSummary =
-    `${termsUpdateIntro} What's new: ${termsUpdateItems.slice(0, -1).join(', ')}, and ${termsUpdateItems[termsUpdateItems.length - 1]}. `
-    + termsUpdateEffective;
+  const termsUpdateSummary = `${termsUpdateIntro} What's new: ${termsUpdateItems.join(' ')} ${termsUpdateEffective}`;
 
   return {
     graceMinutes: p.graceMinutes,

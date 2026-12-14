@@ -29,11 +29,12 @@
  * `webOrigin` is the customer website (publicWebOrigin), never PUBLIC_BASE_URL (that is the API).
  * Same text for guests and hosts.
  */
-function buildNotice(copy, webOrigin) {
+function buildNotice(copy, webOrigin, effectiveLabel) {
   const base = String(webOrigin).replace(/\/$/, '');
   const termsUrl = `${base}/terms-conditions`;
   const title = "We've updated our Terms";
-  const summary = copy.termsUpdateSummary;
+  // The effective day follows RENTAL_POLICY_EFFECTIVE_AT (the API's own switch); the policy file's date is the fallback.
+  const summary = effectiveLabel ? copy.termsUpdateSummary.replace(copy.termsEffectiveLabel, effectiveLabel) : copy.termsUpdateSummary;
   const body = `${summary} Tap to read the full Terms.`;
   const emailSubject = title;
   const emailText = `${summary}\n\nRead the full Terms: ${termsUrl}\n\nRent Your Ride`;
@@ -97,10 +98,11 @@ async function main() {
   // Requiring app.module above ran ConfigModule.forRoot(), which loads .env into process.env, so this sees
   // PUBLIC_WEB_ORIGIN / WEB_BASE_URL. Never PUBLIC_BASE_URL: that is the API, not the website.
   const webOrigin = publicWebOrigin(process.env);
-  const notice = buildNotice(POLICY_COPY, webOrigin);
+  const { termsEffectiveLabel } = require('../dist/notifications/notice-email-vars');
+  const notice = buildNotice(POLICY_COPY, webOrigin, termsEffectiveLabel(process.env));
   const { title, body } = notice;
 
-  console.log(`Notice for Terms ${terms.version} (effective ${terms.effectiveLabel}) | links use ${webOrigin}`);
+  console.log(`Notice for Terms ${terms.version} (effective ${termsEffectiveLabel(process.env)}) | links use ${webOrigin}`);
   console.log('--- In-app notice (type=terms_update, data={ type: "terms_update" }) ---');
   console.log(`Title: ${title}`);
   console.log(`Body: ${body}`);

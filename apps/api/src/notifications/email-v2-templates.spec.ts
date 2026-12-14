@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { TemplateName } from './template-names';
 import { loadV2 } from './email-v2-test-utils';
 
 const ROOT = join(__dirname, '..', '..', 'email-templates');
+/** The web app serves apps/web/public, so {web origin}/email/<file> is apps/web/public/email/<file>. */
+const PUBLIC_EMAIL = join(__dirname, '..', '..', '..', 'web', 'public', 'email');
+const ASSET_ORIGIN = 'https://assets.example.test/email';
 const STORES = ['https://apps.apple.com/', 'https://play.google.com/'];
 
 /** Words that must not appear in email copy (variable names like Renter.FirstName are removed first). */
@@ -98,6 +101,28 @@ describe('redesigned emails (apps/api/email-templates/v2)', async () => {
       it('uses guest / host / ride wording', () => {
         assert.doesNotMatch(visibleText(html), BANNED_COPY);
         assert.doesNotMatch(visibleText(def.subject + ' ' + def.preheader), BANNED_COPY);
+      });
+
+      it('every image resolves to a file the web app hosts, including the title picture', () => {
+        const out = render.renderTemplate(html, { ...vars, 'Url.Assets': ASSET_ORIGIN });
+        const srcs = [...out.matchAll(/<img\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]);
+        assert.ok(srcs.length >= 4, 'header, title, road and badges');
+        for (const src of srcs) {
+          if (src.startsWith(ASSET_ORIGIN + '/')) {
+            const file = join(PUBLIC_EMAIL, src.slice(ASSET_ORIGIN.length + 1));
+            assert.ok(existsSync(file), `${def.name}: ${src} has no file at ${file}`);
+          } else {
+            // a per-send picture such as the ride photo (a variable in the template)
+            assert.match(html, /<img\b[^>]*\bsrc="\{\{[\w.]+\}\}"/, `${def.name}: unexpected image ${src}`);
+          }
+        }
+        if (def.title.image) {
+          assert.ok(
+            srcs.includes(`${ASSET_ORIGIN}/titles/${def.title.image}.png`),
+            `${def.name}: title image titles/${def.title.image}.png is not in the email`,
+          );
+          assert.ok(existsSync(join(PUBLIC_EMAIL, 'titles', `${def.title.image}.png`)));
+        }
       });
 
       it('shows the shared header, title, road picture and footer', () => {
