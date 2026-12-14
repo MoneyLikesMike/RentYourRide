@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { extensionDayCounts } from './extension-quote';
-import { autoExtendCopy, autoExtendEndLabel, decideAutoExtend, type AutoExtendInput } from './auto-extend';
+import { autoExtendBlockedMessage, autoExtendCopy, autoExtendEndLabel, decideAutoExtend, type AutoExtendInput } from './auto-extend';
 
 const H = 3600000;
 const D = 24 * H;
@@ -130,5 +130,15 @@ describe('auto-extend copy', () => {
       autoExtendCopy({ mode: 'live', tripNumber: 'RYR-ABCD', newEndLabel: 'x', days: 1, totalDollars: 1, needsHost: true }),
       /host needs to approve/,
     );
+  });
+});
+
+describe('auto-extend blocked message', () => {
+  it('keeps the host limit sentence and always says what happens next', () => {
+    assert.equal(
+      autoExtendBlockedMessage('That return would run into the next trip'),
+      "We couldn't extend your trip to those dates. That return would run into the next trip. We'll book them as a new trip.",
+    );
+    assert.equal(autoExtendBlockedMessage(), "We couldn't extend your trip to those dates. We'll book them as a new trip.");
   });
 });

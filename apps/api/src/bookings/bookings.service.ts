@@ -96,6 +96,7 @@ import {
 } from './listing-availability';
 import {
   AUTO_EXTEND_STATUSES,
+  autoExtendBlockedMessage,
   autoExtendCopy,
   autoExtendEndLabel,
   decideAutoExtend,
@@ -912,11 +913,7 @@ export class BookingsService {
       return { applies: false as const, message: AUTO_EXTEND_FAILED_MESSAGE };
     }
     if (quote.available === false) {
-      const why = typeof quote.limitLabel === 'string' && quote.limitLabel.trim() ? ` ${quote.limitLabel.trim()}` : '';
-      return {
-        applies: false as const,
-        message: `We couldn't extend your trip to those dates.${why} We'll book them as a new trip.`.replace('..', '.'),
-      };
+      return { applies: false as const, message: autoExtendBlockedMessage(quote.limitLabel) };
     }
     const days = Number(quote.tripDays) || 1;
     const total = Number(quote.grandTotal) || 0;

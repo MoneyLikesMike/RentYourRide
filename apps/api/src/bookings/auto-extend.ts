@@ -125,3 +125,10 @@ export function autoExtendCopy(input: {
       : `This follows your trip ${input.tripNumber}. We'll extend that trip to ${input.newEndLabel}: ${autoExtendDaysLabel(input.days)}, ${total}.`;
   return input.needsHost ? `${base} Your host needs to approve it.` : base;
 }
+
+/** "We couldn't extend…" for dates the extension rules won't allow (next trip in the way, host limit, blocked days). */
+export function autoExtendBlockedMessage(reason?: unknown): string {
+  let why = typeof reason === 'string' ? reason.trim() : '';
+  if (why && !/[.!?]$/.test(why)) why += '.';
+  return `We couldn't extend your trip to those dates.${why ? ` ${why}` : ''} We'll book them as a new trip.`;
+}
