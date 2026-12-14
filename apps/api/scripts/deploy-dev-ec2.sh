@@ -58,10 +58,9 @@ ALLOW_DEV_SHORTCUTS=1
 TRIP_COMPLETION_RULES=1
 # New late-return / late-extension rules apply to bookings made on or after this date (bedev: already in force).
 RENTAL_POLICY_EFFECTIVE_AT=${RENTAL_POLICY_EFFECTIVE_AT:-2026-12-01}
-# Branded return-reminder / late-notice emails: on for bedev testing; prod stays on plain emails until switched on.
-BRANDED_RETURN_EMAILS=${BRANDED_RETURN_EMAILS:-1}
-# Redesigned transactional emails (new templates + replaced plain-text emails): on for bedev, off in prod.
-BRANDED_EMAILS_V2=${BRANDED_EMAILS_V2:-1}
+# Redesigned transactional emails (all new templates, the return notices, and replaced plain-text emails).
+# Off until one real Pinpoint test send of the new layout has been checked; then bedev defaults to 1. Prod stays off.
+BRANDED_EMAILS_V2=${BRANDED_EMAILS_V2:-0}
 UPLOADS_DIR=/home/ec2-user/rentyourride-uploads
 ENV
 if [ -n "$STRIPE" ] && [ "$STRIPE" != "null" ]; then

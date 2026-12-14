@@ -2,13 +2,14 @@ import { DEFAULT_PUBLIC_WEB_ORIGIN } from '../common/public-web-origin';
 import { POLICY_COPY, RENTAL_POLICY } from '../policy/rental-policy.generated';
 import { TemplateName } from './template-names';
 import { TemplateVariablesBuilder, type PinpointSubstitutions } from './template-variables.builder';
-import { returnNoticeBody, type ReturnNoticeKind } from './trip-push-copy';
+import type { ReturnNoticeKind } from './trip-push-copy';
 
 /**
- * Variables for the branded return-notice and Terms-update emails.
+ * Variables for the return-reminder, late-notice and Terms-update emails (design/redesign/08-emails/EMAILS.md,
+ * "Return reminders & Terms").
  *
- * The templates are static HTML, so every policy sentence is passed in as a variable. The wording stays in
- * policy/rental-policy.mjs (via POLICY_COPY) and the app, website and emails cannot drift apart.
+ * The templates are static HTML, so every number and policy sentence is passed in as a variable. They come from
+ * policy/rental-policy.mjs (via RENTAL_POLICY / POLICY_COPY), so the app, the website and the emails cannot drift apart.
  */
 
 export type ReturnEmailAudience = 'guest' | 'host';
@@ -16,52 +17,6 @@ export type ReturnEmailAudience = 'guest' | 'host';
 /** Every link the templates build comes from the website origin the caller passes in (`publicWebOrigin()`). */
 function originOf(webOrigin: string | undefined | null): string {
   return (String(webOrigin ?? '').trim() || DEFAULT_PUBLIC_WEB_ORIGIN).replace(/\/$/, '');
-}
-
-type EnvLike = Record<string, string | undefined>;
-
-/** Set `EMAIL_BANNERS=1` once the banner images are live at {web origin}/email/banners/. Anything else keeps text headlines. */
-export function emailBannersEnabled(value: string | undefined | null): boolean {
-  return String(value ?? '').trim() === '1';
-}
-
-/** Banner image names, served from apps/web/public/email/banners/<slug>.png. */
-export const EMAIL_BANNER_SLUGS = {
-  reminder2h: 'ends-in-2-hours',
-  reminder30m: 'ends-in-30-minutes',
-  lateGuest: 'return-time-passed',
-  followUpGuest: 'over-two-hours-late',
-  lateHost: 'guest-not-returned-host',
-  termsUpdate: 'terms-update',
-} as const;
-export type EmailBannerSlug = (typeof EMAIL_BANNER_SLUGS)[keyof typeof EMAIL_BANNER_SLUGS];
-
-/**
- * `Banner.Url` for the template's banner slot. Empty (so the text headline shows) unless `EMAIL_BANNERS=1`.
- * `env` is a parameter so tests never touch process.env.
- */
-export function bannerUrl(slug: EmailBannerSlug, webOrigin: string, env: EnvLike = process.env): string {
-  return emailBannersEnabled(env.EMAIL_BANNERS) ? `${originOf(webOrigin)}/email/banners/${slug}.png` : '';
-}
-
-function returnBannerSlug(kind: ReturnNoticeKind, audience: ReturnEmailAudience): EmailBannerSlug {
-  if (audience === 'host') return EMAIL_BANNER_SLUGS.lateHost;
-  switch (kind) {
-    case 'reminder2h':
-      return EMAIL_BANNER_SLUGS.reminder2h;
-    case 'reminder30m':
-      return EMAIL_BANNER_SLUGS.reminder30m;
-    case 'lateGuest':
-    case 'lateHost':
-      return EMAIL_BANNER_SLUGS.lateGuest;
-    case 'followUpGuest':
-      return EMAIL_BANNER_SLUGS.followUpGuest;
-  }
-}
-
-/** Set `BRANDED_RETURN_EMAILS=1` to send the branded return emails. Anything else keeps the plain emails. */
-export function brandedReturnEmailsEnabled(value: string | undefined | null): boolean {
-  return String(value ?? '').trim() === '1';
 }
 
 /** The template for a return notice. The guest's "late" email is the same for `lateGuest` and `lateHost`. */
@@ -80,35 +35,57 @@ export function returnEmailTemplate(kind: ReturnNoticeKind, audience: ReturnEmai
   }
 }
 
-/** The second, smaller line under the main sentence. */
-function returnNoticeDetail(kind: ReturnNoticeKind, audience: ReturnEmailAudience): string {
-  if (audience === 'host') return POLICY_COPY.lateChargeHostNote;
-  switch (kind) {
-    case 'reminder2h':
-    case 'reminder30m':
-      return POLICY_COPY.graceNote;
-    case 'lateGuest':
-    case 'lateHost':
-      return POLICY_COPY.lateExtensionAgreement;
-    case 'followUpGuest':
-      return POLICY_COPY.paymentMethodsRule;
-  }
-}
-
 function first(vars: PinpointSubstitutions, key: string): string {
   return vars[key]?.[0] ?? '';
 }
 
+const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+
+/** 120 → "2 h", 30 → "30 min", 90 → "1 h 30 min". */
+function shortDuration(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return [h ? `${h} h` : '', m ? `${m} min` : ''].filter(Boolean).join(' ');
+}
+
+/** 120 → "2 hours", 30 → "30 minutes", 90 → "1 hour 30 minutes". */
+function longDuration(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return [h ? `${h} hour${h === 1 ? '' : 's'}` : '', m ? `${m} minute${m === 1 ? '' : 's'}` : ''].filter(Boolean).join(' ');
+}
+
+/** The policy numbers the late-notice emails quote. Never typed into a template. */
+export function policyNoticeVars(): PinpointSubstitutions {
+  const { graceMinutes, lateReturn, lateExtension } = RENTAL_POLICY;
+  const processingCents = Math.max(
+    lateExtension.processingMinCents,
+    Math.round(lateExtension.feeCents * lateExtension.processingRate),
+  );
+  return new TemplateVariablesBuilder()
+    .init()
+    .setVariable('Notice.GraceMinutes', String(graceMinutes))
+    .setVariable('Notice.LateExtFee', money(lateExtension.feeCents))
+    .setVariable('Notice.LateExtProcessing', money(processingCents))
+    .setVariable('Notice.Inconvenience', money(lateReturn.inconvenienceCents))
+    .setVariable(
+      'Notice.HalfDayRange',
+      `${shortDuration(lateReturn.halfDayFromMinutes)} \u2013 ${shortDuration(lateReturn.fullDayFromMinutes)}`,
+    )
+    .setVariable('Notice.FullDayFrom', shortDuration(lateReturn.fullDayFromMinutes))
+    .setVariable('Notice.FullDayFromLong', longDuration(lateReturn.fullDayFromMinutes))
+    .build();
+}
+
 export type ReturnNoticeEmailInput = {
-  kind: ReturnNoticeKind;
   audience: ReturnEmailAudience;
-  /** `BookingNotificationContext.baseBookingVars()`: first names, Vehicle.Model, Vehicle.CoverImage, Booking.EndDate. */
+  /**
+   * `BookingNotificationContext.v2Vars(audience, …)`: names, vehicle, Booking.TripCode / ReturnLabel / PricePerDay,
+   * and the Url.* trip links.
+   */
   bookingVars: PinpointSubstitutions;
-  bookingId: string;
-  /** Public website origin, no trailing slash (the service passes `publicWebOrigin()`). */
-  webOrigin: string;
-  /** Environment for the banner switch. Defaults to process.env; tests pass their own. */
-  env?: EnvLike;
+  /** `BookingNotificationContext.returnNoticeParts(graceMinutes)`. */
+  parts: { returnTime: string; graceEndTime: string; returnSpot: string; directionsUrl: string };
 };
 
 /**
@@ -116,24 +93,20 @@ export type ReturnNoticeEmailInput = {
  * YoureOverTwoHoursLateGuest and YourGuestHasntReturnedYourRideHost.
  */
 export function returnNoticeEmailVars(input: ReturnNoticeEmailInput): PinpointSubstitutions {
-  const { kind, audience, bookingVars, bookingId } = input;
-  const origin = originOf(input.webOrigin);
-  // A guest never gets the host wording, even when the scheduler's kind is `lateHost`.
-  const message = returnNoticeBody(audience === 'guest' && kind === 'lateHost' ? 'lateGuest' : kind);
+  const { audience, bookingVars, parts } = input;
   const guestFirst = first(bookingVars, 'Renter.FirstName').trim();
   const hostFirst = first(bookingVars, 'Host.FirstName').trim();
   return new TemplateVariablesBuilder()
     .init()
+    .mergeWith(bookingVars)
     .setVariable('Renter.FirstName', guestFirst || (audience === 'guest' ? 'there' : 'Your guest'))
-    .setVariable('Host.FirstName', hostFirst || 'there')
-    .setVariable('Vehicle.Model', first(bookingVars, 'Vehicle.Model'))
-    .setVariable('Vehicle.CoverImage', first(bookingVars, 'Vehicle.CoverImage'))
-    .setVariable('Booking.EndDate', first(bookingVars, 'Booking.EndDate'))
-    .setVariable('Notice.Message', message)
-    .setVariable('Notice.Detail', returnNoticeDetail(kind, audience))
-    .setVariable('Notice.Url', `${origin}/profile/trips/${encodeURIComponent(bookingId)}`)
-    .setVariable('Url.Home', `${origin}/`)
-    .setVariable('Banner.Url', bannerUrl(returnBannerSlug(kind, audience), origin, input.env))
+    .setVariable('Host.FirstName', hostFirst || (audience === 'guest' ? 'your host' : 'there'))
+    .mergeWith(policyNoticeVars())
+    .setVariable('Notice.ReturnTime', parts.returnTime)
+    .setVariable('Notice.GraceEndTime', parts.graceEndTime)
+    .setVariable('Notice.ReturnSpot', parts.returnSpot)
+    // '' hides the "Get directions" link (no address on the booking).
+    .setVariable('Url.Directions', parts.directionsUrl)
     .build();
 }
 
@@ -141,8 +114,6 @@ export type TermsUpdateEmailOptions = {
   firstName?: string | null;
   /** Public website origin, no trailing slash (scripts pass `publicWebOrigin(process.env)`). Defaults to the production website. */
   webOrigin?: string;
-  /** Environment for the banner switch. Defaults to process.env; tests pass their own. */
-  env?: EnvLike;
 };
 
 /** "return reminders and a late notice" -> "Return reminders and a late notice". */
@@ -159,24 +130,18 @@ function capitalizeFirst(text: string): string {
  *   await pinpoint.sendTemplateEmail(user.email, TemplateName.TermsUpdateNotice,
  *     termsUpdateEmailVars({ firstName: user.firstName, webOrigin: publicWebOrigin(process.env) }));
  *
- * The wording is POLICY_COPY.termsUpdateIntro / termsUpdateItems / termsUpdateEffective, the same source as the
+ * The bullets are POLICY_COPY.termsUpdateItems and the date is the Terms effective date, the same source as the
  * in-app notice, so the two cannot drift.
  */
 export function termsUpdateEmailVars(opts: TermsUpdateEmailOptions = {}): PinpointSubstitutions {
   const origin = originOf(opts.webOrigin);
-  const { effectiveLabel, lastUpdated } = RENTAL_POLICY.terms;
   const builder = new TemplateVariablesBuilder()
     .init()
-    .setVariable('User.FirstName', (opts.firstName ?? '').trim() || 'there')
-    .setVariable('Terms.Intro', POLICY_COPY.termsUpdateIntro)
-    .setVariable('Terms.Effective', POLICY_COPY.termsUpdateEffective);
+    .setVariable('User.FirstName', (opts.firstName ?? '').trim() || 'there');
   POLICY_COPY.termsUpdateItems.forEach((item, i) => builder.setVariable(`Terms.Change${i + 1}`, capitalizeFirst(item)));
   return builder
-    .setVariable('Terms.EffectiveLabel', effectiveLabel)
-    .setVariable('Terms.LastUpdated', lastUpdated)
+    .setVariable('Terms.EffectiveLabel', RENTAL_POLICY.terms.effectiveLabel)
     .setVariable('Terms.Url', `${origin}/terms-conditions`)
-    .setVariable('Url.Home', `${origin}/`)
-    .setVariable('Banner.Url', bannerUrl(EMAIL_BANNER_SLUGS.termsUpdate, origin, opts.env))
     .build();
 }
 

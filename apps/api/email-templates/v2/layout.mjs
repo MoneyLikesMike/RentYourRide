@@ -173,6 +173,20 @@ export const steps = (items) =>
       .join('')}</table>`,
   );
 
+/**
+ * White card of stacked items: a bold title and a sentence under it. For rules that are too long for a
+ * label/value row (e.g. "Extend now" / "Return late" on a late notice).
+ */
+export const infoStack = (items) =>
+  whiteCard(
+    items
+      .map(
+        ([title, body], i) =>
+          `${i ? `<div style="height:1px;line-height:1px;font-size:1px;background:${COLORS.mintLine};margin:10px 0;">&nbsp;</div>` : ''}<div style="${S({ 'font-family': FONT, 'font-size': '15px', 'font-weight': 800, color: COLORS.ink, 'text-align': 'left' })}">${title}</div><div style="${S({ 'font-family': FONT, 'font-size': '14px', 'line-height': '1.5', color: COLORS.body, 'text-align': 'left', 'padding-top': '2px' })}">${body}</div>`,
+      )
+      .join(''),
+  );
+
 /** Big one-off value card, e.g. a verification code. */
 export const codeCard = (valueHtml) =>
   whiteCard(
@@ -221,8 +235,11 @@ export const button = (label, href, { secondary } = {}) =>
     { pad: 14 },
   );
 
-const secondaryLink = ([label, href]) =>
-  `<div style="${S({ 'padding-top': '14px', 'font-family': FONT, 'font-size': '14px', 'text-align': 'center' })}">${link(label, href, 'data-cta="link"')}</div>`;
+/** Link under the main button. A third item names a variable: the link is hidden when that variable is ''. */
+const secondaryLink = ([label, href, optional]) => {
+  const html = `<div style="${S({ 'padding-top': '14px', 'font-family': FONT, 'font-size': '14px', 'text-align': 'center' })}">${link(label, href, 'data-cta="link"')}</div>`;
+  return optional ? whenSet(optional, html) : html;
+};
 
 export const buttonPair = ([l1, h1], [l2, h2], { secondary } = {}) =>
   block(
@@ -236,14 +253,8 @@ export const policyLine = (html) =>
 
 /* ------------------------------ page ------------------------------ */
 
-const titleBlock = ({ image, alt, headline }) => {
-  if (image) {
-    return `<tr><td align="center" style="padding:0 0 14px 0;"><img src="{{Url.Assets}}/titles/${image}.png" width="600" alt="${alt}" style="${S({ display: 'block', width: '100%', 'max-width': '600px', height: 'auto', border: 0 })}"></td></tr>`;
-  }
-  // No title art yet (return notices, Terms update): a banner image slot, with a text headline until Claude's banners ship.
-  const text = `<h1 style="${S({ margin: 0, 'font-family': FONT, 'font-size': '30px', 'line-height': '1.2', 'font-weight': 800, color: '#24505A', 'text-align': 'center' })}">${headline}</h1>`;
-  return `<tr><td align="center" style="padding:0 36px 18px 36px;" class="px">${whenEmpty('Banner.Url', text)}${whenSet('Banner.Url', `<img src="{{Banner.Url}}" width="600" alt="${alt}" style="${S({ display: 'block', width: '100%', 'max-width': '600px', height: 'auto', border: 0 })}">`)}</td></tr>`;
-};
+const titleBlock = ({ image, alt }) =>
+  `<tr><td align="center" style="padding:0 0 14px 0;"><img src="{{Url.Assets}}/titles/${image}.png" width="600" alt="${alt}" style="${S({ display: 'block', width: '100%', 'max-width': '600px', height: 'auto', border: 0 })}"></td></tr>`;
 
 const footer = () => `<tr><td align="center" style="padding:6px 36px 30px 36px;" class="px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
@@ -255,7 +266,7 @@ const footer = () => `<tr><td align="center" style="padding:6px 36px 30px 36px;"
 
 /**
  * Whole email.
- *  title: { image: 'BookingRequestHost', alt: '…' }  or  { headline: '…', alt: '…' } (banner slot + text headline)
+ *  title: { image: 'BookingRequestHost', alt: '…' }   (titles/<Id>.png, every email has one)
  *  body:  array of block strings
  *  policy: policy line HTML (above the road picture) or null
  */
@@ -295,7 +306,7 @@ a[x-apple-data-detectors]{color:inherit !important;text-decoration:none !importa
 <tr><td align="center" style="padding:24px 8px;">
 <table role="presentation" class="wrap" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="${COLORS.card}" style="width:600px;max-width:600px;background:${COLORS.card};border-radius:14px;">
 <tr><td align="center" style="padding:0;border-radius:14px 14px 0 0;"><a href="{{Url.Home}}" target="_blank"><img src="{{Url.Assets}}/header.png" width="600" height="150" alt="Rent Your Ride" style="display:block;width:100%;max-width:600px;height:auto;border:0;border-radius:14px 14px 0 0;"></a></td></tr>
-${titleBlock({ image: title.image, alt: title.alt, headline: title.headline })}
+${titleBlock({ image: title.image, alt: title.alt })}
 ${body.join('\n')}
 ${policy ? policyLine(policy) : ''}
 <tr><td align="center" style="padding:14px 20px 0 20px;"><img src="{{Url.Assets}}/road.png" width="560" alt="" style="display:block;width:100%;max-width:560px;height:auto;border:0;"></td></tr>

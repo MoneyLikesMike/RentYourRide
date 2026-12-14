@@ -33,7 +33,6 @@ import { dispatchEventLabel, dispatchResultLabel, guestNoticeCopy, GuestNoticeKi
 import { PinpointService } from './pinpoint.service';
 import { TemplateName } from './template-names';
 import {
-  brandedReturnEmailsEnabled,
   returnEmailTemplate,
   returnNoticeEmailVars,
   sendBrandedEmail,
@@ -49,6 +48,7 @@ import { NotificationDispatchLogEntity } from '../entities/notification-dispatch
 import { SmsOutboxEntity } from '../entities/sms-outbox.entity';
 import { publicWebOrigin, welcomeEmailCtaUrls } from '../common/public-web-origin';
 import { brandedEmailsV2Enabled } from './email-links';
+import { RENTAL_POLICY } from '../policy/rental-policy.generated';
 import {
   HOST_CANCEL_CHANNELS,
   HOST_CANCEL_EMAIL_IS_TRANSACTIONAL,
@@ -2144,19 +2144,21 @@ export class NotificationsService {
         const key = `${kind}:${bookingId}:${endMs}`;
         const reminder = kind === 'reminder2h' || kind === 'reminder30m';
         const routeType = reminder ? 'return_soon' : 'tripOverdue';
-        // Branded emails are off unless BRANDED_RETURN_EMAILS=1. Until then (and whenever the branded send
+        // Branded emails are off unless BRANDED_EMAILS_V2=1. Until then (and whenever the branded send
         // fails) the guest gets the existing plain email; reminders have no plain email, so they get none.
-        const branded =
-          brandedReturnEmailsEnabled(this.config.get<string>('BRANDED_RETURN_EMAILS')) ||
-          brandedEmailsV2Enabled(this.config.get<string>('BRANDED_EMAILS_V2'));
-        const bookingVars = ctx.baseBookingVars();
+        const branded = brandedEmailsV2Enabled(this.config.get<string>('BRANDED_EMAILS_V2'));
+        const noticeParts = ctx.returnNoticeParts(RENTAL_POLICY.graceMinutes);
         const sendBranded = (user: Recipient, audience: 'guest' | 'host'): Promise<boolean> =>
           branded && user.email && this.wantsEmail(user, { topic: 'trips' })
             ? sendBrandedEmail(
                 this.pinpoint,
                 user.email,
                 returnEmailTemplate(kind, audience),
-                returnNoticeEmailVars({ kind, audience, bookingVars, bookingId, webOrigin: this.webOrigin() }),
+                returnNoticeEmailVars({
+                  audience,
+                  bookingVars: ctx.v2Vars(audience, { webOrigin: this.webOrigin(), showAddress: true }),
+                  parts: noticeParts,
+                }),
               )
             : Promise.resolve(false);
         const toGuest = async () => {

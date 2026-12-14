@@ -9,6 +9,8 @@ import {
   formatZonedMonthShort,
   formatZonedDay,
   formatZonedWeekdayDate,
+  parseTimeLabel,
+  formatTimeLabel,
   timeZoneShortName,
 } from '../bookings/booking-time';
 import { hostEarningsForPricing, hostNetDollarsForPricing } from '../bookings/host-earnings';
@@ -476,6 +478,34 @@ export class BookingNotificationContext {
       .setVariable('Url.TripCheckOut', tripLink(o, id, 'check-out'))
       .setVariable('Url.Messages', messagesLink(o))
       .build();
+  }
+
+  /**
+   * The bits the return reminders and late notices need: the return clock time ("2:30 PM"), when the grace period
+   * ends ("3:00 PM"), where to return the ride, and a directions link to the pick-up address.
+   */
+  returnNoticeParts(graceMinutes: number): {
+    returnTime: string;
+    graceEndTime: string;
+    returnSpot: string;
+    directionsUrl: string;
+  } {
+    const b = this.booking;
+    const dates = bookingDatesOf(b);
+    const returnTime = resolveTimeLabel(endMs(b), dates.endTime, this.tz);
+    const booked = parseTimeLabel(returnTime);
+    const graceEndTime =
+      booked == null
+        ? formatZonedClock(endMs(b) + graceMinutes * 60_000, this.tz)
+        : formatTimeLabel((booked + graceMinutes) % (24 * 60));
+    const pickup = String(b.pickupAddress ?? '').trim();
+    const dropoff = String(b.dropoffAddress ?? '').trim();
+    const returnSpot = dropoff && dropoff !== pickup ? dropoff : 'Same as pick-up';
+    const where = dropoff || pickup;
+    const directionsUrl = where
+      ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(where)}`
+      : '';
+    return { returnTime, graceEndTime, returnSpot, directionsUrl };
   }
 
   createRequestGuestVars(): PinpointSubstitutions {

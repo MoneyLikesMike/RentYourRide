@@ -30,7 +30,7 @@ Keep today’s MailerLite look, cleaned up. Reference renders: `reference/*.png`
 - **No Unsubscribe link and no MailerLite tracking links (`clicks.mlsend.com`) anywhere.** Every link is a real `{{WEB_BASE_URL}}` link that opens the app if it’s installed.
 - Host images on our own domain: `apps/web/public/email/` → `https://www.rentyourride.ca/email/...`. Copy the logo, clouds, road and badge images there, so the emails no longer depend on storage.mlcdn.com.
 
-The 6 return-reminder / late-notice emails and the Terms update email (built Dec 14) move to this same template too. Keep their copy.
+The 5 return-reminder / late-notice emails and the Terms update email are rebuilt in the section “Return reminders & Terms” below. Replace the Dec 14 versions with these: same template names and triggers, new layout and copy. Drop the old {{#if Banner.Url}} banner slot and its 6 slugs; these emails use the title images like every other email.
 
 ## Booking
 
@@ -273,6 +273,81 @@ The 6 return-reminder / late-notice emails and the Terms update email (built Dec
   - **Text:** Hi Amara, we couldn’t charge your Visa •••• 4242 for $79.00 in after-trip charges.
   - **Callout:** We’ll try again in 24 hours. Add or update a card now so it goes through.
   - **Button:** Update your card
+
+## Return reminders & Terms
+
+### RemindEnds2h — FIXED
+- Template: `YourTripEndsIn2HoursGuest` · Trigger: `tripReturnNotice reminder2h` · To: guest
+- Subject: Your Trip Ends In 2 Hours ⏰
+- Preheader: Return by 2:30 PM, or extend in the app.
+- Title image: `titles/RemindEnds2h.png` (alt: Your Trip Ends In 2 Hours)
+- Body, in order:
+  - **Text:** Hi Amara, your trip in Dana’s 2017 Ford Escape ends today at 2:30 PM. Please return it to the same spot you picked it up.
+  - **Card:** 2017 Ford Escape · Trip RYR-[####] · Return by · Thu, Dec 10 · 2:30 PM · Return spot · Same as pick-up
+  - **Callout:** Need more time? Extend in the app before 2:30 PM. It’s the normal daily price, with no late fee.
+  - **Button:** Extend your trip · Get directions
+  - **Policy line (above the road picture):** There’s a 30-minute grace period after your return time. See Terms §8.5.
+
+### RemindEnds30m — FIXED
+- Template: `YourTripEndsIn30MinutesGuest` · Trigger: `tripReturnNotice reminder30m` · To: guest
+- Subject: Your Trip Ends In 30 Minutes ⏰
+- Preheader: Extend before 2:30 PM to avoid late fees.
+- Title image: `titles/RemindEnds30m.png` (alt: Your Trip Ends In 30 Minutes)
+- Body, in order:
+  - **Text:** Hi Amara, your trip in Dana’s 2017 Ford Escape ends at 2:30 PM — in 30 minutes.
+  - **Card:** 2017 Ford Escape · Trip RYR-[####] · Return by · Thu, Dec 10 · 2:30 PM · Return spot · Same as pick-up
+  - **Callout:** Need more time? Extend before 2:30 PM to avoid late fees. After 3:00 PM, extending adds a $20.00 late extension fee.
+  - **Button:** Extend your trip · Message Dana
+  - **Policy line (above the road picture):** There’s a 30-minute grace period after your return time. See Terms §8.5.
+
+### LateGuest — FIXED
+- Template: `YourReturnTimeHasPassedGuest` · Trigger: `tripReturnNotice lateGuest` · To: guest
+- Subject: Your Return Time Has Passed ⚠️
+- Preheader: Return the Escape now, or extend your trip.
+- Title image: `titles/LateGuest.png` (alt: Your Return Time Has Passed)
+- Body, in order:
+  - **Text:** Hi Amara, your trip ended at 2:30 PM and the 30-minute grace period is over. Please return the ride now, or extend your trip.
+  - **Callout:** You’re now late. Late fees may apply.
+  - **Card:** Extend now · Normal price from 2:30 PM + $20.00 late extension fee + $2.00 processing · Return late · Dana can add a late return fee: half a day (30 min – 2 h late) or a full day (2 h or more), plus a $20.00 inconvenience fee and fees
+  - **Text:** You’re never charged a late return fee and a late extension fee for the same hours.
+  - **Button:** Extend your trip · Message Dana
+  - **Policy line (above the road picture):** See Terms §8.7 and §8.8 for late returns and late extensions.
+
+### LateHost — FIXED
+- Template: `YourGuestHasntReturnedYourRideHost` · Trigger: `tripReturnNotice (host)` · To: host
+- Subject: Your Guest Hasn’t Returned Your Ride ⚠️
+- Preheader: Amara was due back at 2:30 PM. We’ve let them know.
+- Title image: `titles/LateHost.png` (alt: Your Guest Hasn’t Returned Your Ride)
+- Body, in order:
+  - **Text:** Hi Dana, Amara’s trip in your 2017 Ford Escape ended at 2:30 PM and the 30-minute grace period is over. We’ve sent Amara a late notice.
+  - **Card:** 2017 Ford Escape · Trip RYR-[####] · Guest · Amara · Was due back · Thu, Dec 10 · 2:30 PM
+  - **Callout:** When you close the trip, a late return fee is filled in for you — half a day if 30 min to 2 h late, a full day after that, plus the $20.00 inconvenience fee. It’s only charged if you send it. If Amara extends instead, you get the $20.00 late extension fee.
+  - **Button:** Message Amara · View the trip
+  - **Text:** Can’t reach your guest? Contact support.
+  - **Policy line (above the road picture):** See Terms §8.10 for after-trip charges.
+
+### LateFollowUp — FIXED
+- Template: `YoureOverTwoHoursLateGuest` · Trigger: `tripReturnNotice followUpGuest` · To: guest
+- Subject: You’re Over 2 Hours Late ⚠️
+- Preheader: A full day now applies. Return the ride or extend.
+- Title image: `titles/LateFollowUp.png` (alt: You’re Over 2 Hours Late)
+- Body, in order:
+  - **Text:** Hi Amara, your trip in Dana’s 2017 Ford Escape ended at 2:30 PM. You’re now over 2 hours late.
+  - **Callout:** A full day now applies: Dana can charge $58.00 plus fees. Return the ride now, or extend your trip so the extra time is booked.
+  - **Card:** 2017 Ford Escape · Trip RYR-[####] · Was due back · Thu, Dec 10 · 2:30 PM
+  - **Button:** Extend your trip · Message Dana
+  - **Policy line (above the road picture):** See Terms §8.7 for late return fees.
+
+### TermsUpdate — FIXED
+- Template: `TermsUpdateNotice` · Trigger: `Terms notice script (everyone)` · To: guest
+- Subject: We’ve Updated Our Terms Of Service
+- Preheader: What’s new, and when it starts.
+- Title image: `titles/TermsUpdate.png` (alt: We’ve Updated Our Terms)
+- Body, in order:
+  - **Text:** Hi Amara, we’ve updated our Terms of Service. Here’s what’s new:
+  - **Card:** 1 · Return reminders before your return time, and a notice if a trip runs late. · 2 · A late extension fee when a trip is extended after the return time — always shown before you confirm. · 3 · Booking the same ride again while you still have it now extends your trip. · 4 · Hosts can add a late return fee after a trip. · 5 · Apple Pay and Google Pay are supported.
+  - **Callout:** These changes apply to bookings made on or after [effective date]. Earlier bookings keep the terms they were booked under.
+  - **Button:** Read the Terms
 
 ## Extensions
 

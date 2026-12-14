@@ -10,7 +10,6 @@ export const COMMON_SAMPLE = {
   'Url.GuestGuidelines': 'https://fedev.rentyourride.ca/terms-conditions?section=guest-guidelines',
   'Url.HostGuidelines': 'https://fedev.rentyourride.ca/terms-conditions?section=host-guidelines',
   'Url.Terms': 'https://fedev.rentyourride.ca/terms-conditions?section=terms-of-service',
-  'Banner.Url': '',
 };
 
 const O = 'https://fedev.rentyourride.ca';

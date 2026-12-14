@@ -43,7 +43,7 @@ export async function loadV2() {
  */
 export async function assertSendCovers(templateName: string, vars: PinpointSubstitutions) {
   const { render, htmlOf } = await loadV2();
-  const sent = { ...commonEmailVars('https://fedev.rentyourride.ca'), ...vars, 'Banner.Url': vars['Banner.Url'] ?? [''] };
+  const sent = { ...commonEmailVars('https://fedev.rentyourride.ca'), ...vars };
   const missing = render.templateVariables(htmlOf(templateName)).filter((v) => !(v in sent));
   assert.deepEqual(missing, [], `${templateName} would be dropped by Pinpoint; missing variables: ${missing.join(', ')}`);
   // …and it must render with the real values too.

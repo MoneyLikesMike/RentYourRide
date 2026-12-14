@@ -13,38 +13,38 @@
   },
   {
     "name": "YourTripEndsIn2HoursGuest",
-    "subject": "Your Trip Ends in 2 Hours ⏰",
+    "subject": "Your Trip Ends In 2 Hours ⏰",
     "htmlFile": "html/YourTripEndsIn2HoursGuest.html",
-    "textPart": "Your trip ends in 2 hours\n\nHi {{Renter.FirstName}},\n{{Notice.Message}}\n{{Vehicle.Model}}\nReturn time {{Booking.EndDate}}\n{{Notice.Detail}}\nExtend your trip ({{Notice.Url}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+    "textPart": "Your Trip Ends In 2 Hours\n\nHi {{Renter.FirstName}}, your trip in {{Host.FirstName}}’s {{Vehicle.Model}} ends today at {{Notice.ReturnTime}}. Please return it to the same spot you picked it up.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nReturn by {{Booking.ReturnLabel}}\nReturn spot {{Notice.ReturnSpot}}\nNeed more time? Extend in the app before {{Notice.ReturnTime}}. It’s the normal daily price, with no late fee.\nExtend your trip ({{Url.TripExtend}})\nThere’s a {{Notice.GraceMinutes}}-minute grace period after your return time. See Terms §8.5 ({{Url.Terms}}).\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
     "name": "YourTripEndsIn30MinutesGuest",
-    "subject": "Your Trip Ends in 30 Minutes ⏰",
+    "subject": "Your Trip Ends In 30 Minutes ⏰",
     "htmlFile": "html/YourTripEndsIn30MinutesGuest.html",
-    "textPart": "Your trip ends in 30 minutes\n\nHi {{Renter.FirstName}},\n{{Notice.Message}}\n{{Vehicle.Model}}\nReturn time {{Booking.EndDate}}\n{{Notice.Detail}}\nExtend your trip ({{Notice.Url}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+    "textPart": "Your Trip Ends In 30 Minutes\n\nHi {{Renter.FirstName}}, your trip in {{Host.FirstName}}’s {{Vehicle.Model}} ends at {{Notice.ReturnTime}} — in 30 minutes.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nReturn by {{Booking.ReturnLabel}}\nReturn spot {{Notice.ReturnSpot}}\nNeed more time? Extend before {{Notice.ReturnTime}} to avoid late fees. After {{Notice.GraceEndTime}}, extending adds a {{Notice.LateExtFee}} late extension fee.\nExtend your trip ({{Url.TripExtend}})\nMessage {{Host.FirstName}} ({{Url.Messages}})\nThere’s a {{Notice.GraceMinutes}}-minute grace period after your return time. See Terms §8.5 ({{Url.Terms}}).\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
     "name": "YourReturnTimeHasPassedGuest",
     "subject": "Your Return Time Has Passed ⚠️",
     "htmlFile": "html/YourReturnTimeHasPassedGuest.html",
-    "textPart": "Your return time has passed\n\nHi {{Renter.FirstName}},\n{{Notice.Message}}\n{{Vehicle.Model}}\nReturn time {{Booking.EndDate}}\n{{Notice.Detail}}\nExtend your trip ({{Notice.Url}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
-  },
-  {
-    "name": "YoureOverTwoHoursLateGuest",
-    "subject": "You’re Over 2 Hours Late ⚠️",
-    "htmlFile": "html/YoureOverTwoHoursLateGuest.html",
-    "textPart": "You’re over 2 hours late\n\nHi {{Renter.FirstName}},\n{{Notice.Message}}\n{{Vehicle.Model}}\nReturn time {{Booking.EndDate}}\n{{Notice.Detail}}\nOpen your trip ({{Notice.Url}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+    "textPart": "Your Return Time Has Passed\n\nHi {{Renter.FirstName}}, your trip ended at {{Notice.ReturnTime}} and the {{Notice.GraceMinutes}}-minute grace period is over. Please return the ride now, or extend your trip.\nYou’re now late. Late fees may apply.\nExtend now\nNormal price from {{Notice.ReturnTime}} + {{Notice.LateExtFee}} late extension fee + {{Notice.LateExtProcessing}} processing\nReturn late\n{{Host.FirstName}} can add a late return fee: half a day ({{Notice.HalfDayRange}} late) or a full day ({{Notice.FullDayFrom}} or more), plus a {{Notice.Inconvenience}} inconvenience fee and fees\nYou’re never charged a late return fee and a late extension fee for the same hours.\nExtend your trip ({{Url.TripExtend}})\nMessage {{Host.FirstName}} ({{Url.Messages}})\nSee Terms §8.7 ({{Url.Terms}}) and §8.8 ({{Url.Terms}}) for late returns and late extensions.\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
     "name": "YourGuestHasntReturnedYourRideHost",
     "subject": "Your Guest Hasn’t Returned Your Ride ⚠️",
     "htmlFile": "html/YourGuestHasntReturnedYourRideHost.html",
-    "textPart": "Your Guest Hasn’t Returned Your Ride\n\nHi {{Host.FirstName}},\n{{Notice.Message}}\n{{Vehicle.Model}}\nGuest {{Renter.FirstName}}\nReturn time {{Booking.EndDate}}\n{{Notice.Detail}}\nCan’t reach your guest? Contact us at support@rentyourride.ca (mailto:support@rentyourride.ca).\nOpen the trip ({{Notice.Url}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+    "textPart": "Your Guest Hasn’t Returned Your Ride\n\nHi {{Host.FirstName}}, {{Renter.FirstName}}’s trip in your {{Vehicle.Model}} ended at {{Notice.ReturnTime}} and the {{Notice.GraceMinutes}}-minute grace period is over. We’ve sent {{Renter.FirstName}} a late notice.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nGuest {{Renter.FirstName}}\nWas due back {{Booking.ReturnLabel}}\nWhen you close the trip, a late return fee is filled in for you — half a day if {{Notice.HalfDayRange}} late, a full day after that, plus the {{Notice.Inconvenience}} inconvenience fee. It’s only charged if you send it. If {{Renter.FirstName}} extends instead, you get the {{Notice.LateExtFee}} late extension fee.\nMessage {{Renter.FirstName}} ({{Url.Messages}})\nView the trip ({{Url.Trip}})\nCan’t reach your guest? Contact support ({{Url.Contact}}).\nSee Terms §8.10 ({{Url.Terms}}) for after-trip charges.\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "YoureOverTwoHoursLateGuest",
+    "subject": "You’re Over 2 Hours Late ⚠️",
+    "htmlFile": "html/YoureOverTwoHoursLateGuest.html",
+    "textPart": "You’re Over 2 Hours Late\n\nHi {{Renter.FirstName}}, your trip in {{Host.FirstName}}’s {{Vehicle.Model}} ended at {{Notice.ReturnTime}}. You’re now over {{Notice.FullDayFromLong}} late.\nA full day now applies: {{Host.FirstName}} can charge {{Booking.PricePerDay}} plus fees. Return the ride now, or extend your trip so the extra time is booked.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nWas due back {{Booking.ReturnLabel}}\nExtend your trip ({{Url.TripExtend}})\nMessage {{Host.FirstName}} ({{Url.Messages}})\nSee Terms §8.7 ({{Url.Terms}}) for late return fees.\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
     "name": "TermsUpdateNotice",
-    "subject": "We’ve Updated Our Terms of Service",
+    "subject": "We’ve Updated Our Terms Of Service",
     "htmlFile": "html/TermsUpdateNotice.html",
-    "textPart": "We’ve Updated Our Terms\n\nHi {{User.FirstName}},\n{{Terms.Intro}}\nWhat’s new\n• {{Terms.Change1}}\n• {{Terms.Change2}}\n• {{Terms.Change3}}\n• {{Terms.Change4}}\n• {{Terms.Change5}}\nLast updated {{Terms.LastUpdated}}\n{{Terms.Effective}}\nRead the terms ({{Terms.Url}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+    "textPart": "We’ve Updated Our Terms\n\nHi {{User.FirstName}}, we’ve updated our Terms of Service. Here’s what’s new:\n1\n{{Terms.Change1}}\n2\n{{Terms.Change2}}\n3\n{{Terms.Change3}}\n4\n{{Terms.Change4}}\n5\n{{Terms.Change5}}\nThese changes apply to bookings made on or after {{Terms.EffectiveLabel}}. Earlier bookings keep the terms they were booked under.\nRead the Terms ({{Terms.Url}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   }
 ]

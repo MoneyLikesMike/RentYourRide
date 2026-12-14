@@ -41,7 +41,7 @@ function buildNotice(copy, webOrigin) {
 }
 
 /**
- * Sends the notice email. With --branded (or BRANDED_RETURN_EMAILS=1) it uses the branded TermsUpdateNotice
+ * Sends the notice email. With --branded (or BRANDED_EMAILS_V2=1) it uses the branded TermsUpdateNotice
  * Pinpoint template and falls back to the plain text email if that send fails. Plain text is the default.
  */
 async function sendTermsUpdateEmail(pinpoint, user, notice, opts = {}) {
@@ -64,7 +64,7 @@ async function sendTermsUpdateEmail(pinpoint, user, notice, opts = {}) {
 }
 
 function parseArgs(argv) {
-  const args = { apply: false, branded: process.env.BRANDED_RETURN_EMAILS === '1', email: true, delayMs: 150, limit: Infinity, only: '' };
+  const args = { apply: false, branded: process.env.BRANDED_EMAILS_V2 === '1', email: true, delayMs: 150, limit: Infinity, only: '' };
   for (const arg of argv.slice(2)) {
     if (arg === '--apply') args.apply = true;
     else if (arg === '--no-email') args.email = false;
