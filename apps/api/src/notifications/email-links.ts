@@ -47,6 +47,17 @@ export const siteLinks = {
   payoutSetup: (o?: string | null) => `${origin(o)}/hosting/payouts/setup`,
   payoutBank: (o?: string | null) => `${origin(o)}/hosting/payouts/bank`,
   hosting: (o?: string | null) => `${origin(o)}/hosting`,
+  /** Host calendar. `listingId` opens that ride (`/hosting/calendar?ride=`). */
+  hostCalendar: (o?: string | null, listingId?: string | null) => {
+    const base = `${origin(o)}/hosting/calendar`;
+    const id = String(listingId ?? '').trim();
+    return id ? `${base}?ride=${encodeURIComponent(id)}` : base;
+  },
+  /** “How guests book” step, where Instant Book is turned on. */
+  instantBook: (o?: string | null, listingId?: string | null) => {
+    const id = String(listingId ?? '').trim();
+    return id ? `${origin(o)}/list-your-ride/${encodeURIComponent(id)}/6` : `${origin(o)}/list-your-ride`;
+  },
   findARide: (o?: string | null) => `${origin(o)}/find-your-car`,
   listARide: (o?: string | null) => `${origin(o)}/list-your-ride`,
   terms: (o?: string | null) => `${origin(o)}/terms-conditions?section=terms-of-service`,

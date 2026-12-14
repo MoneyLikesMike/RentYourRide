@@ -48,6 +48,20 @@ import { NotificationDispatchLogEntity } from '../entities/notification-dispatch
 import { SmsOutboxEntity } from '../entities/sms-outbox.entity';
 import { publicWebOrigin, welcomeEmailCtaUrls } from '../common/public-web-origin';
 import { brandedEmailsV2Enabled } from './email-links';
+import {
+  approvedGuestEmailVars,
+  approvedHostEmailVars,
+  deniedGuestEmailVars,
+  deniedHostEmailVars,
+  expiredGuestEmailVars,
+  expiredHostEmailVars,
+  guestCancelledEmailVars,
+  guestCancelledHostEmailVars,
+  hostCancelledGuestEmailVars,
+  requestGuestEmailVars,
+  requestHostEmailVars,
+  type CancelEmailMoney,
+} from './email-vars-booking';
 import { RENTAL_POLICY } from '../policy/rental-policy.generated';
 import {
   HOST_CANCEL_CHANNELS,
@@ -327,7 +341,7 @@ export class NotificationsService {
             sms: renterSms,
             email: {
               template: TemplateName.YouSentAReservationRequest,
-              vars: ctx.createRequestGuestVars(),
+              vars: requestGuestEmailVars(ctx, this.webOrigin()),
             },
             push: { body: renterSms },
           });
@@ -342,7 +356,7 @@ export class NotificationsService {
             sms: hostSms,
             email: {
               template: TemplateName.BookingRequest,
-              vars: ctx.createRequestHostVars(),
+              vars: requestHostEmailVars(ctx, this.webOrigin()),
             },
             push: {
               body: hostSms,
@@ -456,7 +470,7 @@ export class NotificationsService {
           sms: renterSms,
           email: {
             template: TemplateName.BookingRequestConfirmedGuest,
-            vars: ctx.approveGuestVars(),
+            vars: approvedGuestEmailVars(ctx, this.webOrigin()),
           },
           ...notice.opts,
         });
@@ -465,7 +479,7 @@ export class NotificationsService {
           sms: hostSms,
           email: {
             template: TemplateName.ConfirmedBookingRequestHost,
-            vars: ctx.approveHostVars(),
+            vars: approvedHostEmailVars(ctx, this.webOrigin()),
           },
           push: {},
         });
@@ -487,7 +501,7 @@ export class NotificationsService {
             sms: guestSms,
             email: {
               template: TemplateName.YourBookingRequestWasDenied,
-              vars: ctx.baseBookingVars(),
+              vars: deniedGuestEmailVars(ctx, this.webOrigin()),
             },
             ...notice.opts,
           });
@@ -503,7 +517,7 @@ export class NotificationsService {
             sms: hostSms,
             email: {
               template: TemplateName.YouDeniedABookingRequest,
-              vars: ctx.baseBookingVars(),
+              vars: deniedHostEmailVars(ctx, this.webOrigin()),
             },
             push: {},
           });
@@ -517,7 +531,7 @@ export class NotificationsService {
     );
   }
 
-  /** Both people: text, push, and an in-app note. No email template for this path. */
+  /** Both people: text, push, and an in-app note. The expired emails send only when branded v2 is on. */
   bookingRequestExpired(bookingId: string): void {
     this.run(
       (async () => {
@@ -526,11 +540,18 @@ export class NotificationsService {
         const guestSms = SmsCopy.bookingRequestExpiredGuest();
         const hostSms = SmsCopy.bookingRequestExpiredHost(ctx.guest.firstName ?? 'Guest');
         const data = { type: 'request_expired', bookingId };
+        const v2 = this.brandedV2();
         try {
           const notice = this.guestNotice(ctx, 'request_expired');
           const guestOutcome = await this.notifyUser(ctx.guest, {
             sms: guestSms,
             ...notice.opts,
+            email: v2
+              ? {
+                  template: TemplateName.BookingRequestExpiredGuest,
+                  vars: expiredGuestEmailVars(ctx, this.webOrigin()),
+                }
+              : undefined,
           });
           await this.logGuestNotice(ctx, 'request_expired', guestOutcome);
         } catch (err) {
@@ -540,6 +561,13 @@ export class NotificationsService {
           );
         }
         try {
+          if (v2 && ctx.host.email) {
+            await this.pinpoint.sendTemplateEmail(
+              ctx.host.email,
+              TemplateName.BookingRequestExpiredHost,
+              expiredHostEmailVars(ctx, this.webOrigin()),
+            );
+          }
           await this.notifyUser(ctx.host, { sms: hostSms, push: { body: hostSms, data } });
           await this.inApp.insert({
             userId: ctx.host.id,
@@ -1095,6 +1123,10 @@ export class NotificationsService {
     });
   }
 
+  private brandedV2(): boolean {
+    return brandedEmailsV2Enabled(this.config.get<string>('BRANDED_EMAILS_V2'));
+  }
+
   /**
    * Transactional — always email. Auth awaits this result so registration no
    * longer loses delivery failures inside the generic background dispatcher.
@@ -1254,8 +1286,8 @@ export class NotificationsService {
     );
   }
 
-  /** Guest: push when the host cancels. */
-  bookingCancelledByHost(bookingId: string): void {
+  /** Guest: push when the host cancels. Branded v2 replaces the plain-text email. */
+  bookingCancelledByHost(bookingId: string, money?: CancelEmailMoney): void {
     this.run(
       (async () => {
         const ctx = await this.loadBooking(bookingId);
@@ -1282,13 +1314,21 @@ export class NotificationsService {
             dedupeKey: `booking_cancelled_by_host:${bookingId}`,
           },
         });
-        await this.pinpoint.sendSimpleEmail(ctx.guest.email, 'Trip cancelled', body);
+        const branded =
+          this.brandedV2() && ctx.guest.email
+            ? await this.pinpoint.sendTemplateEmail(
+                ctx.guest.email,
+                TemplateName.HostCancelledYourTripGuest,
+                hostCancelledGuestEmailVars(ctx, this.webOrigin(), money),
+              )
+            : false;
+        if (!branded) await this.pinpoint.sendSimpleEmail(ctx.guest.email, 'Trip cancelled', body);
       })(),
     );
   }
 
   /** Guest: trip cancelled (by guest) — refund amount, trips topic, email + push + in-app. */
-  guestTripCancelled(bookingId: string, refundCents: number): void {
+  guestTripCancelled(bookingId: string, refundCents: number, money?: CancelEmailMoney): void {
     this.run(
       (async () => {
         const ctx = await this.loadBooking(bookingId);
@@ -1324,7 +1364,35 @@ export class NotificationsService {
             dedupeKey: `guest_trip_cancelled:${bookingId}`,
           },
         });
-        await this.pinpoint.sendSimpleEmail(ctx.guest.email, title, pushBody);
+        const branded =
+          this.brandedV2() && ctx.guest.email
+            ? await this.pinpoint.sendTemplateEmail(
+                ctx.guest.email,
+                TemplateName.YouCancelledYourTripGuest,
+                guestCancelledEmailVars(ctx, this.webOrigin(), money),
+              )
+            : false;
+        if (!branded) await this.pinpoint.sendSimpleEmail(ctx.guest.email, title, pushBody);
+      })(),
+    );
+  }
+
+  /**
+   * Host email when a guest cancels a trip that was never confirmed.
+   * Confirmed trips already email the host from notifyHostConfirmedTripCancelled.
+   * There is no plain-text email on this path, so it sends only when branded v2 is on.
+   */
+  guestCancelledUnconfirmedHost(bookingId: string, money?: CancelEmailMoney): void {
+    this.run(
+      (async () => {
+        if (!this.brandedV2()) return;
+        const ctx = await this.loadBooking(bookingId);
+        if (!ctx?.host.email) return;
+        await this.pinpoint.sendTemplateEmail(
+          ctx.host.email,
+          TemplateName.GuestCancelledTripHost,
+          guestCancelledHostEmailVars(ctx, this.webOrigin(), money),
+        );
       })(),
     );
   }
@@ -1538,6 +1606,7 @@ export class NotificationsService {
       previousStatus: string;
       cancelledBy: string;
       stripeRefundId?: string | null;
+      cancelMoney?: CancelEmailMoney;
     },
   ): Promise<void> {
     if (!isConfirmedTripStatus(meta.previousStatus)) return;
@@ -1585,7 +1654,10 @@ export class NotificationsService {
         return;
       }
       try {
-        const outcome = await this.sendHostCancelChannel(channel, ctx, copy, auditBase);
+        const outcome = await this.sendHostCancelChannel(channel, ctx, copy, auditBase, {
+          cancelledBy: meta.cancelledBy,
+          cancelMoney: meta.cancelMoney,
+        });
         await this.finishHostCancelClaim(bookingId, channel, outcome.status, outcome.reason ?? null);
         await this.appendDispatchLog({
           ...auditBase,
@@ -1714,6 +1786,7 @@ export class NotificationsService {
       guestMemberId: string;
       stripeRefundId: string | null;
     },
+    cancel?: { cancelledBy?: string; cancelMoney?: CancelEmailMoney },
   ): Promise<{ status: 'sent' | 'failed' | 'skipped'; reason?: string }> {
     const tokens = channel === 'push' ? await this.pushTokens.tokensForUser(ctx.host.id) : [];
     const plan = planHostCancelNotify({
@@ -1753,6 +1826,15 @@ export class NotificationsService {
 
     if (channel === 'email') {
       // Transactional: HOST_CANCEL_EMAIL_IS_TRANSACTIONAL. Do not consult emailNotif.
+      // A guest cancel uses the branded template when v2 is on; anything else stays plain text.
+      if (cancel?.cancelledBy === 'guest' && this.brandedV2() && ctx.host.email) {
+        const branded = await this.pinpoint.sendTemplateEmail(
+          ctx.host.email,
+          TemplateName.GuestCancelledTripHost,
+          guestCancelledHostEmailVars(ctx, this.webOrigin(), cancel.cancelMoney),
+        );
+        if (branded) return { status: 'sent' };
+      }
       const ok = await this.pinpoint.sendSimpleEmail(
         ctx.host.email,
         copy.emailSubject,

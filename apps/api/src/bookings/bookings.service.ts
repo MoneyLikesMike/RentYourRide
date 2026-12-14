@@ -16,6 +16,7 @@ import { UserEntity } from '../entities/user.entity';
 import { MessagingService } from '../messaging/messaging.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { isConfirmedTripStatus } from '../notifications/host-cancel-notify';
+import { cancelEmailMoney } from '../notifications/email-vars-booking';
 import { PaymentsService } from '../payments/payments.service';
 import { PaymentAuthenticationRequiredException } from '../payments/authentication-required';
 import { assertIdentityVerified } from '../common/user-verification';
@@ -1395,9 +1396,17 @@ export class BookingsService {
         : 'Trip was cancelled by the host.',
       { event: 'cancelled', by: cancelledBy, kind: preview.kind },
     );
-    if (cancelledBy === 'host') this.notifications.bookingCancelledByHost(b.id);
+    const lateChargeFailed =
+      preview.kind === 'late' &&
+      (Boolean(settled.chargeFailed) || (preview.keptGuestCents >= 50 && !settled.chargeId));
+    const cancelMoney = cancelEmailMoney(preview, {
+      refundCents: lateChargeFailed ? 0 : preview.refundCents,
+      hostCents: lateChargeFailed ? 0 : preview.hostCents,
+      chargeFailed: lateChargeFailed,
+    });
+    if (cancelledBy === 'host') this.notifications.bookingCancelledByHost(b.id, cancelMoney);
     if (cancelledBy === 'guest') {
-      this.notifications.guestTripCancelled(b.id, preview.refundCents);
+      this.notifications.guestTripCancelled(b.id, preview.refundCents, cancelMoney);
     }
     if (isConfirmedTripStatus(previousStatus)) {
       try {
@@ -1405,6 +1414,7 @@ export class BookingsService {
           previousStatus,
           cancelledBy,
           stripeRefundId: settled.stripeRefundId,
+          cancelMoney,
         });
       } catch (err) {
         this.log.error(
@@ -1412,6 +1422,8 @@ export class BookingsService {
           err instanceof Error ? err.message : err,
         );
       }
+    } else if (cancelledBy === 'guest') {
+      this.notifications.guestCancelledUnconfirmedHost(b.id, cancelMoney);
     }
     return presentBooking(b, userId);
   }
