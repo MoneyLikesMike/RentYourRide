@@ -1,15 +1,21 @@
 import type { ReactNode } from 'react';
-import { ClockIcon, FuelIcon, GaugeIcon, PinIcon, ShieldCheckIcon, SmokeIcon, SparkleIcon } from '../ui';
+import { CardIcon, ClockIcon, FuelIcon, GaugeIcon, PinIcon, ShieldCheckIcon, SmokeIcon, SparkleIcon } from '../ui';
+import { POLICY_COPY } from '../../constants/rentalPolicy.generated';
 import { formatReturnClock } from '../../utils/tripLocalDate';
 import { includedKm, kmRate } from '../../utils/tripMoney';
 import type { Trip } from '../../utils/tripsList';
 
-/** The 7 plain-language rows above the signature (app's GuestRentalAgreementScreen). */
+/** The plain-language rows above the signature (app's GuestRentalAgreementScreen). */
 export function shortVersionRows(booking: Trip): Array<{ icon: ReactNode; title: string; detail: string }> {
   const days = Math.max(1, Math.round(Number(booking.pricing?.tripDays) || 1));
   const km = includedKm(booking);
   return [
-    { icon: <ClockIcon size={18} />, title: `Return by ${formatReturnClock(booking.bookingDates, booking.listingSnapshot)}`, detail: '30 min grace, then half a day or a full day + fees' },
+    { icon: <ClockIcon size={18} />, title: `Return by ${formatReturnClock(booking.bookingDates, booking.listingSnapshot)}`, detail: POLICY_COPY.graceShort },
+    {
+      icon: <CardIcon size={18} />,
+      title: 'Late fees',
+      detail: `${POLICY_COPY.lateExtensionLine}. Late return charges are made automatically to your saved payment method.`,
+    },
     { icon: <PinIcon size={18} />, title: 'Same spot you picked it up', detail: 'Or a $50 improper return fee' },
     { icon: <FuelIcon size={18} />, title: 'Fuel', detail: 'Same level, or the refuel cost + $10' },
     {

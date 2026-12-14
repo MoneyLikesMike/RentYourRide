@@ -7,6 +7,7 @@ import Button from '../components/ui/Button';
 import ChargeSwitchRow from '../components/ui/ChargeSwitchRow';
 import ScreenHeader from '../components/ui/ScreenHeader';
 import useTripBooking from '../components/trips/useTripBooking';
+import { POLICY_COPY } from '../constants/rentalPolicy.generated';
 import { fonts, palette, shadow, useThemeColors } from '../constants/theme';
 import * as bookingsApi from '../services/bookingsApi';
 import { personName, modelName } from '../utils/tripsList';
@@ -27,7 +28,7 @@ const SAMPLE = [
   { type: 'fuel', label: 'Fuel', detail: 'Half a tank × your $80 refuel price ($40) + $10 inconvenience fee', guestCents: 5000, hostCents: 5000, tripFeeCents: 0, defaultOn: true },
   { type: 'cleaning', label: 'Cleaning', detail: 'Only if it came back dirty. $150 + $10 inconvenience fee. Add a photo.', guestCents: 16000, hostCents: 16000, tripFeeCents: 0, needsPhoto: true },
   { type: 'smoking', label: 'Smoking or pets', detail: 'Smell, ash, burns or pet hair. $150 + $10 inconvenience fee. Add a photo.', guestCents: 16000, hostCents: 16000, tripFeeCents: 0, needsPhoto: true },
-  { type: 'late', label: 'Late return', detail: '2 h 12 min late (2 h or more): a full day at the $58 average daily rate, less the 25% Rent Your Ride fee ($43.50), + $20 inconvenience fee.', guestCents: 7800, hostCents: 6350, tripFeeCents: 580, defaultOn: true },
+  { type: 'late', label: 'Late return', detail: `2 h 12 min late (2 h or more): a full day at the $58 average daily rate, less the 25% Rent Your Ride fee ($43.50), + ${POLICY_COPY.inconvenienceLabel} inconvenience fee (all yours). Pre-filled for you.`, guestCents: 7800, hostCents: 6350, tripFeeCents: 580, defaultOn: true },
   { type: 'improper_return', label: 'Improper return', detail: 'Not at the right spot, abandoned, or the guest stopped responding. $50.', guestCents: 5000, hostCents: 5000, tripFeeCents: 0, needsNote: true },
 ];
 
@@ -87,6 +88,7 @@ export default function HostReturnInspectionScreen({ navigation, route }) {
   const [catalog, setCatalog] = useState(preview ? SAMPLE : []);
   const [closesAt, setClosesAt] = useState(null);
   const [sent, setSent] = useState(null);
+  const [autoCharge, setAutoCharge] = useState(preview ? { enabled: true, chargeAtMs: null } : null);
   const [error, setError] = useState('');
   const [on, setOn] = useState({});
   const [photos, setPhotos] = useState({});
@@ -105,6 +107,7 @@ export default function HostReturnInspectionScreen({ navigation, route }) {
       setCatalog(quote.items || []);
       setClosesAt(quote.windowClosesAt);
       setSent(quote.sent || null);
+      setAutoCharge(quote.autoCharge || null);
       setOn(Object.fromEntries((quote.items || []).map((item) => [item.type, !!item.defaultOn])));
     }).catch((err) => setError(err?.message || 'Could not load charges'));
     return () => { live = false; };
@@ -218,6 +221,11 @@ export default function HostReturnInspectionScreen({ navigation, route }) {
                 value={!!on[item.type]}
                 onValueChange={(value) => setOn((current) => ({ ...current, [item.type]: value }))}
               />
+              {item.type === 'late' && autoCharge?.enabled ? (
+                <Text style={[styles.autoNote, { color: colors.textSecondary }]}>
+                  {on.late ? POLICY_COPY.lateChargeSwitchOff : 'Switched off. The guest won’t be charged for the late return.'}
+                </Text>
+              ) : null}
               {on[item.type] && item.needsAmount ? (
                 <TextInput
                   value={fuelDollars}
@@ -257,7 +265,7 @@ export default function HostReturnInspectionScreen({ navigation, route }) {
             <Text style={[styles.guestPays, { color: colors.textSecondary }]}>{money(totals.guestPays)}</Text>
           </View>
           <Text style={[styles.fine, { color: colors.textSecondary }]}>
-            You keep these charges and every inconvenience fee in full. A late return is paid like a trip day: you get your rate after the 25% Rent Your Ride fee. The guest also pays the trip fee on a late day and a 10% processing fee. They’re notified right away and can ask for help within 48 hours.
+            {`You keep these charges and every inconvenience fee in full. The late return charge is pre-filled for you: a late day is paid like a trip day, so you get your rate after the 25% Rent Your Ride fee, plus the full ${POLICY_COPY.inconvenienceLabel} inconvenience fee. The guest also pays the ${POLICY_COPY.tripFeeLabel} trip fee and a ${POLICY_COPY.processingLabel} processing fee. They’re notified right away and can ask for help within 48 hours.`}
           </Text>
         </View>
         )}
@@ -275,7 +283,11 @@ export default function HostReturnInspectionScreen({ navigation, route }) {
         )}
         {error ? <Text style={[styles.error, { color: colors.error }]}>{error}</Text> : null}
         {closed || !closesAt ? null : (
-          <Text style={[styles.window, { color: colors.textSecondary }]}>{`${hoursLeft(closesAt)}. Nothing is charged if you don’t send within 24 hours.`}</Text>
+          <Text style={[styles.window, { color: colors.textSecondary }]}>
+            {autoCharge?.enabled && on.late
+              ? `${hoursLeft(closesAt)}. If you don’t send in time, the late return charge is made automatically and nothing else is charged.`
+              : `${hoursLeft(closesAt)}. Nothing is charged if you don’t send within ${POLICY_COPY.chargeWindowLabel}.`}
+          </Text>
         )}
       </View>
     </View>
@@ -319,6 +331,7 @@ const styles = StyleSheet.create({
   money: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
   you: { fontFamily: fonts.heavy, fontSize: 16 },
   guestPays: { fontFamily: fonts.semibold, fontSize: 14, flexShrink: 1 },
+  autoNote: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 17, marginTop: 4 },
   fine: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 17 },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, gap: 8 },
   window: { fontFamily: fonts.semibold, fontSize: 13, textAlign: 'center' },

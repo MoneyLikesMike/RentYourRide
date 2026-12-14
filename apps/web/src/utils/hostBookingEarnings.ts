@@ -54,7 +54,7 @@ export function hostAfterTripDollars(booking: Trip): number {
   return items.reduce((sum, item) => sum + Math.max(0, Number(item?.hostCents) || 0), 0) / 100;
 }
 
-/** Fuel $20 and the $10 inconvenience fee as separate rows when the charge bundled them. */
+/** A charge and its inconvenience fee as separate rows when the charge bundled them. */
 export function hostAfterTripRows(booking: Trip): Array<{ label: string; amount: number }> {
   const items: Array<Record<string, unknown>> = Array.isArray(booking?.afterTripCharges?.items)
     ? booking.afterTripCharges.items

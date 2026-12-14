@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   afterTripChargesBody,
+  lateChargeReceiptBody,
+  returnNoticeBody,
   extensionApprovedBody,
   extensionDeclinedBody,
   hostCancelledBody,
@@ -46,6 +48,20 @@ describe('trip push copy', () => {
     assert.equal(
       guestNoShowBody(6500),
       "You didn't show up for this trip. You were charged $65.00, the same as a late cancellation. Were you there? Message us within 24 hours and we'll look into it.",
+    );
+  });
+});
+
+describe('return notices', () => {
+  it('use the shared policy wording', () => {
+    assert.match(returnNoticeBody('reminder2h'), /2 hours/);
+    assert.match(returnNoticeBody('reminder30m'), /30 minutes/);
+    assert.match(returnNoticeBody('lateGuest'), /30-minute grace period has ended/);
+    assert.match(returnNoticeBody('lateHost'), /switch|automatically/);
+    assert.match(returnNoticeBody('followUpGuest'), /2 hours late/);
+    assert.equal(
+      lateChargeReceiptBody(4125),
+      'We charged your saved payment method for the late return of your trip. $41.25.',
     );
   });
 });

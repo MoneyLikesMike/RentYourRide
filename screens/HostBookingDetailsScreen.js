@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '../components/ui/Button';
 import useTripBooking from '../components/trips/useTripBooking';
+import { POLICY_COPY } from '../constants/rentalPolicy.generated';
 import { fonts, palette, shadow, useThemeColors } from '../constants/theme';
 import { useGuestBookings } from '../context/GuestBookingsContext';
 import { openCrispChat } from '../services/crispChat';
@@ -554,6 +555,11 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
           ])} /> : null}
           {extension && extensionClash ? (
             <Text style={[styles.meta, { color: palette.error }]}>You can't approve — this extension overlaps another trip.</Text>
+          ) : null}
+          {extension && booking.extension?.pricing?.lateExtensionApplies === true ? (
+            <Text style={[styles.meta, { color: colors.textSecondary }]}>
+              {`Requested after the return time. It includes a ${POLICY_COPY.lateExtensionFeeLabel} late extension fee that goes to you.`}
+            </Text>
           ) : null}
           {extension ? <Button label="Approve extension" disabled={extensionClash} onPress={async () => { await respondExtension(booking.id, true); backFromTrip(navigation); }} /> : null}
           {extension ? <Button label="Decline extension" variant="danger" onPress={() => Alert.alert('Decline extension', 'Turn down this trip extension?', [

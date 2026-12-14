@@ -1,7 +1,8 @@
 import type { ContentBlock } from '../pages/legalContentTypes';
+import { POLICY_COPY } from '../constants/rentalPolicy.generated';
 
 export const CANCELATION_POLICY_BLOCKS: ContentBlock[] = [
-  { type: 'updated', text: 'Last updated: December 7, 2026' },
+  { type: 'updated', text: `Last updated: ${POLICY_COPY.termsLastUpdated}` },
   {
     type: 'p',
     text: 'Cancel through the Rent Your Ride app or website. Sometimes Rent Your Ride cancels on a guest’s or host’s behalf and notifies both sides.',
@@ -24,7 +25,11 @@ export const CANCELATION_POLICY_BLOCKS: ContentBlock[] = [
   { type: 'section', title: 'Extension holds' },
   {
     type: 'p',
-    text: 'When you request an extension, we place a hold for the extra time. If the host declines or doesn’t reply in time, the hold is released. If they accept, the extension is charged to the card on the trip.',
+    text: 'When you request an extension, we place a hold for the extra time. If the host declines or doesn’t reply in time, the hold is released. If they accept, the extension is charged to the saved payment method on the trip (card, Apple Pay or Google Pay).',
+  },
+  {
+    type: 'p',
+    text: `If your return time has already passed, a late extension fee may apply. ${POLICY_COPY.lateExtensionAgreement} See Late returns and extensions for the full rule.`,
   },
   { type: 'section', title: 'Host cancellation' },
   {

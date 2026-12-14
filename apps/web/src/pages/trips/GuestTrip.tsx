@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { POLICY_COPY } from '../../constants/rentalPolicy.generated';
 import { Frame, HostDeclinedScreen, RequestExpiredScreen, Timeline } from '../../components/checkout/ResultScreens';
 import { QrCard } from '../../components/trips/PhoneHandoff';
 import Scene from '../../components/trips/Scene';
@@ -483,6 +484,7 @@ export function GuestActive({ booking }: { booking: Trip }) {
   const checkingOut = booking.status === 'checkout_pending';
   const endMs = tripEndMs(booking);
   const overdue = Boolean(endMs && now > endMs);
+  const pastGrace = Boolean(endMs && now > endMs + POLICY_COPY.graceMinutes * 60000);
   const pickup = pickupAddress(booking);
   const dropoff = formatAddressLine(booking.dropoffAddress) || pickup;
   const sameSpot = !booking.dropoffAddress || booking.dropoffAddress === booking.pickupAddress;
@@ -517,10 +519,12 @@ export function GuestActive({ booking }: { booking: Trip }) {
         <p className="trip-live__detail">
           {checkingOut
             ? overdue
-              ? 'A late return can add a late fee. Finish checkout with your host.'
+              ? `${pastGrace ? POLICY_COPY.lateNoticeGuest : POLICY_COPY.graceNote} Finish checkout with your host.`
               : 'Pick up where you left off'
             : overdue
-              ? 'Head back when you can. A late return can add a late fee.'
+              ? pastGrace
+                ? POLICY_COPY.lateNoticeGuest
+                : `${POLICY_COPY.graceNote} Head back when you can.`
               : `left · return ${formatReturnClock(booking.bookingDates, booking.listingSnapshot)}`}
         </p>
         <p className="trip-live__ride">{title}</p>
@@ -570,7 +574,7 @@ export function GuestActive({ booking }: { booking: Trip }) {
           actions={[
             { icon: <MessageIcon size={20} />, label: 'Message', onClick: message.open, disabled: message.busy },
             { icon: <MapIcon size={20} />, label: 'Directions', href: dropoff ? directionsHref(dropoff) : undefined, external: true, disabled: !dropoff },
-            ...(checkingOut || overdue || extension ? [] : [{ icon: <PlusIcon size={20} />, label: 'Extend', href: `${tripBase}/extend` }]),
+            ...(checkingOut || extension ? [] : [{ icon: <PlusIcon size={20} />, label: 'Extend', href: `${tripBase}/extend` }]),
             { icon: <HelpIcon size={20} />, label: 'Get help', onClick: () => openTripHelp(booking.id) },
           ]}
         />
@@ -591,6 +595,7 @@ export function GuestActive({ booking }: { booking: Trip }) {
           <FactRow label="Picked up" value={picked || 'At pickup'} detail={pickup} />
           <FactRow label="Return by" value={bookedAt(booking, 'end') || formatReturnClock(booking.bookingDates, booking.listingSnapshot)} detail={dropoff ? `${dropoff}${sameSpot ? ' · same spot' : ''}` : ''} />
         </dl>
+        <p className="trip-muted">{POLICY_COPY.graceNote}</p>
         {dropoff ? (
           <Button variant="secondary" full href={directionsHref(dropoff)} target="_blank" icon={<NavigationIcon size={16} />}>
             Directions to the return spot
@@ -656,9 +661,10 @@ export function GuestActive({ booking }: { booking: Trip }) {
           On your phone already? Tap End trip on this page. You’ll take 8 return photos, then hand back the keys.
         </p>
       ) : null}
-      {checkingOut || overdue ? null : (
+      {checkingOut ? null : (
         <TripCardBox title="Need more time?">
           <p className="trip-muted">{`Ask ${host} for an extension. Your return time stays the same until they approve.`}</p>
+          {pastGrace ? <p className="trip-muted">{POLICY_COPY.lateExtensionLine}</p> : null}
           <Button variant="secondary" full href={`${tripBase}/extend`} disabled={Boolean(extension)}>
             {extension ? 'Extension requested' : 'Extend trip'}
           </Button>
@@ -845,6 +851,7 @@ export function GuestPast({ booking }: { booking: Trip }) {
                   <span>Total</span>
                   <span>{moneyLabel(receipt.total + chargesCents / 100)}</span>
                 </div>
+                {charges?.automatic === true ? <p className="trip-muted">{POLICY_COPY.lateChargeReceipt}</p> : null}
                 <Link className="trip-link" to={`${tripBase}/charges`} state={{ fromTrip: true }}>
                   See the after-trip charges
                 </Link>

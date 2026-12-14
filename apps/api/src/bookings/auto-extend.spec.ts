@@ -142,3 +142,13 @@ describe('auto-extend blocked message', () => {
     assert.equal(autoExtendBlockedMessage(), "We couldn't extend your trip to those dates. We'll book them as a new trip.");
   });
 });
+
+describe('auto-extend copy with a late extension fee', () => {
+  it('mentions the fee only when one is included', () => {
+    const base = { mode: 'live' as const, tripNumber: 'RYR-ABCD', newEndLabel: 'Dec 8 at 11:00 AM', days: 1, totalDollars: 77, needsHost: true };
+    assert.doesNotMatch(autoExtendCopy(base), /late extension fee/);
+    const text = autoExtendCopy({ ...base, lateFeeDollars: 22 });
+    assert.match(text, /includes a late extension fee of \$22\.00/);
+    assert.match(text, /host needs to approve it\.$/);
+  });
+});

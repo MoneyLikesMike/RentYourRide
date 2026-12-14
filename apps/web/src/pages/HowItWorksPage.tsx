@@ -47,7 +47,7 @@ const HOST_STEPS = [
   },
   {
     title: 'Get paid',
-    text: 'The day after each trip ends, through Stripe. Add after-trip charges for fuel, km, cleaning or late returns.',
+    text: 'The day after each trip ends, through Stripe. Add after-trip charges for fuel, km, cleaning or late returns. Late-return charges are made automatically unless you switch them off.',
     icon: <CalendarIcon size={20} />,
   },
 ] as const;

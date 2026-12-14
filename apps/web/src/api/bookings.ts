@@ -277,6 +277,8 @@ export type ChargeTotals = {
   guestCents: number;
   processingCents: number;
   tripFeeCents: number;
+  /** Late-return charges are made automatically unless the host un-ticks the late row. */
+  autoCharge?: { enabled: boolean; chargeAtMs: number | null };
 };
 
 export type ChargePreview = ChargeTotals & {
@@ -349,6 +351,12 @@ export type ExtensionQuote = {
   weeklyDiscountPct?: number;
   monthlyDiscountPct?: number;
   tripFee: number;
+  /** Extending after the return time and the grace period while the ride is still out. All in dollars. */
+  lateExtensionApplies?: boolean;
+  lateExtensionFee?: number;
+  lateExtensionProcessing?: number;
+  lateExtensionTotal?: number;
+  /** Already includes the late extension fee and its processing. */
   grandTotal: number;
   [key: string]: unknown;
 };

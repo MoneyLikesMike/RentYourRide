@@ -31,10 +31,27 @@ describe('agreement record', () => {
     assert.equal(stamped.hostTermsSource, undefined);
   });
 
+  it('stamps the Terms of Service version in force at checkout', () => {
+    const before = Date.parse('2026-12-20T12:00:00Z');
+    const after = Date.parse('2026-12-29T12:00:00Z');
+    const previous = process.env.RENTAL_POLICY_EFFECTIVE_AT;
+    try {
+      delete process.env.RENTAL_POLICY_EFFECTIVE_AT;
+      assert.equal(termsOnCreate(after, false).termsVersion, '2026-12-07', 'no effective date set: old rules');
+      process.env.RENTAL_POLICY_EFFECTIVE_AT = '2026-12-28';
+      assert.equal(termsOnCreate(before, false).termsVersion, '2026-12-07');
+      assert.equal(termsOnCreate(after, false).termsVersion, '2026-12-14');
+      assert.equal(termsOnCreate(after, false).termsAcceptedAt, after);
+    } finally {
+      if (previous === undefined) delete process.env.RENTAL_POLICY_EFFECTIVE_AT;
+      else process.env.RENTAL_POLICY_EFFECTIVE_AT = previous;
+    }
+  });
+
   it('stamps host terms when a request is accepted', () => {
     const stamped = termsOnAccept(200);
     assert.equal(stamped.hostTermsAcceptedVia, 'accepted_request');
-    assert.equal(stamped.rentalTermsVersion, '2026-11-30');
+    assert.equal(stamped.rentalTermsVersion, RENTAL_TERMS_VERSION);
   });
 
   it('drops server-written keys from a lifecycle patch and keeps notes', () => {

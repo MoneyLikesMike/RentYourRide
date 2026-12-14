@@ -371,10 +371,17 @@ export function buildBookingTimeline(
   ];
 
   for (const ext of extensions) {
+    const pricing = (ext.pricing ?? {}) as Record<string, unknown>;
+    const notes = [
+      pricing.autoExtended === true ? 'booked again while on the trip' : '',
+      pricing.lateExtensionApplies === true
+        ? `includes late extension fee $${Number(pricing.lateExtensionTotal || 0).toFixed(2)}`
+        : '',
+    ].filter(Boolean);
     events.push({
       key: `extension_${ext.id}`,
       at: ext.createdAt?.toISOString?.() ?? msToIso(ext.createdAt),
-      label: `Extension (${ext.status})`,
+      label: `Extension (${ext.status})${notes.length ? ` · ${notes.join(' · ')}` : ''}`,
     });
   }
 
@@ -402,6 +409,7 @@ export function buildBookingTimeline(
     chargedAt?: number;
     guestCents?: number;
     decidedAt?: number;
+    automatic?: boolean;
   } | null;
   if (after) {
     const at = msToIso(after.chargedAt ?? after.closedAt ?? after.decidedAt);
@@ -411,13 +419,15 @@ export function buildBookingTimeline(
       events.push({
         key: 'inspection',
         at,
-        label: `Charges sent ${moneyLabel(after.guestCents)}`,
+        label: after.automatic
+          ? `Late return charged automatically ${moneyLabel(after.guestCents)}`
+          : `Charges sent ${moneyLabel(after.guestCents)}`,
       });
     } else if (after.status) {
       events.push({
         key: 'inspection',
         at,
-        label: `Charges ${after.status}`,
+        label: after.automatic ? `Automatic late return charge ${after.status}` : `Charges ${after.status}`,
       });
     }
   }

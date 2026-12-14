@@ -117,13 +117,18 @@ export function autoExtendCopy(input: {
   totalDollars: number;
   /** The host has to approve before the extra days are confirmed. */
   needsHost: boolean;
+  /** Late extension fee + processing included in the total, when the return time and grace have passed. */
+  lateFeeDollars?: number;
 }): string {
   const total = `$${input.totalDollars.toFixed(2)}`;
   const base =
     input.mode === 'live'
       ? `You still have this car. We'll extend your trip to ${input.newEndLabel}: ${autoExtendDaysLabel(input.days)}, ${total}.`
       : `This follows your trip ${input.tripNumber}. We'll extend that trip to ${input.newEndLabel}: ${autoExtendDaysLabel(input.days)}, ${total}.`;
-  return input.needsHost ? `${base} Your host needs to approve it.` : base;
+  const late = Number(input.lateFeeDollars) > 0
+    ? ` The total includes a late extension fee of $${Number(input.lateFeeDollars).toFixed(2)}, because your return time has passed.`
+    : '';
+  return input.needsHost ? `${base}${late} Your host needs to approve it.` : `${base}${late}`;
 }
 
 /** "We couldn't extend…" for dates the extension rules won't allow (next trip in the way, host limit, blocked days). */

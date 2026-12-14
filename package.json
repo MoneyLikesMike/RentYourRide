@@ -36,7 +36,8 @@
     "ios:testflight:upload": "bash scripts/push-testflight.sh",
     "admin:deploy:legacy:prod": "bash scripts/deploy-admin-legacy-prod.sh",
     "lint:undef": "eslint screens components hooks utils --max-warnings 0",
-    "test": "npm run lint:undef"
+    "policy:sync": "node scripts/sync-policy.mjs",
+    "test": "node scripts/sync-policy.mjs --check && npm run lint:undef"
   },
   "dependencies": {
     "@didit-protocol/sdk-react-native": "^4.0.8",

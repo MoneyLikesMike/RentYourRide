@@ -8,6 +8,7 @@ import { HostingScroll } from '../../components/ui/HostingScroll';
 import MonthCalendar from '../../components/ui/MonthCalendar';
 import ScreenHeader from '../../components/ui/ScreenHeader';
 import Sheet from '../../components/ui/Sheet';
+import { POLICY_COPY } from '../../constants/rentalPolicy.generated';
 import { fonts, palette, useThemeColors } from '../../constants/theme';
 import { rideLabel } from '../../utils/rideLabel';
 import { listingCardUri } from '../../utils/listingPhotos';
@@ -311,7 +312,7 @@ function DaySheet({ day, tz, bufferHours, colors, onTrip }) {
       {sameDay ? (
         <View style={[styles.card, { backgroundColor: colors.tinted }]}>
           <Text style={[styles.read, { color: colors.text }]}>If the return runs late</Text>
-          <Text style={[styles.help, { color: colors.textSecondary }]}>We text the next guest right away. The late return fee goes to you.</Text>
+          <Text style={[styles.help, { color: colors.textSecondary }]}>{`We text the next guest right away. The ${POLICY_COPY.inconvenienceLabel} inconvenience fee goes to you in full, and the late return charge is made automatically unless you switch it off.`}</Text>
         </View>
       ) : null}
       {[returning, next].filter(Boolean).map((trip) => (

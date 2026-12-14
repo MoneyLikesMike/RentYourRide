@@ -199,7 +199,8 @@ export default function HostLandingPage() {
           </p>
           <p>
             Guests are verified, every trip has check-in photos, and you can charge for fuel,
-            kilometres, cleaning and late returns.
+            kilometres, cleaning and late returns. Late-return charges are made automatically to the
+            guest’s saved payment method, unless you switch them off.
           </p>
         </section>
 

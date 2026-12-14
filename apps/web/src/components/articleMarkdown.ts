@@ -171,11 +171,11 @@ export function parseInlineParts(text: string): InlinePart[] {
   return parts;
 }
 
-/** Body of help-after-trip-charges (from HELP-ARTICLES.md) — regression fixture. */
+/** Start of the body of help-after-trip-charges (see upsert-help-articles.mjs) — regression fixture. */
 export const AFTER_TRIP_CHARGES_ARTICLE_BODY = `Hosts have 24 hours after a trip ends to add charges, with photos:
 - **Cleaning:** $150 + $10
 - **Smoking or pets:** $150 + $10
 - **Fuel:** the refill cost + $10
-- **Late return:** as in *What if I return the car late?*
+- **Late return:** as in *Returning late*
 
 You'll see each charge and its photos in the app. If something looks wrong, message us from Help.`;

@@ -23,7 +23,7 @@ const CARD_LABELS = [
 ];
 
 const CARD_DESCRIPTIONS = [
-  'Allow guests to drive without a daily kilometre limit. This can attract renters planning longer trips.',
+  'Allow guests to drive without a daily kilometre limit. This can attract guests planning longer trips.',
   'Offer a pre-paid fuel option so guests can return the vehicle with a full tank without a separate refuel stop.',
   'Offer a pre-paid cleaning option so the vehicle is returned detailed. Many guests prefer this convenience.',
 ];

@@ -1,7 +1,11 @@
 import type { ContentBlock } from '../pages/legalContentTypes';
+import { POLICY_COPY, RENTAL_POLICY } from '../constants/rentalPolicy.generated';
+
+const LATE_HALF_DAY_RANGE = `${RENTAL_POLICY.lateReturn.halfDayFromMinutes} min to ${Math.floor((RENTAL_POLICY.lateReturn.fullDayFromMinutes - 1) / 60)} h ${(RENTAL_POLICY.lateReturn.fullDayFromMinutes - 1) % 60} min`;
+const LATE_FULL_DAY_FROM = `${RENTAL_POLICY.lateReturn.fullDayFromMinutes / 60} h`;
 
 export const FEES_AND_CHARGES_BLOCKS: ContentBlock[] = [
-  { type: 'updated', text: 'Last updated: December 7, 2026' },
+  { type: 'updated', text: `Last updated: ${POLICY_COPY.termsLastUpdated}` },
   {
     type: 'p',
     text: 'Prices on Rent Your Ride include all fees, so the total you see before you book is what you pay for the trip. Here’s what makes up that total, and what can be charged after a trip.',
@@ -39,7 +43,7 @@ export const FEES_AND_CHARGES_BLOCKS: ContentBlock[] = [
   { type: 'section', title: 'After the trip' },
   {
     type: 'p',
-    text: 'Hosts choose whether to charge. Charges use the check-in and return photos and the rates on the listing, and go to the card the trip was booked with.',
+    text: 'Hosts choose whether to charge. Charges use the check-in and return photos and the rates on the listing. They go to the guest’s saved payment method (cards, Apple Pay or Google Pay), even when the guest isn’t there.',
   },
   {
     type: 'table',
@@ -59,8 +63,13 @@ export const FEES_AND_CHARGES_BLOCKS: ContentBlock[] = [
       ['Smoking or pets', '$150, with a photo', '$10'],
       [
         'Late return',
-        '30 min grace. 30 min to 1 h 59 min: half the average daily rate. 2 h or more: the full average daily rate. Plus the trip fee.',
-        '$20',
+        `${POLICY_COPY.graceNote} ${LATE_HALF_DAY_RANGE} late: half the trip’s average daily rate. ${LATE_FULL_DAY_FROM} or more: the full average daily rate, and each further day is another full day. Plus the trip fee and the processing fee. Made automatically (see below).`,
+        POLICY_COPY.inconvenienceLabel,
+      ],
+      [
+        'Late extension fee',
+        `Extending after the return time and the grace period, while the guest still has the ride: the normal extension price from the original return time, plus ${POLICY_COPY.lateExtensionFeeLabel} (to the host) and ${POLICY_COPY.processingLabel} processing on that fee. Never charged together with a late return fee for the same hours.`,
+        POLICY_COPY.lateExtensionFeeLabel,
       ],
       [
         'Improper return',
@@ -68,8 +77,30 @@ export const FEES_AND_CHARGES_BLOCKS: ContentBlock[] = [
         '—',
       ],
       ['Tickets and tolls', 'The amount of the ticket or toll', '$10'],
-      ['Processing fee', '10% of after-trip charges (minimum $1)', '—'],
+      ['Processing fee', `${POLICY_COPY.processingLabel} of after-trip charges and of the late extension fee (minimum $1)`, '—'],
     ],
+  },
+
+  { type: 'section', title: 'Late charges and extensions' },
+  {
+    type: 'p',
+    text: POLICY_COPY.lateReturnAutomatic,
+  },
+  {
+    type: 'p',
+    text: POLICY_COPY.paymentMethodsRule,
+  },
+  {
+    type: 'p',
+    text: `${POLICY_COPY.graceNote} Returns and extensions within the grace period are free.`,
+  },
+  {
+    type: 'p',
+    text: POLICY_COPY.autoExtendRule,
+  },
+  {
+    type: 'p',
+    text: `The late extension fee and the automatic late charges apply to bookings made on or after ${POLICY_COPY.termsEffectiveLabel}. Earlier bookings keep the previous rules.`,
   },
 
   { type: 'section', title: 'Cancellation' },

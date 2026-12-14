@@ -28,7 +28,7 @@ describe('articleMarkdown', () => {
     assert.equal(list.items.length, 4);
     assert.equal(list.items[0], '**Cleaning:** $150 + $10');
     assert.equal(list.items[1], '**Smoking or pets:** $150 + $10');
-    assert.match(list.items[3]!, /\*What if I return the car late\?\*/);
+    assert.match(list.items[3]!, /\*Returning late\*/);
 
     assert.equal(blocks[2]?.kind, 'paragraph');
     assert.match((blocks[2] as { text: string }).text, /You'll see each charge/);
@@ -36,12 +36,12 @@ describe('articleMarkdown', () => {
 
   it('renders *italic* and **bold** inline', () => {
     const parts = parseInlineParts(
-      'Late return: as in *What if I return the car late?* — **Cleaning:** $150',
+      'Late return: as in *Returning late* — **Cleaning:** $150',
     );
     assert.deepEqual(
       parts.filter((p) => p.type !== 'text'),
       [
-        { type: 'italic', text: 'What if I return the car late?' },
+        { type: 'italic', text: 'Returning late' },
         { type: 'bold', text: 'Cleaning:' },
       ],
     );

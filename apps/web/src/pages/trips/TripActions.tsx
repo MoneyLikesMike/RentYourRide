@@ -24,6 +24,7 @@ import {
   type ExtensionQuote,
 } from '../../api/bookings';
 import { ApiError } from '../../api/http';
+import { POLICY_COPY } from '../../constants/rentalPolicy.generated';
 import { getStripePromise } from '../../components/AddCardPanel';
 import WalletExpressCheckout, { walletMethodLabel } from '../../components/WalletExpressCheckout';
 import { listPaymentMethods, type StripePaymentMethod } from '../../api/payments';
@@ -183,6 +184,9 @@ export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
   const priced = !noRoom && Number(quote?.baseTripSubtotal) > 0;
   const total = Number(quote?.grandTotal);
   const until = formatReturnClock({ ...booking.bookingDates, end: newEnd, endDate: undefined }, booking.listingSnapshot);
+  // After the return time and the grace period: the API prices from the original return time and adds the late extension fee.
+  const lateExtensionTotal = Number(quote?.lateExtensionTotal);
+  const lateExtension = quote?.lateExtensionApplies === true && Number.isFinite(lateExtensionTotal) && lateExtensionTotal > 0;
   const lines: ReceiptLine[] = [];
   if (quote) {
     const d = Number(quote.tripDays) || 1;
@@ -193,6 +197,7 @@ export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
       lines.push({ label: `${kind} discount (${quote.totalTripDays}-day trip, ${pct}%)`, amount: `−${formatMoney(Number(quote.tripDiscountSavings))}` });
     }
     lines.push({ label: 'Trip fee (10%)', amount: formatMoney(Number(quote.tripFee)) });
+    if (lateExtension) lines.push({ label: 'Late extension fee', amount: formatMoney(lateExtensionTotal) });
   }
 
   const submit = async () => {
@@ -260,7 +265,7 @@ export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
       {pending ? (
         <p className="trip-body">{`You already asked to extend this trip. Waiting for ${host}.`}</p>
       ) : noRoom ? (
-        <p className="trip-body">You can't extend — the car is booked right after your trip.</p>
+        <p className="trip-body">You can't extend — the ride is booked right after your trip.</p>
       ) : (
         <div className="trip-stepper">
           <button type="button" className="trip-stepper__btn" aria-label="One day less" disabled={days <= 1} onClick={() => setDays((n) => Math.max(1, n - 1))}>
@@ -280,6 +285,7 @@ export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
       {!loading && priced ? (
         <>
           <ReceiptLines lines={lines} total={Number.isFinite(total) ? { label: 'Total', amount: formatMoney(total) } : undefined} />
+          {lateExtension ? <p className="trip-note">{POLICY_COPY.lateExtensionNote}</p> : null}
           <div className="trip-kv">
             <span>Kilometres added</span>
             <span>{quote?.kmAddedLabel || 'Unlimited'}</span>
@@ -701,6 +707,7 @@ export function GuestChargesDialog({ booking, onClose }: ActionProps) {
       {had ? (
         <>
           <p className="trip-muted">{`${host} added charges for your ${displayTitle(booking)} trip, ${tripRange(booking)}.`}</p>
+          {charges.automatic === true ? <p className="trip-note">{POLICY_COPY.lateChargeReceipt}</p> : null}
           <ReceiptLines
             lines={lines}
             total={{
@@ -726,7 +733,7 @@ export function GuestChargesDialog({ booking, onClose }: ActionProps) {
         <p className="trip-muted">{`${host} closed the trip with no extra charges.`}</p>
       )}
       <p className="trip-fine">
-        Charges come from the readings in your check-in and return photos. Hosts can choose not to charge. Extra kilometres and fuel use the rates on the listing. Fuel, cleaning and smoking or pets add a $10 inconvenience fee for the host; late returns add $20.
+        {`Charges come from the readings in your check-in and return photos. Hosts can choose not to charge. Extra kilometres and fuel use the rates on the listing. Fuel, cleaning and smoking or pets add a $10 inconvenience fee for the host; a late return adds a ${POLICY_COPY.inconvenienceLabel} inconvenience fee for the host. ${POLICY_COPY.paymentMethodsRule}`}
       </p>
       {error ? <p className="trip-error" role="alert">{error}</p> : null}
       {helpOpen ? (
@@ -771,11 +778,13 @@ export function PhotosDialog({ booking, onClose }: ActionProps) {
 export function ReceiptDialog({ booking, onClose }: ActionProps) {
   const receipt = guestTripLines(booking);
   const lines = [...receipt.lines, ...extraLines(booking)];
+  const automaticCharge = (booking.afterTripCharges as Record<string, any> | undefined)?.automatic === true;
   return (
     <Shell title="Receipt" onClose={onClose}>
       <h2 className="trip-dialog__title">Receipt</h2>
       <p className="trip-muted">{`${displayTitle(booking)} · ${tripRange(booking)} · Trip #${tripNumber(booking)}`}</p>
       <ReceiptLines lines={lines} total={{ label: <>Paid <span className="trip-muted">{cardName(booking)}</span></>, amount: moneyLabel(receipt.total) }} />
+      {automaticCharge ? <p className="trip-note">{POLICY_COPY.lateChargeReceipt}</p> : null}
     </Shell>
   );
 }
@@ -966,8 +975,15 @@ export function HostExtensionDialog({ booking, onClose, onChanged }: ActionProps
       <div className="trip-fillcard">
         <p className="trip-body trip-body--strong">You earn for the extra time</p>
         {earned ? <ReceiptLines lines={earned.lines} total={{ label: 'You earn', amount: moneyLabel(earned.net) }} /> : null}
+        {ext.pricing?.lateExtensionApplies === true ? (
+          <p className="trip-muted">{`This extension includes the ${POLICY_COPY.lateExtensionFeeLabel} late extension fee, which you keep in full.`}</p>
+        ) : null}
         <p className="trip-muted">{held > 0 ? `${guest}'s card is held for ${moneyLabel(held)}. It's only charged if you approve.` : 'The card is only charged if you approve.'}</p>
-        <p className="trip-muted">Reply before the current return time. After that the request closes.</p>
+        {ext.pricing?.lateExtensionApplies === true ? (
+          <p className="trip-muted">The guest asked after the return time, so they still have your ride. Reply as soon as you can.</p>
+        ) : (
+          <p className="trip-muted">Reply before the current return time. After that the request closes.</p>
+        )}
       </div>
       {clash && localFit.kind !== 'conflict' ? <p className="trip-error">You can't approve — this extension overlaps another trip.</p> : null}
       {error ? <p className="trip-error" role="alert">{error}</p> : null}
@@ -1286,6 +1302,9 @@ export function InspectionDialog({ booking, onClose, onChanged }: ActionProps) {
   };
   const any = selection.length > 0;
   const now = Date.now();
+  const lateItem = preview?.items.find((i) => i.type === 'late');
+  const autoCharge = quote?.autoCharge ?? preview?.autoCharge;
+  const autoLate = Boolean(lateItem) && autoCharge?.enabled === true;
 
   const pickFile = async (type: string, f: File) => {
     setUploading(type);
@@ -1394,7 +1413,17 @@ export function InspectionDialog({ booking, onClose, onChanged }: ActionProps) {
                 key={item.type}
                 icon={CHARGE_ICON[item.type]}
                 title={item.label}
-                detail={item.detail}
+                detail={
+                  item.type === 'late' && autoLate ? (
+                    <>
+                      {item.detail}
+                      <br />
+                      {POLICY_COPY.lateChargeSwitchOff}
+                    </>
+                  ) : (
+                    item.detail
+                  )
+                }
                 amount={moneyLabel(item.hostCents / 100)}
                 value={!!on[item.type]}
                 onChange={(v) => setOn((c) => ({ ...c, [item.type]: v }))}
@@ -1429,8 +1458,12 @@ export function InspectionDialog({ booking, onClose, onChanged }: ActionProps) {
               <span>{`${guest} pays`} <span className="trip-muted">Incl. trip and processing fees</span></span>
               <span>{quote ? moneyLabel(quote.guestCents / 100) : '…'}</span>
             </div>
-            <p className="trip-fine">You keep these charges and every inconvenience fee in full. A late return is paid like a trip day: your rate after the 25% Rent Your Ride fee.</p>
-            <p className="trip-muted">{`${hoursLeft(Number(preview.windowClosesAt), now)}. Nothing is charged if you don’t send within 24 hours.`}</p>
+            <p className="trip-fine">{`You keep these charges and every inconvenience fee in full, including the ${POLICY_COPY.inconvenienceLabel} fee for a late return. The day charge for a late return is paid like a trip day: your rate after the 25% Rent Your Ride fee.`}</p>
+            <p className="trip-muted">
+              {autoLate
+                ? `${hoursLeft(Number(preview.windowClosesAt), now)}. If you don’t send within 24 hours, only the late-return charge is made, automatically, unless you switch it off. Nothing else is charged.`
+                : `${hoursLeft(Number(preview.windowClosesAt), now)}. Nothing is charged if you don’t send within 24 hours.`}
+            </p>
           </div>
           {missing.length ? (
             <ul className="trip-missing">

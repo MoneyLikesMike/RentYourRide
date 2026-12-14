@@ -84,6 +84,8 @@ export const SmsCopy = {
       `Your trip is ending soon. Don't forget to coordinate the drop off location and time with ${guestFirstName}.`,
     ),
 
+  returnNotice: (text: string) => withPrefix(text),
+
   newMessageFromHost: (hostFirstName: string, message: string) =>
     withPrefix(`You received a message from ${hostFirstName} - ${message}`),
 

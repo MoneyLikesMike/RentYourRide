@@ -14,6 +14,9 @@ export class AfterTripChargeScheduler {
     try {
       const tried = await this.bookings.retryDeclinedAfterTripCharges();
       if (tried) this.log.log(`Retried ${tried} declined after-trip charge(s)`);
+      // New-Terms bookings: charge an unclosed late return when the host's 24-hour window ends.
+      const auto = await this.bookings.autoChargeLateReturns();
+      if (auto) this.log.log(`Charged ${auto} late return(s) automatically`);
       const late = await this.bookings.retryDeclinedLateCancelCharges();
       if (late) this.log.log(`Retried ${late} declined late-cancel charge(s)`);
       const payouts = await this.bookings.retryPendingAfterTripPayouts();

@@ -22,6 +22,9 @@ import {
   hostCancelledBody,
   inspectionReadyBody,
   guestNoShowBody,
+  lateChargeReceiptBody,
+  returnNoticeBody,
+  type ReturnNoticeKind,
   payoutSetupBody,
   pushWhen,
   returnSoonBody,
@@ -1321,7 +1324,7 @@ export class NotificationsService {
   }
 
   /** Guest: push, in-app, and email after the host sends charges or a card is declined. */
-  afterTripCharges(bookingId: string, guestCents: number, declined: boolean): void {
+  afterTripCharges(bookingId: string, guestCents: number, declined: boolean, automatic = false): void {
     this.run(
       (async () => {
         const ctx = await this.loadBooking(bookingId);
@@ -1329,7 +1332,9 @@ export class NotificationsService {
         const host = ctx.host.firstName || 'Your host';
         const body = declined
           ? `We couldn’t charge your card ${moneyLabel(guestCents)} for after-trip charges. Update your card and we’ll try again.`
-          : afterTripChargesBody(host, guestCents);
+          : automatic
+            ? lateChargeReceiptBody(guestCents)
+            : afterTripChargesBody(host, guestCents);
         await this.notifyUser(ctx.guest, {
           transactional: true,
           email: undefined,
@@ -2109,6 +2114,80 @@ export class NotificationsService {
         });
       })(),
     );
+  }
+
+  /**
+   * New-Terms return notices. Reminders (2 h and 30 min before the return time) go to the guest with an
+   * Extend path (the push opens the ending-soon screen). The late notice at the end of the grace period
+   * goes to the guest and the host. The follow-up two hours later goes to the guest.
+   * `endMs` is part of the dedupe key, so an extension gets fresh reminders.
+   */
+  tripReturnNotice(bookingId: string, kind: ReturnNoticeKind, endMs: number): void {
+    this.run(
+      (async () => {
+        const ctx = await this.loadBooking(bookingId);
+        if (!ctx) return;
+        if (!['active', 'checkout_pending', 'extended', 'extension_declined'].includes(ctx.booking.status)) return;
+        if ((ctx.booking.lifecycle as Record<string, unknown> | null)?.guestCheckedOutAt) return;
+        const guestBody = returnNoticeBody(kind === 'lateHost' ? 'lateGuest' : kind);
+        const titles: Record<ReturnNoticeKind, string> = {
+          reminder2h: 'Your trip ends in 2 hours',
+          reminder30m: 'Your trip ends in 30 minutes',
+          lateGuest: 'Return time has passed',
+          lateHost: 'Guest running late',
+          followUpGuest: 'You are over 2 hours late',
+        };
+        const key = `${kind}:${bookingId}:${endMs}`;
+        const reminder = kind === 'reminder2h' || kind === 'reminder30m';
+        const routeType = reminder ? 'return_soon' : 'tripOverdue';
+        const toGuest = async () => {
+          await this.notifyUser(ctx.guest, {
+            topic: 'trips',
+            sms: kind === 'reminder2h' ? undefined : SmsCopy.returnNotice(guestBody),
+            plainEmail: reminder ? undefined : { subject: titles.lateGuest, text: guestBody },
+            push: { body: guestBody, data: { type: routeType, bookingId, title: titles[kind] } },
+            inApp: {
+              type: routeType,
+              title: titles[kind === 'lateHost' ? 'lateGuest' : kind],
+              body: guestBody,
+              bookingId,
+              listingId: ctx.booking.listingId,
+              routeData: { type: routeType, bookingId },
+              dedupeKey: `${key}:guest`,
+            },
+          });
+        };
+        if (kind === 'lateHost') {
+          const hostBody = returnNoticeBody('lateHost');
+          await toGuest();
+          await this.notifyUser(ctx.host, {
+            topic: 'trips',
+            push: { body: hostBody, data: { type: 'tripOverdue', bookingId, title: titles.lateHost } },
+            inApp: {
+              type: 'tripOverdue',
+              title: titles.lateHost,
+              body: hostBody,
+              bookingId,
+              listingId: ctx.booking.listingId,
+              routeData: { type: 'tripOverdue', bookingId },
+              dedupeKey: `${key}:host`,
+            },
+          });
+          return;
+        }
+        await toGuest();
+      })(),
+    );
+  }
+
+  /** Remember a return notice was sent for this return time, so each goes out once. */
+  async markReturnNoticeSent(bookingId: string, key: string): Promise<void> {
+    const booking = await this.bookings.findOne({ where: { id: bookingId } });
+    if (!booking) return;
+    const life = (booking.lifecycle ?? {}) as Record<string, unknown>;
+    const sent = { ...((life.returnNotices as Record<string, number> | undefined) ?? {}), [key]: Date.now() };
+    booking.lifecycle = { ...life, returnNotices: sent };
+    await this.bookings.save(booking);
   }
 
   /** Host: payout.created — push + in-app. Dedupe by Stripe payout id. */

@@ -7,7 +7,7 @@ export const HELP_TOPICS = [
   {
     id: 'trips',
     title: 'Trips and check-in',
-    description: 'Photos, keys, late returns, extensions',
+    description: 'Photos, keys, late returns, extensions, booking the same ride again',
   },
   {
     id: 'hosting',
@@ -27,7 +27,7 @@ export const HELP_TOPICS = [
   {
     id: 'damage',
     title: 'Damage and charges',
-    description: 'After-trip charges, damage, insurance',
+    description: 'After-trip charges, late fees, damage, insurance',
   },
 ] as const;
 

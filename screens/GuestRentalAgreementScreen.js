@@ -5,11 +5,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '../components/ui/Button';
 import IconButton from '../components/ui/IconButton';
 import useTripBooking from '../components/trips/useTripBooking';
+import { POLICY_COPY } from '../constants/rentalPolicy.generated';
 import { fonts, palette, radius, useThemeColors } from '../constants/theme';
 import * as bookingsApi from '../services/bookingsApi';
 import { formatReturnClock, formatTripRangeShort } from '../utils/tripLocalDate';
 
-const ICONS = ['calendar-outline', 'location-outline', 'flash-outline', 'car-outline', 'information-circle-outline', 'information-circle-outline', 'document-text-outline'];
+const ICONS = ['calendar-outline', 'time-outline', 'location-outline', 'flash-outline', 'car-outline', 'information-circle-outline', 'information-circle-outline', 'document-text-outline'];
 
 export default function GuestRentalAgreementScreen({ navigation, route }) {
   const colors = useThemeColors();
@@ -32,7 +33,8 @@ export default function GuestRentalAgreementScreen({ navigation, route }) {
   const returnWhen = booking ? formatReturnClock(booking.bookingDates, booking.listingSnapshot) : '';
 
   const rows = [
-    [`Return by ${returnWhen || 'the return time'}`, '30 min grace, then half a day or a full day + fees'],
+    [`Return by ${returnWhen || 'the return time'}`, POLICY_COPY.graceShort],
+    ['Late charges', `Charged automatically to your saved payment method unless your host waives them. Extending after the return time adds a ${POLICY_COPY.lateExtensionFeeLabel} fee + processing.`],
     ['Same spot you picked it up', 'Or a $50 improper return fee'],
     ['Fuel', 'Same level, or the refuel cost + $10'],
     ['Kilometres', unlimited ? 'Unlimited kilometres' : `${km * days} km included, then $${rate.toFixed(2)} a km`],

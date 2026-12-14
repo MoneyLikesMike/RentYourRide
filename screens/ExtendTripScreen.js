@@ -6,6 +6,7 @@ import Button from '../components/ui/Button';
 import ReceiptLines from '../components/ui/ReceiptLines';
 import ApplePayCheckoutButton from '../components/ApplePayCheckoutButton';
 import useTripBooking from '../components/trips/useTripBooking';
+import { POLICY_COPY } from '../constants/rentalPolicy.generated';
 import { fonts, palette, useThemeColors } from '../constants/theme';
 import { useGuestBookings } from '../context/GuestBookingsContext';
 import { useApplePayCheckout } from '../hooks/useApplePayCheckout';
@@ -163,7 +164,7 @@ export default function ExtendTripScreen({ navigation, route }) {
           </Text>
         ) : noRoom ? (
           <Text style={[styles.body, { color: colors.text }]}>
-            You can't extend — the car is booked right after your trip.
+            You can't extend because your ride is booked right after your trip.
           </Text>
         ) : (
         <View style={[styles.stepper, { backgroundColor: colors.fill }]}>
@@ -294,6 +295,14 @@ function receiptLines(quote) {
     });
   }
   lines.push({ label: 'Trip fee (10%)', amount: formatMoney(Number(quote.tripFee)) });
+  // Only after the return time and the grace period. grandTotal already includes this row.
+  if (quote.lateExtensionApplies === true) {
+    lines.push({
+      label: POLICY_COPY.lateExtensionLine,
+      amount: formatMoney(Number(quote.lateExtensionTotal)),
+      detail: POLICY_COPY.lateExtensionNote,
+    });
+  }
   return lines;
 }
 

@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '../components/ui/Button';
 import ScreenHeader from '../components/ui/ScreenHeader';
 import useTripBooking from '../components/trips/useTripBooking';
+import { POLICY_COPY } from '../constants/rentalPolicy.generated';
 import { fonts, shadow, useThemeColors } from '../constants/theme';
 import { openCrispChat } from '../services/crispChat';
 import * as bookingsApi from '../services/bookingsApi';
@@ -81,6 +82,8 @@ export default function GuestAfterTripChargesScreen({ navigation, route }) {
   const helpOpen = preview || (charges.chargedAt && Date.now() <= helpUntil);
   const tripNo = `RYR-${String(booking?.id || '').replace(/-/g, '').slice(0, 4).toUpperCase()}`;
   const photoSlots = photoSlotsFor(booking, charges);
+  const hasLate = items.some((item) => item.type === 'late');
+  const automaticLate = hasLate && (charges.automatic === true || items.some((item) => item.type === 'late' && item.automatic === true));
 
   const help = async () => {
     if (!preview && bookingId) {
@@ -101,7 +104,9 @@ export default function GuestAfterTripChargesScreen({ navigation, route }) {
         </Text>
         {hadCharges ? (
           <Text style={[styles.lead, { color: colors.textSecondary }]}>
-            {`${host} added charges for your ${displayTitle(booking) || 'trip'}${range(booking) ? `, ${range(booking)}` : ''}.`}
+            {automaticLate
+              ? POLICY_COPY.lateChargeReceipt
+              : `${host} added charges for your ${displayTitle(booking) || 'trip'}${range(booking) ? `, ${range(booking)}` : ''}.`}
           </Text>
         ) : null}
         {hadCharges ? <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
@@ -134,7 +139,7 @@ export default function GuestAfterTripChargesScreen({ navigation, route }) {
             <Text style={[styles.rowTitle, { color: colors.text, flex: 1 }]}>{charges.chargedAt ? `Charged ${when(charges.chargedAt).split(',')[0]}` : 'Charged'}</Text>
             <Text style={[styles.rowTitle, { color: colors.text }]}>{money(charges.guestCents || 0)}</Text>
           </View>
-          <Text style={[styles.detail, { color: colors.textSecondary, marginTop: -6 }]}>{cardName}</Text>
+          <Text style={[styles.detail, { color: colors.textSecondary, marginTop: -6 }]}>{automaticLate ? `${cardName} · charged automatically` : cardName}</Text>
         </View> : null}
         {photoSlots.length ? (
           <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
@@ -151,7 +156,7 @@ export default function GuestAfterTripChargesScreen({ navigation, route }) {
           </View>
         ) : null}
         <Text style={[styles.fine, { color: colors.textSecondary }]}>
-          Charges come from the readings in your check-in and return photos. Hosts can choose not to charge. Extra kilometres and fuel use the rates on the listing. Fuel, cleaning and smoking or pets add a $10 inconvenience fee for the host; late returns add $20.
+          {`Charges come from the readings in your check-in and return photos. Hosts can choose not to charge. Extra kilometres and fuel use the rates on the listing. Fuel, cleaning and smoking or pets add a $10 inconvenience fee for the host; late returns add ${POLICY_COPY.inconvenienceLabel}. ${POLICY_COPY.lateReturnAutomatic}`}
         </Text>
       </ScrollView>
       {helpOpen ? (
