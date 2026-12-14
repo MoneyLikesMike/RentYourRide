@@ -38,6 +38,12 @@ export const light = {
   error: palette.error,
   errorTint: '#FCE9E5',
   warningTint: '#FDEFDF',
+  lateBg: '#FFF1E6', // late-return card (design/redesign/09-return-states)
+  lateBorder: '#F7C9A6',
+  lateInk: '#C2410C', // late kicker + warning icon
+  returnCard: palette.nightRoad, // "Return by" card
+  onReturnCard: palette.white,
+  onReturnCardMuted: '#C9DCDB',
   dark: palette.nightRoad, // "Continue with Apple" button
   onDark: palette.white,
   heroBackground: palette.teal, // Welcome
@@ -66,6 +72,12 @@ export const dark = {
   error: '#E06A55',
   errorTint: '#3A2622',
   warningTint: '#3A3022',
+  lateBg: '#3A2A1E',
+  lateBorder: '#6B4426',
+  lateInk: '#FDBA74',
+  returnCard: '#1B3438',
+  onReturnCard: palette.white,
+  onReturnCardMuted: '#C9DCDB',
   dark: palette.white, // Apple button flips to white at night
   onDark: palette.nightRoad,
   heroBackground: '#1B3438',

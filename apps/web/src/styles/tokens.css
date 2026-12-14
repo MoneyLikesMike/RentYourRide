@@ -73,6 +73,12 @@
   --ui-error: #c2412d;
   --ui-error-tint: #fce9e5;
   --ui-warning-tint: #fdefdf;
+  --ui-late-bg: #fff1e6; /* late-return card */
+  --ui-late-border: #f7c9a6;
+  --ui-late-ink: #c2410c;
+  --ui-return-card: #17252a; /* "Return by" card */
+  --ui-on-return-card: #feffff;
+  --ui-on-return-card-2: #c9dcdb;
   --ui-info-tint: #def2f1;
   --ui-dark: #17252a; /* "Continue with Apple" button */
   --ui-on-dark: #feffff;
@@ -113,6 +119,10 @@
     --ui-error: #e06a55;
     --ui-error-tint: #3a2622;
     --ui-warning-tint: #3a3022;
+    --ui-late-bg: #3a2a1e;
+    --ui-late-border: #6b4426;
+    --ui-late-ink: #fdba74;
+    --ui-return-card: #1b3438;
     --ui-info-tint: #24403f;
     --ui-dark: #feffff; /* Apple button flips to white at night */
     --ui-on-dark: #17252a;
@@ -153,6 +163,10 @@
   --ui-error: #e06a55;
   --ui-error-tint: #3a2622;
   --ui-warning-tint: #3a3022;
+  --ui-late-bg: #3a2a1e;
+  --ui-late-border: #6b4426;
+  --ui-late-ink: #fdba74;
+  --ui-return-card: #1b3438;
   --ui-info-tint: #24403f;
   --ui-dark: #feffff;
   --ui-on-dark: #17252a;
