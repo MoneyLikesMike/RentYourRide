@@ -43,4 +43,15 @@ export enum TemplateName {
   YoureOverTwoHoursLateGuest = 'YoureOverTwoHoursLateGuest',
   /** One-off "we updated our Terms" email (scripts/terms-update-notice.cjs). */
   TermsUpdateNotice = 'TermsUpdateNotice',
+  /** Account security. Sent only when BRANDED_EMAILS_V2=1 (plain text otherwise). */
+  PasswordChanged = 'PasswordChanged',
+  EmailChanged = 'EmailChanged',
+  PhoneChanged = 'PhoneChanged',
+  /** Guest backup card. Sent only when BRANDED_EMAILS_V2=1. */
+  BackupCardCharged = 'BackupCardCharged',
+  /** Host payouts. PayoutSetupNeeded also covers payoutRequirementDue when the flag is on. */
+  PayoutSetupNeeded = 'PayoutSetupNeeded',
+  PayoutSent = 'PayoutSent',
+  /** Replaces the mistaken AccountActivityNewPaymentMethod send from payoutFailed. */
+  PayoutSentBack = 'PayoutSentBack',
 }
