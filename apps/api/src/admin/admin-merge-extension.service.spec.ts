@@ -110,16 +110,26 @@ function world(
   };
   const bookingsRepo = { findOne: async (q: { where: { id: string } }) => byId.get(q.where.id) ?? null, ...repoFor(BookingEntity) };
   const extRepo = repoFor(BookingExtensionEntity);
-  const svc = new AdminMergeExtensionService(bookingsRepo as never, extRepo as never, payments as never, dataSource as never);
-  return { svc, saved, parent, daily, charges, refunds };
+  const notices: Array<Record<string, unknown>> = [];
+  const notifications = { tripsMerged: (n: Record<string, unknown>) => notices.push(n) };
+  const svc = new AdminMergeExtensionService(
+    bookingsRepo as never,
+    extRepo as never,
+    payments as never,
+    notifications as never,
+    dataSource as never,
+  );
+  return { svc, saved, parent, daily, charges, refunds, notices };
 }
 
 describe('AdminMergeExtensionService.merge', () => {
   it('creates the extension, extends the parent, cancels the daily with the marker, and audits', async () => {
-    const { svc, saved, parent, daily } = world();
+    const { svc, saved, parent, daily, notices } = world();
     const out = await svc.merge(DAILY, PARENT, { id: 'admin-1' });
     assert.equal(out.ok, true);
     assert.equal(out.daysAdded, 1);
+    // Both people are told once, after the merge: no gap charge, host earnings unchanged.
+    assert.deepEqual(notices, [{ bookingId: PARENT, newEndMs: END + D, gapCents: 0, gapDays: 0, hostEarnMoreCents: 0 }]);
 
     const ext = saved.find((s) => s.entity === BookingExtensionEntity)!.row;
     assert.equal(ext.status, 'approved');
@@ -156,9 +166,10 @@ describe('AdminMergeExtensionService.merge', () => {
   });
 
   it('writes nothing when the payment is already used elsewhere', async () => {
-    const { svc, saved } = world({ piTaken: true });
+    const { svc, saved, notices } = world({ piTaken: true });
     await assert.rejects(() => svc.merge(DAILY, PARENT, { id: 'admin-1' }), /already used/);
     assert.equal(saved.length, 0);
+    assert.equal(notices.length, 0);
   });
 
   it('merging the same pair twice is refused the second time', async () => {
@@ -177,9 +188,14 @@ describe('AdminMergeExtensionService.merge', () => {
     });
 
     it('gap 3h: charges the extra day to the saved card and records it as its own extension', async () => {
-      const { svc, saved, parent, charges, daily } = world({ gapHours: 3 });
+      const { svc, saved, parent, charges, daily, notices } = world({ gapHours: 3 });
       const out = await svc.merge(DAILY, PARENT, { id: 'admin-1' });
       assert.equal(out.daysAdded, 2);
+      // The guest hears the gap charge; the host hears what they earn from the gap days.
+      assert.equal(notices.length, 1);
+      assert.equal(notices[0].gapCents, 5500);
+      assert.equal(notices[0].gapDays, 1);
+      assert.equal(notices[0].hostEarnMoreCents, 3750);
       assert.equal(charges.length, 1);
       assert.equal(charges[0].amountCents, 5500);
       assert.equal(charges[0].paymentMethodId, 'pm_daily_card');

@@ -36,6 +36,10 @@ const EXT = {
   'Extension.LateFee': '',
   'Extension.LateProcessing': '',
   'Extension.TotalLabel': 'Total',
+  'Extension.GuestSubject': 'Dana Confirmed Your Extension ✅',
+  'Extension.GuestIntro': 'Dana accepted. Enjoy the extra time!',
+  'Extension.HostSubject': 'You Confirmed A Trip Extension ✅',
+  'Extension.HostIntro': 'you accepted Amara’s extension. Your calendar is updated.',
   'Extension.GuestPreheader': 'Dana has until your return time to reply.',
   'Extension.HostPreheader': 'One more day: until Fri, Dec 11 at 2:30 PM.',
   'Url.ReturnDirections': MAPS,
@@ -109,11 +113,12 @@ export default [
   {
     name: 'YourTripExtensionIsConfirmedGuest',
     audience: 'guest',
-    subject: '{{Host.FirstName}} Confirmed Your Extension ✅',
+    // An Instant Book ride is extended on the spot: nobody confirms it, so the subject and line change.
+    subject: '{{Extension.GuestSubject}}',
     preheader: 'Your new return time is {{Extension.NewReturn}}.',
     title: { image: 'ExtApprovedGuest', alt: 'Your Trip Is Extended' },
     body: [
-      text('Hi {{Renter.FirstName}}, {{Host.FirstName}} accepted. Enjoy the extra time!'),
+      text('Hi {{Renter.FirstName}}, {{Extension.GuestIntro}}'),
       bothReturns(),
       guestBox(),
       button('View your trip', '{{Url.Trip}}'),
@@ -124,11 +129,11 @@ export default [
   {
     name: 'YouConfirmedATripExtension',
     audience: 'host',
-    subject: 'You Confirmed A Trip Extension ✅',
+    subject: '{{Extension.HostSubject}}',
     preheader: '{{Renter.FirstName}} now returns {{Extension.NewReturn}}.',
     title: { image: 'ExtApprovedHost', alt: 'You Confirmed An Extension' },
     body: [
-      text('Hi {{Host.FirstName}}, you accepted {{Renter.FirstName}}’s extension. Your calendar is updated.'),
+      text('Hi {{Host.FirstName}}, {{Extension.HostIntro}}'),
       bothReturns(),
       hostBox(),
       button('View the trip', '{{Url.Trip}}'),

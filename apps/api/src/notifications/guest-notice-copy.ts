@@ -45,16 +45,35 @@ export function guestNoticeCopy(
   }
 }
 
-/** Admin-facing label for what a notification row was about. */
-export function dispatchEventLabel(event: string): string {
-  return (
-    {
-      booking_approved: 'Trip confirmed (guest)',
-      booking_denied: 'Request declined (guest)',
-      request_expired: 'Request expired (guest)',
-      host_confirmed_trip_cancelled: 'Host cancelled the trip',
-    }[event] ?? event.replace(/[_-]+/g, ' ')
-  );
+/** Events that name their audience already. */
+const EVENT_LABELS: Record<string, string> = {
+  booking_approved: 'Trip confirmed (guest)',
+  booking_denied: 'Request declined (guest)',
+  request_expired: 'Request expired (guest)',
+  host_confirmed_trip_cancelled: 'Host cancelled the trip',
+};
+
+/** Events that go to both people: the audience is added from the row. */
+const SHARED_EVENT_LABELS: Record<string, string> = {
+  booking_created: 'Booking request',
+  booking_approved: 'Trip confirmed',
+  booking_denied: 'Request declined',
+  request_expired: 'Request expired',
+  extension_requested: 'Extension requested',
+  extension_approved: 'Extension approved',
+  extension_declined: 'Extension declined',
+  trips_merged: 'Trips combined',
+};
+
+/**
+ * Admin-facing label for what a notification row was about. `role` ('guest' | 'host') and the email
+ * `template` come from the row's detail; an email row shows its template name too.
+ */
+export function dispatchEventLabel(event: string, role?: string | null, template?: string | null): string {
+  const who = role === 'guest' || role === 'host' ? role : null;
+  let label = who ? `${SHARED_EVENT_LABELS[event] ?? ''}${SHARED_EVENT_LABELS[event] ? ` (${who})` : ''}` : '';
+  if (!label) label = EVENT_LABELS[event] ?? event.replace(/[_-]+/g, ' ');
+  return template ? `${label} · ${template}` : label;
 }
 
 /** Admin-facing result for one channel: "Sent", "Not sent: no push token", … */
@@ -65,6 +84,9 @@ export function dispatchResultLabel(status: string, reason: string | null | unde
       no_push_token: 'no push token (no app install registered)',
       push_off: 'guest turned push off',
       already_sent: 'already sent once',
+      email_off: 'email turned off',
+      email_failed: 'the email provider refused it',
+      no_email: 'no email address on file',
     }[String(reason ?? '')] ?? String(reason ?? '').replace(/[_-]+/g, ' ');
   if (status === 'failed') return why ? `Failed: ${why}` : 'Failed';
   return why ? `Not sent: ${why}` : 'Not sent';

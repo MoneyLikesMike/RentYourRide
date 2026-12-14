@@ -132,7 +132,7 @@ export const SmsCopy = {
 
   extensionCreatedGuest: () =>
     withPrefix(
-      "You sent a trip extension request. This is not a confirmed booking yet. You'll get a response within 24 hours.",
+      'You sent a trip extension request. This is not a confirmed booking yet. Your host has until your return time to reply.',
     ),
 
   extensionCreatedHost: (guestFirstName: string) =>

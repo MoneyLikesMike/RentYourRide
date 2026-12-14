@@ -1023,6 +1023,7 @@ export class BookingsService {
       try {
         await this.approveExtensionCore(result.booking, result.ext, {
           markExtended: verdict.mode === 'live',
+          instant: true,
           systemMessage: 'Booked while still on their trip, so we added it as an extension.',
         });
       } catch (err) {
@@ -2555,7 +2556,7 @@ export class BookingsService {
   private async approveExtensionCore(
     booking: BookingEntity,
     ext: BookingExtensionEntity,
-    opts: { markExtended: boolean; systemMessage?: string },
+    opts: { markExtended: boolean; systemMessage?: string; instant?: boolean },
   ): Promise<void> {
     const others = await this.bookingsRepo.find({
       where: { listingId: booking.listingId, status: In(DATE_BLOCKING_BOOKING_STATUSES) },
@@ -2608,7 +2609,7 @@ export class BookingsService {
       opts.systemMessage ?? 'Host approved the trip extension.',
       { event: 'extension_approved', extensionId: ext.id },
     );
-    this.notifications.extensionApproved(ext.id);
+    this.notifications.extensionApproved(ext.id, { instant: opts.instant === true });
   }
 
   private async extensionChargeId(ext: BookingExtensionEntity): Promise<string | null> {

@@ -5,6 +5,7 @@ import { BookingEntity } from '../entities/booking.entity';
 import { BookingExtensionEntity } from '../entities/booking-extension.entity';
 import { AdminAuditLogEntity } from '../entities/admin-audit-log.entity';
 import { PaymentsService } from '../payments/payments.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { DATE_BLOCKING_BOOKING_STATUSES } from '../bookings/booking-date-ranges';
 import { mergeExtensionIntoTrip } from '../bookings/extension-quote';
 import { bookingTripNumber, mergeStamp } from '../bookings/merged-booking';
@@ -55,6 +56,7 @@ export class AdminMergeExtensionService {
     @InjectRepository(BookingExtensionEntity)
     private readonly extensions: Repository<BookingExtensionEntity>,
     private readonly payments: PaymentsService,
+    private readonly notifications: NotificationsService,
     private readonly dataSource: DataSource,
   ) {}
 
@@ -226,7 +228,8 @@ export class AdminMergeExtensionService {
     const [dailyPre, parentPre] = await Promise.all([this.requireBooking(dailyId), this.requireBooking(parentId)]);
     const payment = await this.readPayment(dailyPre.stripePaymentIntentId?.trim() || null);
 
-    return this.dataSource.transaction(async (manager) => {
+    let notice: Parameters<NotificationsService['tripsMerged']>[0] | null = null;
+    const result = await this.dataSource.transaction(async (manager) => {
       let extensionId = '';
       // Lock both rows so nothing else changes them while we decide and write.
       const lock = { mode: 'pessimistic_write' as const };
@@ -383,6 +386,13 @@ export class AdminMergeExtensionService {
         );
 
         extensionId = savedExt.id;
+        notice = {
+          bookingId: parent.id,
+          newEndMs: plan.newEndMs,
+          gapCents: gapCharge?.amountCents ?? 0,
+          gapDays: plan.extra?.days ?? 0,
+          hostEarnMoreCents: plan.extra?.hostShareCents ?? 0,
+        };
       } catch (err) {
         // The card was charged but the merge could not be written: give the money back.
         if (gapCharge) {
@@ -417,5 +427,8 @@ export class AdminMergeExtensionService {
           : null,
       };
     });
+    // After the transaction commits: email, push and an inbox note to both people, logged on the trip.
+    if (notice) this.notifications.tripsMerged(notice);
+    return result;
   }
 }

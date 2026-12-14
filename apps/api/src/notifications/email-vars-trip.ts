@@ -348,6 +348,7 @@ export function extensionApprovedGuestEmailVars(
   ctx: BookingNotificationContext,
   ext: ExtensionMail,
   webOrigin: string,
+  opts: { instant?: boolean } = {},
 ): PinpointSubstitutions {
   const dates = extensionDates(ctx, ext);
   const old = new TemplateVariablesBuilder()
@@ -361,6 +362,14 @@ export function extensionApprovedGuestEmailVars(
     .build();
   const builder = withTrip(ctx, 'guest', webOrigin, old);
   applyExtensionPrices(builder, ctx, ext, 'guest', true);
+  // An Instant Book ride is extended on the spot: nobody confirmed it, so the email must not say they did.
+  const host = ctx.host.firstName || 'Your host';
+  builder
+    .setVariable('Extension.GuestSubject', opts.instant ? 'Your Trip Is Extended ✅' : `${host} Confirmed Your Extension ✅`)
+    .setVariable(
+      'Extension.GuestIntro',
+      opts.instant ? 'your trip is extended. Enjoy the extra time!' : `${host} accepted. Enjoy the extra time!`,
+    );
   return builder.build();
 }
 
@@ -368,6 +377,7 @@ export function extensionApprovedHostEmailVars(
   ctx: BookingNotificationContext,
   ext: ExtensionMail,
   webOrigin: string,
+  opts: { instant?: boolean } = {},
 ): PinpointSubstitutions {
   const dates = extensionDates(ctx, ext);
   const old = new TemplateVariablesBuilder()
@@ -381,6 +391,15 @@ export function extensionApprovedHostEmailVars(
     .build();
   const builder = withTrip(ctx, 'host', webOrigin, old);
   applyExtensionPrices(builder, ctx, ext, 'host', true);
+  const guest = ctx.guest.firstName || 'Your guest';
+  builder
+    .setVariable('Extension.HostSubject', opts.instant ? `${guest} Extended Their Trip ✅` : 'You Confirmed A Trip Extension ✅')
+    .setVariable(
+      'Extension.HostIntro',
+      opts.instant
+        ? `${guest} extended their trip. Your calendar is updated.`
+        : `you accepted ${guest}’s extension. Your calendar is updated.`,
+    );
   return builder.build();
 }
 
@@ -402,4 +421,40 @@ export function extensionDeniedHostEmailVars(
   const builder = withTrip(ctx, 'host', webOrigin, ctx.createRequestHostVars());
   applyExtensionPrices(builder, ctx, ext, 'host', false);
   return builder.build();
+}
+
+export type TripsMergedMail = {
+  /** When the combined trip ends now. */
+  newEndMs: number;
+  /** What the guest was charged for the days between the two trips (0 for none). */
+  gapCents: number;
+  gapDays: number;
+  /** The host's extra earnings from the gap days, after the service fee (0 for none). */
+  hostEarnMoreCents: number;
+};
+
+/** Variables for TripsCombinedGuest / TripsCombinedHost. `ctx` is the trip that kept going (the earlier one). */
+export function tripsMergedEmailVars(
+  ctx: BookingNotificationContext,
+  audience: 'guest' | 'host',
+  merge: TripsMergedMail,
+  webOrigin: string,
+): PinpointSubstitutions {
+  const startMs = Number((ctx.booking.bookingDates as { start?: number } | null)?.start) || 0;
+  const card = paymentCardLabel(ctx.booking.selectedPaymentMethod as Record<string, unknown> | null);
+  const gap = merge.gapCents > 0;
+  const old = ctx.baseBookingVars();
+  return withTrip(ctx, audience, webOrigin, old)
+    .setVariable('Merge.PickupLabel', startMs ? shortWhen(ctx, startMs) : '')
+    .setVariable('Merge.NewReturnLabel', shortWhen(ctx, merge.newEndMs))
+    .setVariable('Merge.NewReturn', sentenceWhen(ctx, merge.newEndMs))
+    .setVariable('Merge.ExtraChargeLabel', gap ? moneyCents(merge.gapCents) : 'None')
+    .setVariable(
+      'Merge.ChargeLine',
+      gap
+        ? `Extra charge: ${moneyCents(merge.gapCents)} for the gap${card ? `, charged to ${card}` : ''}.`
+        : 'No extra charge.',
+    )
+    .setVariable('Merge.HostEarnLabel', merge.hostEarnMoreCents > 0 ? `${moneyCents(merge.hostEarnMoreCents)} more` : 'No change')
+    .build();
 }

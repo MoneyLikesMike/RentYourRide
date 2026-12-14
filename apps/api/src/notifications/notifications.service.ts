@@ -31,6 +31,9 @@ import {
 } from './trip-push-copy';
 import { inboxTripLine, presentInboxText, presentInboxTitle, shortInboxDate, shortInboxTripRange, shortVehicleName } from './inbox-copy';
 import { dispatchEventLabel, dispatchResultLabel, guestNoticeCopy, GuestNoticeKind } from './guest-notice-copy';
+import { extensionNoticeCopy, type ExtensionNoticeKind } from './extension-notice-copy';
+import { mergeGuestCopy, mergeHostCopy } from './merge-notice-copy';
+import { tripsMergedEmailVars } from './email-vars-trip';
 import { PinpointService } from './pinpoint.service';
 import { TemplateName } from './template-names';
 import {
@@ -158,6 +161,8 @@ type NotifyOpts = {
   transactional?: boolean;
   /** Topic switch (messages/hosting/reminders). trips/account always allowed. */
   topic?: NotificationTopic;
+  /** Write one admin "Notifications sent" row per channel (email, push, inbox) for this booking. */
+  log?: { ctx: BookingNotificationContext; event: string; role: 'guest' | 'host' };
   /** In-app inbox row (skipped for auth/OTP). */
   inApp?: {
     type: string;
@@ -174,6 +179,9 @@ type NotifyOpts = {
 export type NotifyOutcome = {
   push: 'none' | 'sent' | 'failed' | 'no_token' | 'off';
   inApp: 'none' | 'written' | 'duplicate' | 'failed';
+  /** Email: what happened, and which template it was. */
+  email: 'none' | 'sent' | 'failed' | 'off' | 'no_address';
+  emailTemplate: string | null;
 };
 
 @Injectable()
@@ -267,7 +275,7 @@ export class NotificationsService {
   }
 
   private async notifyUser(user: Recipient, opts: NotifyOpts): Promise<NotifyOutcome> {
-    const outcome: NotifyOutcome = { push: 'none', inApp: 'none' };
+    const outcome: NotifyOutcome = { push: 'none', inApp: 'none', email: 'none', emailTemplate: null };
     const jobs: Promise<unknown>[] = [];
     const transactional = !!opts.transactional;
     const prefs = resolveNotificationPrefs(user.notificationSettings);
@@ -275,13 +283,27 @@ export class NotificationsService {
 
     // Topic off blocks non-transactional notifications entirely (except trips/account).
     if (!transactional && !topicAllows(opts.topic, prefs)) {
-      return { push: 'off', inApp: 'none' };
+      return { push: 'off', inApp: 'none', email: opts.email ? 'off' : 'none', emailTemplate: opts.email?.template ?? null };
     }
 
-    if (opts.email && this.wantsEmail(user, gate)) {
-      jobs.push(
-        this.pinpoint.sendTemplateEmail(user.email, opts.email.template, opts.email.vars),
-      );
+    if (opts.email) {
+      outcome.emailTemplate = opts.email.template;
+      if (!this.wantsEmail(user, gate)) {
+        outcome.email = 'off';
+      } else if (!user.email?.trim()) {
+        outcome.email = 'no_address';
+      } else {
+        jobs.push(
+          this.pinpoint
+            .sendTemplateEmail(user.email, opts.email.template, opts.email.vars)
+            .then((sent) => {
+              outcome.email = sent ? 'sent' : 'failed';
+            })
+            .catch(() => {
+              outcome.email = 'failed';
+            }),
+        );
+      }
     }
     if (opts.plainEmail && user.email && this.wantsEmail(user, gate)) {
       jobs.push(
@@ -351,6 +373,7 @@ export class NotificationsService {
       );
     }
     await Promise.allSettled(jobs);
+    if (opts.log) await this.logNotice(opts.log.ctx, opts.log.event, outcome, opts.log.role);
     return outcome;
   }
 
@@ -383,6 +406,7 @@ export class NotificationsService {
         // Isolate channels so one Pinpoint failure cannot skip the other party.
         try {
           await this.notifyUser(ctx.guest, {
+            log: { ctx, event: 'booking_created', role: 'guest' },
             sms: renterSms,
             email: {
               template: TemplateName.YouSentAReservationRequest,
@@ -398,6 +422,7 @@ export class NotificationsService {
         }
         try {
           await this.notifyUser(ctx.host, {
+            log: { ctx, event: 'booking_created', role: 'host' },
             sms: hostSms,
             email: {
               template: TemplateName.BookingRequest,
@@ -437,6 +462,7 @@ export class NotificationsService {
       copy,
       opts: {
         topic: 'trips' as const,
+        log: { ctx, event: kind, role: 'guest' as const },
         push: { body: copy.pushBody, data },
         inApp: {
           type: copy.type,
@@ -451,11 +477,12 @@ export class NotificationsService {
     };
   }
 
-  /** One row per channel in the admin "Notifications sent" list. */
-  private async logGuestNotice(
+  /** One row per channel (email, push, inbox) in the admin "Notifications sent" list. */
+  private async logNotice(
     ctx: BookingNotificationContext,
-    event: GuestNoticeKind,
+    event: string,
     outcome: NotifyOutcome,
+    role: 'guest' | 'host' = 'guest',
   ): Promise<void> {
     const base = {
       bookingId: ctx.booking.id,
@@ -466,12 +493,29 @@ export class NotificationsService {
       event,
     };
     try {
+      if (outcome.email !== 'none') {
+        await this.appendDispatchLog({
+          ...base,
+          channel: 'email',
+          status: outcome.email === 'sent' ? 'sent' : outcome.email === 'failed' ? 'failed' : 'skipped',
+          reason:
+            outcome.email === 'off'
+              ? 'email_off'
+              : outcome.email === 'no_address'
+                ? 'no_email'
+                : outcome.email === 'failed'
+                  ? 'email_failed'
+                  : null,
+          detail: { role, template: outcome.emailTemplate },
+        });
+      }
       if (outcome.inApp !== 'none') {
         await this.appendDispatchLog({
           ...base,
           channel: 'in_app',
           status: outcome.inApp === 'failed' ? 'failed' : outcome.inApp === 'duplicate' ? 'skipped' : 'sent',
           reason: outcome.inApp === 'duplicate' ? 'already_sent' : null,
+          detail: { role },
         });
       }
       if (outcome.push !== 'none') {
@@ -481,11 +525,12 @@ export class NotificationsService {
           status: outcome.push === 'sent' ? 'sent' : outcome.push === 'failed' ? 'failed' : 'skipped',
           reason:
             outcome.push === 'no_token' ? 'no_push_token' : outcome.push === 'off' ? 'push_off' : null,
+          detail: { role },
         });
       }
     } catch (err) {
       this.log.warn(
-        `guest notice log failed id=${ctx.booking.id}`,
+        `notice log failed id=${ctx.booking.id}`,
         err instanceof Error ? err.message : err,
       );
     }
@@ -511,7 +556,7 @@ export class NotificationsService {
           ctx.endLabel(),
         );
         const notice = this.guestNotice(ctx, 'booking_approved');
-        const guestOutcome = await this.notifyUser(ctx.guest, {
+        await this.notifyUser(ctx.guest, {
           sms: renterSms,
           email: {
             template: TemplateName.BookingRequestConfirmedGuest,
@@ -519,8 +564,8 @@ export class NotificationsService {
           },
           ...notice.opts,
         });
-        await this.logGuestNotice(ctx, 'booking_approved', guestOutcome);
         await this.notifyUser(ctx.host, {
+          log: { ctx, event: 'booking_approved', role: 'host' },
           sms: hostSms,
           email: {
             template: TemplateName.ConfirmedBookingRequestHost,
@@ -542,7 +587,7 @@ export class NotificationsService {
         const hostSms = SmsCopy.bookingDeniedHost(ctx.guest.firstName ?? 'Guest');
         try {
           const notice = this.guestNotice(ctx, 'booking_denied');
-          const guestOutcome = await this.notifyUser(ctx.guest, {
+          await this.notifyUser(ctx.guest, {
             sms: guestSms,
             email: {
               template: TemplateName.YourBookingRequestWasDenied,
@@ -550,7 +595,6 @@ export class NotificationsService {
             },
             ...notice.opts,
           });
-          await this.logGuestNotice(ctx, 'booking_denied', guestOutcome);
         } catch (err) {
           this.log.warn(
             `bookingDenied guest notify failed id=${bookingId}`,
@@ -559,6 +603,7 @@ export class NotificationsService {
         }
         try {
           await this.notifyUser(ctx.host, {
+            log: { ctx, event: 'booking_denied', role: 'host' },
             sms: hostSms,
             email: {
               template: TemplateName.YouDeniedABookingRequest,
@@ -588,7 +633,7 @@ export class NotificationsService {
         const v2 = this.brandedV2();
         try {
           const notice = this.guestNotice(ctx, 'request_expired');
-          const guestOutcome = await this.notifyUser(ctx.guest, {
+          await this.notifyUser(ctx.guest, {
             sms: guestSms,
             ...notice.opts,
             email: v2
@@ -598,7 +643,6 @@ export class NotificationsService {
                 }
               : undefined,
           });
-          await this.logGuestNotice(ctx, 'request_expired', guestOutcome);
         } catch (err) {
           this.log.warn(
             `request expired guest notify failed id=${bookingId}`,
@@ -641,6 +685,7 @@ export class NotificationsService {
         const ctx = await this.loadBooking(bookingId);
         if (!ctx) return;
         await this.notifyUser(ctx.guest, {
+          log: { ctx, event: 'trip_checked_in', role: 'guest' },
           sms: SmsCopy.bookingCheckedInGuest(ctx.host.firstName ?? 'Host'),
           email: {
             template: TemplateName.YoureCheckedInGuest,
@@ -648,6 +693,7 @@ export class NotificationsService {
           },
         });
         await this.notifyUser(ctx.host, {
+          log: { ctx, event: 'trip_checked_in', role: 'host' },
           sms: SmsCopy.bookingCheckedInHost(ctx.guest.firstName ?? 'Guest'),
           email: {
             template: TemplateName.GuestHasCheckedInUsingYourRide,
@@ -666,6 +712,7 @@ export class NotificationsService {
         const ctx = await this.loadBooking(bookingId);
         if (!ctx) return;
         await this.notifyUser(ctx.guest, {
+          log: { ctx, event: 'trip_checked_out', role: 'guest' },
           sms: SmsCopy.bookingCheckedOutGuest(ctx.host.firstName ?? 'Host'),
           email: {
             template: TemplateName.YoureCheckedOutGuest,
@@ -673,6 +720,7 @@ export class NotificationsService {
           },
         });
         await this.notifyUser(ctx.host, {
+          log: { ctx, event: 'trip_checked_out', role: 'host' },
           sms: SmsCopy.bookingCheckedOutHost(ctx.guest.firstName ?? 'Guest'),
           email: {
             template: TemplateName.GuestCheckedOutOfYourRide,
@@ -1524,7 +1572,49 @@ export class NotificationsService {
     );
   }
 
-  /** Guest + host: email+sms+push. */
+  /** The three extension events, in one place: the inbox row and push for one person. */
+  private extensionNotice(
+    ctx: BookingNotificationContext,
+    ext: BookingExtensionEntity,
+    kind: ExtensionNoticeKind,
+    opts: { instant?: boolean } = {},
+  ) {
+    const role = kind.endsWith('_host') ? ('host' as const) : ('guest' as const);
+    const copy = extensionNoticeCopy(kind, {
+      hostFirstName: ctx.host.firstName ?? '',
+      guestFirstName: ctx.guest.firstName ?? '',
+      vehicle: ctx.vehicleLabel(),
+      previousWhen: pushWhen(Number(ext.previousEndMs), ctx.tz),
+      newWhen: pushWhen(Number(ext.newEndMs), ctx.tz),
+      instant: opts.instant,
+    });
+    const data = {
+      type: copy.type,
+      bookingId: ext.bookingId,
+      extensionId: ext.id,
+      role,
+      title: copy.title,
+    };
+    return {
+      copy,
+      opts: {
+        topic: 'trips' as const,
+        push: { body: copy.body, data },
+        inApp: {
+          type: copy.type,
+          title: copy.title,
+          body: copy.body,
+          bookingId: ext.bookingId,
+          listingId: ctx.booking.listingId,
+          routeData: data,
+          // One row per extension and person, so a second extension on the same trip is not dropped.
+          dedupeKey: `${copy.type}:${ext.bookingId}:${ext.id}:${role}`,
+        },
+      },
+    };
+  }
+
+  /** Guest + host: email, push and an inbox row. */
   extensionCreated(extensionId: string): void {
     this.run(
       (async () => {
@@ -1536,22 +1626,29 @@ export class NotificationsService {
         const hostSms = SmsCopy.extensionCreatedHost(ctx.guest.firstName ?? 'Guest');
         const guestVars = extensionCreatedGuestEmailVars(ctx, ext, this.webOrigin());
         const hostVars = extensionCreatedHostEmailVars(ctx, ext, this.webOrigin());
+        const guestNotice = this.extensionNotice(ctx, ext, 'requested_guest');
+        const hostNotice = this.extensionNotice(ctx, ext, 'requested_host');
         await this.notifyUser(ctx.guest, {
           sms: guestSms,
           email: { template: TemplateName.YouRequestedATripExtension, vars: guestVars },
-          push: { data: { type: 'extension', bookingId: ext.bookingId, extensionId } },
+          log: { ctx, event: 'extension_requested', role: 'guest' },
+          ...guestNotice.opts,
         });
         await this.notifyUser(ctx.host, {
           sms: hostSms,
           email: { template: TemplateName.TripExtensionRequestHost, vars: hostVars },
-          push: { data: { type: 'extension', bookingId: ext.bookingId, extensionId, role: 'host' } },
+          log: { ctx, event: 'extension_requested', role: 'host' },
+          ...hostNotice.opts,
         });
       })(),
     );
   }
 
-  /** Guest: email+sms. Host: email only. No push. */
-  extensionApproved(extensionId: string): void {
+  /**
+   * Guest: email, sms, push, inbox. Host: email, inbox. `instant` is an Instant Book ride, extended on the
+   * spot: the guest hears "Your trip is extended", not that the host confirmed it.
+   */
+  extensionApproved(extensionId: string, opts: { instant?: boolean } = {}): void {
     this.run(
       (async () => {
         const ext = await this.loadExtension(extensionId);
@@ -1561,29 +1658,32 @@ export class NotificationsService {
         const guestSms = SmsCopy.extensionApprovedGuest(
           ctx.dateTimeLabel(Number(ext.newEndMs)),
         );
-        const returnWhen = pushWhen(Number(ext.newEndMs), ctx.tz);
+        const guestNotice = this.extensionNotice(ctx, ext, 'approved_guest', opts);
+        const hostNotice = this.extensionNotice(ctx, ext, 'approved_host', opts);
         await this.notifyUser(ctx.guest, {
           sms: guestSms,
           email: {
             template: TemplateName.YourTripExtensionIsConfirmedGuest,
-            vars: extensionApprovedGuestEmailVars(ctx, ext, this.webOrigin()),
+            vars: extensionApprovedGuestEmailVars(ctx, ext, this.webOrigin(), opts),
           },
-          push: {
-            body: extensionApprovedBody(ctx.host.firstName ?? 'Your host', returnWhen),
-            data: { type: 'extension_approved', bookingId: ext.bookingId },
-          },
+          log: { ctx, event: 'extension_approved', role: 'guest' },
+          ...guestNotice.opts,
         });
         await this.notifyUser(ctx.host, {
           email: {
             template: TemplateName.YouConfirmedATripExtension,
-            vars: extensionApprovedHostEmailVars(ctx, ext, this.webOrigin()),
+            vars: extensionApprovedHostEmailVars(ctx, ext, this.webOrigin(), opts),
           },
+          log: { ctx, event: 'extension_approved', role: 'host' },
+          ...hostNotice.opts,
+          // The host chose this (or an Instant Book ride took it): an inbox row, not a buzz.
+          push: undefined,
         });
       })(),
     );
   }
 
-  /** Guest: email+sms. Host: email+sms. */
+  /** Guest: email, sms, push, inbox. Host: email, sms, inbox. */
   extensionDenied(extensionId: string): void {
     this.run(
       (async () => {
@@ -1593,23 +1693,86 @@ export class NotificationsService {
         if (!ctx) return;
         const guestVars = extensionDeniedGuestEmailVars(ctx, ext, this.webOrigin());
         const hostVars = extensionDeniedHostEmailVars(ctx, ext, this.webOrigin());
+        const guestNotice = this.extensionNotice(ctx, ext, 'declined_guest');
+        const hostNotice = this.extensionNotice(ctx, ext, 'declined_host');
         await this.notifyUser(ctx.guest, {
           sms: SmsCopy.extensionDeniedGuest(ctx.host.firstName ?? 'Host'),
           email: {
             template: TemplateName.YourTripExtensionRequestWasDenied,
             vars: guestVars,
           },
-          push: {
-            body: extensionDeclinedBody(
-              ctx.host.firstName ?? 'Your host',
-              pushWhen(Number(ext.previousEndMs), ctx.tz),
-            ),
-            data: { type: 'extension_declined', bookingId: ext.bookingId },
-          },
+          log: { ctx, event: 'extension_declined', role: 'guest' },
+          ...guestNotice.opts,
         });
         await this.notifyUser(ctx.host, {
           sms: SmsCopy.extensionDeniedHost(ctx.guest.firstName ?? 'Guest'),
           email: { template: TemplateName.YouHaveDeniedATripExtenison, vars: hostVars },
+          log: { ctx, event: 'extension_declined', role: 'host' },
+          ...hostNotice.opts,
+          push: undefined,
+        });
+      })(),
+    );
+  }
+
+  /**
+   * After an admin merges two trips: the guest gets email, push and an inbox note ("We combined your trips…");
+   * the host gets the same three. `bookingId` is the trip that kept going. Logged under that trip.
+   */
+  tripsMerged(input: {
+    bookingId: string;
+    newEndMs: number;
+    gapCents: number;
+    gapDays: number;
+    hostEarnMoreCents: number;
+  }): void {
+    this.run(
+      (async () => {
+        const ctx = await this.loadBooking(input.bookingId);
+        if (!ctx) return;
+        const mail = {
+          newEndMs: input.newEndMs,
+          gapCents: input.gapCents,
+          gapDays: input.gapDays,
+          hostEarnMoreCents: input.hostEarnMoreCents,
+        };
+        const endWhen = pushWhen(input.newEndMs, ctx.tz);
+        const guestCopy = mergeGuestCopy({ endWhen, gapCents: input.gapCents });
+        const hostCopy = mergeHostCopy({
+          guestFirstName: ctx.guest.firstName ?? '',
+          earnMoreCents: input.hostEarnMoreCents,
+        });
+        const row = (copy: { type: string; title: string; body: string }, role: 'guest' | 'host') => {
+          const data = { type: copy.type, bookingId: ctx.booking.id, role, title: copy.title };
+          return {
+            topic: 'trips' as const,
+            push: { body: copy.body, data },
+            inApp: {
+              type: copy.type,
+              title: copy.title,
+              body: copy.body,
+              bookingId: ctx.booking.id,
+              listingId: ctx.booking.listingId,
+              routeData: data,
+              dedupeKey: `${copy.type}:${ctx.booking.id}:${input.newEndMs}:${role}`,
+            },
+          };
+        };
+        await this.notifyUser(ctx.guest, {
+          email: {
+            template: TemplateName.TripsCombinedGuest,
+            vars: tripsMergedEmailVars(ctx, 'guest', mail, this.webOrigin()),
+          },
+          log: { ctx, event: 'trips_merged', role: 'guest' },
+          ...row(guestCopy, 'guest'),
+        });
+        await this.notifyUser(ctx.host, {
+          email: {
+            template: TemplateName.TripsCombinedHost,
+            vars: tripsMergedEmailVars(ctx, 'host', mail, this.webOrigin()),
+          },
+          log: { ctx, event: 'trips_merged', role: 'host' },
+          ...row(hostCopy, 'host'),
         });
       })(),
     );
@@ -1775,7 +1938,11 @@ export class NotificationsService {
     return rows.map((row) => ({
       id: row.id,
       event: row.event,
-      templateLabel: dispatchEventLabel(row.event),
+      templateLabel: dispatchEventLabel(
+        row.event,
+        typeof row.detail?.role === 'string' ? row.detail.role : null,
+        row.channel === 'email' && typeof row.detail?.template === 'string' ? row.detail.template : null,
+      ),
       resultLabel: dispatchResultLabel(row.status, row.reason),
       channel: row.channel,
       status: row.status,

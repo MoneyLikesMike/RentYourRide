@@ -3,6 +3,8 @@ export enum TemplateName {
   YourTripExtensionIsConfirmedGuest = 'YourTripExtensionIsConfirmedGuest',
   YouConfirmedATripExtension = 'YouConfirmedATripExtension',
   YouRequestedATripExtension = 'YouRequestedATripExtension',
+  TripsCombinedGuest = 'TripsCombinedGuest',
+  TripsCombinedHost = 'TripsCombinedHost',
   TripExtensionRequestHost = 'TripExtensionRequestHost',
   YoureCheckedInGuest = 'YoureCheckedInGuest',
   GuestHasCheckedInUsingYourRide = 'GuestHasCheckedInUsingYourRide',

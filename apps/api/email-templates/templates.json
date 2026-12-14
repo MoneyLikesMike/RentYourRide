@@ -139,15 +139,15 @@
   },
   {
     "name": "YourTripExtensionIsConfirmedGuest",
-    "subject": "{{Host.FirstName}} Confirmed Your Extension ✅",
+    "subject": "{{Extension.GuestSubject}}",
     "htmlFile": "html/YourTripExtensionIsConfirmedGuest.html",
-    "textPart": "Your Trip Is Extended\n\nHi {{Renter.FirstName}}, {{Host.FirstName}} accepted. Enjoy the extra time!\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nCurrent return {{Extension.CurrentReturnLabel}}\nNew return {{Extension.NewReturnLabel}}\nPrice details\n{{Booking.PricePerDay}} × {{Booking.TripDaysLabel}} {{Booking.BaseTripSubtotal}}\nTrip fee {{Booking.TripFee}}\n{{Extension.TotalLabel}} {{Booking.GuestPayTotal}}\nView your trip ({{Url.Trip}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+    "textPart": "Your Trip Is Extended\n\nHi {{Renter.FirstName}}, {{Extension.GuestIntro}}\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nCurrent return {{Extension.CurrentReturnLabel}}\nNew return {{Extension.NewReturnLabel}}\nPrice details\n{{Booking.PricePerDay}} × {{Booking.TripDaysLabel}} {{Booking.BaseTripSubtotal}}\nTrip fee {{Booking.TripFee}}\n{{Extension.TotalLabel}} {{Booking.GuestPayTotal}}\nView your trip ({{Url.Trip}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
     "name": "YouConfirmedATripExtension",
-    "subject": "You Confirmed A Trip Extension ✅",
+    "subject": "{{Extension.HostSubject}}",
     "htmlFile": "html/YouConfirmedATripExtension.html",
-    "textPart": "You Confirmed An Extension\n\nHi {{Host.FirstName}}, you accepted {{Renter.FirstName}}’s extension. Your calendar is updated.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nCurrent return {{Extension.CurrentReturnLabel}}\nNew return {{Extension.NewReturnLabel}}\nPrice details\n{{Booking.PricePerDay}} × {{Booking.TripDaysLabel}} {{Booking.BaseTripSubtotal}}\nService fee {{Booking.ServiceFeeMinus}}\nYou earn {{Booking.HostRecieveTotal}}\nView the trip ({{Url.Trip}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+    "textPart": "You Confirmed An Extension\n\nHi {{Host.FirstName}}, {{Extension.HostIntro}}\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nCurrent return {{Extension.CurrentReturnLabel}}\nNew return {{Extension.NewReturnLabel}}\nPrice details\n{{Booking.PricePerDay}} × {{Booking.TripDaysLabel}} {{Booking.BaseTripSubtotal}}\nService fee {{Booking.ServiceFeeMinus}}\nYou earn {{Booking.HostRecieveTotal}}\nView the trip ({{Url.Trip}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
     "name": "YourTripExtensionRequestWasDenied",
@@ -190,6 +190,18 @@
     "subject": "Your Payout Was Sent Back",
     "htmlFile": "html/PayoutSentBack.html",
     "textPart": "Your Payout Was Sent Back\n\nHi {{Host.FirstName}}, your bank returned a payout. This usually means the account details are wrong or the account is closed.\nUpdate your payout details and we’ll send it again.\nUpdate payout details ({{Url.PayoutBank}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "TripsCombinedGuest",
+    "subject": "We Combined Your Trips ✅",
+    "htmlFile": "html/TripsCombinedGuest.html",
+    "textPart": "We Combined Your Trips\n\nHi {{Renter.FirstName}}, we combined your two trips on the {{Vehicle.Model}} into one. Your trip now ends {{Merge.NewReturn}}.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Merge.PickupLabel}}\nNew return {{Merge.NewReturnLabel}}\nExtra charge {{Merge.ExtraChargeLabel}}\n{{Merge.ChargeLine}}\nView your trip ({{Url.Trip}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "TripsCombinedHost",
+    "subject": "{{Renter.FirstName}}’s Two Trips Are Now One",
+    "htmlFile": "html/TripsCombinedHost.html",
+    "textPart": "Two Trips Are Now One\n\nHi {{Host.FirstName}}, {{Renter.FirstName}}’s two trips on your {{Vehicle.Model}} are now one. Your calendar stays blocked through the new return.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Merge.PickupLabel}}\nNew return {{Merge.NewReturnLabel}}\nYou earn {{Merge.HostEarnLabel}}\nView the trip ({{Url.Trip}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
     "name": "YourTripEndsIn2HoursGuest",
