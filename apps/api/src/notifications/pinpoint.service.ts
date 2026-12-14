@@ -7,6 +7,8 @@ import {
 } from '@aws-sdk/client-pinpoint-sms-voice-v2';
 import { PinpointSubstitutions } from './template-variables.builder';
 import { classifySmsFailure, SmsFailureKind } from './host-cancel-notify';
+import { commonEmailVars } from './email-links';
+import { publicWebOrigin } from '../common/public-web-origin';
 
 export type SmsSendResult = {
   sent: boolean;
@@ -108,7 +110,11 @@ export class PinpointService {
             MessageConfiguration: {
               EmailMessage: {
                 FromAddress: this.senderAddress,
-                Substitutions: substitutions,
+                // Shared layout links (header, footer, policy lines) first; the caller's own variables win.
+                Substitutions: {
+                  ...commonEmailVars(publicWebOrigin({ get: (key) => this.config.get<string>(key) })),
+                  ...substitutions,
+                },
               },
             },
             TemplateConfiguration: {
