@@ -70,8 +70,8 @@ export function termsOnCreate(
   const guest = {
     guestTermsAcceptedAt: now,
     rentalTermsVersion: RENTAL_TERMS_VERSION,
-    // The Terms of Service in force when the guest booked. Late extension fees and automatic late
-    // charges only apply to bookings stamped with the new version; older bookings keep the old rules.
+    // The Terms of Service in force when the guest booked. The late extension fee and extending after
+    // the return time only apply to bookings stamped with the new version; older bookings keep the old rules.
     termsVersion: termsVersionAt(now),
     termsAcceptedAt: now,
   };

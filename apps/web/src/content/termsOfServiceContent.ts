@@ -318,7 +318,7 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '8.5',
-    text: `You agree to return the vehicle no later than the return time that the Host specifies in the Offering (as changed by any extension under Section 8.8) or such other time as mutually agreed upon between you and the Host. ${POLICY_COPY.graceNote} Returns and extensions within that grace period are free. If you retain possession of the vehicle past the return time and the grace period without the Host’s consent (“Overhold”), you no longer have a license to possess and use the vehicle and the Host shall be entitled to all remedies available at law. In addition, you agree to pay the late return fees set out in Section 8.7 to cover the inconvenience suffered by the Host, plus all applicable Guest Fees, Taxes, and any legal expenses incurred by the Host to repossess the vehicle (collectively, “Overhold Fees”). RYR Payments can collect Overhold Fees from you pursuant to these Terms of Service.`,
+    text: `You agree to return the vehicle no later than the return time that the Host specifies in the Offering (as changed by any extension under Section 8.8) or such other time as mutually agreed upon between you and the Host. ${POLICY_COPY.termsGraceNote} Returns and extensions within that grace period don’t incur late fees. If you retain possession of the vehicle past the return time and the grace period without the Host’s consent (“Overhold”), you no longer have a license to possess and use the vehicle and the Host shall be entitled to all remedies available at law. In addition, you agree to pay the late return fees set out in Section 8.7 to cover the inconvenience suffered by the Host, plus all applicable Guest Fees, Taxes, and any legal expenses incurred by the Host to repossess the vehicle (collectively, “Overhold Fees”). RYR Payments can collect Overhold Fees from you pursuant to these Terms of Service.`,
   },
   {
     type: 'sub',
@@ -329,27 +329,27 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '8.7',
-    text: `Late return fees. ${POLICY_COPY.lateReturnRule} See also the Fees and charges page on the Site.`,
+    text: `Late return fees. ${POLICY_COPY.termsLateReturnRule} See also the Fees and charges page on the Site.`,
   },
   {
     type: 'sub',
     id: '8.8',
-    text: `Extensions and the late extension fee. You may ask the Host for more time by requesting an extension through the RYR Platform, ideally before the return time. An extension is a Booking Modification under Section 9.1, is subject to the Host’s acceptance and the vehicle’s availability, and is priced at the normal extension price, in whole days (see Booking times on the Site). ${POLICY_COPY.lateExtensionRule}`,
+    text: `Extensions and the late extension fee. You may ask the Host for more time by requesting an extension through the RYR Platform, ideally before the return time. An extension is a Booking Modification under Section 9.1, is subject to the Host’s acceptance (or approved automatically when the vehicle has instant book) and the vehicle’s availability, and is priced at the normal extension price, in whole days (see Booking times on the Site). ${POLICY_COPY.termsLateExtensionRule}`,
   },
   {
     type: 'sub',
     id: '8.9',
-    text: `Booking the same vehicle again (automatic extension). ${POLICY_COPY.autoExtendRule}`,
+    text: `Booking the same vehicle again (automatic extension). ${POLICY_COPY.termsAutoExtendRule}`,
   },
   {
     type: 'sub',
     id: '8.10',
-    text: `Automatic late charges. ${POLICY_COPY.lateReturnAutomatic} ${POLICY_COPY.paymentMethodsRule} The late return fees in Section 8.7 and the late extension fee in Section 8.8 are never charged together for the same hours.`,
+    text: `Late return charges. ${POLICY_COPY.termsLateReturnCharges}`,
   },
   {
     type: 'sub',
     id: '8.11',
-    text: `The late extension fee in Section 8.8 and the automatic late charges in Section 8.10 apply to bookings made on or after ${POLICY_COPY.termsEffectiveLabel}. Bookings made before that date keep the previous terms for late returns and extensions.`,
+    text: `The late extension fee in Section 8.8 applies to bookings made on or after ${POLICY_COPY.termsEffectiveLabel}. Bookings made before that date keep the previous terms for extensions.`,
   },
 
   { type: 'section', title: '9. — Booking Modifications, Cancellations and Refunds' },
@@ -541,7 +541,7 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
       },
       {
         mark: '(f)',
-        text: 'late return fees, late extension fees and extension costs payable under Section 8 of these Terms of Service;',
+        text: 'late return fees that the Host adds as after-trip charges under Section 8.10, late extension fees and extension costs payable under Section 8 of these Terms of Service;',
       },
     ],
   },
@@ -583,7 +583,7 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '12.24',
-    text: `${POLICY_COPY.paymentMethodsRule} By adding a Payment Method, including a card, Apple Pay or Google Pay, you authorize RYR, or third-party service providers acting on behalf of RYR, to charge it without you being present for the amounts described in Sections 8 and 12.17, including late return fees, late extension fees and extension costs. These charges are made automatically as described in Section 8.10.`,
+    text: `${POLICY_COPY.termsPaymentMethodsRule} By adding a Payment Method, including a card, Apple Pay or Google Pay, you authorize RYR, or third-party service providers acting on behalf of RYR, to charge it, even when you are not using the app at the time, for the amounts described in Sections 8 and 12.17, including late return fees that the Host adds as after-trip charges under Section 8.10, late extension fees and extension costs.`,
   },
 
   { type: 'section', title: '13. — Taxes' },
@@ -723,7 +723,7 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '15.3',
-    text: 'You may delete your RYR Account at any time from the RentYourRide mobile application (Profile → Delete account) or from the website under Contact information. For security, you must sign in again (using your password or Apple or Google, as applicable) before deletion starts. You are not required to call, email, or otherwise contact customer service to delete your account. Your Guest and Host profiles are part of the same RYR Account and are deleted together.',
+    text: 'You may delete your RYR Account at any time from the RentYourRide mobile application (Profile → Delete account) or from the website under Contact information. For security, you must sign in again (using your password or Apple or Google, as applicable) before deletion starts. You are not required to call, email, or otherwise contact support to delete your account. Your Guest and Host profiles are part of the same RYR Account and are deleted together.',
   },
   {
     type: 'sub',

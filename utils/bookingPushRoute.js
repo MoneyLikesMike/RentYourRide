@@ -1,3 +1,5 @@
+import { TERMS_URL } from '../constants/legalLinks.js';
+
 function normalizeType(type) {
   return String(type || '')
     .replace(/([a-z])([A-Z])/g, '$1_$2')
@@ -26,6 +28,10 @@ export function bookingPushRoute(data) {
         params: { amount: Number(data.amount || 25) },
       },
     };
+  }
+  if (type === 'terms_update') {
+    // No in-app Terms screen exists; the Terms of Service live on the website (same link as signup and checkout).
+    return { kind: 'link', url: TERMS_URL };
   }
   if (type === 'payout_sent' || type === 'payout_failed') {
     return payoutsTabRoute();

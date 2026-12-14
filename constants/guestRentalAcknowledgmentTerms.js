@@ -15,7 +15,7 @@ export const GUEST_RENTAL_ACKNOWLEDGMENT_TERMS = `I acknowledge that I have a va
 
 4. Same fuel or charge: the refuel value plus an inconvenience fee of $10.00 and a processing fee.
 
-5. Return on time: ${POLICY_COPY.lateReturnRule} ${POLICY_COPY.lateReturnAutomatic} ${POLICY_COPY.lateExtensionAgreement}
+5. Return on time: ${POLICY_COPY.lateReturnRule} ${POLICY_COPY.lateExtensionAgreement} ${POLICY_COPY.lateReturnHostCharges}
 
 6. Return it to the right spot: The vehicle must be returned to the agreed location. If it is returned somewhere else, abandoned, or the guest stops responding, an improper return fee of $50.00 plus a processing fee will be charged, in addition to any other charges.
 

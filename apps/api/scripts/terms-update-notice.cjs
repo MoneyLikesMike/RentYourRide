@@ -3,7 +3,8 @@
  * One-off "We've updated our Terms" notice: an in-app message and an email to every active user.
  * Wording and dates come from policy/rental-policy.mjs (via the built API), so it matches the Terms pages.
  *
- * DRY RUN BY DEFAULT. It prints the wording and the recipient count and sends nothing.
+ * DRY RUN BY DEFAULT. It prints the exact in-app title/body and the email subject/text, then the recipient
+ * count, and sends nothing.
  * Run it only with Michael's go, on the release day, after the new Terms are live.
  *
  *   cd /home/ec2-user/rentyourride-nest-api
@@ -13,26 +14,61 @@
  * Options:
  *   --apply         Really send (in-app + email). Without it, nothing is written or sent.
  *   --no-email      In-app only
+ *   --branded       Send the branded TermsUpdateNotice template (plain text if it fails)
  *   --delay-ms=N    Pause between emails (default 150)
  *   --limit=N       Cap recipients (testing)
  *   --only=EMAIL    One recipient only (testing)
  *
  * In-app rows use dedupe key terms-update:<version>:<userId>, so running twice never double-posts.
  */
-const { NestFactory } = require('@nestjs/core');
-const { getRepositoryToken } = require('@nestjs/typeorm');
-const { IsNull } = require('typeorm');
-const { AppModule } = require('../dist/app.module');
-const { UserEntity } = require('../dist/entities/user.entity');
-const { InAppNotificationEntity } = require('../dist/entities/in-app-notification.entity');
-const { PinpointService } = require('../dist/notifications/pinpoint.service');
-const { RENTAL_POLICY } = require('../dist/policy/rental-policy.generated');
+
+/**
+ * The notice wording. Pure (no database, no Nest), so it can be printed and tested on its own.
+ * In-app body ends "Tap to read the full Terms."; the email swaps that for the link.
+ */
+function buildNotice(terms, baseUrl) {
+  const base = String(baseUrl).replace(/\/$/, '');
+  const termsUrl = `${base}/terms-conditions`;
+  const title = "We've updated our Terms";
+  const summary =
+    "We've updated our Terms of Service. What's new: a late return notice and reminders before your return time, " +
+    'a late extension fee when you extend after your return time (shown before you confirm), ' +
+    'the host may add a late return fee after the trip, and clearer wording on payment methods. ' +
+    `These changes apply to bookings made on or after ${terms.effectiveLabel}.`;
+  const body = `${summary} Tap to read the full Terms.`;
+  const emailSubject = title;
+  const emailText = `${summary}\n\nRead the full Terms: ${termsUrl}\n\nRent Your Ride`;
+  return { title, body, emailSubject, emailText, termsUrl };
+}
+
+/**
+ * Sends the notice email. With --branded (or BRANDED_RETURN_EMAILS=1) it uses the branded TermsUpdateNotice
+ * Pinpoint template and falls back to the plain text email if that send fails. Plain text is the default.
+ */
+async function sendTermsUpdateEmail(pinpoint, user, notice, opts = {}) {
+  if (opts.branded) {
+    try {
+      const { termsUpdateEmailVars } = require('../dist/notifications/notice-email-vars');
+      const { TemplateName } = require('../dist/notifications/template-names');
+      const sent = await pinpoint.sendTemplateEmail(
+        user.email,
+        TemplateName.TermsUpdateNotice,
+        termsUpdateEmailVars({ firstName: user.firstName, webOrigin: opts.webOrigin }),
+      );
+      if (sent) return true;
+    } catch (err) {
+      console.warn(`Branded email failed for ${user.email}: ${err instanceof Error ? err.message : err}`);
+    }
+  }
+  return pinpoint.sendSimpleEmail(user.email, notice.emailSubject, notice.emailText);
+}
 
 function parseArgs(argv) {
-  const args = { apply: false, email: true, delayMs: 150, limit: Infinity, only: '' };
+  const args = { apply: false, branded: process.env.BRANDED_RETURN_EMAILS === '1', email: true, delayMs: 150, limit: Infinity, only: '' };
   for (const arg of argv.slice(2)) {
     if (arg === '--apply') args.apply = true;
     else if (arg === '--no-email') args.email = false;
+    else if (arg === '--branded') args.branded = true;
     else if (arg.startsWith('--delay-ms=')) args.delayMs = Number(arg.slice(11)) || 150;
     else if (arg.startsWith('--limit=')) args.limit = Number(arg.slice(8)) || Infinity;
     else if (arg.startsWith('--only=')) args.only = arg.slice(7).trim().toLowerCase();
@@ -48,18 +84,26 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function main() {
   const args = parseArgs(process.argv);
+  const { NestFactory } = require('@nestjs/core');
+  const { getRepositoryToken } = require('@nestjs/typeorm');
+  const { IsNull } = require('typeorm');
+  const { AppModule } = require('../dist/app.module');
+  const { UserEntity } = require('../dist/entities/user.entity');
+  const { InAppNotificationEntity } = require('../dist/entities/in-app-notification.entity');
+  const { PinpointService } = require('../dist/notifications/pinpoint.service');
+  const { RENTAL_POLICY } = require('../dist/policy/rental-policy.generated');
   const { terms } = RENTAL_POLICY;
-  const base = String(process.env.PUBLIC_WEB_URL || process.env.PUBLIC_BASE_URL || 'https://app.rentyourride.ca').replace(/\/$/, '');
-  const title = "We've updated our Terms";
-  const body =
-    `We've updated our Terms of Service and rental agreement. The changes take effect on ${terms.effectiveLabel}. ` +
-    'They cover returning and extending a trip, the late extension fee, automatic late-return charges, booking the same ride again, ' +
-    'and paying with Apple Pay or Google Pay. Bookings made before then keep the current rules.';
-  const emailText = `${body}\n\nRead the full Terms: ${base}/terms-conditions\n\nRent Your Ride`;
+  const notice = buildNotice(terms, process.env.PUBLIC_WEB_URL || process.env.PUBLIC_BASE_URL || 'https://app.rentyourride.ca');
+  const { title, body } = notice;
 
   console.log(`Notice for Terms ${terms.version} (effective ${terms.effectiveLabel})`);
+  console.log('--- In-app notice (type=terms_update, data={ type: "terms_update" }) ---');
   console.log(`Title: ${title}`);
   console.log(`Body: ${body}`);
+  console.log('--- Email (plain text) ---');
+  console.log(`Subject: ${notice.emailSubject}`);
+  console.log(`Text:\n${notice.emailText}`);
+  console.log('---');
 
   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn'] });
   try {
@@ -97,7 +141,7 @@ async function main() {
           });
           posted += 1;
           if (args.email && user.email) {
-            await pinpoint.sendSimpleEmail(user.email, title, emailText);
+            await sendTermsUpdateEmail(pinpoint, user, notice, { branded: args.branded });
             emailed += 1;
             await sleep(args.delayMs);
           }
@@ -112,7 +156,11 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+module.exports = { buildNotice, sendTermsUpdateEmail };
+
+if (require.main === module) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

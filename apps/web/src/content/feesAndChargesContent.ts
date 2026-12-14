@@ -63,7 +63,7 @@ export const FEES_AND_CHARGES_BLOCKS: ContentBlock[] = [
       ['Smoking or pets', '$150, with a photo', '$10'],
       [
         'Late return',
-        `${POLICY_COPY.graceNote} ${LATE_HALF_DAY_RANGE} late: half the trip’s average daily rate. ${LATE_FULL_DAY_FROM} or more: the full average daily rate, and each further day is another full day. Plus the trip fee and the processing fee. Made automatically (see below).`,
+        `${POLICY_COPY.graceNote} ${LATE_HALF_DAY_RANGE} late: half the trip’s average daily rate. ${LATE_FULL_DAY_FROM} or more: the full average daily rate, and each further day is another full day. Plus the trip fee and the processing fee. The host decides whether to add it (see below).`,
         POLICY_COPY.inconvenienceLabel,
       ],
       [
@@ -84,7 +84,7 @@ export const FEES_AND_CHARGES_BLOCKS: ContentBlock[] = [
   { type: 'section', title: 'Late charges and extensions' },
   {
     type: 'p',
-    text: POLICY_COPY.lateReturnAutomatic,
+    text: POLICY_COPY.lateReturnHostCharges,
   },
   {
     type: 'p',
@@ -100,7 +100,7 @@ export const FEES_AND_CHARGES_BLOCKS: ContentBlock[] = [
   },
   {
     type: 'p',
-    text: `The late extension fee and the automatic late charges apply to bookings made on or after ${POLICY_COPY.termsEffectiveLabel}. Earlier bookings keep the previous rules.`,
+    text: `The late extension fee applies to bookings made on or after ${POLICY_COPY.termsEffectiveLabel}. Earlier bookings keep the previous rules.`,
   },
 
   { type: 'section', title: 'Cancellation' },

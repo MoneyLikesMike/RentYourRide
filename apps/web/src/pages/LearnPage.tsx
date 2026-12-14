@@ -68,7 +68,7 @@ const FAQS = [
   },
   {
     q: 'What if I return the ride late?',
-    a: `${POLICY_COPY.graceNote} After that, a late return costs half a day or a full day, plus fees. ${POLICY_COPY.lateReturnAutomatic}`,
+    a: `${POLICY_COPY.graceNote} After that, a late return costs half a day or a full day, plus fees. ${POLICY_COPY.lateReturnHostCharges}`,
   },
   {
     q: 'Can I extend my trip?',

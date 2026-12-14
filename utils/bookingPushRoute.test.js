@@ -43,5 +43,7 @@ describe('booking push routing', () => {
     assert.equal(bookingPushRoute({ type: 'tripOverdue', bookingId: id, role: 'guest' }).name, 'GuestBookingDetailsScreen');
     assert.equal(bookingPushRoute({ type: 'requestReplyReminder', bookingId: id, role: 'host' }).name, 'HostRequestScreen');
     assert.equal(bookingPushRoute({ type: 'paymentFallbackUsed' }).params.screen, 'PaymentInformationScreen');
+    assert.equal(bookingPushRoute({ type: 'terms_update' }).kind, 'link');
+    assert.match(bookingPushRoute({ type: 'termsUpdate' }).url, /terms-of-service/);
   });
 });

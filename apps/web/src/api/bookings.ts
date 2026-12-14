@@ -159,6 +159,9 @@ export type BookingDto = {
   hostCheckoutTripEndedAt?: number | string | null;
   tripExtended?: boolean;
   extensionApprovedByHost?: boolean;
+  /** Terms version the booking was made under (also on `lifecycle`). Older bookings keep the previous rules. */
+  termsVersion?: string | null;
+  lifecycle?: { termsVersion?: string | null; [key: string]: unknown } | null;
   [key: string]: unknown;
 };
 
@@ -277,8 +280,6 @@ export type ChargeTotals = {
   guestCents: number;
   processingCents: number;
   tripFeeCents: number;
-  /** Late-return charges are made automatically unless the host un-ticks the late row. */
-  autoCharge?: { enabled: boolean; chargeAtMs: number | null };
 };
 
 export type ChargePreview = ChargeTotals & {

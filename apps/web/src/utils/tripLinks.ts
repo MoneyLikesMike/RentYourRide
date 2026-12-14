@@ -14,6 +14,7 @@ export type NotificationData = { type?: string; bookingId?: string | null; role?
 export function tripLinkFor(data: NotificationData): string | null {
   const type = normalizeType(data?.type);
   if (type === 'credit_earned') return '/profile/invite';
+  if (type === 'terms_update') return '/terms-conditions';
   if (['payout_sent', 'payout_arrived', 'payout_failed', 'payout_requirement', 'payout_setup'].includes(type)) {
     return '/hosting/payouts';
   }

@@ -16,7 +16,7 @@ export const RENTAL_TERMS: string[] = [
   'No smoking or animals: $150.00 plus an inconvenience fee of $10.00 and a processing fee.',
   'Tickets and fines: the fine amount plus an inconvenience fee of $10.00.',
   'Same fuel or charge: the refuel value plus an inconvenience fee of $10.00 and a processing fee.',
-  `Return on time: ${POLICY_COPY.lateReturnRule} ${POLICY_COPY.lateExtensionAgreement} ${POLICY_COPY.lateReturnAutomatic}`,
+  `Return on time: ${POLICY_COPY.lateReturnRule} ${POLICY_COPY.lateExtensionAgreement} ${POLICY_COPY.lateReturnHostCharges}`,
   'Return it to the right spot: The vehicle must be returned to the agreed location. If it is returned somewhere else, abandoned, or the guest stops responding, an improper return fee of $50.00 plus a processing fee will be charged, in addition to any other charges.',
   'The insurance deductible for any damage incurred on the vehicle while in possession of the guest must be paid by the guest.',
 ];

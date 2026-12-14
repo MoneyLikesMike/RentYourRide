@@ -851,7 +851,6 @@ export function GuestPast({ booking }: { booking: Trip }) {
                   <span>Total</span>
                   <span>{moneyLabel(receipt.total + chargesCents / 100)}</span>
                 </div>
-                {charges?.automatic === true ? <p className="trip-muted">{POLICY_COPY.lateChargeReceipt}</p> : null}
                 <Link className="trip-link" to={`${tripBase}/charges`} state={{ fromTrip: true }}>
                   See the after-trip charges
                 </Link>

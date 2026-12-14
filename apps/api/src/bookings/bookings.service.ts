@@ -31,9 +31,7 @@ import { hostReplyClock, savedRequestGate } from './saved-request';
 import { bookingTripNumber, mergedViewOf } from './merged-booking';
 import { qaAccountEmail, qaToolsAllowed } from '../auth/qa-account';
 import {
-  AFTER_TRIP_WINDOW_MS,
   bookingUnderNewTerms,
-  effectiveAtMs,
   lateExtensionApplies,
 } from '../policy/late-policy';
 import {
@@ -2756,19 +2754,7 @@ export class BookingsService {
     const { booking, facts } = await this.chargeContext(hostId, bookingId);
     const quote = previewCharges(facts);
     const sent = (booking.lifecycle?.afterTripCharges || null) as { status?: string } | null;
-    return { bookingId: booking.id, ...quote, sent, autoCharge: this.autoChargeInfo(booking, facts) };
-  }
-
-  /**
-   * Late-return charges on new-Terms bookings are made automatically when the host's 24-hour window ends,
-   * unless the host closes the trip first (the late row is pre-filled; un-ticking it switches the charge off).
-   */
-  private autoChargeInfo(booking: BookingEntity, facts: ChargeFacts) {
-    const enabled = effectiveAtMs() != null && bookingUnderNewTerms(booking.lifecycle as Record<string, unknown>);
-    return {
-      enabled,
-      chargeAtMs: enabled && facts.windowStartMs > 0 ? facts.windowStartMs + AFTER_TRIP_WINDOW_MS : null,
-    };
+    return { bookingId: booking.id, ...quote, sent };
   }
 
   async quoteAfterTripCharges(hostId: string, bookingId: string, items: ChargeSelection[]) {
@@ -2776,7 +2762,6 @@ export class BookingsService {
     return {
       bookingId: booking.id,
       ...quoteSelection(facts, Array.isArray(items) ? items : []),
-      autoCharge: this.autoChargeInfo(booking, facts),
     };
   }
 
@@ -3326,55 +3311,6 @@ export class BookingsService {
   }
 
   /**
-   * Automatic late-return charge. For a new-Terms booking the guest has returned (checked out) but the host never
-   * closed the trip: when the host's 24-hour window ends, charge only the late-return item to the saved payment method,
-   * then close the trip. A host who closed it first (charges sent, or no charges) is never charged again.
-   */
-  async autoChargeLateReturns(now = Date.now()): Promise<number> {
-    if (effectiveAtMs() == null) return 0;
-    const rows = await this.bookingsRepo.find({ where: { status: 'checkout_pending' } });
-    let charged = 0;
-    for (const booking of rows) {
-      try {
-        if (await this.autoChargeLateReturn(booking, now)) charged += 1;
-      } catch (err) {
-        this.log.warn(
-          `Automatic late charge failed for ${booking.id}: ${err instanceof Error ? err.message : err}`,
-        );
-      }
-    }
-    return charged;
-  }
-
-  private async autoChargeLateReturn(booking: BookingEntity, now: number): Promise<boolean> {
-    const life = (booking.lifecycle ?? {}) as Record<string, unknown>;
-    if (life.afterTripCharges || life.guestCheckedOutAt == null) return false;
-    if (!bookingUnderNewTerms(life)) return false;
-    const listing = await this.listingsRepo.findOne({ where: { id: booking.listingId } });
-    const facts = { ...this.chargeFacts(booking, listing), now };
-    if (!facts.windowStartMs || now <= facts.windowStartMs + AFTER_TRIP_WINDOW_MS) return false;
-    const quote = quoteCharges(facts, [{ type: 'late' }]);
-    if (!quote.items.some((item) => item.type === 'late') || quote.guestCents < 1) return false;
-    const record = await this.collectAfterTripCharge(booking, { ...quote, automatic: true } as typeof quote & { automatic: boolean });
-    const latest = (booking.lifecycle ?? {}) as Record<string, unknown>;
-    booking.status = 'completed';
-    booking.lifecycle = {
-      ...latest,
-      hostCheckoutTripEndedAt: latest.hostCheckoutTripEndedAt ?? now,
-      afterTripCharges: record,
-    };
-    await this.bookingsRepo.save(booking);
-    await this.settleHostTripPayout(booking);
-    await this.afterTripMarkedCompleted(booking);
-    await this.messaging.postBookingSystemMessage(
-      booking.id,
-      'The late-return charge was made automatically because the trip wasn\'t closed within 24 hours.',
-      { event: 'late_charge_automatic' },
-    );
-    return true;
-  }
-
-  /**
    * A trip whose return day has passed can be closed with no charges even when
    * it never reached checkout and the 24-hour charge window has shut.
    */
@@ -3607,7 +3543,7 @@ export class BookingsService {
 
   private async collectAfterTripCharge(
     booking: BookingEntity,
-    quote: { items: unknown[]; hostCents: number; guestCents: number; processingCents: number; tripFeeCents: number; declineAttempts?: number; automatic?: boolean },
+    quote: { items: unknown[]; hostCents: number; guestCents: number; processingCents: number; tripFeeCents: number; declineAttempts?: number },
     retry = false,
   ) {
     const attempts = retry ? Number(quote.declineAttempts || 1) + 1 : 1;
@@ -3651,7 +3587,7 @@ export class BookingsService {
         chargeKey,
       };
       booking.lifecycle = { ...(booking.lifecycle ?? {}), afterTripCharges: record };
-      this.notifications.afterTripCharges(booking.id, quote.guestCents, false, quote.automatic === true);
+      this.notifications.afterTripCharges(booking.id, quote.guestCents, false);
       return record;
     } catch (err) {
       const declined = (err as { cardDeclined?: boolean })?.cardDeclined === true;
@@ -3669,7 +3605,7 @@ export class BookingsService {
         chargeKey,
       };
       booking.lifecycle = { ...(booking.lifecycle ?? {}), afterTripCharges: record };
-      this.notifications.afterTripCharges(booking.id, quote.guestCents, true, quote.automatic === true);
+      this.notifications.afterTripCharges(booking.id, quote.guestCents, true);
       if (giveUp) {
         await this.messaging.postBookingSystemMessage(
           booking.id,

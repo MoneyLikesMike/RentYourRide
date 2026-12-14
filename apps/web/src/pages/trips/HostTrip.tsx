@@ -392,7 +392,7 @@ export function HostDetails({ booking, onNoShow, onCloseTrip, closing }: {
         <TripCardBox tone="yellow" title={`${guest} returned your ${ride}`}>
           <p className="trip-muted">
             {chargeWindowOpen
-              ? `Check the readings and photos, then choose what to charge. You have ${POLICY_COPY.chargeWindowLabel} from the return. A late return is pre-filled and charged automatically unless you switch it off.`
+              ? `Check the readings and photos, then choose what to charge. You have ${POLICY_COPY.chargeWindowLabel} from the return. If the guest returned late, the late-return charge is pre-filled when you close the trip. It’s only charged if you send it.`
               : 'The 24-hour window for after-trip charges has closed. Nothing was charged.'}
           </p>
           <Button href={`${tripBase}/inspection`} variant={chargeWindowOpen ? 'primary' : 'secondary'}>
@@ -403,7 +403,7 @@ export function HostDetails({ booking, onNoShow, onCloseTrip, closing }: {
 
       {overdue ? (
         <TripCardBox tone="warn" title={openTripNote(booking)}>
-          <p className="trip-muted">{`If the ride is back, close the trip. You can still add after-trip charges within ${POLICY_COPY.chargeWindowLabel} of the return. If the guest returned late, the late-return charge is pre-filled there. ${POLICY_COPY.lateChargeSwitchOff}`}</p>
+          <p className="trip-muted">{`If the ride is back, close the trip. You can still add after-trip charges within ${POLICY_COPY.chargeWindowLabel} of the return. If the guest returned late, the late-return charge is pre-filled when you close the trip. It’s only charged if you send it.`}</p>
           <Button onClick={onCloseTrip} loading={closing}>
             Close this trip
           </Button>

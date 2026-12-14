@@ -254,7 +254,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     answer: [
       `${POLICY_COPY.graceNote} Returns and extensions within it are free.`,
       POLICY_COPY.lateReturnRule,
-      POLICY_COPY.lateReturnAutomatic,
+      POLICY_COPY.lateReturnHostCharges,
     ],
     steps: [
       'Message your host as soon as you know you will be late.',
@@ -306,7 +306,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     answer: [
       'After your trip, your host can charge for extra kilometres, fuel, cleaning, smoking or pets, tickets and tolls, an improper return, or a late return. The host adds photos and the charge comes from the rates on the listing.',
       POLICY_COPY.paymentMethodsRule,
-      POLICY_COPY.lateReturnAutomatic,
+      POLICY_COPY.lateReturnHostCharges,
       `Some charges include an inconvenience fee that goes to the host. After-trip charges also include a ${POLICY_COPY.processingLabel} processing fee (minimum $1). If something looks wrong, ask for help within 48 hours of the charge, from the trip page or the Help centre.`,
     ],
     link: { label: 'Fees and charges', to: '/terms-conditions?section=fees' },
@@ -346,14 +346,14 @@ export const HELP_ARTICLES: HelpArticle[] = [
       `${POLICY_COPY.graceNote.replace('You have a', 'Guests have a')} Returns and extensions within it are free.`,
       POLICY_COPY.lateNoticeHost,
       `After the grace period, a return ${RENTAL_POLICY.lateReturn.halfDayFromMinutes} minutes to under ${RENTAL_POLICY.lateReturn.fullDayFromMinutes / 60} hours late is charged half of the trip’s average daily rate. A return ${RENTAL_POLICY.lateReturn.fullDayFromMinutes / 60} hours or more late is charged a full day, and each further day is another full day. The guest also pays the trip fee, a ${POLICY_COPY.inconvenienceLabel} inconvenience fee that goes to you, and a ${POLICY_COPY.processingLabel} processing fee.`,
-      POLICY_COPY.lateChargeSwitchOff,
+      'The late return charge is pre-filled and ticked when you close the trip. It’s only charged if you send it. Untick it or close with no charges and the guest isn’t charged for the late return.',
       `If the guest extends after the return time and the grace period, a ${POLICY_COPY.lateExtensionFeeLabel} late extension fee goes to you as well. The guest never pays both fees for the same hours.`,
     ],
     steps: [
       'When the grace period ends, we tell you and the guest.',
       'Message the guest, or wait. The late return charge is pre-filled for you.',
-      `When you close the trip, the charge is made. If you do nothing, it is made ${POLICY_COPY.chargeWindowLabel} after the return time.`,
-      'To waive it, switch the late charge off before then.',
+      'When you close the trip, the late return charge is ticked for you. Send it to charge the guest.',
+      `To waive it, untick it or close with no charges. If you do nothing for ${POLICY_COPY.chargeWindowLabel}, nothing is charged for the late return.`,
     ],
     link: {
       label: 'Late returns and extensions',

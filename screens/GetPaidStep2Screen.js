@@ -67,7 +67,7 @@ export default function GetPaidStep2Screen({ navigation }) {
           Provide your business website instead
         </Text>
         <Text style={styles.aboutParagraph}>
-          In a few sentences, describe your goods or services, your customers (e.g., during checkout, one day after a service, etc.)
+          In a few sentences, describe your goods or services, your guests (e.g., during checkout, one day after a service, etc.)
         </Text>
       </ScrollView>
       <TouchableOpacity

@@ -312,7 +312,7 @@ function DaySheet({ day, tz, bufferHours, colors, onTrip }) {
       {sameDay ? (
         <View style={[styles.card, { backgroundColor: colors.tinted }]}>
           <Text style={[styles.read, { color: colors.text }]}>If the return runs late</Text>
-          <Text style={[styles.help, { color: colors.textSecondary }]}>{`We text the next guest right away. The ${POLICY_COPY.inconvenienceLabel} inconvenience fee goes to you in full, and the late return charge is made automatically unless you switch it off.`}</Text>
+          <Text style={[styles.help, { color: colors.textSecondary }]}>{`We text the next guest right away. The ${POLICY_COPY.inconvenienceLabel} inconvenience fee goes to you in full, and the late return charge is pre-filled for you when you close the trip.`}</Text>
         </View>
       ) : null}
       {[returning, next].filter(Boolean).map((trip) => (

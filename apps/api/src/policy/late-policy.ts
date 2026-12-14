@@ -4,7 +4,7 @@ import { RENTAL_POLICY } from './rental-policy.generated';
  * Late return / late extension rules in one place. Amounts come from
  * policy/rental-policy.mjs (generated copy), never typed here.
  *
- * The new rules (late extension fee, automatic late charges, extending after
+ * The new rules (late extension fee, return reminders, extending after
  * the return time) apply to bookings made on or after the effective date.
  * `RENTAL_POLICY_EFFECTIVE_AT` sets it (an ISO date or date-time). Unset means
  * the new rules are off and everything behaves as before, which is the safe

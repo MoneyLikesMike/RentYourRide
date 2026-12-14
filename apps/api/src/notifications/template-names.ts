@@ -35,4 +35,12 @@ export enum TemplateName {
   NewMessageFromGuest = 'NewMessageFromRenter',
   YourTripExtensionRequestWasDenied = 'YourTripExtensionRequestWasDenied',
   YouHaveDeniedATripExtenison = 'YouHaveDeniedATripExtenison',
+  /** Return notices (branded). Sent only when BRANDED_RETURN_EMAILS=1. */
+  YourTripEndsIn2HoursGuest = 'YourTripEndsIn2HoursGuest',
+  YourTripEndsIn30MinutesGuest = 'YourTripEndsIn30MinutesGuest',
+  YourReturnTimeHasPassedGuest = 'YourReturnTimeHasPassedGuest',
+  YourGuestHasntReturnedYourRideHost = 'YourGuestHasntReturnedYourRideHost',
+  YoureOverTwoHoursLateGuest = 'YoureOverTwoHoursLateGuest',
+  /** One-off "we updated our Terms" email (scripts/terms-update-notice.cjs). */
+  TermsUpdateNotice = 'TermsUpdateNotice',
 }

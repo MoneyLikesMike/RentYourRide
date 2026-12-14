@@ -15,7 +15,7 @@ export const ADDITIONAL_USAGE_POLICY_BLOCKS: ContentBlock[] = [
   { type: 'section', title: 'Host obligation' },
   {
     type: 'p',
-    text: `Hosts should try to accommodate late returns or extensions within reason, and stay in contact about return times. Late-return charges are pre-filled and made automatically when you close the trip, or ${POLICY_COPY.chargeWindowLabel} after the return time, unless you switch them off. To charge for additional usage, message the guest promptly to extend the trip.`,
+    text: `Hosts should try to accommodate late returns or extensions within reason, and stay in contact about return times. The late-return charge is pre-filled and ticked when you close the trip. It is only charged if you send it. To charge for additional usage, message the guest promptly to extend the trip.`,
   },
   { type: 'section', title: 'Late return charges' },
   {
@@ -24,7 +24,7 @@ export const ADDITIONAL_USAGE_POLICY_BLOCKS: ContentBlock[] = [
   },
   {
     type: 'p',
-    text: POLICY_COPY.lateReturnAutomatic,
+    text: POLICY_COPY.lateReturnHostCharges,
   },
   { type: 'section', title: 'Extending late' },
   {
@@ -47,7 +47,7 @@ export const ADDITIONAL_USAGE_POLICY_BLOCKS: ContentBlock[] = [
   },
   {
     type: 'p',
-    text: `The late extension fee and the automatic late charges apply to bookings made on or after ${POLICY_COPY.termsEffectiveLabel}. Earlier bookings keep the previous rules.`,
+    text: `The late extension fee applies to bookings made on or after ${POLICY_COPY.termsEffectiveLabel}. Earlier bookings keep the previous rules.`,
   },
   { type: 'section', title: 'Fuel' },
   {

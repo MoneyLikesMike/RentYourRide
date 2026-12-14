@@ -1,3 +1,4 @@
+import { Linking } from 'react-native';
 import { createNavigationContainerRef } from '@react-navigation/native';
 import { consumeGuestIntent } from '../utils/guestIntent';
 import { bookingPushRoute } from '../utils/bookingPushRoute';
@@ -80,7 +81,12 @@ export function resetToMainTabs() {
 /** A booking push opens the trip, or the matching result screen. */
 export function openBookingPush(data) {
   const route = bookingPushRoute(data);
-  if (!route || !navigationRef.isReady()) return;
+  if (!route) return;
+  if (route.kind === 'link') {
+    Linking.openURL(route.url).catch(() => {});
+    return;
+  }
+  if (!navigationRef.isReady()) return;
   if (route.kind === 'overlay' || route.kind === 'root') {
     navigationRef.navigate(route.name, route.params);
     return;

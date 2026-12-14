@@ -142,5 +142,41 @@
     "subject": "{{Renter.FirstName}} Left You A Review ⭐",
     "htmlFile": "html/ReviewTemplates/GuestNameWroteAReview.html",
     "textPart": "{{Renter.FirstName}} left you a review."
+  },
+  {
+    "name": "YourTripEndsIn2HoursGuest",
+    "subject": "Your Trip Ends in 2 Hours ⏰",
+    "htmlFile": "html/BookingTemplates/YourTripEndsIn2HoursGuest.html",
+    "textPart": "{{Notice.Message}} {{Notice.Url}}"
+  },
+  {
+    "name": "YourTripEndsIn30MinutesGuest",
+    "subject": "Your Trip Ends in 30 Minutes ⏰",
+    "htmlFile": "html/BookingTemplates/YourTripEndsIn30MinutesGuest.html",
+    "textPart": "{{Notice.Message}} {{Notice.Url}}"
+  },
+  {
+    "name": "YourReturnTimeHasPassedGuest",
+    "subject": "Your Return Time Has Passed ⚠️",
+    "htmlFile": "html/BookingTemplates/YourReturnTimeHasPassedGuest.html",
+    "textPart": "{{Notice.Message}} {{Notice.Url}}"
+  },
+  {
+    "name": "YourGuestHasntReturnedYourRideHost",
+    "subject": "Your Guest Hasn't Returned Your Ride ⚠️",
+    "htmlFile": "html/BookingTemplates/YourGuestHasntReturnedYourRideHost.html",
+    "textPart": "{{Notice.Message}} {{Notice.Url}}"
+  },
+  {
+    "name": "YoureOverTwoHoursLateGuest",
+    "subject": "You're Over 2 Hours Late ⚠️",
+    "htmlFile": "html/BookingTemplates/YoureOverTwoHoursLateGuest.html",
+    "textPart": "{{Notice.Message}} {{Notice.Url}}"
+  },
+  {
+    "name": "TermsUpdateNotice",
+    "subject": "We've Updated Our Terms of Service",
+    "htmlFile": "html/AccountTemplates/TermsUpdateNotice.html",
+    "textPart": "We've updated our Terms of Service. {{Terms.Intro}} Read the Terms: {{Terms.Url}}"
   }
 ]

@@ -567,6 +567,7 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
             { text: 'Decline', style: 'destructive', onPress: async () => { await respondExtension(booking.id, false); backFromTrip(navigation); } },
           ])} /> : null}
           {overdue ? (
+            <>
             <Button label={closing ? 'Closing…' : 'Close this trip'} onPress={async () => {
               if (closing) return;
               setClosing(true);
@@ -578,6 +579,8 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
                 Alert.alert('Could not close this trip', err?.message || 'Try again.');
               }
             }} />
+            <Text style={[styles.meta, { color: colors.textSecondary }]}>Closing with no charges means the guest isn’t charged for the late return.</Text>
+            </>
           ) : null}
           {(() => {
             const hostBlocked =

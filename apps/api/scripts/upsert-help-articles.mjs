@@ -111,11 +111,11 @@ function buildArticles(P, C) {
   const followUpAfter = duration(P.reminders.lateFollowUpAfterMinutes);
 
   const effectiveNote = para(
-    `Automatic late-return charges, the late extension fee and the return reminders apply to trips booked on or after ${effective}.`,
-    'Earlier bookings keep the rules they were booked under. Hosts still send a late-return charge themselves on those.',
+    `The late extension fee and the return reminders apply to bookings made on or after ${effective}.`,
+    'Earlier bookings keep the rules they were booked under.',
   );
   const effectiveNoteLateExt = para(
-    `The late extension fee applies to trips booked on or after ${effective}.`,
+    `The late extension fee applies to bookings made on or after ${effective}.`,
     'Earlier bookings keep the rules they were booked under.',
   );
   const paymentGuest = para(
@@ -147,20 +147,24 @@ function buildArticles(P, C) {
           'Extensions in that time are free of late fees too.',
         ),
         bold('What a late return costs'),
-        para("After the grace period, if you haven't extended and the ride isn't back, you pay:"),
+        para("After the grace period, if you haven't extended and the ride isn't back, your host may charge you:"),
         bullets(
           `${bold(`${halfRange} late:`)} half of your trip's average daily rate`,
           `${bold(`${fullFrom} or more late:`)} a full day at your trip's average daily rate`,
           `${bold('Each further day:')} another full day`,
         ),
-        'On top of that, you pay:',
+        'On top of that, the charge includes:',
         bullets(
           `a ${tripFee} trip fee`,
           `a ${inconvenience} inconvenience fee, which goes to your host`,
           `a ${processing} processing fee`,
         ),
         bold("How you're charged"),
-        para(C.lateReturnAutomatic, paymentGuest),
+        para(
+          C.lateReturnHostCharges,
+          "You're notified when a charge is made, and you can ask for help within 48 hours.",
+          paymentGuest,
+        ),
         bold('Reminders'),
         para(
           `We remind you ${remindBefore} before the return time, with an Extend button.`,
@@ -217,6 +221,7 @@ function buildArticles(P, C) {
           `a ${lateExtProcessing} processing fee on that fee`,
         ),
         para(
+          "You see the full price, including the late extension fee, and confirm it before anything is charged.",
           "You're never charged a late return fee and a late extension fee for the same hours.",
           'This also applies when we add a new booking to your trip as an extension. Read Booking the same ride again.',
         ),
@@ -247,7 +252,10 @@ function buildArticles(P, C) {
           'You can ask for help with a charge for 48 hours after it was made.',
         ),
         bold('Late return charges'),
-        para(C.lateReturnAutomatic),
+        para(
+          C.lateReturnHostCharges,
+          "You're notified when a charge is made, and you can ask for help within 48 hours.",
+        ),
         para(paymentGuest),
       ),
     },
@@ -276,6 +284,7 @@ function buildArticles(P, C) {
           'It costs the normal extension price. Days are rounded up to whole days.',
           'Your host approves it. If the ride has instant book, it is approved straight away.',
           'You pay once. There is no second booking.',
+          'You see the dates and price and confirm before anything is charged.',
         ),
         para(
           'Your host is paid once, on your original trip.',
@@ -317,8 +326,8 @@ function buildArticles(P, C) {
         para(
           `If the ride isn't back ${lateNoticeAfter} after the return time, we send a late notice to you and the guest. It says: "${C.lateNoticeHost}"`,
         ),
-        bold('What the guest pays'),
-        para("If the guest is late and hasn't extended, they pay:"),
+        bold('What you can charge'),
+        para("If the guest is late and hasn't extended, the late return charge is made up of:"),
         bullets(
           `${bold(`${halfRange} late:`)} half of the trip's average daily rate`,
           `${bold(`${fullFrom} or more late:`)} a full day, and another full day for each further day`,
@@ -327,10 +336,13 @@ function buildArticles(P, C) {
         ),
         bold('Closing the trip'),
         para(
-          "When you close the trip, the late return charge is already filled in and ticked. You'll see what the guest pays and what you receive.",
-          `It's charged automatically to the guest's saved payment method when you close the trip, or ${chargeWindow} after the return time, unless you switch it off.`,
+          "When you close the trip, the late return charge is pre-filled and ticked. You'll see what the guest pays and what you receive.",
+          "It's only charged if you send it.",
         ),
-        para('To switch it off, untick the late return charge when you close the trip. Nothing is charged for it.'),
+        para(
+          'Untick it, or close the trip with no charges, and the guest is not charged for the late return.',
+          `If you take no action within ${chargeWindow}, nothing is charged for the late return.`,
+        ),
         paymentHost,
         bold('If the guest extends instead'),
         para(

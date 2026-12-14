@@ -22,7 +22,6 @@ import {
   hostCancelledBody,
   inspectionReadyBody,
   guestNoShowBody,
-  lateChargeReceiptBody,
   returnNoticeBody,
   type ReturnNoticeKind,
   payoutSetupBody,
@@ -33,6 +32,12 @@ import { inboxTripLine, presentInboxText, presentInboxTitle, shortInboxDate, sho
 import { dispatchEventLabel, dispatchResultLabel, guestNoticeCopy, GuestNoticeKind } from './guest-notice-copy';
 import { PinpointService } from './pinpoint.service';
 import { TemplateName } from './template-names';
+import {
+  brandedReturnEmailsEnabled,
+  returnEmailTemplate,
+  returnNoticeEmailVars,
+  sendBrandedEmail,
+} from './notice-email-vars';
 import { TemplateVariablesBuilder } from './template-variables.builder';
 import { ExpoPushService } from './expo-push.service';
 import { PushTokenService } from './push-token.service';
@@ -1324,7 +1329,7 @@ export class NotificationsService {
   }
 
   /** Guest: push, in-app, and email after the host sends charges or a card is declined. */
-  afterTripCharges(bookingId: string, guestCents: number, declined: boolean, automatic = false): void {
+  afterTripCharges(bookingId: string, guestCents: number, declined: boolean): void {
     this.run(
       (async () => {
         const ctx = await this.loadBooking(bookingId);
@@ -1332,9 +1337,7 @@ export class NotificationsService {
         const host = ctx.host.firstName || 'Your host';
         const body = declined
           ? `We couldn’t charge your card ${moneyLabel(guestCents)} for after-trip charges. Update your card and we’ll try again.`
-          : automatic
-            ? lateChargeReceiptBody(guestCents)
-            : afterTripChargesBody(host, guestCents);
+          : afterTripChargesBody(host, guestCents);
         await this.notifyUser(ctx.guest, {
           transactional: true,
           email: undefined,
@@ -2140,11 +2143,28 @@ export class NotificationsService {
         const key = `${kind}:${bookingId}:${endMs}`;
         const reminder = kind === 'reminder2h' || kind === 'reminder30m';
         const routeType = reminder ? 'return_soon' : 'tripOverdue';
+        // Branded emails are off unless BRANDED_RETURN_EMAILS=1. Until then (and whenever the branded send
+        // fails) the guest gets the existing plain email; reminders have no plain email, so they get none.
+        const branded = brandedReturnEmailsEnabled(this.config.get<string>('BRANDED_RETURN_EMAILS'));
+        const bookingVars = ctx.baseBookingVars();
+        const sendBranded = (user: Recipient, audience: 'guest' | 'host'): Promise<boolean> =>
+          branded && user.email && this.wantsEmail(user, { topic: 'trips' })
+            ? sendBrandedEmail(
+                this.pinpoint,
+                user.email,
+                returnEmailTemplate(kind, audience),
+                returnNoticeEmailVars({ kind, audience, bookingVars, bookingId, webOrigin: this.webOrigin() }),
+              )
+            : Promise.resolve(false);
         const toGuest = async () => {
+          const brandedSent = await sendBranded(ctx.guest, 'guest');
           await this.notifyUser(ctx.guest, {
             topic: 'trips',
             sms: kind === 'reminder2h' ? undefined : SmsCopy.returnNotice(guestBody),
-            plainEmail: reminder ? undefined : { subject: titles.lateGuest, text: guestBody },
+            plainEmail:
+              reminder || brandedSent
+                ? undefined
+                : { subject: titles[kind === 'lateHost' ? 'lateGuest' : kind], text: guestBody },
             push: { body: guestBody, data: { type: routeType, bookingId, title: titles[kind] } },
             inApp: {
               type: routeType,
@@ -2160,6 +2180,8 @@ export class NotificationsService {
         if (kind === 'lateHost') {
           const hostBody = returnNoticeBody('lateHost');
           await toGuest();
+          // The host has no plain email today, so there is no fallback if the branded one fails.
+          await sendBranded(ctx.host, 'host');
           await this.notifyUser(ctx.host, {
             topic: 'trips',
             push: { body: hostBody, data: { type: 'tripOverdue', bookingId, title: titles.lateHost } },

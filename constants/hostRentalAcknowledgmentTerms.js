@@ -17,4 +17,4 @@ export const HOST_RENTAL_ACKNOWLEDGMENT_TERMS = `I acknowledge that I am the hos
 
 6. I confirm that insurance and deductible responsibilities are understood by both parties as outlined in the rental agreement.
 
-7. I understand that if the guest returns the vehicle late, the late-return charge is pre-filled and made automatically to the guest's saved payment method when I close the trip, or ${POLICY_COPY.chargeWindowLabel} after the return time, unless I switch it off. The ${POLICY_COPY.inconvenienceLabel} inconvenience fee goes to me, and a late extension fee of ${POLICY_COPY.lateExtensionFeeLabel} goes to me when the guest extends after the return time.`;
+7. I understand that if the guest returns the vehicle late, the late-return charge is pre-filled and ticked when I close the trip, and it is only charged if I send it. The ${POLICY_COPY.inconvenienceLabel} inconvenience fee goes to me, and a late extension fee of ${POLICY_COPY.lateExtensionFeeLabel} goes to me when the guest extends after the return time.`;

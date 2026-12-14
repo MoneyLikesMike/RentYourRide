@@ -1,6 +1,6 @@
 /**
- * Single source of truth for the rental policy: late returns, late extensions, auto-extend, automatic charges,
- * reminders and the Terms version. Edit the numbers and sentences HERE, then run `npm run policy:sync`.
+ * Single source of truth for the rental policy: late returns, late extensions, auto-extend, reminders and the
+ * Terms version. Edit the numbers and sentences HERE, then run `npm run policy:sync`.
  *
  * `scripts/sync-policy.mjs` writes this into the API, the app and the website, so every screen, policy page,
  * email and help article reads the same amounts. `npm test` fails if the generated copies are out of date.
@@ -33,7 +33,7 @@ export const POLICY = {
   autoExtendWindowHours: 24,
 
   afterTrip: {
-    /** The host's window for after-trip charges, and when the late-return charge is made automatically. */
+    /** The host's window for after-trip charges. Nothing is charged automatically when it closes. */
     windowHours: 24,
   },
 
@@ -49,10 +49,15 @@ export const POLICY = {
   terms: {
     /** Version a booking records at checkout while the old terms still apply. */
     previousVersion: '2026-12-07',
-    /** The new Terms (Apple Pay and wallets, late extension fee, auto-extend, automatic late charges). */
+    /** The new Terms (Apple Pay and wallets, late extension fee, auto-extend, host-sent late return fees). */
     version: '2026-12-14',
     lastUpdated: 'December 14, 2026',
-    /** Bookings made on or after this date follow the new rules; earlier bookings keep the old ones. */
+    /**
+     * Production release day: no waiting period. Bookings made on or after this date follow the new rules;
+     * earlier bookings keep the old ones. The value below is a PLACEHOLDER until release.
+     * Set it with `node scripts/set-effective-date.mjs YYYY-MM-DD` and deploy the API with the same value in
+     * RENTAL_POLICY_EFFECTIVE_AT.
+     */
     effectiveDate: '2026-12-28',
     effectiveLabel: 'December 28, 2026',
   },
@@ -104,9 +109,9 @@ export function buildCopy(p = POLICY) {
       + `full average daily rate, and each further day is another full day. You also pay the ${tripFee} trip fee, `
       + `a ${inconvenience} inconvenience fee that goes to the host, and a ${processing} processing fee.`,
 
-    lateReturnAutomatic:
-      `Late-return charges are made automatically to your saved payment method when the host closes the trip, `
-      + `or ${chargeWindow} after the return time, unless the host switches the charge off.`,
+    /** Guest voice: how a late return fee is charged. The host decides; nothing is automatic. */
+    lateReturnHostCharges:
+      `The host may add a late return fee after the trip, as an after-trip charge to your saved payment method.`,
 
     lateExtensionRule:
       `If you extend after the return time and the ${grace} grace period has passed while you still have the vehicle, `
@@ -121,11 +126,11 @@ export function buildCopy(p = POLICY) {
     autoExtendRule:
       `If you book the same ride again for dates that start within ${window} after your trip ends (or overlap it) `
       + `and you have not returned the vehicle, we add the new dates to your current trip as an extension instead of creating a second booking. `
-      + `The extension runs from your current return time to the new return time at the normal extension price, rounded up to whole days.`,
+      + `The extension runs from your current return time to the new return time at the normal extension price, rounded up to whole days. `
+      + `You'll see the dates and price and confirm before anything is charged. If your return time has already passed, the late extension fee also applies.`,
 
     paymentMethodsRule:
-      `Charges are made to your saved payment method, including cards, Apple Pay and Google Pay, `
-      + `including when you are not present (off-session).`,
+      `Charges are made to your saved payment method (a card, Apple Pay or Google Pay), even when you're not using the app at the time.`,
 
     /** Extension screen, only after the grace period. */
     lateExtensionLine: `Late extension fee ${lateExtFee} + ${lateExtProcessing} processing`,
@@ -133,17 +138,42 @@ export function buildCopy(p = POLICY) {
       `Your return time has passed, so this extension is priced from the original return time and includes a ${lateExtFee} late extension fee (to your host) `
       + `plus ${lateExtProcessing} processing.`,
 
-    lateChargeSwitchOff:
-      `Charged automatically to the guest's saved payment method when you close the trip, or ${chargeWindow} after the return time, unless you switch it off.`,
+    /** Host voice, under the late-return row on the return inspection. */
+    lateChargeHostNote:
+      `Pre-filled and ticked for you. It's only charged if you send it. Close with no charges, or do nothing for ${chargeWindow}, and nothing is charged.`,
 
     reminder2h: 'Your trip ends in 2 hours. Need more time? Extend it in the app.',
     reminder30m: 'Your trip ends in 30 minutes. Need more time? Extend it before the return time to avoid late fees.',
     lateNoticeGuest:
       `Your return time has passed and the ${grace} grace period has ended. Return the ride now or extend your trip. `
       + `Late fees may apply.`,
-    lateNoticeHost: `The guest hasn't returned the ride and the ${grace} grace period has ended. You can message them or wait for the charge to be made automatically.`,
+    lateNoticeHost: `The guest hasn't returned the ride and the ${grace} grace period has ended. You can add a late return fee when you close the trip. Message them, or contact us if you can't reach them.`,
     lateFollowUpGuest: `You're now over ${hoursMinutes(p.reminders.lateFollowUpAfterMinutes)} late. A full day now applies. Return the ride or extend your trip.`,
-    lateChargeReceipt: `We charged your saved payment method for the late return of your trip.`,
+
+    // ---- Formal wording for the Terms of Service only (Guest, Host, vehicle). ----
+    termsGraceNote: `A ${grace} grace period applies after the return time.`,
+    termsLateReturnRule:
+      `Returning the vehicle late is not permitted without the Host's approval. After a ${grace} grace period, `
+      + `a return ${half} late is charged half of the trip's average daily rate. A return ${full} or more late is charged the `
+      + `full average daily rate, and each further day is another full day. The Guest also pays the ${tripFee} trip fee, `
+      + `a ${inconvenience} inconvenience fee that goes to the Host, and a ${processing} processing fee.`,
+    termsLateReturnCharges:
+      `The Host may charge late return fees after the trip as an after-trip charge, to the Guest's saved Payment Method. `
+      + `The charge is pre-filled for the Host when the Host closes the trip and is made only if the Host sends it. `
+      + `If the Host closes the trip with no charges, or takes no action within ${chargeWindow}, nothing is charged for the late return. `
+      + `The late return fees in Section 8.7 and the late extension fee in Section 8.8 are never charged together for the same hours.`,
+    termsLateExtensionRule:
+      `If the Guest extends after the return time and the ${grace} grace period has passed while the Guest still has the vehicle, `
+      + `the extension is priced from the original return time at the normal extension price, plus a ${lateExtFee} late extension fee `
+      + `that goes to the Host and a ${lateExtProcessing} processing fee on that fee. The Guest is never charged a late return fee and a late `
+      + `extension fee for the same hours.`,
+    termsAutoExtendRule:
+      `If the Guest books the same vehicle again for dates that start within ${window} after the trip ends (or overlap it) `
+      + `and the Guest has not returned the vehicle, RYR adds the new dates to the current trip as an extension instead of creating a second Booking. `
+      + `The extension runs from the current return time to the new return time at the normal extension price, rounded up to whole days. `
+      + `The Guest sees the dates and price and confirms before anything is charged. If the return time has already passed, the late extension fee in Section 8.8 also applies.`,
+    termsPaymentMethodsRule:
+      `Charges are made to the Guest's saved Payment Method (a card, Apple Pay or Google Pay), even when the Guest is not using the app at the time.`,
   };
 }
 

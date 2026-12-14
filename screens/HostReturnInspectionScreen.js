@@ -88,7 +88,6 @@ export default function HostReturnInspectionScreen({ navigation, route }) {
   const [catalog, setCatalog] = useState(preview ? SAMPLE : []);
   const [closesAt, setClosesAt] = useState(null);
   const [sent, setSent] = useState(null);
-  const [autoCharge, setAutoCharge] = useState(preview ? { enabled: true, chargeAtMs: null } : null);
   const [error, setError] = useState('');
   const [on, setOn] = useState({});
   const [photos, setPhotos] = useState({});
@@ -107,7 +106,6 @@ export default function HostReturnInspectionScreen({ navigation, route }) {
       setCatalog(quote.items || []);
       setClosesAt(quote.windowClosesAt);
       setSent(quote.sent || null);
-      setAutoCharge(quote.autoCharge || null);
       setOn(Object.fromEntries((quote.items || []).map((item) => [item.type, !!item.defaultOn])));
     }).catch((err) => setError(err?.message || 'Could not load charges'));
     return () => { live = false; };
@@ -221,10 +219,8 @@ export default function HostReturnInspectionScreen({ navigation, route }) {
                 value={!!on[item.type]}
                 onValueChange={(value) => setOn((current) => ({ ...current, [item.type]: value }))}
               />
-              {item.type === 'late' && autoCharge?.enabled ? (
-                <Text style={[styles.autoNote, { color: colors.textSecondary }]}>
-                  {on.late ? POLICY_COPY.lateChargeSwitchOff : 'Switched off. The guest won’t be charged for the late return.'}
-                </Text>
+              {item.type === 'late' ? (
+                <Text style={[styles.autoNote, { color: colors.textSecondary }]}>{POLICY_COPY.lateChargeHostNote}</Text>
               ) : null}
               {on[item.type] && item.needsAmount ? (
                 <TextInput
@@ -265,7 +261,7 @@ export default function HostReturnInspectionScreen({ navigation, route }) {
             <Text style={[styles.guestPays, { color: colors.textSecondary }]}>{money(totals.guestPays)}</Text>
           </View>
           <Text style={[styles.fine, { color: colors.textSecondary }]}>
-            {`You keep these charges and every inconvenience fee in full. The late return charge is pre-filled for you: a late day is paid like a trip day, so you get your rate after the 25% Rent Your Ride fee, plus the full ${POLICY_COPY.inconvenienceLabel} inconvenience fee. The guest also pays the ${POLICY_COPY.tripFeeLabel} trip fee and a ${POLICY_COPY.processingLabel} processing fee. They’re notified right away and can ask for help within 48 hours.`}
+            {`You keep these charges and every inconvenience fee in full. The late return charge is pre-filled and only charged if you send it: a late day is paid like a trip day, so you get your rate after the 25% Rent Your Ride fee, plus the full ${POLICY_COPY.inconvenienceLabel} inconvenience fee. The guest also pays the ${POLICY_COPY.tripFeeLabel} trip fee and a ${POLICY_COPY.processingLabel} processing fee. They’re notified right away and can ask for help within 48 hours.`}
           </Text>
         </View>
         )}
@@ -284,9 +280,7 @@ export default function HostReturnInspectionScreen({ navigation, route }) {
         {error ? <Text style={[styles.error, { color: colors.error }]}>{error}</Text> : null}
         {closed || !closesAt ? null : (
           <Text style={[styles.window, { color: colors.textSecondary }]}>
-            {autoCharge?.enabled && on.late
-              ? `${hoursLeft(closesAt)}. If you don’t send in time, the late return charge is made automatically and nothing else is charged.`
-              : `${hoursLeft(closesAt)}. Nothing is charged if you don’t send within ${POLICY_COPY.chargeWindowLabel}.`}
+            {`${hoursLeft(closesAt)}. Nothing is charged if you don’t send within ${POLICY_COPY.chargeWindowLabel}.`}
           </Text>
         )}
       </View>

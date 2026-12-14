@@ -707,7 +707,6 @@ export function GuestChargesDialog({ booking, onClose }: ActionProps) {
       {had ? (
         <>
           <p className="trip-muted">{`${host} added charges for your ${displayTitle(booking)} trip, ${tripRange(booking)}.`}</p>
-          {charges.automatic === true ? <p className="trip-note">{POLICY_COPY.lateChargeReceipt}</p> : null}
           <ReceiptLines
             lines={lines}
             total={{
@@ -733,7 +732,7 @@ export function GuestChargesDialog({ booking, onClose }: ActionProps) {
         <p className="trip-muted">{`${host} closed the trip with no extra charges.`}</p>
       )}
       <p className="trip-fine">
-        {`Charges come from the readings in your check-in and return photos. Hosts can choose not to charge. Extra kilometres and fuel use the rates on the listing. Fuel, cleaning and smoking or pets add a $10 inconvenience fee for the host; a late return adds a ${POLICY_COPY.inconvenienceLabel} inconvenience fee for the host. ${POLICY_COPY.paymentMethodsRule}`}
+        {`Charges come from the readings in your check-in and return photos. Hosts can choose not to charge. Extra kilometres and fuel use the rates on the listing. Fuel, cleaning and smoking or pets add a $10 inconvenience fee for the host; a late return adds a ${POLICY_COPY.inconvenienceLabel} inconvenience fee for the host. ${POLICY_COPY.lateReturnHostCharges} ${POLICY_COPY.paymentMethodsRule}`}
       </p>
       {error ? <p className="trip-error" role="alert">{error}</p> : null}
       {helpOpen ? (
@@ -778,13 +777,11 @@ export function PhotosDialog({ booking, onClose }: ActionProps) {
 export function ReceiptDialog({ booking, onClose }: ActionProps) {
   const receipt = guestTripLines(booking);
   const lines = [...receipt.lines, ...extraLines(booking)];
-  const automaticCharge = (booking.afterTripCharges as Record<string, any> | undefined)?.automatic === true;
   return (
     <Shell title="Receipt" onClose={onClose}>
       <h2 className="trip-dialog__title">Receipt</h2>
       <p className="trip-muted">{`${displayTitle(booking)} · ${tripRange(booking)} · Trip #${tripNumber(booking)}`}</p>
       <ReceiptLines lines={lines} total={{ label: <>Paid <span className="trip-muted">{cardName(booking)}</span></>, amount: moneyLabel(receipt.total) }} />
-      {automaticCharge ? <p className="trip-note">{POLICY_COPY.lateChargeReceipt}</p> : null}
     </Shell>
   );
 }
@@ -1302,9 +1299,6 @@ export function InspectionDialog({ booking, onClose, onChanged }: ActionProps) {
   };
   const any = selection.length > 0;
   const now = Date.now();
-  const lateItem = preview?.items.find((i) => i.type === 'late');
-  const autoCharge = quote?.autoCharge ?? preview?.autoCharge;
-  const autoLate = Boolean(lateItem) && autoCharge?.enabled === true;
 
   const pickFile = async (type: string, f: File) => {
     setUploading(type);
@@ -1414,11 +1408,11 @@ export function InspectionDialog({ booking, onClose, onChanged }: ActionProps) {
                 icon={CHARGE_ICON[item.type]}
                 title={item.label}
                 detail={
-                  item.type === 'late' && autoLate ? (
+                  item.type === 'late' ? (
                     <>
                       {item.detail}
                       <br />
-                      {POLICY_COPY.lateChargeSwitchOff}
+                      {POLICY_COPY.lateChargeHostNote}
                     </>
                   ) : (
                     item.detail
@@ -1460,9 +1454,7 @@ export function InspectionDialog({ booking, onClose, onChanged }: ActionProps) {
             </div>
             <p className="trip-fine">{`You keep these charges and every inconvenience fee in full, including the ${POLICY_COPY.inconvenienceLabel} fee for a late return. The day charge for a late return is paid like a trip day: your rate after the 25% Rent Your Ride fee.`}</p>
             <p className="trip-muted">
-              {autoLate
-                ? `${hoursLeft(Number(preview.windowClosesAt), now)}. If you don’t send within 24 hours, only the late-return charge is made, automatically, unless you switch it off. Nothing else is charged.`
-                : `${hoursLeft(Number(preview.windowClosesAt), now)}. Nothing is charged if you don’t send within 24 hours.`}
+              {`${hoursLeft(Number(preview.windowClosesAt), now)}. Nothing is charged if you don’t send within 24 hours.`}
             </p>
           </div>
           {missing.length ? (

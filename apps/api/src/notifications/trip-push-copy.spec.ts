@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   afterTripChargesBody,
-  lateChargeReceiptBody,
   returnNoticeBody,
   extensionApprovedBody,
   extensionDeclinedBody,
@@ -57,11 +56,8 @@ describe('return notices', () => {
     assert.match(returnNoticeBody('reminder2h'), /2 hours/);
     assert.match(returnNoticeBody('reminder30m'), /30 minutes/);
     assert.match(returnNoticeBody('lateGuest'), /30-minute grace period has ended/);
-    assert.match(returnNoticeBody('lateHost'), /switch|automatically/);
+    assert.match(returnNoticeBody('lateHost'), /add a late return fee when you close the trip/);
+    assert.doesNotMatch(returnNoticeBody('lateHost'), /automatic|switch/);
     assert.match(returnNoticeBody('followUpGuest'), /2 hours late/);
-    assert.equal(
-      lateChargeReceiptBody(4125),
-      'We charged your saved payment method for the late return of your trip. $41.25.',
-    );
   });
 });
