@@ -52,12 +52,16 @@ export default function ExtensionResultScreen({ navigation, route }) {
   };
 
   if (outcome === 'approved') {
+    // Admin merged another trip into this one: one outcome, the server adds up both rows.
+    const combined = !route.params?.newEndMs && typeof booking?.extension?.merged?.tripNumber === 'string'
+      ? booking.extension.merged.tripNumber
+      : '';
     return (
       <Celebration
         onClose={back}
         scene={<ExtensionApprovedArt fromDay={scene.fromDay} toDay={scene.toDay} month={scene.month} />}
-        title="Trip extended!"
-        subtitle={`New return: ${when}.`}
+        title={combined ? 'Your trips are combined' : 'Trip extended!'}
+        subtitle={combined ? `${combined} is now part of this trip. New return: ${when}.` : `New return: ${when}.`}
         chips={scene.extraDays ? [{ label: `+${scene.extraDays} day${scene.extraDays === 1 ? '' : 's'}` }] : []}
       >
         <Button label="Back to my trip" onPress={back} />
@@ -127,7 +131,9 @@ function sceneDays(booking, outcome, paramEnd, paramPrev, paramDays) {
   const from = wallDay(booking, fromMs);
   const tried = outcome === 'declined' && ext.status === 'declined' ? wallDay(booking, Number(ext.newEndMs)) : null;
   const extraDays = outcome === 'approved' && prevMs && nextMs
-    ? (Number.isFinite(paramDays) && paramDays > 0 ? paramDays : Math.max(1, Math.round((nextMs - prevMs) / DAY)))
+    ? (Number.isFinite(paramDays) && paramDays > 0
+      ? paramDays
+      : Number(ext.days) > 0 ? Number(ext.days) : Math.max(1, Math.round((nextMs - prevMs) / DAY)))
     : null;
   return {
     fromDay: from.day,

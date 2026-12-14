@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { EntityManager } from 'typeorm';
+import { bookingTripNumber } from '../bookings/merged-booking';
 import { AdminMergeExtensionService } from './admin-merge-extension.service';
 import { BookingEntity } from '../entities/booking.entity';
 import { BookingExtensionEntity } from '../entities/booking-extension.entity';
@@ -129,7 +130,8 @@ describe('AdminMergeExtensionService.merge', () => {
     assert.equal(out.ok, true);
     assert.equal(out.daysAdded, 1);
     // Both people are told once, after the merge: no gap charge, host earnings unchanged.
-    assert.deepEqual(notices, [{ bookingId: PARENT, newEndMs: END + D, gapCents: 0, gapDays: 0, hostEarnMoreCents: 0 }]);
+    assert.ok(Number(notices[0]?.movedCents) > 0, "the folded trip's own payment is passed on for the email");
+    assert.deepEqual(notices, [{ bookingId: PARENT, newEndMs: END + D, gapCents: 0, gapDays: 0, movedCents: notices[0]?.movedCents, movedTripNumber: bookingTripNumber(DAILY), hostEarnMoreCents: 0 }]);
 
     const ext = saved.find((s) => s.entity === BookingExtensionEntity)!.row;
     assert.equal(ext.status, 'approved');

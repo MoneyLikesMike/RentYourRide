@@ -343,9 +343,11 @@ function kmCount(value) {
 }
 
 function includedLine(booking, dailyKm, days) {
+  // The ride's allowance times today's trip days; the saved label is the booking-time figure and goes stale.
   const label = booking.pricing?.kmIncludedLabel;
+  if (/unlimited/i.test(String(label || ''))) return 'Unlimited kilometres';
+  if (dailyKm > 0) return `${(dailyKm * days).toLocaleString('en-CA')} km included`;
   if (label) return /included/i.test(label) ? label : `${label} included`;
-  if (dailyKm > 0) return `${dailyKm * days} km included`;
   return 'Unlimited kilometres';
 }
 

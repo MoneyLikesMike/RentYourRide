@@ -391,6 +391,8 @@ export class AdminMergeExtensionService {
           newEndMs: plan.newEndMs,
           gapCents: gapCharge?.amountCents ?? 0,
           gapDays: plan.extra?.days ?? 0,
+          movedCents: plan.amountCents,
+          movedTripNumber: bookingTripNumber(daily.id),
           hostEarnMoreCents: plan.extra?.hostShareCents ?? 0,
         };
       } catch (err) {

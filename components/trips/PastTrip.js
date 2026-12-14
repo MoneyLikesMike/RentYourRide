@@ -90,11 +90,11 @@ function includedKm(booking, days) {
   const unlimited = extras.some((extra) => /unlimited/i.test(`${extra.key || ''} ${extra.label || extra.name || ''}`))
     || /unlimited/i.test(String(booking.listingSnapshot?.dailyKm || booking.pricing?.kmIncludedLabel || ''));
   if (unlimited) return null;
-  const fromLabel = String(booking.pricing?.kmIncludedLabel || '').match(/(\d[\d,]*)/);
-  if (fromLabel) return Number(fromLabel[1].replace(/,/g, ''));
+  // The ride's allowance times the trip's days now: the saved label is the booking-time figure and goes stale.
   const daily = String(booking.listingSnapshot?.dailyKm || '').match(/(\d[\d,]*)/);
-  if (!daily) return null;
-  return Number(daily[1].replace(/,/g, '')) * days;
+  if (daily) return Number(daily[1].replace(/,/g, '')) * days;
+  const fromLabel = String(booking.pricing?.kmIncludedLabel || '').match(/(\d[\d,]*)/);
+  return fromLabel ? Number(fromLabel[1].replace(/,/g, '')) : null;
 }
 
 export default function PastTrip({ booking, navigation, part }) {

@@ -114,6 +114,11 @@ export function hostQuote(booking, others) {
 }
 
 export function guestStats(booking, others) {
+  // The server counts these for the host, so the request page and the trip page always agree.
+  const served = booking?.guestStats;
+  if (served && typeof served === 'object') {
+    return { rating: served.rating ? String(served.rating) : null, trips: Number(served.trips) > 0 ? Number(served.trips) : null };
+  }
   const guestId = String(booking?.guestUserId || '');
   if (!guestId) return { rating: null, trips: null };
   const guestRows = (Array.isArray(others) ? others : []).filter((item) => (

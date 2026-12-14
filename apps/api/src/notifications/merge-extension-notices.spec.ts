@@ -102,18 +102,20 @@ describe('extension inbox titles', () => {
 describe('merge and extension emails', () => {
   it('the merge emails set every variable their templates read', async () => {
     const ctx = makeCtx();
-    const mail = { newEndMs: NEW_END, gapCents: 6380, gapDays: 1, hostEarnMoreCents: 4350 };
+    const mail = { newEndMs: NEW_END, gapCents: 6380, gapDays: 1, movedCents: 3820, movedTripNumber: 'RYR-565F', hostEarnMoreCents: 4350 };
     await assertSendCovers(TemplateName.TripsCombinedGuest, tripsMergedEmailVars(ctx, 'guest', mail, ORIGIN));
     await assertSendCovers(TemplateName.TripsCombinedHost, tripsMergedEmailVars(ctx, 'host', mail, ORIGIN));
   });
 
   it('merge email values: the gap charge, or "None"', () => {
     const ctx = makeCtx();
-    const gap = tripsMergedEmailVars(ctx, 'guest', { newEndMs: NEW_END, gapCents: 6380, gapDays: 1, hostEarnMoreCents: 4350 }, ORIGIN);
+    const gap = tripsMergedEmailVars(ctx, 'guest', { newEndMs: NEW_END, gapCents: 6380, gapDays: 1, movedCents: 3820, movedTripNumber: 'RYR-565F', hostEarnMoreCents: 4350 }, ORIGIN);
     assert.equal(gap['Merge.ExtraChargeLabel']?.[0], '$63.80');
     assert.match(gap['Merge.ChargeLine']?.[0] ?? '', /Extra charge: \$63\.80 for the gap, charged to .*4242/);
     assert.equal(gap['Merge.HostEarnLabel']?.[0], '$43.50 more');
-    const none = tripsMergedEmailVars(ctx, 'host', { newEndMs: NEW_END, gapCents: 0, gapDays: 0, hostEarnMoreCents: 0 }, ORIGIN);
+    // The earlier payment moved over: say so, not only the extra charge.
+    assert.equal(gap['Merge.PaymentMovedLine']?.[0], 'Your $38.20 payment for RYR-565F now counts toward this trip.');
+    const none = tripsMergedEmailVars(ctx, 'host', { newEndMs: NEW_END, gapCents: 0, gapDays: 0, movedCents: 0, movedTripNumber: '', hostEarnMoreCents: 0 }, ORIGIN);
     assert.equal(none['Merge.ExtraChargeLabel']?.[0], 'None');
     assert.equal(none['Merge.ChargeLine']?.[0], 'No extra charge.');
     assert.equal(none['Merge.HostEarnLabel']?.[0], 'No change');
@@ -200,7 +202,7 @@ describe('NotificationsService.tripsMerged', () => {
   it('tells the guest and the host by email, push and inbox, and logs each', async () => {
     const ctx = makeCtx();
     const { svc, logs, inbox, emails, pushes } = service(ctx);
-    svc.tripsMerged({ bookingId: ctx.booking.id, newEndMs: NEW_END, gapCents: 6380, gapDays: 1, hostEarnMoreCents: 4350 });
+    svc.tripsMerged({ bookingId: ctx.booking.id, newEndMs: NEW_END, gapCents: 6380, gapDays: 1, movedCents: 3820, movedTripNumber: 'RYR-565F', hostEarnMoreCents: 4350 });
     await settle();
 
     assert.deepEqual(emails.map((e) => [e.to, e.template]), [
@@ -228,7 +230,7 @@ describe('NotificationsService.tripsMerged', () => {
   it('logs a failed email as failed', async () => {
     const ctx = makeCtx();
     const { svc, logs } = service(ctx, { emailOk: false });
-    svc.tripsMerged({ bookingId: ctx.booking.id, newEndMs: NEW_END, gapCents: 0, gapDays: 0, hostEarnMoreCents: 0 });
+    svc.tripsMerged({ bookingId: ctx.booking.id, newEndMs: NEW_END, gapCents: 0, gapDays: 0, movedCents: 0, movedTripNumber: '', hostEarnMoreCents: 0 });
     await settle();
     const email = logs.find((l) => l.channel === 'email')!;
     assert.equal(email.status, 'failed');

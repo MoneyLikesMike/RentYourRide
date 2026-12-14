@@ -89,3 +89,19 @@ describe('trip-confirmed calendar', () => {
     assert.deepEqual(lit(html), [10, 11, 12]);
   });
 });
+
+describe('a merged outcome (two extension rows)', () => {
+  it('runs from where the trip ended to where the folded trip ends, with every day added', () => {
+    const prev = Date.UTC(2027, 3, 9, 16);
+    const next = Date.UTC(2027, 3, 11, 14);
+    const cal = extensionCalendarFor({ timeZone: 'America/Winnipeg' }, null, prev, next, 2)!;
+    assert.deepEqual([cal.month, cal.fromDay, cal.toDay, cal.plusDays], ['Apr', 9, 11, 2]);
+    const html = withSceneCalendar(SCENES.extensionApproved.html, cal);
+    assert.ok(html.includes('>+2 days<'));
+  });
+
+  it('the server day count wins over the date gap', () => {
+    const cal = extensionCalendarFor({ timeZone: 'America/Winnipeg' }, null, Date.UTC(2027, 3, 9, 16), Date.UTC(2027, 3, 10, 16), 3)!;
+    assert.equal(cal.plusDays, 3);
+  });
+});

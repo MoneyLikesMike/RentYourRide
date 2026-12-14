@@ -11,6 +11,8 @@ import { DataSource, In, LessThan, Repository } from 'typeorm';
 import { BookingEntity, BookingStatus } from '../entities/booking.entity';
 import { BookingChargeAttemptEntity } from '../entities/booking-charge-attempt.entity';
 import { hostEarningParts, type HostEarningPart } from './host-earning-parts';
+import { extensionOutcome } from './extension-outcome';
+import { hostGuestStats } from './host-guest-stats';
 import { BookingExtensionEntity } from '../entities/booking-extension.entity';
 import { ListingEntity } from '../entities/listing.entity';
 import { UserEntity } from '../entities/user.entity';
@@ -95,6 +97,7 @@ import { nextDates, stayBase } from '../listings/smart-price';
 import {
   blockedYmdsFromAvailability,
   extensionCap,
+  extensionEndAllowed,
   listingZone,
   tripLengthRejection,
   tripRejection,
@@ -423,6 +426,8 @@ export class BookingsService {
       kmIncludedLabel: input.extraUnlimitedKm
         ? 'Unlimited kms'
         : `${Math.round(kmPerDayNumber * tripDays)} km`,
+      // The daily allowance, kept so an extension or a merge can recompute the trip's total.
+      kmPerDay: input.extraUnlimitedKm ? null : kmPerDayNumber,
       selectedExtras,
       canDeliver,
     };
@@ -1114,17 +1119,25 @@ export class BookingsService {
       throw new ForbiddenException();
     }
     const presented = presentBooking(b, userId);
-    const ext = await this.extensionsRepo.findOne({
+    const allExts = await this.extensionsRepo.find({
       where: { bookingId: b.id },
       order: { createdAt: 'DESC' },
     });
+    const ext = allExts[0] ?? null;
     // The host's earnings card lists the trip and each extension on its own.
     let earningParts: HostEarningPart[] | null = null;
     if (ext && b.hostUserId === userId) {
       const approved = await this.extensionsRepo.find({ where: { bookingId: b.id, status: 'approved' } });
       earningParts = hostEarningParts(b.pricing as Record<string, unknown> | null, approved);
     }
-    const dto = earningParts ? { ...presented, earningParts } : presented;
+    let dto: Record<string, unknown> = earningParts ? { ...presented, earningParts } : { ...presented };
+    if (b.hostUserId === userId) {
+      const history = await this.bookingsRepo.find({
+        where: { hostUserId: userId, guestUserId: b.guestUserId },
+        select: ['id', 'status', 'lifecycle'],
+      });
+      dto = { ...dto, guestStats: hostGuestStats(b.id, history) };
+    }
     if (!ext) return dto;
     let conflict = false;
     if (ext.status === 'pending') {
@@ -1140,12 +1153,16 @@ export class BookingsService {
         return start && end && from < end && to > start;
       });
     }
+    // A merge writes two rows (gap days, then the folded trip's days); to the guest they are one outcome.
+    const outcome = extensionOutcome(ext, allExts);
     return {
       ...dto,
       extension: {
         status: ext.status,
-        previousEndMs: Number(ext.previousEndMs),
-        newEndMs: Number(ext.newEndMs),
+        previousEndMs: outcome.previousEndMs || Number(ext.previousEndMs),
+        newEndMs: outcome.newEndMs || Number(ext.newEndMs),
+        days: outcome.days,
+        merged: outcome.mergedTripNumber ? { tripNumber: outcome.mergedTripNumber } : null,
         guestMessage: ext.guestMessage ?? '',
         pricing: ext.pricing ?? {},
         autoExtended: ext.pricing?.autoExtended === true,
@@ -2681,7 +2698,7 @@ export class BookingsService {
     const start = Number((booking.bookingDates as { start?: number })?.start);
     const { originalDays, extraDays } = extensionDayCounts(start, currentEnd, newEndMs);
     const bounds = await this.extensionBounds(booking, listing, currentEnd, originalDays);
-    if (bounds.maxExtraDays != null && extraDays > bounds.maxExtraDays) {
+    if (!extensionEndAllowed(bounds, extraDays, newEndMs)) {
       return { available: false, ...bounds, tripDays: 0, grandTotal: 0 };
     }
     const extras = (Array.isArray(booking.extras) ? booking.extras : []) as Array<{ key?: string; name?: string }>;
@@ -2715,7 +2732,7 @@ export class BookingsService {
     const start = Number((booking.bookingDates as { start?: number })?.start);
     const { originalDays, extraDays } = extensionDayCounts(start, currentEnd, newEndMs);
     const bounds = await this.extensionBounds(booking, listing, currentEnd, originalDays);
-    if (bounds.maxExtraDays != null && extraDays > bounds.maxExtraDays) {
+    if (!extensionEndAllowed(bounds, extraDays, newEndMs)) {
       throw new BadRequestException(bounds.limitLabel || 'That return date is not available');
     }
   }

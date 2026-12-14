@@ -130,8 +130,8 @@ function Stars({ value, onChange, words }: { value: number; onChange: (n: number
 
 
 /** The month and days for the extension calendar art: the new return date in the trip's time zone. */
-function extensionCalendar(booking: Trip, fromMs: number | undefined, toMs: number | undefined) {
-  return extensionCalendarFor(booking.bookingDates, booking.listingSnapshot, fromMs, toMs);
+function extensionCalendar(booking: Trip, fromMs: number | undefined, toMs: number | undefined, days?: number | null) {
+  return extensionCalendarFor(booking.bookingDates, booking.listingSnapshot, fromMs, toMs, days);
 }
 
 export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
@@ -387,9 +387,13 @@ export function ExtensionResultDialog({
     outcome === 'declined' ? booking.bookingDates : { ...booking.bookingDates, end: next || booking.bookingDates?.end, endDate: undefined },
     booking.listingSnapshot,
   );
+  // The API folds a merge's rows into one outcome: first start, last end, every day added.
   const dayCount = Number(shown?.days) > 0
     ? Number(shown?.days)
-    : prev && next ? Math.max(1, Math.round((next - prev) / DAY)) : null;
+    : Number(ext.days) > 0
+      ? Number(ext.days)
+      : prev && next ? Math.max(1, Math.round((next - prev) / DAY)) : null;
+  const combined = outcome === 'approved' && !shown && typeof ext.merged?.tripNumber === 'string' ? String(ext.merged.tripNumber) : '';
   const extraDays = outcome === 'approved' ? dayCount : null;
   const dropoff = formatAddressLine(booking.dropoffAddress || booking.pickupAddress || booking.listingSnapshot?.pickupAddress);
   if (outcome === 'requested') {
@@ -417,12 +421,12 @@ export function ExtensionResultDialog({
   }
   if (outcome === 'approved') {
     return (
-      <Shell title="Trip extended" onClose={onClose}>
+      <Shell title={combined ? 'Trips combined' : 'Trip extended'} onClose={onClose}>
         <Celebration
           scene="extensionApproved"
-          calendar={extensionCalendar(booking, prev, next)}
-          title="Trip extended!"
-          subtitle={`New return: ${when}.`}
+          calendar={extensionCalendar(booking, prev, next, extraDays)}
+          title={combined ? 'Your trips are combined' : 'Trip extended!'}
+          subtitle={combined ? `${combined} is now part of this trip. New return: ${when}.` : `New return: ${when}.`}
           chips={extraDays ? [{ label: `+${extraDays} day${extraDays === 1 ? '' : 's'}` }] : []}
           actions={<Button onClick={onClose}>View trip</Button>}
         />

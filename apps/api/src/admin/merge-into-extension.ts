@@ -124,6 +124,19 @@ export interface MergeVerdict {
   plan: MergePlan | null;
 }
 
+/**
+ * Kilometres a day a booking was priced with. New bookings store `kmPerDay`; older ones only have the
+ * trip total in `kmIncludedLabel` ("600 km" for 3 days), which divides back to the daily figure.
+ */
+export function dailyKmOf(pricing: Record<string, unknown> | null | undefined): number {
+  const stored = Number(pricing?.kmPerDay);
+  if (Number.isFinite(stored) && stored > 0) return stored;
+  const m = String(pricing?.kmIncludedLabel ?? '').match(/^\s*(\d[\d,]*)\s*km/i);
+  const days = Math.round(Number(pricing?.tripDays) || 0);
+  if (!m || days < 1) return 0;
+  return Math.round(Number(m[1].replace(/,/g, '')) / days);
+}
+
 function ms(value: unknown): number | null {
   const n = Number(value);
   return Number.isFinite(n) && n > 0 ? n : null;
@@ -302,12 +315,14 @@ export function planMergeIntoExtension(f: MergeFacts): MergeVerdict {
     || getTripBillingDays(dailyStartMs, newEndMs);
   const gapMs = Math.max(0, dailyStartMs - previousEndMs);
 
+  const kmPerDayForMerge = dailyKmOf(daily.pricing) || dailyKmOf(parent.pricing);
+
   // Days the daily's payment does not cover. These are charged to the guest as their own extension.
   const extraDays = Math.max(0, daysAdded - dailyDays);
   let extra: MergeExtraCharge | null = null;
   if (extraDays > 0) {
     const pricePerDay = Number(daily.pricing?.pricePerDay) || 0;
-    const kmPerDay = Number(daily.pricing?.kmPerDay) || 0;
+    const kmPerDay = kmPerDayForMerge;
     const quote = quoteExtensionStay({
       pricePerDay,
       extraDays,
@@ -361,6 +376,7 @@ export function planMergeIntoExtension(f: MergeFacts): MergeVerdict {
     ...(daily.pricing ?? {}),
     tripDays: dailyDays || daysAdded,
     totalTripDays: parentDays + daysAdded,
+    ...(kmPerDayForMerge ? { kmPerDay: kmPerDayForMerge } : {}),
     mergedFromBookingId: daily.id,
     currentEndMs: extra ? dailyStartMs : previousEndMs,
     newEndMs,
@@ -369,6 +385,7 @@ export function planMergeIntoExtension(f: MergeFacts): MergeVerdict {
     ...(daily.pricing ?? {}),
     tripDays: daysAdded,
     totalTripDays: parentDays + daysAdded,
+    ...(kmPerDayForMerge ? { kmPerDay: kmPerDayForMerge } : {}),
     mergedFromBookingId: daily.id,
     currentEndMs: previousEndMs,
     newEndMs,
@@ -380,6 +397,7 @@ export function planMergeIntoExtension(f: MergeFacts): MergeVerdict {
       ...sum,
       tripDays: daysAdded,
       totalTripDays: parentDays + daysAdded,
+      ...(kmPerDayForMerge ? { kmPerDay: kmPerDayForMerge } : {}),
       mergedFromBookingId: daily.id,
       currentEndMs: previousEndMs,
       newEndMs,

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { planMergeIntoExtension, type MergeFacts } from './merge-into-extension';
+import { mergeExtensionIntoTrip } from '../bookings/extension-quote';
+import { dailyKmOf, planMergeIntoExtension, type MergeFacts } from './merge-into-extension';
 
 const H = 3600000;
 const D = 24 * H;
@@ -286,3 +287,28 @@ describe('merge into extension', () => {
     assert.equal(planMergeIntoExtension(facts({ stripeConfigured: false })).ok, false);
   });
 });
+
+describe('kilometres after a merge', () => {
+  it('reads the daily allowance from the stored figure, else from the saved total and days', () => {
+    assert.equal(dailyKmOf({ kmPerDay: 200 }), 200);
+    assert.equal(dailyKmOf({ kmIncludedLabel: '600 km', tripDays: 3 }), 200);
+    assert.equal(dailyKmOf({ kmIncludedLabel: 'Unlimited kms', tripDays: 3 }), 0);
+    assert.equal(dailyKmOf(null), 0);
+  });
+
+  it('the combined trip includes the ride\'s allowance for every day, not the booking-time total', () => {
+    const f = facts();
+    const old = (p: Record<string, unknown>, label: string) => ({ ...p, kmIncludedLabel: label });
+    const v = planMergeIntoExtension(
+      facts({
+        daily: { ...f.daily, pricing: old(pricing(), '200 km') } as MergeFacts['daily'],
+        parent: { ...f.parent, pricing: old(pricing(165, { tripDays: 3 }), '600 km') } as MergeFacts['parent'],
+      }),
+    );
+    assert.equal(v.ok, true, v.problems.join('; '));
+    const folded = mergeExtensionIntoTrip(old(pricing(165, { tripDays: 3 }), '600 km'), v.plan!.extensionPricing);
+    assert.equal(folded.tripDays, 4);
+    assert.equal(folded.kmIncludedLabel, '800 km');
+  });
+});
+

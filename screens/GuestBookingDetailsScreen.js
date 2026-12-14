@@ -122,7 +122,12 @@ export default function GuestBookingDetailsScreen({ navigation, route }) {
   const grandTotal = Number(
     p.grandTotal != null && p.grandTotal !== '' ? p.grandTotal : subtotal + tripFee
   );
-  const kmIncludedDisplay = p.kmIncludedLabel || '—';
+  const dailyKmValue = Number(String(ls.dailyKm || '').replace(/[^\d.]/g, ''));
+  const tripDaysValue = Math.max(1, Math.round(Number(p.tripDays) || 1));
+  // The ride's allowance times the trip's days now; the saved label goes stale after an extension or a merge.
+  const kmIncludedDisplay = /unlimited/i.test(String(p.kmIncludedLabel || ''))
+    ? p.kmIncludedLabel
+    : dailyKmValue > 0 ? `${dailyKmValue * tripDaysValue} km` : (p.kmIncludedLabel || '—');
 
   const hostName = ls.hostName || 'Host';
 

@@ -845,7 +845,11 @@ export default function TripDetailPage() {
             />
             <Line
               label="Host earnings"
-              value={formatMoneyDollars(pricing.hostEarningsDollars)}
+              value={
+                summary.mergedInto
+                  ? `Moved to ${summary.mergedInto.tripNumber}`
+                  : formatMoneyDollars(pricing.hostEarningsDollars)
+              }
             />
             {(data.hostPayout as { summaryLabel?: string }).summaryLabel ? (
               <Line

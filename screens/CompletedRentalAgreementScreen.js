@@ -50,10 +50,11 @@ function whenLine(bookingDates, listing, which) {
 
 function kmIncluded(booking) {
   const label = booking?.pricing?.kmIncludedLabel;
-  if (label) return /included/i.test(label) ? label : `${label} included`;
+  if (/unlimited/i.test(String(label || ''))) return 'Unlimited kilometres';
   const daily = Number(String(booking?.listingSnapshot?.dailyKm || '').replace(/[^\d.]/g, ''));
   const days = Number(booking?.pricing?.tripDays || 1);
   if (daily > 0) return `${daily * days} km included`;
+  if (label) return /included/i.test(label) ? label : `${label} included`;
   return 'Unlimited kilometres';
 }
 

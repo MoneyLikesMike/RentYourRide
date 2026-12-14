@@ -145,17 +145,20 @@ export function includedKm(booking: Trip): number | null {
     extras.some((e) => /unlimited/i.test(`${e.key || ''} ${e.label || e.name || ''}`)) ||
     /unlimited/i.test(String(booking?.listingSnapshot?.dailyKm || booking?.pricing?.kmIncludedLabel || ''));
   if (unlimited) return null;
-  const fromLabel = String(booking?.pricing?.kmIncludedLabel || '').match(/(\d[\d,]*)/);
-  if (fromLabel) return Number(fromLabel[1].replace(/,/g, ''));
+  // The ride's own allowance times the days the trip runs now. The saved label is the figure at booking time
+  // and goes stale after an extension or a merge ("600 km" on a 5-day trip reads as 120 km a day).
   const daily = kmCount(booking?.listingSnapshot?.dailyKm || (booking?.pricing as Record<string, any> | undefined)?.dailyKm);
-  return daily ? daily * days : null;
+  if (daily) return daily * days;
+  const fromLabel = String(booking?.pricing?.kmIncludedLabel || '').match(/(\d[\d,]*)/);
+  return fromLabel ? Number(fromLabel[1].replace(/,/g, '')) : null;
 }
 
 export function includedLine(booking: Trip): string {
+  const km = includedKm(booking);
+  if (km) return `${km.toLocaleString('en-CA')} km included`;
   const label = booking?.pricing?.kmIncludedLabel;
   if (label) return /included/i.test(label) ? label : `${label} included`;
-  const km = includedKm(booking);
-  return km ? `${km.toLocaleString('en-CA')} km included` : 'Unlimited kilometres';
+  return 'Unlimited kilometres';
 }
 
 export function kmRate(booking: Trip): number {

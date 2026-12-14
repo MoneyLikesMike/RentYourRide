@@ -429,6 +429,9 @@ export type TripsMergedMail = {
   /** What the guest was charged for the days between the two trips (0 for none). */
   gapCents: number;
   gapDays: number;
+  /** The folded trip's own payment (it now counts toward the trip that kept going), and its number. */
+  movedCents: number;
+  movedTripNumber: string;
   /** The host's extra earnings from the gap days, after the service fee (0 for none). */
   hostEarnMoreCents: number;
 };
@@ -454,6 +457,14 @@ export function tripsMergedEmailVars(
       gap
         ? `Extra charge: ${moneyCents(merge.gapCents)} for the gap${card ? `, charged to ${card}` : ''}.`
         : 'No extra charge.',
+    )
+    .setVariable(
+      'Merge.PaymentMovedLine',
+      merge.movedTripNumber
+        ? merge.movedCents > 0
+          ? `Your ${moneyCents(merge.movedCents)} payment for ${merge.movedTripNumber} now counts toward this trip.`
+          : `Your payment for ${merge.movedTripNumber} now counts toward this trip.`
+        : '',
     )
     .setVariable('Merge.HostEarnLabel', merge.hostEarnMoreCents > 0 ? `${moneyCents(merge.hostEarnMoreCents)} more` : 'No change')
     .build();

@@ -58,6 +58,8 @@ export function extensionCalendarFor(
   listing: Listing,
   fromMs: number | undefined,
   toMs: number | undefined,
+  /** Days the outcome added, when the server says (a merge adds several rows). Wins over the date gap. */
+  days?: number | null,
 ): SceneCalendar | undefined {
   if (!toMs || !Number.isFinite(Number(toMs))) return undefined;
   const tz = rideTimeZone(bookingDates, listing);
@@ -68,7 +70,7 @@ export function extensionCalendarFor(
     month: MONTHS[to.m - 1],
     fromDay: from?.d,
     toDay: to.d,
-    plusDays: from ? Math.max(1, wallDaysBetween(from, to)) : undefined,
+    plusDays: Number(days) > 0 ? Math.round(Number(days)) : from ? Math.max(1, wallDaysBetween(from, to)) : undefined,
   };
 }
 

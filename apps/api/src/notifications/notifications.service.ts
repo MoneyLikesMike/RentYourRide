@@ -1753,6 +1753,9 @@ export class NotificationsService {
     newEndMs: number;
     gapCents: number;
     gapDays: number;
+    /** The folded trip's own payment and its number: "Your $X payment for RYR-… now counts toward this trip." */
+    movedCents?: number;
+    movedTripNumber?: string;
     hostEarnMoreCents: number;
   }): void {
     this.run(
@@ -1763,6 +1766,8 @@ export class NotificationsService {
           newEndMs: input.newEndMs,
           gapCents: input.gapCents,
           gapDays: input.gapDays,
+          movedCents: input.movedCents ?? 0,
+          movedTripNumber: input.movedTripNumber ?? '',
           hostEarnMoreCents: input.hostEarnMoreCents,
         };
         const endWhen = pushWhen(input.newEndMs, ctx.tz);

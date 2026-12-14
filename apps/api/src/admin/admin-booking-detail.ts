@@ -1,5 +1,6 @@
 import { BookingEntity } from '../entities/booking.entity';
 import { BookingExtensionEntity } from '../entities/booking-extension.entity';
+import { bookingTripNumber } from '../bookings/merged-booking';
 
 export function toEpochMs(value: unknown): number | null {
   if (value == null || value === '') return null;
@@ -378,10 +379,14 @@ export function buildBookingTimeline(
         ? `includes late extension fee $${Number(pricing.lateExtensionTotal || 0).toFixed(2)}`
         : '',
     ].filter(Boolean);
+    // A merge writes two extension rows (the gap days, then the folded trip). Both read as the merge.
+    const mergedTrip = String(pricing.mergedFromBookingId || pricing.gapBeforeBookingId || '');
     events.push({
       key: `extension_${ext.id}`,
       at: ext.createdAt?.toISOString?.() ?? msToIso(ext.createdAt),
-      label: `Extension (${ext.status})${notes.length ? ` · ${notes.join(' · ')}` : ''}`,
+      label: mergedTrip
+        ? `Trips combined (${bookingTripNumber(mergedTrip)})`
+        : `Extension (${ext.status})${notes.length ? ` · ${notes.join(' · ')}` : ''}`,
     });
   }
 

@@ -195,13 +195,13 @@
     "name": "TripsCombinedGuest",
     "subject": "We Combined Your Trips ✅",
     "htmlFile": "html/TripsCombinedGuest.html",
-    "textPart": "We Combined Your Trips\n\nHi {{Renter.FirstName}}, we combined your two trips on the {{Vehicle.Model}} into one. Your trip now ends {{Merge.NewReturn}}.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Merge.PickupLabel}}\nNew return {{Merge.NewReturnLabel}}\nExtra charge {{Merge.ExtraChargeLabel}}\n{{Merge.ChargeLine}}\nView your trip ({{Url.Trip}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+    "textPart": "Your Trips Are Combined\n\nHi {{Renter.FirstName}}, we combined your two trips on the {{Vehicle.Model}} into one. Your trip now ends {{Merge.NewReturn}}.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Merge.PickupLabel}}\nNew return {{Merge.NewReturnLabel}}\nExtra charge {{Merge.ExtraChargeLabel}}\n{{Merge.PaymentMovedLine}}\n{{Merge.ChargeLine}}\nView your trip ({{Url.Trip}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
     "name": "TripsCombinedHost",
     "subject": "{{Renter.FirstName}}’s Two Trips Are Now One",
     "htmlFile": "html/TripsCombinedHost.html",
-    "textPart": "Two Trips Are Now One\n\nHi {{Host.FirstName}}, {{Renter.FirstName}}’s two trips on your {{Vehicle.Model}} are now one. Your calendar stays blocked through the new return.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Merge.PickupLabel}}\nNew return {{Merge.NewReturnLabel}}\nYou earn {{Merge.HostEarnLabel}}\nView the trip ({{Url.Trip}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+    "textPart": "Two Trips, Now One\n\nHi {{Host.FirstName}}, {{Renter.FirstName}}’s two trips on your {{Vehicle.Model}} are now one. Your calendar stays blocked through the new return.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Merge.PickupLabel}}\nNew return {{Merge.NewReturnLabel}}\nYou earn {{Merge.HostEarnLabel}}\nView the trip ({{Url.Trip}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
     "name": "YourTripEndsIn2HoursGuest",

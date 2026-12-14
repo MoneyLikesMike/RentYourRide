@@ -403,10 +403,11 @@ The 5 return-reminder / late-notice emails and the Terms update email are rebuil
 - Template: `TripsCombinedGuest` · Trigger: `AdminMergeExtensionService.merge (guest)` · To: guest
 - Subject: We Combined Your Trips ✅
 - Preheader: Your trip now ends Sat, Dec 12 at 2:30 PM.
-- Title image: `titles/TripsCombinedGuest.png` (alt: We Combined Your Trips). **A placeholder copy of ExtApprovedGuest is in `apps/web/public/email/titles/` until the real title picture is made.**
+- Title image: `titles/TripsCombinedGuest.png` (alt: Your Trips Are Combined)
 - Body, in order:
   - **Text:** Hi Amara, we combined your two trips on the 2017 Ford Escape into one. Your trip now ends Sat, Dec 12 at 2:30 PM.
   - **Card:** Pick-up · Wed, Dec 9 · 10:00 AM · New return · Sat, Dec 12 · 2:30 PM · Extra charge · $63.80 (or None)
+  - **Text:** Your $38.20 payment for RYR-565F now counts toward this trip. (the earlier trip's own payment moved over; always shown)
   - **Callout:** Extra charge: $63.80 for the gap, charged to Visa •••• 4242. (or: No extra charge.)
   - **Button:** View your trip
 
@@ -414,7 +415,7 @@ The 5 return-reminder / late-notice emails and the Terms update email are rebuil
 - Template: `TripsCombinedHost` · Trigger: `AdminMergeExtensionService.merge (host)` · To: host
 - Subject: Amara’s Two Trips Are Now One
 - Preheader: The trip now ends Sat, Dec 12 at 2:30 PM.
-- Title image: `titles/TripsCombinedHost.png` (alt: Two Trips Are Now One). **Placeholder copy of ExtApprovedHost until the real picture is made.**
+- Title image: `titles/TripsCombinedHost.png` (alt: Two Trips, Now One)
 - Body, in order:
   - **Text:** Hi Dana, Amara’s two trips on your 2017 Ford Escape are now one. Your calendar stays blocked through the new return.
   - **Card:** Pick-up · Wed, Dec 9 · 10:00 AM · New return · Sat, Dec 12 · 2:30 PM · You earn · $43.50 more (or No change)
