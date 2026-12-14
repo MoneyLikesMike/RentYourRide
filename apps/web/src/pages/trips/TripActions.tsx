@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { extensionCalendarFor, tripCalendarFor } from '../../components/illustrations/sceneCalendar';
 import { Link } from 'react-router-dom';
 import {
   acceptBooking,
@@ -129,11 +130,8 @@ function Stars({ value, onChange, words }: { value: number; onChange: (n: number
 
 
 /** The month and days for the extension calendar art: the new return date in the trip's time zone. */
-function extensionCalendar(fromMs: number | undefined, toMs: number | undefined, tz?: string) {
-  if (!toMs) return undefined;
-  const to = zoneWhenParts(Number(toMs), tz);
-  const from = fromMs ? zoneWhenParts(Number(fromMs), tz) : null;
-  return { month: to.monthShort, fromDay: from?.day, toDay: to.day };
+function extensionCalendar(booking: Trip, fromMs: number | undefined, toMs: number | undefined) {
+  return extensionCalendarFor(booking.bookingDates, booking.listingSnapshot, fromMs, toMs);
 }
 
 export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
@@ -251,7 +249,7 @@ export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
       <Shell title="Request sent" onClose={onClose}>
         <Celebration
           scene="extensionRequested"
-          calendar={extensionCalendar(Number(booking.bookingDates?.end), sent.newEnd, booking.bookingDates?.timeZone as string | undefined)}
+          calendar={extensionCalendar(booking, Number(booking.bookingDates?.end), sent.newEnd)}
           title="Request sent"
           subtitle={`${host} has been asked to extend your trip to ${when}. Until they approve, your return time stays the same.`}
           chips={[{ label: `+${sent.days} day${sent.days === 1 ? '' : 's'}` }, ...(sent.total > 0 ? [{ label: `${formatMoney(sent.total)} if approved` }] : [])]}
@@ -401,7 +399,7 @@ export function ExtensionResultDialog({
       <Shell title="Request sent" onClose={onClose}>
         <Celebration
           scene="extensionRequested"
-          calendar={extensionCalendar(Number(ext.previousEndMs) || Number(shown?.prevEndMs) || Number(booking.bookingDates?.end), next, booking.bookingDates?.timeZone as string | undefined)}
+          calendar={extensionCalendar(booking, Number(ext.previousEndMs) || Number(shown?.prevEndMs) || Number(booking.bookingDates?.end), next)}
           title="Request sent"
           subtitle={`${host} has been asked to extend your trip to ${when}. Until they approve, your return time stays the same.`}
           chips={[{ label: `+${days} day${days === 1 ? '' : 's'}` }, ...(Number.isFinite(cost) && cost > 0 ? [{ label: `${formatMoney(cost)} if approved` }] : [])]}
@@ -422,7 +420,7 @@ export function ExtensionResultDialog({
       <Shell title="Trip extended" onClose={onClose}>
         <Celebration
           scene="extensionApproved"
-          calendar={extensionCalendar(prev, next, booking.bookingDates?.timeZone as string | undefined)}
+          calendar={extensionCalendar(booking, prev, next)}
           title="Trip extended!"
           subtitle={`New return: ${when}.`}
           chips={extraDays ? [{ label: `+${extraDays} day${extraDays === 1 ? '' : 's'}` }] : []}
@@ -817,6 +815,7 @@ export function AcceptedDialog({ booking, onClose }: ActionProps) {
     <Shell title="Trip confirmed" onClose={onClose}>
       <Celebration
         scene="requestAccepted"
+        calendar={tripCalendarFor(booking.bookingDates, booking.listingSnapshot, booking.guestName)}
         title="Trip confirmed!"
         subtitle={w ? `${guest}'s card has been charged. Pickup is on ${w.weekdayLong}, ${w.monthShort} ${w.day} at ${clock}.` : 'The trip is on your calendar.'}
         chips={[...(range ? [{ label: `${range} blocked` }] : []), { label: `You earn ${moneyLabel(getHostNetEarnings(booking))}` }]}
@@ -864,6 +863,7 @@ export function DeclineDialog({ booking, onClose, onChanged }: ActionProps) {
       <Shell title="Request declined" onClose={onClose}>
         <Celebration
           scene="requestDeclined"
+          calendar={tripCalendarFor(booking.bookingDates, booking.listingSnapshot, booking.guestName)}
           title="Request declined"
           subtitle="The guest is not charged."
           actions={
@@ -947,7 +947,7 @@ export function HostExtensionDialog({ booking, onClose, onChanged }: ActionProps
       <Shell title="Extension approved" onClose={onClose}>
         <Celebration
           scene="hostExtensionApproved"
-          calendar={extensionCalendar(approvedAt.fromMs, approvedAt.toMs, tz)}
+          calendar={extensionCalendar(booking, approvedAt.fromMs, approvedAt.toMs)}
           title="Extension approved"
           subtitle="The extra time is on the trip."
           chips={[...(blockedW ? [{ label: `${blockedW.monthShort} ${blockedW.day} blocked` }] : []), ...(net ? [{ label: `+${moneyLabel(net)}` }] : [])]}
