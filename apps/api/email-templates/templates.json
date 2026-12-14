@@ -1,5 +1,65 @@
 [
   {
+    "name": "VerifyEmail",
+    "subject": "Verify Your Email 📩",
+    "htmlFile": "html/VerifyEmail.html",
+    "textPart": "Please Verify Your Email\n\nHi {{User.FirstName}}, tap the button to verify your email. This link expires in 72 hours.\nOr tap here to verify ({{Auth.EmailVerificationLink}})\nDidn’t ask for this? You can ignore this email.\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "Welcome",
+    "subject": "Welcome To Rent Your Ride, {{User.FirstName}}!",
+    "htmlFile": "html/Welcome.html",
+    "textPart": "Welcome To Rent Your Ride!\n\nHi {{User.FirstName}}, your email is verified. Here’s how to get going.\n1\nAdd your driver’s licence so you can book.\n2\nAdd a card, Apple Pay or Google Pay.\n3\nFind a ride near you — or list your own and start earning.\nFind a ride ({{Url.FindARide}}) List your ride ({{Url.ListARide}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "PasswordRecovery",
+    "subject": "Reset Your Password",
+    "htmlFile": "html/PasswordRecovery.html",
+    "textPart": "Reset Your Password\n\nHi {{User.FirstName}}, tap below to choose a new password. The link expires in 1 hour.\nReset password ({{Auth.PasswordRecoveryLink}})\nDidn’t ask for this? You can ignore this email — your password won’t change.\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "PasswordChanged",
+    "subject": "Your Password Was Changed",
+    "htmlFile": "html/PasswordChanged.html",
+    "textPart": "Your Password Was Changed\n\nHi {{User.FirstName}}, the password on your account was just changed.\nWhen {{Security.When}}\nWasn’t you? Reset your password right away and contact support.\nReset password ({{Url.ResetPassword}}) Contact support ({{Url.Contact}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "EmailChanged",
+    "subject": "Your Email Was Changed",
+    "htmlFile": "html/EmailChanged.html",
+    "textPart": "Your Email Was Changed\n\nHi {{User.FirstName}}, the email on your account was just changed.\nWhen {{Security.When}}\nWasn’t you? Reset your password right away and contact support.\nReset password ({{Url.ResetPassword}}) Contact support ({{Url.Contact}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "PhoneChanged",
+    "subject": "Your Phone Number Was Changed",
+    "htmlFile": "html/PhoneChanged.html",
+    "textPart": "Your Phone Number Was Changed\n\nHi {{User.FirstName}}, the phone number on your account was just changed.\nWhen {{Security.When}}\nWasn’t you? Reset your password right away and contact support.\nReset password ({{Url.ResetPassword}}) Contact support ({{Url.Contact}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "AccountActivityNewPaymentMethod",
+    "subject": "Account Activity: New Payment Method",
+    "htmlFile": "html/AccountActivityNewPaymentMethod.html",
+    "textPart": "Did You Add A Card?\n\nHi {{User.FirstName}}, a new payment method was added to your account. If this was you, there’s nothing to do.\nCard {{Card.Brand}}\nWhen {{Card.When}}\nWasn’t you? Remove it and contact support.\nManage payment methods ({{Url.PaymentMethods}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "BackupCardCharged",
+    "subject": "We Charged Your Backup Card",
+    "htmlFile": "html/BackupCardCharged.html",
+    "textPart": "We Used Your Backup Card\n\nHi {{User.FirstName}}, a charge didn’t go through, so we charged a backup card on your account.\nManage payment methods ({{Url.PaymentMethods}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "LicenseApproved",
+    "subject": "We Approved Your Licence! ✅",
+    "htmlFile": "html/LicenseApproved.html",
+    "textPart": "Your Licence Is Approved!\n\nHi {{User.FirstName}}, your driver’s licence is verified. You’re ready to book.\nFind a ride ({{Url.FindARide}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "LicenseDenied",
+    "subject": "We Couldn’t Verify Your Licence",
+    "htmlFile": "html/LicenseDenied.html",
+    "textPart": "We Couldn’t Verify Your Licence\n\nHi {{User.FirstName}}, we couldn’t verify the licence you added.\nCommon fixes: make sure the photo is sharp and not cut off, the licence isn’t expired, and the name matches your account.\nTry again ({{Url.VerifyLicence}}) Contact support ({{Url.Contact}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
     "name": "YouSentAReservationRequest",
     "subject": "You Sent A Booking Request",
     "htmlFile": "html/YouSentAReservationRequest.html",
@@ -102,6 +162,36 @@
     "textPart": "You Declined An Extension\n\nHi {{Host.FirstName}}, you declined {{Renter.FirstName}}’s extension. Their return time stays {{Extension.OriginalReturn}}. We’ve let them know.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nCurrent return {{Extension.CurrentReturnLabel}}\nMessage {{Renter.FirstName}} ({{Url.Messages}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
+    "name": "ListingApproved",
+    "subject": "We Approved Your Listing! ✅",
+    "htmlFile": "html/ListingApproved.html",
+    "textPart": "You’re Good To Go!\n\nHi {{Host.FirstName}}, your {{Vehicle.Model}} is live. Guests can find and book it now.\n{{Vehicle.Model}}\n1\nSet up payouts so you get paid.\n2\nKeep your calendar up to date.\n3\nTurn on Instant Book to get more trips.\nView your listing ({{Url.Listing}}) Read the host guidelines ({{Url.HostGuidelines}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "ListingDenied",
+    "subject": "Your Listing Needs Changes",
+    "htmlFile": "html/ListingDenied.html",
+    "textPart": "Your Listing Needs Changes\n\nHi {{Host.FirstName}}, we couldn’t approve your listing yet.\nPlease make sure your ride fits our guidelines, then update the listing and send it again.\nEdit your listing ({{Url.ListingEdit}}) Contact support ({{Url.Contact}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "PayoutSetupNeeded",
+    "subject": "Set Up Payouts To Get Paid",
+    "htmlFile": "html/PayoutSetupNeeded.html",
+    "textPart": "Set Up Payouts\n\nHi {{Host.FirstName}}, Stripe needs a bit more before we can send your earnings.\nSet up payouts ({{Url.PayoutSetup}})\nIt takes about 3 minutes. Your bank details are handled securely by Stripe.\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "PayoutSent",
+    "subject": "Your Payout Is On Its Way 💸",
+    "htmlFile": "html/PayoutSent.html",
+    "textPart": "Your Payout Is On Its Way\n\nHi {{Host.FirstName}}, we sent your earnings to your bank.\nAmount {{Payout.Amount}}\nSee your earnings ({{Url.Payouts}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "PayoutSentBack",
+    "subject": "Your Payout Was Sent Back",
+    "htmlFile": "html/PayoutSentBack.html",
+    "textPart": "Your Payout Was Sent Back\n\nHi {{Host.FirstName}}, your bank returned a payout. This usually means the account details are wrong or the account is closed.\nUpdate your payout details and we’ll send it again.\nUpdate payout details ({{Url.PayoutBank}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
     "name": "YourTripEndsIn2HoursGuest",
     "subject": "Your Trip Ends In 2 Hours ⏰",
     "htmlFile": "html/YourTripEndsIn2HoursGuest.html",
@@ -136,6 +226,42 @@
     "subject": "We’ve Updated Our Terms Of Service",
     "htmlFile": "html/TermsUpdateNotice.html",
     "textPart": "We’ve Updated Our Terms\n\nHi {{User.FirstName}}, we’ve updated our Terms of Service. Here’s what’s new:\n1\n{{Terms.Change1}}\n2\n{{Terms.Change2}}\n3\n{{Terms.Change3}}\n4\n{{Terms.Change4}}\n5\n{{Terms.Change5}}\nThese changes apply to bookings made on or after {{Terms.EffectiveLabel}}. Earlier bookings keep the terms they were booked under.\nRead the Terms ({{Terms.Url}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "WriteAReviewGuest",
+    "subject": "How Was Your Trip With {{Host.FirstName}}? ⭐",
+    "htmlFile": "html/WriteAReviewGuest.html",
+    "textPart": "Leave A Review!\n\nHi {{Renter.FirstName}}, how was your trip in {{Host.FirstName}}’s {{Vehicle.ShortName}}? Reviews keep Rent Your Ride a trusted community.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nReview {{Host.FirstName}} ({{Url.TripReview}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "WriteAReviewForGuestName",
+    "subject": "How Was {{Renter.FirstName}} As A Guest? ⭐",
+    "htmlFile": "html/WriteAReviewForGuestName.html",
+    "textPart": "Leave A Review!\n\nHi {{Host.FirstName}}, how was {{Renter.FirstName}} as a guest? Your review helps other hosts.\n{{Renter.FirstName}}\nTrip in your {{Vehicle.Model}}\nDates {{Booking.DateRangeShort}}\nReview {{Renter.FirstName}} ({{Url.TripReview}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "GuestNameWroteAReview",
+    "subject": "{{Renter.FirstName}} Left You A Review ⭐",
+    "htmlFile": "html/GuestNameWroteAReview.html",
+    "textPart": "You Got A Review\n\nHi {{Host.FirstName}}, {{Renter.FirstName}} reviewed their trip in your {{Vehicle.ShortName}}.\n{{Review.Stars}}\nReply to the review ({{Url.TripReview}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "HostWroteYouAReview",
+    "subject": "{{Host.FirstName}} Left You A Review ⭐",
+    "htmlFile": "html/HostWroteYouAReview.html",
+    "textPart": "You Got A Review\n\nHi {{Renter.FirstName}}, {{Host.FirstName}} reviewed your trip.\n{{Review.Stars}}\nReview {{Host.FirstName}} ({{Url.TripReview}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "NewMessageFromHost",
+    "subject": "New Message From {{Host.FirstName}}",
+    "htmlFile": "html/NewMessageFromHost.html",
+    "textPart": "You Have A New Message\n\nHi {{Renter.FirstName}}, {{Host.FirstName}} sent you a message about your trip.\n{{Sender.Initial}}\n{{Sender.FirstName}}\n{{Message.Text}}\nReply ({{Url.Messages}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "NewMessageFromRenter",
+    "subject": "New Message From {{Renter.FirstName}}",
+    "htmlFile": "html/NewMessageFromRenter.html",
+    "textPart": "You Have A New Message\n\nHi {{Host.FirstName}}, {{Renter.FirstName}} sent you a message about your trip.\n{{Sender.Initial}}\n{{Sender.FirstName}}\n{{Message.Text}}\nReply ({{Url.Messages}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
     "name": "YourTripIsBeginningSoonGuest",

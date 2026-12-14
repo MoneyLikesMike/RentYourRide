@@ -170,7 +170,7 @@ export class AdminListingsService {
     const listing = await this.requireListing(id);
     listing.published = false;
     await this.listings.save(listing);
-    this.notifications.listingDenied(listing.hostUserId);
+    this.notifications.listingDenied(listing.hostUserId, listing);
     return toAdminRideDetail(listing);
   }
 
