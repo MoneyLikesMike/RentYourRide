@@ -2,6 +2,8 @@ import { Link } from 'react-router-dom';
 import { POLICY_COPY } from '../../constants/rentalPolicy.generated';
 import { Frame, HostDeclinedScreen, RequestExpiredScreen, Timeline } from '../../components/checkout/ResultScreens';
 import { QrCard } from '../../components/trips/PhoneHandoff';
+import { LateOptions, ReturnCard, ReturnRide } from '../../components/trips/ReturnStates';
+import { returnState } from '../../utils/returnState';
 import Scene from '../../components/trips/Scene';
 import { ReceiptLines, type ReceiptLine } from '../../components/trips/parts';
 import {
@@ -504,8 +506,18 @@ export function GuestActive({ booking }: { booking: Trip }) {
   const paid = guestTripLines(booking).total;
   const endingSoon = !checkingOut && !overdue && endMs > now && endMs - now <= 86400000;
   const endClock = booking.bookingDates?.endTime || whenParts(endMs, zone).time;
+  // The 2 hours before the return time, the grace period, and after it (new-terms trips only).
+  const ret = checkingOut ? null : returnState(booking, now);
 
-  const header = (
+  const header = ret ? (
+    <>
+      <ReturnRide photo={photo} title={title} meta={`Hosted by ${host} · ${no}`} />
+      <ReturnCard state={ret} />
+      {ret.kind === 'late' ? (
+        <LateOptions host={host} state={ret} extendHref={`${tripBase}/extend`} returnHref={`${tripBase}/check-out`} />
+      ) : null}
+    </>
+  ) : (
     <section className={`trip-live${overdue ? ' trip-live--late' : ''}`}>
       <div className="trip-live__scene" aria-hidden>
         <Scene name="tripStarted" width={420} />
@@ -548,7 +560,7 @@ export function GuestActive({ booking }: { booking: Trip }) {
   const main = (
     <>
       {header}
-      {endingSoon ? (
+      {endingSoon && !ret ? (
         <TripCardBox tone="yellow" className="trip-banner">
           <div className="trip-banner__row">
             <ClockIcon size={22} />
@@ -653,6 +665,23 @@ export function GuestActive({ booking }: { booking: Trip }) {
 
   const aside = (
     <>
+      {ret ? (
+        <TripCardBox title="Your trip">
+          <dl className="trip-facts">
+            <FactRow label="Dates" value={formatTripRangeShort(booking.bookingDates, booking.listingSnapshot)} detail={`${ret.kind === 'late' ? 'Was due back' : 'Due back'} ${ret.clock}`} />
+            <FactRow label="Return spot" value={sameSpot ? 'Same spot as pickup' : dropoff} />
+          </dl>
+          <Button full href={`${tripBase}/extend`}>
+            Extend trip
+          </Button>
+          <Button variant="secondary" full onClick={message.open} loading={message.busy}>
+            {`Message ${host}`}
+          </Button>
+          <Button variant="secondary" full href={`${tripBase}/check-out`}>
+            End trip
+          </Button>
+        </TripCardBox>
+      ) : null}
       {desktop ? (
         <QrCard title={checkingOut ? 'Finish checkout on your phone' : 'End your trip on your phone'} text="Return photos, like check-in" path={`${tripBase}/check-out`} />
       ) : null}
@@ -661,7 +690,7 @@ export function GuestActive({ booking }: { booking: Trip }) {
           On your phone already? Tap End trip on this page. You’ll take 8 return photos, then hand back the keys.
         </p>
       ) : null}
-      {checkingOut ? null : (
+      {checkingOut || ret ? null : (
         <TripCardBox title="Need more time?">
           <p className="trip-muted">{`Ask ${host} for an extension. Your return time stays the same until they approve.`}</p>
           {pastGrace ? <p className="trip-muted">{POLICY_COPY.lateExtensionLine}</p> : null}

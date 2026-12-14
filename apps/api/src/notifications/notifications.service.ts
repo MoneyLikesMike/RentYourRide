@@ -22,6 +22,7 @@ import {
   hostCancelledBody,
   inspectionReadyBody,
   guestNoShowBody,
+  returnInboxCopy,
   returnNoticeBody,
   type ReturnNoticeKind,
   payoutSetupBody,
@@ -2269,6 +2270,8 @@ export class NotificationsService {
         // fails) the guest gets the existing plain email; reminders have no plain email, so they get none.
         const branded = brandedEmailsV2Enabled(this.config.get<string>('BRANDED_EMAILS_V2'));
         const noticeParts = ctx.returnNoticeParts(RENTAL_POLICY.graceMinutes);
+        const inboxFor = (k: ReturnNoticeKind) =>
+          returnInboxCopy(k, { returnTime: noticeParts.returnTime, ride: ctx.vehicleLabel(), guestFirst: ctx.guest.firstName ?? '' });
         const sendBranded = (user: Recipient, audience: 'guest' | 'host'): Promise<boolean> =>
           branded && user.email && this.wantsEmail(user, { topic: 'trips' })
             ? sendBrandedEmail(
@@ -2294,8 +2297,8 @@ export class NotificationsService {
             push: { body: guestBody, data: { type: routeType, bookingId, title: titles[kind] } },
             inApp: {
               type: routeType,
-              title: titles[kind === 'lateHost' ? 'lateGuest' : kind],
-              body: guestBody,
+              title: inboxFor(kind === 'lateHost' ? 'lateGuest' : kind).title,
+              body: inboxFor(kind === 'lateHost' ? 'lateGuest' : kind).body,
               bookingId,
               listingId: ctx.booking.listingId,
               routeData: { type: routeType, bookingId },
@@ -2313,8 +2316,8 @@ export class NotificationsService {
             push: { body: hostBody, data: { type: 'tripOverdue', bookingId, title: titles.lateHost } },
             inApp: {
               type: 'tripOverdue',
-              title: titles.lateHost,
-              body: hostBody,
+              title: inboxFor('lateHost').title,
+              body: inboxFor('lateHost').body,
               bookingId,
               listingId: ctx.booking.listingId,
               routeData: { type: 'tripOverdue', bookingId },

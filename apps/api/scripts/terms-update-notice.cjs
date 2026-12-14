@@ -25,7 +25,7 @@
 /**
  * The notice wording. Pure (no database, no Nest), so it can be printed and tested on its own.
  * The sentence comes from policy/rental-policy.mjs (POLICY_COPY.termsUpdateSummary), the same source as the
- * email template's bullets. In-app body ends "Tap to read the full Terms."; the email swaps that for the link.
+ * email template's bullets. In-app body is "See what's new. Applies to bookings from {date}."; the email carries the full summary and the link.
  * `webOrigin` is the customer website (publicWebOrigin), never PUBLIC_BASE_URL (that is the API).
  * Same text for guests and hosts.
  */
@@ -35,7 +35,8 @@ function buildNotice(copy, webOrigin, effectiveLabel) {
   const title = "We've updated our Terms";
   // The effective day follows RENTAL_POLICY_EFFECTIVE_AT (the API's own switch); the policy file's date is the fallback.
   const summary = effectiveLabel ? copy.termsUpdateSummary.replace(copy.termsEffectiveLabel, effectiveLabel) : copy.termsUpdateSummary;
-  const body = `${summary} Tap to read the full Terms.`;
+  // The inbox row is short (design/redesign/09-return-states); the email carries the full summary.
+  const body = `See what's new. Applies to bookings from ${effectiveLabel || copy.termsEffectiveLabel}.`;
   const emailSubject = title;
   const emailText = `${summary}\n\nRead the full Terms: ${termsUrl}\n\nRent Your Ride`;
   return { title, body, emailSubject, emailText, termsUrl };

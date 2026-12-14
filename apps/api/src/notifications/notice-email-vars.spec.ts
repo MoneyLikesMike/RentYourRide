@@ -199,7 +199,7 @@ describe('terms-update-notice.cjs buildNotice', () => {
 
   it('uses the shared summary: in-app body, email text and a website link', () => {
     const n = buildNotice(POLICY_COPY, `${ORIGIN}/`);
-    assert.equal(n.body, `${POLICY_COPY.termsUpdateSummary} Tap to read the full Terms.`);
+    assert.equal(n.body, `See what's new. Applies to bookings from ${POLICY_COPY.termsEffectiveLabel}.`);
     assert.equal(n.emailText, `${POLICY_COPY.termsUpdateSummary}\n\nRead the full Terms: ${ORIGIN}/terms-conditions\n\nRent Your Ride`);
     assert.equal(n.termsUrl, `${ORIGIN}/terms-conditions`);
     assert.equal(n.title, "We've updated our Terms");

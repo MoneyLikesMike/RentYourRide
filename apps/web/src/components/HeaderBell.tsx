@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useNotificationsUnread } from '../auth/NotificationsUnreadContext';
 import { trackEvent } from '../utils/analytics';
 import { usePhone } from './account/usePhone';
+import NotificationIcon from './account/NotificationIcon';
 import { notificationHref, notificationWhen } from './account/notificationLink';
 import { BellIcon, IconButton } from './ui';
 
@@ -102,6 +103,7 @@ export default function HeaderBell({ previewUnread }: Props) {
               }}
             >
               {!row.readAt ? <span className="acct-dot" aria-hidden="true" /> : <span className="acct-dot acct-dot--read" aria-hidden="true" />}
+              <NotificationIcon type={row.type} />
               <span>
                 <span className="acct-bell__title">{row.title}</span>
                 <span className="acct-bell__line">{row.body}</span>

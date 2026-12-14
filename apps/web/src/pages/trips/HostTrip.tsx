@@ -39,6 +39,8 @@ import { calendarFit, extraRows, guestFirstName, guestStats, hostEarnLines, host
 import { tripWallDate, tripWallMoment } from '../../utils/tripLocalDate';
 import { moneyLabel, photoList, tripCharge } from '../../utils/tripMoney';
 import { openTripHelp, useMessageTrip } from '../../utils/tripActions';
+import { HostLateCard } from '../../components/trips/ReturnStates';
+import { returnState } from '../../utils/returnState';
 import {
   displayTitle,
   formatReplyLeft,
@@ -330,6 +332,9 @@ export function HostDetails({ booking, onNoShow, onCloseTrip, closing }: {
   const status = booking.status;
   const returned = status === 'checkout_pending';
   const overdue = !returned && returnWasDue(booking, now);
+  // After the grace period, new-terms trips only (design/redesign/09-return-states).
+  const retState = returned ? null : returnState(booking, now);
+  const retLate = retState?.kind === 'late' ? retState : null;
   const returnedAtMs = Number(booking.hostCheckoutTripEndedAt) || Number(booking.guestCheckedOutAt) || Number(booking.bookingDates?.end) || 0;
   const chargeWindowOpen = !returnedAtMs || now <= returnedAtMs + 86400000;
   const chip = chipFor(booking, now);
@@ -404,7 +409,26 @@ export function HostDetails({ booking, onNoShow, onCloseTrip, closing }: {
         </TripCardBox>
       ) : null}
 
-      {overdue ? (
+      {retLate ? (
+        <>
+          <HostLateCard
+            guest={guest}
+            ride={ride}
+            state={retLate}
+            onMessage={message.open}
+            messageBusy={message.busy}
+            onSupport={() => openTripHelp(booking.id, `${guest} has not returned the ride`)}
+          />
+          <div className="trip-reply__actions">
+            <Button variant="secondary" onClick={message.open} loading={message.busy}>
+              {`Message ${guest}`}
+            </Button>
+            <Button onClick={onCloseTrip} loading={closing}>
+              Close trip
+            </Button>
+          </div>
+        </>
+      ) : overdue ? (
         <TripCardBox tone="warn" title={openTripNote(booking)}>
           <p className="trip-muted">{`If the ride is back, close the trip. You can still add after-trip charges within ${POLICY_COPY.chargeWindowLabel} of the return. If the guest returned late, the late-return charge is pre-filled when you close the trip. It’s only charged if you send it.`}</p>
           <Button onClick={onCloseTrip} loading={closing}>

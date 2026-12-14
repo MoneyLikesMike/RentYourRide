@@ -3,29 +3,11 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { useNotificationsUnread } from '../../auth/NotificationsUnreadContext';
 import { isToday, notificationHref, notificationWhen } from '../../components/account/notificationLink';
+import NotificationIcon from '../../components/account/NotificationIcon';
 import PageMeta from '../../components/PageMeta';
-import {
-  BackIcon,
-  BellIcon,
-  Button,
-  CalendarIcon,
-  CardIcon,
-  MessageIcon,
-  PageShell,
-  StarIcon,
-  TagIcon,
-} from '../../components/ui';
+import { BackIcon, Button, PageShell } from '../../components/ui';
 import { trackEvent } from '../../utils/analytics';
 import type { InAppNotification } from '../../api/users';
-
-function TypeIcon({ type }: { type: string }) {
-  const key = type.toLowerCase();
-  if (key.includes('message')) return <MessageIcon size={18} />;
-  if (key.includes('payout') || key.includes('payment')) return <CardIcon size={18} />;
-  if (key.includes('credit') || key.includes('review')) return key.includes('review') ? <StarIcon size={18} /> : <TagIcon size={18} />;
-  if (key.includes('trip') || key.includes('book') || key.includes('return')) return <CalendarIcon size={18} />;
-  return <BellIcon size={18} />;
-}
 
 function Row({
   row,
@@ -37,7 +19,7 @@ function Row({
   return (
     <button type="button" className={`acct-inbox__row${row.readAt ? '' : ' is-unread'}`} onClick={() => onOpen(row)}>
       <span className={row.readAt ? 'acct-dot acct-dot--read' : 'acct-dot'} aria-hidden="true" />
-      <span className="acct-inbox__icon" aria-hidden="true"><TypeIcon type={row.type} /></span>
+      <NotificationIcon type={row.type} />
       <span>
         <b>{row.title}</b>
         <span className="acct-muted">{row.body}</span>
