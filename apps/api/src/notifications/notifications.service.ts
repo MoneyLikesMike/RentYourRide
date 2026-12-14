@@ -48,6 +48,7 @@ import { NotificationDispatchClaimEntity } from '../entities/notification-dispat
 import { NotificationDispatchLogEntity } from '../entities/notification-dispatch-log.entity';
 import { SmsOutboxEntity } from '../entities/sms-outbox.entity';
 import { publicWebOrigin, welcomeEmailCtaUrls } from '../common/public-web-origin';
+import { brandedEmailsV2Enabled } from './email-links';
 import {
   HOST_CANCEL_CHANNELS,
   HOST_CANCEL_EMAIL_IS_TRANSACTIONAL,
@@ -2145,7 +2146,9 @@ export class NotificationsService {
         const routeType = reminder ? 'return_soon' : 'tripOverdue';
         // Branded emails are off unless BRANDED_RETURN_EMAILS=1. Until then (and whenever the branded send
         // fails) the guest gets the existing plain email; reminders have no plain email, so they get none.
-        const branded = brandedReturnEmailsEnabled(this.config.get<string>('BRANDED_RETURN_EMAILS'));
+        const branded =
+          brandedReturnEmailsEnabled(this.config.get<string>('BRANDED_RETURN_EMAILS')) ||
+          brandedEmailsV2Enabled(this.config.get<string>('BRANDED_EMAILS_V2'));
         const bookingVars = ctx.baseBookingVars();
         const sendBranded = (user: Recipient, audience: 'guest' | 'host'): Promise<boolean> =>
           branded && user.email && this.wantsEmail(user, { topic: 'trips' })

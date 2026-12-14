@@ -18,6 +18,7 @@ import {
 import { TemplateName } from './template-names';
 import type { PinpointSubstitutions } from './template-variables.builder';
 import { returnNoticeBody, type ReturnNoticeKind } from './trip-push-copy';
+import { commonEmailVars } from './email-links';
 
 const ROOT = join(__dirname, '..', '..', 'email-templates');
 type Entry = { name: string; subject: string; htmlFile: string; textPart: string };
@@ -103,7 +104,8 @@ describe('return notice emails', () => {
   for (const [kind, audience, template] of cases) {
     it(`${template} (${kind} -> ${audience}) gets every variable it renders`, () => {
       assert.equal(returnEmailTemplate(kind, audience), template);
-      const vars = returnNoticeEmailVars({ ...input, kind, audience });
+      // PinpointService adds the shared Url.* vars (header/footer links) on every send.
+      const vars = { ...commonEmailVars(input.webOrigin), ...returnNoticeEmailVars({ ...input, kind, audience }) };
       const entry = manifest.find((e) => e.name === template)!;
       const needed = [...renderedVars(htmlOf(entry)), ...renderedVars(entry.textPart), ...renderedVars(entry.subject)];
       assert.deepEqual(
@@ -207,7 +209,7 @@ describe('sendBrandedEmail', () => {
 describe('termsUpdateEmailVars', () => {
   it('gets every variable the template renders', () => {
     const entry = manifest.find((e) => e.name === TemplateName.TermsUpdateNotice)!;
-    const vars = termsUpdateEmailVars({ firstName: 'Alex' });
+    const vars = { ...commonEmailVars('https://www.rentyourride.ca'), ...termsUpdateEmailVars({ firstName: 'Alex' }) };
     const needed = [...renderedVars(htmlOf(entry)), ...renderedVars(entry.textPart), ...renderedVars(entry.subject)];
     assert.deepEqual(
       needed.filter((v) => !(v in vars)),
@@ -351,23 +353,16 @@ describe('banner slot (Banner.Url)', () => {
   it('every new template has the slot, with the headline as the fallback', () => {
     for (const name of NEW_TEMPLATES) {
       const html = htmlOf(manifest.find((e) => e.name === name)!);
-      assert.match(html, /\{\{#if Banner\.Url\}\}<img src="\{\{Banner\.Url\}\}" alt="[^"]+" width="640" style="display:block;width:100%;max-width:640px;height:auto;border:0;">\{\{else\}\}/, name);
-      assert.ok(html.includes('{{/if}}'), name);
-      assert.match(html, /font-size: 30px[^>]*><strong>[^<]+<\/strong>/, `${name} headline fallback`);
+      assert.match(html, /\{\{#eq Banner\.Url ''\}\}<h1[^>]*>[^<]+<\/h1>\{\{\/eq\}\}/, `${name} headline fallback`);
+      assert.match(html, /\{\{#eq Banner\.Url ''\}\}\{\{else\}\}<img src="\{\{Banner\.Url\}\}" width="600" alt="[^"]+"/, `${name} banner image`);
     }
   });
 });
 
 describe('links in the six new templates', () => {
   const ALLOWED_DIRECT = new Set([
-    'https://apps.apple.com/app/id1495074000',
+    'https://apps.apple.com/us/app/rent-your-ride/id1495074000',
     'https://play.google.com/store/apps/details?id=com.rentyourrideca',
-    'https://www.instagram.com/rentyourride.ca/',
-    'https://www.facebook.com/rentyourride.ca/',
-    'https://www.linkedin.com/company/rent-your-ride',
-    'https://twitter.com/rentyourride',
-    'https://www.tiktok.com/@rentyourride',
-    'https://m.youtube.com/@rentyourride',
   ]);
 
   for (const name of NEW_TEMPLATES) {
@@ -383,7 +378,7 @@ describe('links in the six new templates', () => {
     it(`${name} only links to variables, the support address or the direct store and social URLs`, () => {
       const html = htmlOf(manifest.find((e) => e.name === name)!);
       const hrefs = [...html.matchAll(/\bhref="([^"]*)"/g)].map((m) => m[1]);
-      assert.ok(hrefs.length >= 10, `${name} has links`);
+      assert.ok(hrefs.length >= 5, `${name} has links`);
       for (const href of hrefs) {
         const ok =
           /^\{\{[A-Za-z][\w.]*\}\}$/.test(href) || href === 'mailto:support@rentyourride.ca' || ALLOWED_DIRECT.has(href);

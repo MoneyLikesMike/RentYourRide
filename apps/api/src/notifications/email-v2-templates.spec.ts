@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+import { TemplateName } from './template-names';
+import { loadV2 } from './email-v2-test-utils';
+
+const ROOT = join(__dirname, '..', '..', 'email-templates');
+const STORES = ['https://apps.apple.com/', 'https://play.google.com/'];
+
+/** Words that must not appear in email copy (variable names like Renter.FirstName are removed first). */
+const BANNED_COPY = /\b(renter|renters|owner|owners|customer|customers)\b/i;
+
+const stripVars = (html: string) => html.replace(/\{\{[^}]*\}\}/g, '');
+const visibleText = (html: string) =>
+  stripVars(html)
+    .replace(/<style[\s\S]*?<\/style>/g, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<[^>]+>/g, ' ');
+
+describe('redesigned emails (apps/api/email-templates/v2)', async () => {
+  const { render, emails, htmlOf, commonSample } = await loadV2();
+  const manifest = JSON.parse(readFileSync(join(ROOT, 'templates.json'), 'utf8')) as Array<{
+    name: string;
+    subject: string;
+    htmlFile: string;
+    textPart: string;
+  }>;
+  const enumNames = new Set<string>(Object.values(TemplateName));
+
+  it('has a definition for every template in templates.json (run node email-templates/v2/build.mjs)', () => {
+    assert.deepEqual(
+      manifest.map((m) => m.name).sort(),
+      emails.map((e) => e.name).sort(),
+    );
+  });
+
+  for (const def of emails) {
+    describe(def.name, () => {
+      const html = htmlOf(def.name);
+      const vars = { ...commonSample, ...def.sample };
+
+      it('is a TemplateName and has a subject, preheader and plain-text part', () => {
+        assert.ok(enumNames.has(def.name), `${def.name} is missing from the TemplateName enum`);
+        const entry = manifest.find((m) => m.name === def.name)!;
+        assert.equal(entry.subject, def.subject);
+        assert.ok(entry.textPart.length > 20);
+        assert.ok(def.preheader.length > 5);
+      });
+
+      it('renders with sample data and leaves no placeholder behind', () => {
+        const out = render.renderTemplate(html, vars);
+        assert.doesNotMatch(out, /\{\{|\}\}/, 'leftover {{ }}');
+        assert.doesNotMatch(out, /(?<!\{)\{[A-Za-z][\w.]*\}(?!\})/, 'single-brace placeholder');
+        const subject = render.renderTemplate(def.subject, vars);
+        assert.doesNotMatch(subject, /[{}]/);
+        // the plain-text part and subject only read variables the sample has
+        render.renderTemplate(manifest.find((m) => m.name === def.name)!.textPart, vars);
+      });
+
+      it('has no MailerLite links, no Unsubscribe, no storage.mlcdn.com', () => {
+        assert.doesNotMatch(html, /clicks\.mlsend\.com|mlcdn|mailerlite/i);
+        assert.doesNotMatch(html, /unsubscribe/i);
+      });
+
+      it('only links to variables (website links), mailto, or the store listings', () => {
+        for (const m of html.matchAll(/\b(?:href|src)="([^"]*)"/g)) {
+          const url = m[1]!;
+          const ok = url.startsWith('{{') || url.startsWith('mailto:') || STORES.some((s) => url.startsWith(s));
+          assert.ok(ok, `hard-coded link: ${url}`);
+        }
+      });
+
+      it('has exactly one main call to action (Accept + Decline count as one)', () => {
+        const mains = (html.match(/data-cta="main"/g) ?? []).length;
+        if (mains === 2) {
+          assert.match(html, /class="btn-pair"/, 'two main buttons must be an Accept/Decline pair');
+        } else {
+          assert.equal(mains, 1);
+        }
+        assert.equal((html.match(/<v:roundrect/g) ?? []).length, mains, 'one Outlook (VML) button per main button');
+      });
+
+      it('names fees by audience: guests "Trip fee", hosts "Service fee" and "You earn"', () => {
+        const text = visibleText(html);
+        assert.doesNotMatch(text, /Rent Your Ride fee/i);
+        if (!/Price details/i.test(text)) return;
+        if (def.audience === 'guest') {
+          assert.match(text, /Trip fee/);
+          assert.doesNotMatch(text, /Service fee/);
+        } else if (def.audience === 'host') {
+          assert.match(text, /Service fee/);
+          assert.match(text, /You earn/);
+          assert.doesNotMatch(text, /Trip fee/);
+        }
+      });
+
+      it('uses guest / host / ride wording', () => {
+        assert.doesNotMatch(visibleText(html), BANNED_COPY);
+        assert.doesNotMatch(visibleText(def.subject + ' ' + def.preheader), BANNED_COPY);
+      });
+
+      it('shows the shared header, title, road picture and footer', () => {
+        assert.match(html, /\{\{Url\.Assets\}\}\/header\.png/);
+        assert.match(html, /\{\{Url\.Assets\}\}\/road\.png/);
+        assert.match(html, /Help centre/);
+        assert.match(html, /Contact support/);
+        assert.match(html, /Notification settings/);
+        assert.match(html, /800-136 Market Ave, Winnipeg, Manitoba R3B 3N2, Canada/);
+        assert.match(html, /You’re getting this because you have a Rent Your Ride account\./);
+        if (def.title.image) assert.match(html, new RegExp(`/titles/${def.title.image}\\.png`));
+      });
+    });
+  }
+});

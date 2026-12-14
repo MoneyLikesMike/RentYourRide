@@ -1,182 +1,50 @@
 [
   {
-    "name": "YouDeniedABookingRequest",
-    "subject": "You Denied A Booking Request ⛔",
-    "htmlFile": "html/DenyBookingRequestTemplate/You Denied A Booking Request.html",
-    "textPart": "You denied a booking request."
-  },
-  {
-    "name": "YourTripExtensionRequestWasDenied",
-    "subject": "Your Trip Extension Request Was Denied ⛔",
-    "htmlFile": "html/DenyBookingExtensionTemplate/Your Trip Extension Request Was Denied.html",
-    "textPart": "Your trip extension request doesn't work for the host."
-  },
-  {
-    "name": "YouHaveDeniedATripExtenison",
-    "subject": "You Denied A Trip Extension Request ⛔",
-    "htmlFile": "html/DenyBookingExtensionTemplate/You Denied A Trip Extension Request.html",
-    "textPart": "You denied a trip extension request."
-  },
-  {
-    "name": "YoureCheckedInGuest",
-    "subject": "You're Checked In 😀",
-    "htmlFile": "html/CheckInBookingTemplate/Youre Checked In Guest.html",
-    "textPart": "You have successfully checked in for your trip."
-  },
-  {
-    "name": "GuestHasCheckedInUsingYourRide",
-    "subject": "{{Renter.FirstName}} Has Checked In Using Your Ride👍",
-    "htmlFile": "html/CheckInBookingTemplate/Guest Has Checked In Using Your Ride.html",
-    "textPart": "{{Renter.FirstName}} has checked in using your ride."
-  },
-  {
-    "name": "YoureCheckedOutGuest",
-    "subject": "You're Checked Out 👋",
-    "htmlFile": "html/CheckOutBookingTemplate/Youre Checked Out Guest.html",
-    "textPart": "You have successfully checked out and ended your trip."
-  },
-  {
-    "name": "GuestCheckedOutOfYourRide",
-    "subject": "{{Renter.FirstName}} Has Checked Out",
-    "htmlFile": "html/CheckOutBookingTemplate/Guest Checked Out Of Your Ride.html",
-    "textPart": "{{Renter.FirstName}} has checked out of your ride."
+    "name": "YouSentAReservationRequest",
+    "subject": "You Sent A Booking Request",
+    "htmlFile": "html/YouSentAReservationRequest.html",
+    "textPart": "Your Booking Request Was Sent\n\nHi {{Renter.FirstName}}, your request is with {{Host.FirstName}}. This isn’t a confirmed booking yet — you’ll hear back within 24 hours.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nPrice details\n{{Booking.PricePerDay}} × {{Booking.TripDaysLabel}} {{Booking.BaseTripSubtotal}}\nTrip fee {{Booking.TripFee}}\nTotal {{Booking.GuestPayTotal}}\nWe’ve checked your card. You’re only charged if {{Host.FirstName}} accepts. If they don’t, any hold is released.\nView your request ({{Url.Trip}})\nMessage {{Host.FirstName}} ({{Url.Messages}})\nNeed to cancel? Read our cancellation policy ({{Url.CancellationPolicy}}) first — fees may apply.\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
     "name": "BookingRequest",
     "subject": "You Have A Booking Request 😊",
-    "htmlFile": "html/BookingTemplates/BookingRequest.html",
-    "textPart": "Your booking request has been created."
-  },
-  {
-    "name": "ConfirmedBookingRequestHost",
-    "subject": "You Have Confirmed {{Renter.FirstName}}'s Booking Request ✅",
-    "htmlFile": "html/BookingTemplates/ConfirmedBookingRequestHost.html",
-    "textPart": "Your booking request has been approved."
-  },
-  {
-    "name": "TripExtensionRequestHost",
-    "subject": "{{Renter.FirstName}} Would Like To Extend Their Trip With Your Ride 😊",
-    "htmlFile": "html/BookingTemplates/TripExtensionRequestHost.html",
-    "textPart": "Your booking extension has been created."
-  },
-  {
-    "name": "BookingRequestConfirmedGuest",
-    "subject": "{{Host.FirstName}} Confirmed Your Booking Request ✅",
-    "htmlFile": "html/BookingTemplates/BookingRequestConfirmedGuest.html",
-    "textPart": "Your booking request has been approved."
-  },
-  {
-    "name": "YourTripIsBeginningSoonGuest",
-    "subject": "Your Trip with {{Host.FirstName}} is Beginning Soon 👀",
-    "htmlFile": "html/BookingTemplates/YourTripIsBeginningSoonGuest.html",
-    "textPart": "Your trip is beginning soon. Get ready!"
-  },
-  {
-    "name": "YourTripIsEndingSoonGuest",
-    "subject": "Your Trip with {{Host.FirstName}} is Ending Soon 👀",
-    "htmlFile": "html/BookingTemplates/YourTripIsEndingSoonGuest.html",
-    "textPart": "Your trip is ending soon. Don't forget to check out!"
-  },
-  {
-    "name": "TripBeginningSoonHost",
-    "subject": "Your Trip with {{Renter.FirstName}} is Beginning Soon 👀",
-    "htmlFile": "html/BookingTemplates/TripBeginningSoonHost.html",
-    "textPart": "Your trip is beginning soon. Get ready!"
-  },
-  {
-    "name": "YourTripIsEndingSoonHost",
-    "subject": "Your Trip with {{Renter.FirstName}} is Ending Soon 👀",
-    "htmlFile": "html/BookingTemplates/YourTripIsEndingSoonHost.html",
-    "textPart": "Your trip is ending soon. Don't forget to check out!"
-  },
-  {
-    "name": "YourTripExtensionIsConfirmedGuest",
-    "subject": "{{Host.FirstName}} Confirmed Your Trip Extension ✅",
-    "htmlFile": "html/BookingTemplates/YourTripExtensionIsConfirmedGuest.html",
-    "textPart": "Your booking extension has been approved."
-  },
-  {
-    "name": "YouConfirmedATripExtension",
-    "subject": "You Have Confirmed A Trip Extension ✅",
-    "htmlFile": "html/BookingTemplates/YouConfirmedATripExtension.html",
-    "textPart": "Your booking extension has been approved."
-  },
-  {
-    "name": "ListingApproved",
-    "subject": "We Approved Your Listing! ✅",
-    "htmlFile": "html/ListingTemplates/ListingApproved.html",
-    "textPart": "Your listing has been approved."
-  },
-  {
-    "name": "AccountActivityNewPaymentMethod",
-    "subject": "Account Activity: New Payment Method",
-    "htmlFile": "html/AccountTemplates/AccountActivityNewPaymentMethod.html",
-    "textPart": "A new payment method has been added to your account."
-  },
-  {
-    "name": "YouSentAReservationRequest",
-    "subject": "You Sent A Booking Request",
-    "htmlFile": "html/BookingTemplates/YouSentAReservationRequest.html",
-    "textPart": "Your booking request has been created."
-  },
-  {
-    "name": "YourBookingRequestWasDenied",
-    "subject": "Your Booking Request Was Denied ⛔",
-    "htmlFile": "html/BookingTemplates/YourBookingRequestWasDenied.html",
-    "textPart": "Your booking request has been denied."
-  },
-  {
-    "name": "YouRequestedATripExtension",
-    "subject": "You Sent A Trip Extension Request",
-    "htmlFile": "html/BookingTemplates/YouRequestedATripExtension.html",
-    "textPart": "Your booking extension has been created."
-  },
-  {
-    "name": "HostWroteYouAReview",
-    "subject": "{{Host.FirstName}} Left You A Review ⭐",
-    "htmlFile": "html/ReviewTemplates/HostWroteYouAReview.html",
-    "textPart": "{{Host.FirstName}} left you a review."
-  },
-  {
-    "name": "GuestNameWroteAReview",
-    "subject": "{{Renter.FirstName}} Left You A Review ⭐",
-    "htmlFile": "html/ReviewTemplates/GuestNameWroteAReview.html",
-    "textPart": "{{Renter.FirstName}} left you a review."
+    "htmlFile": "html/BookingRequest.html",
+    "textPart": "Someone Would Like To Book Your Ride!\n\nHi {{Host.FirstName}}, {{Renter.FirstName}} would like to book your ride. Reply within 24 hours or the request expires.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nGuest {{Renter.FirstName}}\nPrice details\n{{Booking.PricePerDay}} × {{Booking.TripDaysLabel}} {{Booking.BaseTripSubtotal}}\nService fee {{Booking.ServiceFeeMinus}}\nYou earn {{Booking.HostRecieveTotal}}\nAccept ({{Url.Trip}}) Decline ({{Url.TripDecline}})\nQuestions first? Message {{Renter.FirstName}} ({{Url.Messages}})\nIf you accept and later cancel, penalties may apply. Read our cancellation policy ({{Url.CancellationPolicy}}).\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
     "name": "YourTripEndsIn2HoursGuest",
     "subject": "Your Trip Ends in 2 Hours ⏰",
-    "htmlFile": "html/BookingTemplates/YourTripEndsIn2HoursGuest.html",
-    "textPart": "{{Notice.Message}} {{Notice.Url}}"
+    "htmlFile": "html/YourTripEndsIn2HoursGuest.html",
+    "textPart": "Your trip ends in 2 hours\n\nHi {{Renter.FirstName}},\n{{Notice.Message}}\n{{Vehicle.Model}}\nReturn time {{Booking.EndDate}}\n{{Notice.Detail}}\nExtend your trip ({{Notice.Url}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
     "name": "YourTripEndsIn30MinutesGuest",
     "subject": "Your Trip Ends in 30 Minutes ⏰",
-    "htmlFile": "html/BookingTemplates/YourTripEndsIn30MinutesGuest.html",
-    "textPart": "{{Notice.Message}} {{Notice.Url}}"
+    "htmlFile": "html/YourTripEndsIn30MinutesGuest.html",
+    "textPart": "Your trip ends in 30 minutes\n\nHi {{Renter.FirstName}},\n{{Notice.Message}}\n{{Vehicle.Model}}\nReturn time {{Booking.EndDate}}\n{{Notice.Detail}}\nExtend your trip ({{Notice.Url}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
     "name": "YourReturnTimeHasPassedGuest",
     "subject": "Your Return Time Has Passed ⚠️",
-    "htmlFile": "html/BookingTemplates/YourReturnTimeHasPassedGuest.html",
-    "textPart": "{{Notice.Message}} {{Notice.Url}}"
-  },
-  {
-    "name": "YourGuestHasntReturnedYourRideHost",
-    "subject": "Your Guest Hasn't Returned Your Ride ⚠️",
-    "htmlFile": "html/BookingTemplates/YourGuestHasntReturnedYourRideHost.html",
-    "textPart": "{{Notice.Message}} {{Notice.Url}}"
+    "htmlFile": "html/YourReturnTimeHasPassedGuest.html",
+    "textPart": "Your return time has passed\n\nHi {{Renter.FirstName}},\n{{Notice.Message}}\n{{Vehicle.Model}}\nReturn time {{Booking.EndDate}}\n{{Notice.Detail}}\nExtend your trip ({{Notice.Url}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
     "name": "YoureOverTwoHoursLateGuest",
-    "subject": "You're Over 2 Hours Late ⚠️",
-    "htmlFile": "html/BookingTemplates/YoureOverTwoHoursLateGuest.html",
-    "textPart": "{{Notice.Message}} {{Notice.Url}}"
+    "subject": "You’re Over 2 Hours Late ⚠️",
+    "htmlFile": "html/YoureOverTwoHoursLateGuest.html",
+    "textPart": "You’re over 2 hours late\n\nHi {{Renter.FirstName}},\n{{Notice.Message}}\n{{Vehicle.Model}}\nReturn time {{Booking.EndDate}}\n{{Notice.Detail}}\nOpen your trip ({{Notice.Url}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "YourGuestHasntReturnedYourRideHost",
+    "subject": "Your Guest Hasn’t Returned Your Ride ⚠️",
+    "htmlFile": "html/YourGuestHasntReturnedYourRideHost.html",
+    "textPart": "Your Guest Hasn’t Returned Your Ride\n\nHi {{Host.FirstName}},\n{{Notice.Message}}\n{{Vehicle.Model}}\nGuest {{Renter.FirstName}}\nReturn time {{Booking.EndDate}}\n{{Notice.Detail}}\nCan’t reach your guest? Contact us at support@rentyourride.ca (mailto:support@rentyourride.ca).\nOpen the trip ({{Notice.Url}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
     "name": "TermsUpdateNotice",
-    "subject": "We've Updated Our Terms of Service",
-    "htmlFile": "html/AccountTemplates/TermsUpdateNotice.html",
-    "textPart": "{{Terms.Intro}} What's new: {{Terms.Change1}}; {{Terms.Change2}}; {{Terms.Change3}}; {{Terms.Change4}}; {{Terms.Change5}}. {{Terms.Effective}} Read the full Terms: {{Terms.Url}}"
+    "subject": "We’ve Updated Our Terms of Service",
+    "htmlFile": "html/TermsUpdateNotice.html",
+    "textPart": "We’ve Updated Our Terms\n\nHi {{User.FirstName}},\n{{Terms.Intro}}\nWhat’s new\n• {{Terms.Change1}}\n• {{Terms.Change2}}\n• {{Terms.Change3}}\n• {{Terms.Change4}}\n• {{Terms.Change5}}\nLast updated {{Terms.LastUpdated}}\n{{Terms.Effective}}\nRead the terms ({{Terms.Url}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   }
 ]
