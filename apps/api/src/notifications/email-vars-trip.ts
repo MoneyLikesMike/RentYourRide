@@ -130,7 +130,7 @@ function withTrip(
     .setVariable('Url.PaymentMethods', siteLinks.paymentMethods(webOrigin))
     .setVariable('Policy.LateExtensionAgreement', POLICY_COPY.lateExtensionAgreement)
     .setVariable('Policy.ChargeWindow', POLICY_COPY.chargeWindowLabel)
-    .setVariable('Policy.GraceLabel', POLICY_COPY.graceLabel)
+    .setVariable('Policy.GraceLabel', POLICY_COPY.graceAdjective)
     .setVariable('Policy.HelpWindow', `${AFTER_TRIP_HELP_HOURS} hours`)
     .setVariable('CheckIn.PhotoLabel', checkInPhotoLabel(ctx))
     .setVariable('Booking.ReturnedLabel', returnedLabel(ctx))

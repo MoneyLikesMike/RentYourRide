@@ -1,7 +1,7 @@
 import { button, buttonPair, callout, codeCard, infoCard, row, steps, text, whenEmpty, whenSet } from '../layout.mjs';
 
 const AMARA = { 'User.FirstName': 'Amara' };
-const WHEN = 'Mon, Dec 14 · 11:52 AM CT';
+const WHEN = 'Mon, Dec 14 · 11:52 AM';
 
 export default [
   {
@@ -105,7 +105,7 @@ export default [
     audience: 'any',
     subject: 'Your Email Was Changed',
     preheader: 'If this wasn’t you, reset your password.',
-    title: { image: 'SecurityChanged', alt: 'Your Email Was Changed' },
+    title: { image: 'EmailChanged', alt: 'Your Email Was Changed' },
     body: [
       text('Hi {{User.FirstName}}, the email on your account was just changed.'),
       infoCard([row('When', '{{Security.When}}')]),
@@ -120,7 +120,7 @@ export default [
     audience: 'any',
     subject: 'Your Phone Number Was Changed',
     preheader: 'If this wasn’t you, reset your password.',
-    title: { image: 'SecurityChanged', alt: 'Your Phone Number Was Changed' },
+    title: { image: 'PhoneChanged', alt: 'Your Phone Number Was Changed' },
     body: [
       text('Hi {{User.FirstName}}, the phone number on your account was just changed.'),
       infoCard([row('When', '{{Security.When}}')]),

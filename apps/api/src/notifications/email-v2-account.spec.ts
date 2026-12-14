@@ -102,7 +102,7 @@ describe('security changes', () => {
   it('sends PasswordChanged, EmailChanged and PhoneChanged when the flag is on', async () => {
     const when = accountWhenLabel(WHEN);
     assert.match(when, /Dec 14/);
-    assert.match(when, /CT/);
+    assert.doesNotMatch(when, /\b(CT|CST|CDT)\b/, 'no zone label');
     for (const [kind, name] of [
       ['password', TemplateName.PasswordChanged],
       ['email', TemplateName.EmailChanged],
@@ -121,7 +121,7 @@ describe('security changes', () => {
 });
 
 describe('payment and licence emails', () => {
-  it('new payment method keeps Card.Brand and Card.CreatedAt and adds a zoned When', async () => {
+  it('new payment method keeps Card.Brand and Card.CreatedAt and adds a When with no zone label', async () => {
     const vars = newPaymentMethodVars({
       firstName: 'Amara',
       brand: 'Visa •••• 4242',
@@ -130,7 +130,7 @@ describe('payment and licence emails', () => {
     });
     assert.equal(vars['Card.Brand'][0], 'Visa •••• 4242');
     assert.match(vars['Card.CreatedAt'][0], /December 14, 2026/);
-    assert.match(vars['Card.When'][0], /CT/);
+    assert.doesNotMatch(vars['Card.When'][0], /\b(CT|CST|CDT)\b/);
     assert.equal(vars['Url.PaymentMethods'][0], `${ORIGIN}/profile/payments`);
     await assertSendCovers('AccountActivityNewPaymentMethod', vars);
   });

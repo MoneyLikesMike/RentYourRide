@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { previewCancelRefund } from '../bookings/cancellation-policy';
+import { FREE_CANCEL_LEAD_HOURS, previewCancelRefund } from '../bookings/cancellation-policy';
 import type { BookingEntity } from '../entities/booking.entity';
 import type { UserEntity } from '../entities/user.entity';
 import { BookingNotificationContext } from './booking-context';
@@ -158,6 +158,30 @@ describe('cancellation money', () => {
     assert.equal(vars['Booking.HostPayout'][0], '$0.00');
     assert.equal(vars['Booking.HostPayoutNote'][0], 'cancelled more than 24 h ahead');
     assert.equal(vars['Booking.ShowHostPayout'][0], 'yes');
+  });
+
+  it('the host payout row follows the cancellation policy for every kind of cancel', () => {
+    const base = { cancelledBy: 'guest' as const, startMs: pickup, createdAtMs: created, pricing, daySpan: 2, chargedCents: 14410 };
+    const labelFor = (opts: Partial<Parameters<typeof previewCancelRefund>[0]> & { status: string; nowMs: number }) => {
+      const preview = previewCancelRefund({ ...base, ...opts });
+      const vars = guestCancelledHostEmailVars(makeCtx({ status: 'cancelled' }), ORIGIN, cancelEmailMoney(preview));
+      return { preview, label: vars['Booking.HostPayoutLabel'][0], show: vars['Booking.ShowHostPayout'][0] };
+    };
+    // Free because pickup is more than the policy's lead time away: $0.00 with the note, the hours from the policy.
+    const lead = labelFor({ status: 'confirmed', nowMs: pickup - (FREE_CANCEL_LEAD_HOURS + 1) * HOUR });
+    assert.equal(lead.preview.freeBasis, 'lead_time');
+    assert.equal(lead.label, `$0.00 (cancelled more than ${FREE_CANCEL_LEAD_HOURS} h ahead)`);
+    // Free for another reason (pending request): the amount, but no 24 h claim.
+    const pending = labelFor({ status: 'pending_host', nowMs: pickup - 2 * HOUR });
+    assert.equal(pending.preview.freeBasis, 'pending_request');
+    assert.equal(pending.label, '$0.00');
+    // Late: the host's share is the policy's hostCents, no note.
+    const late = labelFor({ status: 'confirmed', nowMs: pickup - 2 * HOUR });
+    assert.equal(late.preview.kind, 'late');
+    assert.ok(late.preview.hostCents > 0);
+    assert.equal(late.label, `$${(late.preview.hostCents / 100).toFixed(2)}`);
+    // During the trip the payout may already have moved: the row is hidden.
+    assert.equal(labelFor({ status: 'active', nowMs: pickup + HOUR }).show, '');
   });
 
   it('keeps a late cancellation fee and does not claim the 24h note', () => {

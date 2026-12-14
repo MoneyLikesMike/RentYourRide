@@ -40,7 +40,7 @@ const EXT = {
   'Extension.HostPreheader': 'One more day: until Fri, Dec 11 at 2:30 PM.',
   'Url.ReturnDirections': MAPS,
   'Url.FindARide': `${O}/find-your-car`,
-  'Policy.GraceLabel': '30 minutes',
+  'Policy.GraceLabel': '30-minute',
   'Payment.CardLabel': 'Visa •••• 4242',
 };
 

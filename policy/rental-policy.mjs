@@ -106,6 +106,8 @@ export function buildCopy(p = POLICY) {
   return {
     graceMinutes: p.graceMinutes,
     graceLabel: graceMins,
+    /** For "the 30-minute grace period" (hyphenated before a noun). */
+    graceAdjective: grace,
     inconvenienceLabel: inconvenience,
     lateExtensionFeeLabel: lateExtFee,
     processingLabel: processing,

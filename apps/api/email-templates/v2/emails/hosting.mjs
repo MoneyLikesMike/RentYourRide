@@ -88,7 +88,7 @@ export default [
     sample: {
       ...HOST,
       'Renter.FirstName': 'Amara',
-      'Payout.Amount': '$111.35',
+      'Payout.Amount': '$102.00',
       'Url.PayoutSetup': 'https://fedev.rentyourride.ca/hosting/payouts/setup',
     },
   },
@@ -112,7 +112,7 @@ export default [
     policy: null,
     sample: {
       ...HOST,
-      'Payout.Amount': '$111.35',
+      'Payout.Amount': '$102.00',
       'Payout.Bank': 'Bank •••• 6789',
       'Payout.BankLast4': '6789',
       'Payout.Expected': 'Wed, Dec 16',
@@ -146,7 +146,7 @@ export default [
     policy: null,
     sample: {
       ...HOST,
-      'Payout.Amount': '$111.35',
+      'Payout.Amount': '$102.00',
       'Url.PayoutBank': 'https://fedev.rentyourride.ca/hosting/payouts/bank',
     },
   },

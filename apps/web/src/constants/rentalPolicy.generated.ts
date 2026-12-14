@@ -39,6 +39,7 @@ const DATA = {
   "COPY": {
     "graceMinutes": 30,
     "graceLabel": "30 minutes",
+    "graceAdjective": "30-minute",
     "inconvenienceLabel": "$20.00",
     "lateExtensionFeeLabel": "$20.00",
     "processingLabel": "10%",

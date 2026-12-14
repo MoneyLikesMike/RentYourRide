@@ -1,5 +1,10 @@
 import { guestSeesTripAddress } from '../bookings/booking-snapshot-access';
-import { type CancelOutcomeKind, type CancelRefundPreview } from '../bookings/cancellation-policy';
+import {
+  FREE_CANCEL_LEAD_HOURS,
+  type CancelOutcomeKind,
+  type CancelRefundPreview,
+  type FreeCancelBasis,
+} from '../bookings/cancellation-policy';
 import { siteLinks } from './email-links';
 import { BookingNotificationContext } from './booking-context';
 import { moneyLabel } from './trip-push-copy';
@@ -91,6 +96,8 @@ export type CancelEmailMoney = {
   refundCents: number;
   hostCents: number;
   kind: CancelOutcomeKind;
+  /** Why a free cancel is free (from the cancellation policy). */
+  freeBasis?: FreeCancelBasis;
   reason: string;
   creditRefundDollars: number;
   chargeFailed: boolean;
@@ -118,19 +125,20 @@ export function cancelEmailMoney(
     refundCents: Math.max(0, adjust?.refundCents ?? preview.refundCents),
     hostCents: Math.max(0, adjust?.hostCents ?? preview.hostCents),
     kind: preview.kind,
+    freeBasis: preview.freeBasis,
     reason: preview.reason,
     creditRefundDollars: Number.isFinite(preview.creditRefundDollars) ? preview.creditRefundDollars : 0,
     chargeFailed: adjust?.chargeFailed === true,
   };
 }
 
-/** Parenthetical on the host payout row. Only the real ">24h before pickup" free cancel. */
+/**
+ * Parenthetical on the host payout row. Only for a free cancel made more than the policy's lead time before pickup;
+ * the hours are the cancellation policy's own (FREE_CANCEL_LEAD_HOURS), the basis is the preview's `freeBasis`.
+ */
 export function hostCancelPayoutNote(money: CancelEmailMoney): string {
-  if (money.kind !== 'free') return '';
-  if (money.reason.startsWith('More than 24 hours before pickup')) {
-    return 'cancelled more than 24 h ahead';
-  }
-  return '';
+  if (money.kind !== 'free' || money.freeBasis !== 'lead_time') return '';
+  return `cancelled more than ${FREE_CANCEL_LEAD_HOURS} h ahead`;
 }
 
 /** During the trip the cancel preview's host share is 0 because the payout already moved. */

@@ -255,7 +255,7 @@ describe('extension email pricing', () => {
 
   it('tells the guest to return by the original time, after the policy grace period', () => {
     const denied = extensionDeniedGuestEmailVars(ctx, ext, ORIGIN);
-    assert.equal(denied['Policy.GraceLabel'][0], POLICY_COPY.graceLabel);
+    assert.equal(denied['Policy.GraceLabel'][0], POLICY_COPY.graceAdjective);
     const original = `${formatZonedWeekdayDate(END, 'America/Winnipeg')} at ${formatZonedClock(END, 'America/Winnipeg')}`;
     assert.equal(denied['Extension.OriginalReturn'][0], original);
     assert.match(denied['Url.ReturnDirections'][0], /google\.com\/maps\/dir/);

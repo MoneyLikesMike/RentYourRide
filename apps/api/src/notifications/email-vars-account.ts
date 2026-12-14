@@ -1,4 +1,4 @@
-import { formatZonedClock, formatZonedWeekdayDate, timeZoneShortName } from '../bookings/booking-time';
+import { formatZonedClock, formatZonedWeekdayDate } from '../bookings/booking-time';
 import { welcomeEmailCtaUrls } from '../common/public-web-origin';
 import { formatDateTime } from './booking-context';
 import { siteLinks } from './email-links';
@@ -19,12 +19,10 @@ function origin(webOrigin: string): string {
   return String(webOrigin ?? '').trim().replace(/\/$/, '');
 }
 
-/** "Mon, Dec 14 · 11:52 AM CT". Empty when there is no timestamp. */
+/** "Mon, Dec 14 · 11:52 AM", in the app's own zone and with no zone label, like every trip time in the emails. Empty when there is no timestamp. */
 export function accountWhenLabel(ms: number, tz = ACCOUNT_TZ): string {
   if (!Number.isFinite(ms) || ms <= 0) return '';
-  const zone = timeZoneShortName(tz, ms);
-  const when = `${formatZonedWeekdayDate(ms, tz)} · ${formatZonedClock(ms, tz)}`;
-  return zone ? `${when} ${zone}` : when;
+  return `${formatZonedWeekdayDate(ms, tz)} · ${formatZonedClock(ms, tz)}`;
 }
 
 /** "482913" → "482 913" for the preheader. Other lengths stay as typed. */

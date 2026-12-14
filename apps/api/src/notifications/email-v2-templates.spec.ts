@@ -38,6 +38,22 @@ describe('redesigned emails (apps/api/email-templates/v2)', async () => {
     );
   });
 
+  it('no two templates share a title picture unless that is intended', () => {
+    /** Title picture -> the templates that may share it (the same email to a guest and to a host). */
+    const SHARED: Record<string, string[]> = {
+      NewMessage: ['NewMessageFromHost', 'NewMessageFromRenter'],
+    };
+    const byImage = new Map<string, string[]>();
+    for (const def of emails) {
+      const image = def.title.image;
+      if (image) byImage.set(image, [...(byImage.get(image) ?? []), def.name]);
+    }
+    for (const [image, names] of byImage) {
+      if (names.length < 2) continue;
+      assert.deepEqual([...names].sort(), [...(SHARED[image] ?? [])].sort(), `title ${image} is used by ${names.join(', ')}`);
+    }
+  });
+
   for (const def of emails) {
     describe(def.name, () => {
       const html = htmlOf(def.name);
@@ -131,7 +147,8 @@ describe('redesigned emails (apps/api/email-templates/v2)', async () => {
         assert.match(html, /Help centre/);
         assert.match(html, /Contact support/);
         assert.match(html, /Notification settings/);
-        assert.match(html, /800-136 Market Ave, Winnipeg, Manitoba R3B 3N2, Canada/);
+        // Inside our own link, so Gmail does not auto-link it in its blue.
+        assert.match(html, /<a href="\{\{Url\.Contact\}\}"[^>]*color:#[0-9A-Fa-f]{6};text-decoration:none;">800-136 Market Ave, Winnipeg, Manitoba R3B 3N2, Canada<\/a>/);
         assert.match(html, /You’re getting this because you have a Rent Your Ride account\./);
         if (def.title.image) assert.match(html, new RegExp(`/titles/${def.title.image}\\.png`));
       });
