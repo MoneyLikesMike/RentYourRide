@@ -349,16 +349,57 @@ export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
   );
 }
 
-/** Extension approved / not approved, opened once from the trip page and from notification links. */
-export function ExtensionResultDialog({ booking, outcome, onClose }: { booking: Trip; outcome: 'approved' | 'declined'; onClose: () => void }) {
+/**
+ * Extension requested / approved / not approved. Opened once from the trip page, from notification links,
+ * and straight from checkout when a booking became an extension (the query carries the numbers).
+ */
+export function ExtensionResultDialog({
+  booking,
+  outcome,
+  onClose,
+  shown,
+}: {
+  booking: Trip;
+  outcome: 'requested' | 'approved' | 'declined';
+  onClose: () => void;
+  shown?: { days?: number; amount?: number; newEndMs?: number; prevEndMs?: number };
+}) {
   const host = personName(booking, 'host');
   const message = useMessageTrip(booking.id);
   const ext: Record<string, any> = booking.extension || {};
-  const when = formatReturnClock(booking.bookingDates, booking.listingSnapshot);
-  const prev = Number(ext.previousEndMs);
-  const next = Number(ext.newEndMs);
-  const extraDays = outcome === 'approved' && prev && next ? Math.max(1, Math.round((next - prev) / DAY)) : null;
+  const prev = Number(shown?.prevEndMs) || Number(ext.previousEndMs);
+  const next = Number(shown?.newEndMs) || Number(ext.newEndMs);
+  const when = formatReturnClock(
+    outcome === 'declined' ? booking.bookingDates : { ...booking.bookingDates, end: next || booking.bookingDates?.end, endDate: undefined },
+    booking.listingSnapshot,
+  );
+  const dayCount = Number(shown?.days) > 0
+    ? Number(shown?.days)
+    : prev && next ? Math.max(1, Math.round((next - prev) / DAY)) : null;
+  const extraDays = outcome === 'approved' ? dayCount : null;
   const dropoff = formatAddressLine(booking.dropoffAddress || booking.pickupAddress || booking.listingSnapshot?.pickupAddress);
+  if (outcome === 'requested') {
+    const days = dayCount || 1;
+    const cost = Number(shown?.amount);
+    return (
+      <Shell title="Request sent" onClose={onClose}>
+        <Celebration
+          scene="extensionRequested"
+          title="Request sent"
+          subtitle={`${host} has been asked to extend your trip to ${when}. Until they approve, your return time stays the same.`}
+          chips={[{ label: `+${days} day${days === 1 ? '' : 's'}` }, ...(Number.isFinite(cost) && cost > 0 ? [{ label: `${formatMoney(cost)} if approved` }] : [])]}
+          actions={
+            <>
+              <Button onClick={onClose}>Back to my trip</Button>
+              <Button variant="secondary" onClick={message.open} loading={message.busy}>
+                Message {host}
+              </Button>
+            </>
+          }
+        />
+      </Shell>
+    );
+  }
   if (outcome === 'approved') {
     return (
       <Shell title="Trip extended" onClose={onClose}>
@@ -911,6 +952,7 @@ export function HostExtensionDialog({ booking, onClose, onChanged }: ActionProps
       />
       {ext.guestMessage ? <p className="trip-quote">“{String(ext.guestMessage)}”</p> : null}
       <h2 className="trip-dialog__title">New return time</h2>
+      {ext.autoExtended ? <p className="trip-muted">Booked while still on their trip, so we added it as an extension.</p> : null}
       {pending ? null : <p className="trip-note">This request is no longer waiting for you.</p>}
       <div className="trip-tiles">
         {tile('Now', nowW)}

@@ -16,7 +16,7 @@ export default function ExtensionResultScreen({ navigation, route }) {
   const { bookingId, outcome = 'requested', amount } = route.params || {};
   const days = route.params?.days == null ? null : Number(route.params.days);
   const booking = useTripBooking(bookingId);
-  const scene = sceneDays(booking, outcome, route.params?.newEndMs);
+  const scene = sceneDays(booking, outcome, route.params?.newEndMs, route.params?.previousEndMs, days);
   const host = personName(booking, 'host');
   const endMs = Number(route.params?.newEndMs) || Number(booking?.bookingDates?.end || 0);
   const when = booking
@@ -112,19 +112,21 @@ function wallDay(booking, ms) {
   return { day: String(end.d), month: MONTHS_UP[end.m - 1], label: `${MONTHS[end.m - 1]} ${end.d}` };
 }
 
-function sceneDays(booking, outcome, paramEnd) {
+function sceneDays(booking, outcome, paramEnd, paramPrev, paramDays) {
   if (!booking) return { fromDay: '', toDay: '', month: '', label: '', extraDays: null };
   const ext = booking.extension || {};
   const current = Number(booking.bookingDates?.end) || 0;
   const nextMs = Number(paramEnd) || Number(ext.newEndMs) || current;
-  const prevMs = Number(ext.previousEndMs) || (nextMs ? nextMs - DAY : 0);
+  const prevMs = Number(paramPrev) || Number(ext.previousEndMs) || (nextMs ? nextMs - DAY : 0);
   const keptMs = outcome === 'declined' && ext.status === 'declined' ? (Number(ext.previousEndMs) || current) : current;
   const shownMs = outcome === 'approved' ? nextMs : keptMs;
   const fromMs = outcome === 'approved' ? prevMs : keptMs;
   const shown = wallDay(booking, shownMs);
   const from = wallDay(booking, fromMs);
   const tried = outcome === 'declined' && ext.status === 'declined' ? wallDay(booking, Number(ext.newEndMs)) : null;
-  const extraDays = outcome === 'approved' && prevMs && nextMs ? Math.max(1, Math.round((nextMs - prevMs) / DAY)) : null;
+  const extraDays = outcome === 'approved' && prevMs && nextMs
+    ? (Number.isFinite(paramDays) && paramDays > 0 ? paramDays : Math.max(1, Math.round((nextMs - prevMs) / DAY)))
+    : null;
   return {
     fromDay: from.day,
     toDay: outcome === 'approved' ? shown.day : (tried?.day || ''),

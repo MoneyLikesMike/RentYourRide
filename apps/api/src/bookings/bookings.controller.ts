@@ -96,6 +96,14 @@ export class BookingsController {
     return this.bookings.createBooking(user.id, body, idem);
   }
 
+  /** Checkout: would these dates extend a trip the guest still has? Read-only. */
+  @Post('auto-extend/preview')
+  @UseGuards(AuthGuard('jwt'))
+  @ApiBearerAuth()
+  async autoExtendPreview(@ReqUser() user: UserEntity, @Body() body: Record<string, unknown>) {
+    return this.bookings.previewAutoExtend(user.id, body);
+  }
+
   @Get()
   @UseGuards(AuthGuard('jwt'))
   @ApiBearerAuth()

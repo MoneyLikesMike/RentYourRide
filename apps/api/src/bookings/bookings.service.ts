@@ -28,7 +28,7 @@ import {
   transitionVerdict,
 } from './trip-completion';
 import { hostReplyClock, savedRequestGate } from './saved-request';
-import { mergedViewOf } from './merged-booking';
+import { bookingTripNumber, mergedViewOf } from './merged-booking';
 import { qaAccountEmail, qaToolsAllowed } from '../auth/qa-account';
 import {
   RENTAL_TERMS_VERSION,
@@ -95,6 +95,13 @@ import {
   usesNewAvailability,
 } from './listing-availability';
 import {
+  AUTO_EXTEND_STATUSES,
+  autoExtendCopy,
+  autoExtendEndLabel,
+  decideAutoExtend,
+  type AutoExtendVerdict,
+} from './auto-extend';
+import {
   extensionDayCounts,
   extensionHoldIdempotencyKey,
   mergeExtensionIntoTrip,
@@ -130,6 +137,10 @@ import { SupportService } from '../support/support.service';
 export { getTripBillingDays } from './trip-billing-days';
 
 const MS_PER_HOUR = 60 * 60 * 1000;
+const AUTO_EXTEND_CHANGED_MESSAGE =
+  "Your trip changed while you were booking, so we couldn't extend it. Please check the details and try again.";
+const AUTO_EXTEND_FAILED_MESSAGE =
+  "We couldn't extend your trip with these dates. We'll book them as a new trip.";
 const NEVER_STARTED = ['confirmed', 'checkin_pending', 'no_show'];
 
 type TripPayoutLife = {
@@ -470,6 +481,15 @@ export class BookingsService {
     }
     const startMs = bookingDates.start;
     const endMs = bookingDates.end;
+
+    // The client agreed to extend the trip it still has instead of booking again (see previewAutoExtend).
+    const autoExtendTripId =
+      typeof (body.autoExtend as { tripId?: unknown } | undefined)?.tripId === 'string'
+        ? String((body.autoExtend as { tripId: string }).tripId)
+        : '';
+    if (autoExtendTripId) {
+      return this.createViaAutoExtend(guestId, listing, autoExtendTripId, startMs, endMs, body, key);
+    }
 
     // Serialize all create attempts for this listing so overlapping trips
     // cannot charge twice under a race.
@@ -816,6 +836,226 @@ export class BookingsService {
     });
   }
 
+  /** Trips of this guest on this ride that the new dates could extend, with the verdict for each. */
+  private async autoExtendTarget(
+    guestId: string,
+    listing: ListingEntity,
+    startMs: number,
+    endMs: number,
+    onlyTripId?: string,
+  ): Promise<{ trip: BookingEntity; verdict: Extract<AutoExtendVerdict, { applies: true }> } | { trip: BookingEntity | null; verdict: Extract<AutoExtendVerdict, { applies: false }> }> {
+    const rows = await this.bookingsRepo.find({
+      where: {
+        guestUserId: guestId,
+        listingId: listing.id,
+        status: In([...AUTO_EXTEND_STATUSES]),
+        ...(onlyTripId ? { id: onlyTripId } : {}),
+      },
+    });
+    if (!rows.length) {
+      return { trip: null, verdict: { applies: false, silent: true, reason: 'no_trip', message: null } };
+    }
+    const pendingByTrip = new Set(
+      (await this.extensionsRepo.find({ where: { bookingId: In(rows.map((r) => r.id)), status: 'pending' } })).map(
+        (e) => e.bookingId,
+      ),
+    );
+    let best: { trip: BookingEntity; verdict: AutoExtendVerdict } | null = null;
+    for (const trip of rows.sort((a, b) => this.bookingEndMs(b) - this.bookingEndMs(a))) {
+      const verdict = decideAutoExtend({
+        trip: {
+          id: trip.id,
+          status: trip.status,
+          guestUserId: trip.guestUserId,
+          listingId: trip.listingId,
+          bookingDates: (trip.bookingDates ?? null) as Record<string, unknown> | null,
+          lifecycle: (trip.lifecycle ?? null) as Record<string, unknown> | null,
+          pendingExtension: pendingByTrip.has(trip.id),
+        },
+        guestId,
+        listingId: listing.id,
+        newStartMs: startMs,
+        newEndMs: endMs,
+        instantBooking: listing.instantBooking === true,
+      });
+      if (verdict.applies) return { trip, verdict };
+      // Keep the most informative "no": one that has a message for the guest.
+      if (!best || (best.verdict.applies === false && best.verdict.silent && !verdict.silent)) best = { trip, verdict };
+    }
+    return best
+      ? { trip: best.trip, verdict: best.verdict as Extract<AutoExtendVerdict, { applies: false }> }
+      : { trip: null, verdict: { applies: false, silent: true, reason: 'no_trip', message: null } };
+  }
+
+  /**
+   * Checkout preview: would these dates extend a trip the guest still has? Nothing is charged or saved.
+   * `applies: false` with a `message` means we tried and could not, and the dates will be booked as a new trip.
+   */
+  async previewAutoExtend(guestId: string, body: Record<string, unknown>) {
+    const listingId = typeof body.listingId === 'string' ? body.listingId : '';
+    if (!listingId) throw new BadRequestException('listingId required');
+    const listing = await this.listingsRepo.findOne({ where: { id: listingId } });
+    if (!listing?.published || !listing.active) throw new NotFoundException('Listing not available');
+    const dates = normalizeBookingDates(body.bookingDates as Record<string, unknown>, listingTimeZone(listing));
+    if (!dates) throw new BadRequestException('bookingDates.start and end required');
+
+    const target = await this.autoExtendTarget(guestId, listing, dates.start, dates.end);
+    if (!target.verdict.applies || !target.trip) {
+      const message = target.verdict.applies ? null : target.verdict.message;
+      return { applies: false as const, message };
+    }
+    const { trip, verdict } = target;
+    let quote: Record<string, any>;
+    try {
+      quote = (await this.priceExtension(trip, dates.end)) as Record<string, any>;
+    } catch {
+      return { applies: false as const, message: AUTO_EXTEND_FAILED_MESSAGE };
+    }
+    if (quote.available === false) {
+      const why = typeof quote.limitLabel === 'string' && quote.limitLabel.trim() ? ` ${quote.limitLabel.trim()}` : '';
+      return {
+        applies: false as const,
+        message: `We couldn't extend your trip to those dates.${why} We'll book them as a new trip.`.replace('..', '.'),
+      };
+    }
+    const days = Number(quote.tripDays) || 1;
+    const total = Number(quote.grandTotal) || 0;
+    const needsHost = !(listing.instantBooking === true);
+    const tripNumber = bookingTripNumber(trip.id);
+    const tz = listingTimeZone(listing);
+    return {
+      applies: true as const,
+      tripId: trip.id,
+      tripNumber,
+      mode: verdict.mode,
+      previousEndMs: verdict.previousEndMs,
+      newEndMs: dates.end,
+      days,
+      total,
+      needsHost,
+      instant: !needsHost,
+      message: autoExtendCopy({
+        mode: verdict.mode,
+        tripNumber,
+        newEndLabel: autoExtendEndLabel(dates.end, tz),
+        days,
+        totalDollars: total,
+        needsHost,
+      }),
+    };
+  }
+
+  /**
+   * Book-through-extension: the guest agreed (autoExtend.tripId). Extends that trip to the new end through the
+   * normal extension flow (one hold, captured on approval). Instant-book rides approve right away; otherwise the host answers.
+   */
+  private async createViaAutoExtend(
+    guestId: string,
+    listing: ListingEntity,
+    tripId: string,
+    startMs: number,
+    endMs: number,
+    body: Record<string, unknown>,
+    key: string | null,
+  ) {
+    const changed = (message = AUTO_EXTEND_CHANGED_MESSAGE) =>
+      new ConflictException({ code: 'AUTO_EXTEND_CHANGED', message });
+
+    // A retry of the same request returns the same extension.
+    if (key) {
+      const earlier = await this.extensionsRepo.find({
+        where: { bookingId: tripId },
+        order: { createdAt: 'DESC' },
+        take: 20,
+      });
+      const same = earlier.find((e) => e.pricing?.requestKey === key);
+      if (same) {
+        const trip = await this.bookingsRepo.findOne({ where: { id: tripId } });
+        if (trip && trip.guestUserId === guestId) return this.autoExtendResult(trip, same, guestId);
+      }
+    }
+
+    const target = await this.autoExtendTarget(guestId, listing, startMs, endMs, tripId);
+    if (!target.verdict.applies || !target.trip) throw changed(target.verdict.applies ? undefined : target.verdict.message ?? undefined);
+    const { trip, verdict } = target;
+    const instant = listing.instantBooking === true;
+
+    const pm = body.selectedPaymentMethod as { id?: string } | null | undefined;
+    // A 3D Secure retry brings back the extension hold it just authenticated; the extension flow verifies it.
+    const providedPi = typeof body.stripePaymentIntentId === 'string' ? body.stripePaymentIntentId.trim() : '';
+
+    let result: { ext: BookingExtensionEntity; booking: BookingEntity };
+    try {
+      const { ext, booking } = await this.requestExtensionCore(
+        guestId,
+        trip.id,
+        {
+          newEndMs: endMs,
+          stripePaymentIntentId: providedPi || undefined,
+          supportsAuthentication: body.supportsAuthentication === true,
+          guestMessage: typeof body.introMessage === 'string' ? body.introMessage : undefined,
+        },
+        key ?? undefined,
+        {
+          auto: true,
+          paymentMethodId: pm?.id ?? null,
+          // Instant book approves in the same breath, so the trip never sits in extension_pending.
+          keepStatus: verdict.mode === 'upcoming' || instant,
+          quiet: instant,
+        },
+      );
+      result = { ext, booking };
+    } catch (err) {
+      // Bad dates / no room are for the guest to read; payment errors keep their own handling (card declined, 3DS).
+      if (err instanceof BadRequestException && !(err instanceof PaymentAuthenticationRequiredException)) {
+        const text = err.message && err.message !== 'Bad Request' ? err.message : '';
+        if (/card|payment/i.test(text)) throw err;
+        throw changed(text ? `We couldn't extend your trip: ${text}. We'll book these dates as a new trip.` : AUTO_EXTEND_FAILED_MESSAGE);
+      }
+      throw err;
+    }
+
+    if (instant) {
+      try {
+        await this.approveExtensionCore(result.booking, result.ext, {
+          markExtended: verdict.mode === 'live',
+          systemMessage: 'Booked while still on their trip, so we added it as an extension.',
+        });
+      } catch (err) {
+        // Release the hold and leave the trip exactly as it was.
+        result.ext.status = 'declined';
+        if (result.ext.stripePaymentIntentId && this.payments.isConfigured()) {
+          try {
+            await this.payments.refundBookingPayment(result.ext.stripePaymentIntentId, 'Trip extension not completed');
+          } catch {
+            // The hold expires on its own if this fails.
+          }
+        }
+        await this.extensionsRepo.save(result.ext);
+        throw err;
+      }
+    }
+    return this.autoExtendResult(result.booking, result.ext, guestId);
+  }
+
+  private async autoExtendResult(trip: BookingEntity, ext: BookingExtensionEntity, guestId: string) {
+    const fresh = (await this.bookingsRepo.findOne({ where: { id: trip.id } })) ?? trip;
+    const pricing = (ext.pricing ?? {}) as Record<string, unknown>;
+    return {
+      ...presentBooking(fresh, guestId),
+      autoExtended: {
+        tripId: fresh.id,
+        tripNumber: bookingTripNumber(fresh.id),
+        extensionId: ext.id,
+        outcome: ext.status === 'approved' ? ('approved' as const) : ('requested' as const),
+        previousEndMs: Number(ext.previousEndMs),
+        newEndMs: Number(ext.newEndMs),
+        days: Number(pricing.tripDays) || 1,
+        amount: Number(pricing.grandTotal) || 0,
+      },
+    };
+  }
+
   async listForUser(userId: string, role: 'guest' | 'host', status?: string) {
     const qb = this.bookingsRepo
       .createQueryBuilder('b')
@@ -852,6 +1092,7 @@ export class BookingsService {
           previousEndMs: Number(ext.previousEndMs),
           newEndMs: Number(ext.newEndMs),
           pricing: ext.pricing ?? {},
+          autoExtended: ext.pricing?.autoExtended === true,
         },
       };
     });
@@ -894,6 +1135,7 @@ export class BookingsService {
         newEndMs: Number(ext.newEndMs),
         guestMessage: ext.guestMessage ?? '',
         pricing: ext.pricing ?? {},
+        autoExtended: ext.pricing?.autoExtended === true,
         conflict,
       },
     };
@@ -2078,6 +2320,30 @@ export class BookingsService {
     },
     idempotencyKey?: string,
   ) {
+    const { dto } = await this.requestExtensionCore(guestId, bookingId, body, idempotencyKey);
+    return dto;
+  }
+
+  /**
+   * The extension request. `opts` are for auto-extend only:
+   *  - auto: the car may be past its end, and a trip not started yet can be extended
+   *  - paymentMethodId: charge the card chosen at checkout
+   *  - keepStatus: leave the trip's status alone (a trip not started yet never becomes extension_pending)
+   *  - quiet: no "approval required" chat message or host notification (the extension is approved right away)
+   */
+  private async requestExtensionCore(
+    guestId: string,
+    bookingId: string,
+    body: {
+      newEndMs?: number;
+      newEnd?: number;
+      stripePaymentIntentId?: string;
+      guestMessage?: string;
+      supportsAuthentication?: boolean;
+    },
+    idempotencyKey?: string,
+    opts: { auto?: boolean; paymentMethodId?: string | null; keepStatus?: boolean; quiet?: boolean } = {},
+  ): Promise<{ dto: ReturnType<typeof presentBooking>; ext: BookingExtensionEntity; booking: BookingEntity }> {
     const newEndMs = Number(body.newEndMs ?? body.newEnd);
     if (!Number.isFinite(newEndMs)) {
       throw new BadRequestException('newEndMs is required');
@@ -2088,9 +2354,11 @@ export class BookingsService {
     });
     if (pending && requestKey && pending.pricing?.requestKey === requestKey) {
       const existing = await this.bookingsRepo.findOne({ where: { id: bookingId } });
-      if (existing && existing.guestUserId === guestId) return presentBooking(existing, guestId);
+      if (existing && existing.guestUserId === guestId) {
+        return { dto: presentBooking(existing, guestId), ext: pending, booking: existing };
+      }
     }
-    const booking = await this.requireBookingForExtension(guestId, bookingId, newEndMs);
+    const booking = await this.requireBookingForExtension(guestId, bookingId, newEndMs, true, opts.auto === true);
     if (pending) {
       throw new BadRequestException('An extension request is already pending');
     }
@@ -2117,7 +2385,10 @@ export class BookingsService {
       if (!this.payments.isConfigured()) {
         throw new BadRequestException('Payment required for extension');
       }
-      let paymentMethodId = this.paymentMethodIdFromBooking(booking);
+      const chosen = typeof opts.paymentMethodId === 'string' && opts.paymentMethodId.startsWith('pm_')
+        ? opts.paymentMethodId
+        : null;
+      let paymentMethodId = chosen ?? this.paymentMethodIdFromBooking(booking);
       let usedFallback = false;
       if (!paymentMethodId) {
         const guest = await this.usersRepo.findOne({ where: { id: guestId } });
@@ -2182,22 +2453,33 @@ export class BookingsService {
       previousEndMs: String(currentEnd),
       newEndMs: String(newEndMs),
       status: 'pending',
-      pricing: requestKey ? { ...quote, requestKey } : { ...quote },
+      pricing: {
+        ...quote,
+        ...(requestKey ? { requestKey } : {}),
+        // Booked while still on the trip: shown to the host as "added it as an extension".
+        ...(opts.auto ? { autoExtended: true } : {}),
+      },
       stripePaymentIntentId,
       guestMessage: body.guestMessage?.trim() || null,
     });
     const savedExt = await this.extensionsRepo.save(ext);
 
-    booking.status = 'extension_pending';
-    await this.bookingsRepo.save(booking);
+    if (!opts.keepStatus) {
+      booking.status = 'extension_pending';
+      await this.bookingsRepo.save(booking);
+    }
 
-    await this.messaging.postBookingSystemMessage(
-      booking.id,
-      'Guest requested a trip extension. Host approval is required.',
-      { event: 'extension_requested', extensionId: savedExt.id, newEndMs },
-    );
-    this.notifications.extensionCreated(savedExt.id);
-    return presentBooking(booking, guestId);
+    if (!opts.quiet) {
+      await this.messaging.postBookingSystemMessage(
+        booking.id,
+        opts.auto
+          ? 'Booked while still on their trip, so we added it as an extension. Host approval is required.'
+          : 'Guest requested a trip extension. Host approval is required.',
+        { event: 'extension_requested', extensionId: savedExt.id, newEndMs },
+      );
+      this.notifications.extensionCreated(savedExt.id);
+    }
+    return { dto: presentBooking(booking, guestId), ext: savedExt, booking };
   }
 
   async respondExtension(hostId: string, bookingId: string, approved: boolean) {
@@ -2218,58 +2500,7 @@ export class BookingsService {
     if (!ext) throw new NotFoundException('Extension not found');
 
     if (approved) {
-      const others = await this.bookingsRepo.find({
-        where: { listingId: booking.listingId, status: In(DATE_BLOCKING_BOOKING_STATUSES) },
-      });
-      const from = Number(ext.previousEndMs) || Number((booking.bookingDates as { end?: number })?.end);
-      const to = Number(ext.newEndMs);
-      const clash = others.find((row) => {
-        if (row.id === booking.id) return false;
-        const start = Number((row.bookingDates as { start?: number })?.start);
-        const end = Number((row.bookingDates as { end?: number })?.end);
-        return start && end && from < end && to > start;
-      });
-      if (clash) {
-        throw new ConflictException('You can\'t approve this extension. It overlaps another trip.');
-      }
-      ext.status = 'approved';
-      booking.status = 'extended';
-      this.setBookingEnd(booking, Number(ext.newEndMs));
-      if (ext.stripePaymentIntentId && this.payments.isConfigured()) {
-        const captured = await this.payments.captureManualHold(
-          ext.stripePaymentIntentId,
-          'Trip extension',
-        );
-        ext.stripePaymentIntentId = captured.paymentIntentId;
-        if (captured.chargeId) ext.stripeChargeId = captured.chargeId;
-      }
-      booking.pricing = mergeExtensionIntoTrip(
-        booking.pricing as Record<string, unknown>,
-        (ext.pricing ?? {}) as Record<string, unknown>,
-      );
-      ext.stripeChargeId = await this.extensionChargeId(ext);
-      const payout = planExtensionHostPayout({
-        approved: true,
-        pricing: ext.pricing,
-        sourceChargeId: ext.stripeChargeId,
-        existingPayoutStatus: ext.hostPayoutStatus,
-      });
-      if (payout) {
-        // TODO(RYRA-457): the payout scheduler transfers scheduled extension
-        // payouts with source_transaction = stripeChargeId, then sets
-        // hostTransferId and hostPayoutStatus = 'paid'. No transfer happens here.
-        ext.hostPayoutStatus = payout.status;
-        ext.hostPayoutCents = payout.amountCents;
-        ext.hostPayoutScheduledAt = new Date();
-      }
-      await this.extensionsRepo.save(ext);
-      await this.bookingsRepo.save(booking);
-      await this.messaging.postBookingSystemMessage(
-        booking.id,
-        'Host approved the trip extension.',
-        { event: 'extension_approved', extensionId: ext.id },
-      );
-      this.notifications.extensionApproved(ext.id);
+      await this.approveExtensionCore(booking, ext, { markExtended: true });
     } else {
       ext.status = 'declined';
       this.setBookingEnd(booking, Number(ext.previousEndMs));
@@ -2302,6 +2533,69 @@ export class BookingsService {
     return presentBooking(booking, hostId);
   }
 
+  /**
+   * Approve a pending extension: clash check, capture the hold, move the trip's end and pricing,
+   * schedule the host payout once. Used by the host's approval and by instant-book auto-extend.
+   */
+  private async approveExtensionCore(
+    booking: BookingEntity,
+    ext: BookingExtensionEntity,
+    opts: { markExtended: boolean; systemMessage?: string },
+  ): Promise<void> {
+    const others = await this.bookingsRepo.find({
+      where: { listingId: booking.listingId, status: In(DATE_BLOCKING_BOOKING_STATUSES) },
+    });
+    const from = Number(ext.previousEndMs) || Number((booking.bookingDates as { end?: number })?.end);
+    const to = Number(ext.newEndMs);
+    const clash = others.find((row) => {
+      if (row.id === booking.id) return false;
+      const start = Number((row.bookingDates as { start?: number })?.start);
+      const end = Number((row.bookingDates as { end?: number })?.end);
+      return start && end && from < end && to > start;
+    });
+    if (clash) {
+      throw new ConflictException('You can\'t approve this extension. It overlaps another trip.');
+    }
+    ext.status = 'approved';
+    if (opts.markExtended) booking.status = 'extended';
+    this.setBookingEnd(booking, Number(ext.newEndMs));
+    if (ext.stripePaymentIntentId && this.payments.isConfigured()) {
+      const captured = await this.payments.captureManualHold(
+        ext.stripePaymentIntentId,
+        'Trip extension',
+      );
+      ext.stripePaymentIntentId = captured.paymentIntentId;
+      if (captured.chargeId) ext.stripeChargeId = captured.chargeId;
+    }
+    booking.pricing = mergeExtensionIntoTrip(
+      booking.pricing as Record<string, unknown>,
+      (ext.pricing ?? {}) as Record<string, unknown>,
+    );
+    ext.stripeChargeId = await this.extensionChargeId(ext);
+    const payout = planExtensionHostPayout({
+      approved: true,
+      pricing: ext.pricing,
+      sourceChargeId: ext.stripeChargeId,
+      existingPayoutStatus: ext.hostPayoutStatus,
+    });
+    if (payout) {
+      // TODO(RYRA-457): the payout scheduler transfers scheduled extension
+      // payouts with source_transaction = stripeChargeId, then sets
+      // hostTransferId and hostPayoutStatus = 'paid'. No transfer happens here.
+      ext.hostPayoutStatus = payout.status;
+      ext.hostPayoutCents = payout.amountCents;
+      ext.hostPayoutScheduledAt = new Date();
+    }
+    await this.extensionsRepo.save(ext);
+    await this.bookingsRepo.save(booking);
+    await this.messaging.postBookingSystemMessage(
+      booking.id,
+      opts.systemMessage ?? 'Host approved the trip extension.',
+      { event: 'extension_approved', extensionId: ext.id },
+    );
+    this.notifications.extensionApproved(ext.id);
+  }
+
   private async extensionChargeId(ext: BookingExtensionEntity): Promise<string | null> {
     if (ext.stripeChargeId) return ext.stripeChargeId;
     if (!ext.stripePaymentIntentId || !this.payments.isConfigured()) return null;
@@ -2322,18 +2616,23 @@ export class BookingsService {
     bookingId: string,
     newEndMs: number,
     enforceLimit = true,
+    /** Auto-extend: the guest still has the car, so a trip past its end (not returned) or not started yet qualifies. */
+    auto = false,
   ): Promise<BookingEntity> {
     const booking = await this.bookingsRepo.findOne({ where: { id: bookingId } });
     if (!booking) throw new NotFoundException('Booking not found');
     if (booking.guestUserId !== guestId) throw new ForbiddenException();
-    if (!this.extensionEligibleStatuses.includes(booking.status)) {
+    const eligible: readonly string[] = auto
+      ? (AUTO_EXTEND_STATUSES as readonly string[])
+      : this.extensionEligibleStatuses;
+    if (!eligible.includes(booking.status)) {
       throw new BadRequestException('Trip cannot be extended in its current status');
     }
     const currentEnd = this.bookingEndMs(booking);
     if (!currentEnd || newEndMs <= currentEnd) {
       throw new BadRequestException('New end date must be after the current trip end');
     }
-    if (currentEnd - Date.now() < MS_PER_HOUR) {
+    if (!auto && currentEnd - Date.now() < MS_PER_HOUR) {
       throw new BadRequestException('Extensions must be requested at least 1 hour before trip end');
     }
     if (enforceLimit) await this.assertWithinExtensionLimit(booking, newEndMs);

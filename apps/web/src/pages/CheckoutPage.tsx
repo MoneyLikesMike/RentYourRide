@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { createBooking, type BookingDto, type CreateBookingBody } from '../api/bookings';
+import {
+  createBooking,
+  previewAutoExtend,
+  type AutoExtendedResult,
+  type AutoExtendPreview,
+  type BookingDto,
+  type CreateBookingBody,
+} from '../api/bookings';
 import { ApiError } from '../api/http';
 import { getListing, listingPhotoUrl, type ListingDetail } from '../api/listings';
 import { listPaymentMethods, type StripePaymentMethod } from '../api/payments';
@@ -144,6 +151,24 @@ export default function CheckoutPage() {
     `book_${listingId}_${trip?.start ?? ''}_${trip?.end ?? ''}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
   );
 
+  // Still have this car? Then these dates extend the trip instead of booking again (the server decides).
+  const [autoExtend, setAutoExtend] = useState<AutoExtendPreview | null>(null);
+  const [autoExtendNonce, setAutoExtendNonce] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setAutoExtend(null);
+    if (!isAuthenticated || !listingId || !trip) return undefined;
+    previewAutoExtend(listingId, { start: trip.start, end: trip.end })
+      .then((result) => {
+        if (live && result) setAutoExtend(result);
+      })
+      .catch(() => undefined); // a normal booking is always the fallback
+    return () => {
+      live = false;
+    };
+  }, [isAuthenticated, listingId, trip?.start, trip?.end, autoExtendNonce]);
+  const extending = autoExtend?.applies === true ? autoExtend : null;
+
   const delivers = !!listing && (listing.deliveryEnabled === true || Number(listing.deliveryPrice) > 0);
   const deliveryOn = mode === 'delivery' && delivers;
 
@@ -217,14 +242,18 @@ export default function CheckoutPage() {
   }, [selected]);
 
   const credit = useMemo(() => {
-    if (!quote || creditBalance <= 0 || !useCredit) return 0;
+    if (extending || !quote || creditBalance <= 0 || !useCredit) return 0;
     const cap = Number(quote.travelCreditCap ?? 0);
     if (!(cap > 0)) return 0;
     return Math.round(Math.min(creditBalance, cap) * 100) / 100;
-  }, [quote, creditBalance, useCredit]);
+  }, [quote, creditBalance, useCredit, extending]);
 
   const creditCap = Number(quote?.travelCreditCap ?? 0);
-  const total = quote ? Math.max(0, Math.round((quote.grandTotal - credit) * 100) / 100) : 0;
+  const total = extending
+    ? extending.total
+    : quote
+      ? Math.max(0, Math.round((quote.grandTotal - credit) * 100) / 100)
+      : 0;
 
   // Delivery radius check (host's radius, measured from the ride's approximate location).
   const radiusKm = Number(listing?.deliveryRadiusKm ?? 0);
@@ -332,12 +361,12 @@ export default function CheckoutPage() {
   }
 
   const onSubmit = async () => {
-    if (submittingRef.current || !listing || !quote || !selected) return;
-    if (deliveryOn && !addressText.trim()) {
+    if (submittingRef.current || !listing || (!quote && !extending) || !selected) return;
+    if (!extending && deliveryOn && !addressText.trim()) {
       setSubmitError('Enter the address where the host should drop it off.');
       return;
     }
-    if (outsideRadius) {
+    if (!extending && outsideRadius) {
       setSubmitError(`This host delivers within ${radiusKm} km of the ride.`);
       return;
     }
@@ -370,9 +399,9 @@ export default function CheckoutPage() {
       pickupAddress: pickup,
       dropoffAddress: deliveryOn ? addressText.trim() : pickup,
       deliveryEnabled: deliveryOn,
-      extras: (quote.selectedExtras ?? []).map((e) => ({ key: e.key, label: e.label, amount: e.amount })),
+      extras: extending ? [] : (quote?.selectedExtras ?? []).map((e) => ({ key: e.key, label: e.label, amount: e.amount })),
       introMessage: message.trim() || undefined,
-      pricing: { ...quote },
+      pricing: { ...(quote ?? {}) },
       selectedPaymentMethod: {
         id: selected.id,
         type: selected.type,
@@ -386,9 +415,31 @@ export default function CheckoutPage() {
       supportsAuthentication: true,
       useTravelCredit: credit > 0,
       creditsToApply: credit > 0 ? credit : undefined,
+      ...(extending ? { autoExtend: { tripId: extending.tripId } } : {}),
     };
 
     const finish = (booking: BookingDto) => {
+      const done = booking.autoExtended as AutoExtendedResult | undefined;
+      if (done) {
+        // Same result scenes as an extension from the trip: requested (host answers) or approved.
+        trackEvent(done.outcome === 'approved' ? 'extension_approved' : 'extension_requested', {
+          days: done.days,
+          value: done.amount,
+          currency: 'CAD',
+        });
+        const q = new URLSearchParams({
+          outcome: done.outcome,
+          days: String(done.days),
+          amount: String(done.amount),
+          newEndMs: String(done.newEndMs),
+          prevEndMs: String(done.previousEndMs),
+        });
+        navigate(`/profile/trips/${encodeURIComponent(done.tripId)}/extension?${q.toString()}`, {
+          replace: true,
+          state: { fromCheckout: true },
+        });
+        return;
+      }
       const status = String(booking.status || '');
       trackEvent(
         status === 'confirmed' ? 'booking_confirmed' : status === 'awaiting_verification' ? 'booking_saved' : 'booking_requested',
@@ -437,6 +488,11 @@ export default function CheckoutPage() {
       setSubmitting(false);
       const p = errorPayload(err);
       const text = err instanceof Error ? err.message : 'Booking failed';
+      if (extending && p?.code === 'AUTO_EXTEND_CHANGED') {
+        setSubmitError(typeof p.message === 'string' ? p.message : 'Your trip changed. Please check the details and try again.');
+        setAutoExtendNonce((n) => n + 1);
+        return;
+      }
       if (p?.code === 'VERIFICATION_INCOMPLETE') {
         setNeedsVerification(true);
         setSubmitError('Finish your account checks before booking. Your trip details are kept.');
@@ -462,7 +518,9 @@ export default function CheckoutPage() {
         .map((k) => ({ k, cfg: listing.extras?.[k] as { enabled?: boolean; price?: number | string } | undefined }))
         .filter((r) => r.cfg?.enabled)
     : [];
-  const canSubmit = !!quote && !!selected && !quoteError && !submitting && !outsideRadius;
+  const canSubmit = extending
+    ? !!selected && !submitting
+    : !!quote && !!selected && !quoteError && !submitting && !outsideRadius;
   const instant = listing?.instantBooking === true;
 
   return (
@@ -472,7 +530,12 @@ export default function CheckoutPage() {
         <button type="button" className="ld-back" onClick={() => navigate(listingPath)}>
           <BackIcon size={16} /> Back to the ride
         </button>
-        <h1 className="ck-title">{instant ? 'Review and book' : 'Review and request'}</h1>
+        <h1 className="ck-title">{extending ? 'Extend your trip' : instant ? 'Review and book' : 'Review and request'}</h1>
+        {autoExtend?.message ? (
+          <p className="ck-notice" role="status">
+            {autoExtend.message}
+          </p>
+        ) : null}
 
         {!listing ? (
           <div className="ck-cols" aria-busy="true">
@@ -485,6 +548,7 @@ export default function CheckoutPage() {
         ) : (
           <div className="ck-cols">
             <div className="ck-main">
+              {extending ? null : (
               <section className="ck-card" aria-labelledby="ck-get">
                 <h2 id="ck-get" className="ck-h2">
                   How you’ll get it
@@ -537,8 +601,9 @@ export default function CheckoutPage() {
                 )}
                 <p className="ck-hint">{carTimeNote(tz)}</p>
               </section>
+              )}
 
-              {extraRows.length > 0 ? (
+              {!extending && extraRows.length > 0 ? (
                 <section className="ck-card" aria-labelledby="ck-extras">
                   <div className="ck-card__head">
                     <h2 id="ck-extras" className="ck-h2">
@@ -572,6 +637,7 @@ export default function CheckoutPage() {
                 </section>
               ) : null}
 
+              {extending ? null : (
               <section className="ck-card" aria-labelledby="ck-hi">
                 <h2 id="ck-hi" className="ck-h2">
                   Say hi to {listing.hostName || 'your host'}
@@ -586,6 +652,7 @@ export default function CheckoutPage() {
                   onChange={(e) => setMessage((e.target as HTMLTextAreaElement).value)}
                 />
               </section>
+              )}
 
               <section className="ck-card" aria-labelledby="ck-pay">
                 <h2 id="ck-pay" className="ck-h2">
@@ -670,12 +737,16 @@ export default function CheckoutPage() {
                   </p>
                 ) : null}
                 <Button full loading={submitting} disabled={!canSubmit} onClick={() => void onSubmit()}>
-                  {instant ? 'Book instantly' : 'Request to book'}
+                  {extending ? 'Extend trip' : instant ? 'Book instantly' : 'Request to book'}
                 </Button>
                 <p className="ck-hint ck-hint--center">
-                  {instant
-                    ? 'Your trip is confirmed the moment you book.'
-                    : 'Hosts have up to 8 hours to reply, or the request is cancelled and you aren’t charged.'}
+                  {extending
+                    ? extending.needsHost
+                      ? `${listing.hostName || 'Your host'} will be asked to approve the extra days. Your card is held now and only charged if they approve.`
+                      : 'Your new return time is confirmed the moment you extend.'
+                    : instant
+                      ? 'Your trip is confirmed the moment you book.'
+                      : 'Hosts have up to 8 hours to reply, or the request is cancelled and you aren’t charged.'}
                 </p>
               </section>
             </div>
@@ -697,7 +768,20 @@ export default function CheckoutPage() {
                   </p>
                 ) : null}
 
-                {quote ? (
+                {extending ? (
+                  <dl className="ck-lines">
+                    <div>
+                      <dt>
+                        Extension · {extending.days} {extending.days === 1 ? 'day' : 'days'}
+                      </dt>
+                      <dd>{money(extending.total, true)}</dd>
+                    </div>
+                    <div className="ck-lines__total">
+                      <dt>Total (CAD)</dt>
+                      <dd>{money(extending.total, true)}</dd>
+                    </div>
+                  </dl>
+                ) : quote ? (
                   <dl className="ck-lines">
                     <div>
                       <dt>
@@ -761,7 +845,7 @@ export default function CheckoutPage() {
                   </div>
                 )}
 
-                {quote ? (
+                {!extending && quote ? (
                   <div className="ck-km">
                     <span className="ck-km__icon">
                       <GaugeIcon size={20} />
@@ -773,7 +857,7 @@ export default function CheckoutPage() {
                     <strong>{quote.kmIncludedLabel}</strong>
                   </div>
                 ) : null}
-                {credit > 0 ? (
+                {!extending && credit > 0 ? (
                   <p className="ck-hint">
                     Credit comes off the trip price, not the trip fee, deposits or after-trip charges. Turn it off to save
                     it for later.

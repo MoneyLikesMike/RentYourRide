@@ -24,6 +24,11 @@ export async function createBooking(body, idempotencyKey) {
   });
 }
 
+/** Checkout: would these dates extend a trip the guest still has? Read-only. */
+export async function previewAutoExtend(body) {
+  return apiFetch(`/v1/bookings/auto-extend/preview`, { method: 'POST', json: body });
+}
+
 export async function cancelBookingPreview(id) {
   return apiFetch(`/v1/bookings/${encodeURIComponent(id)}/cancel-preview`, {
     method: 'GET',

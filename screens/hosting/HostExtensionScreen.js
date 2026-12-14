@@ -71,6 +71,11 @@ export default function HostExtensionScreen({ navigation, route }) {
       <HostingScroll contentContainerStyle={styles.scroll}>
         <GuestCard name={booking?.guestName || 'Guest'} message={ext?.guestMessage || ''} />
         <Text style={[styles.title, { color: colors.text }]}>New return time</Text>
+        {ext?.autoExtended ? (
+          <Text style={[styles.body, { color: colors.textSecondary }]}>
+            Booked while still on their trip, so we added it as an extension.
+          </Text>
+        ) : null}
         <View style={styles.tiles}>
           <View style={[styles.tile, { backgroundColor: colors.fill }]}>
             <Text style={[styles.kicker, { color: colors.textSecondary }]}>Now</Text>

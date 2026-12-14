@@ -77,6 +77,37 @@ export type CreateBookingBody = {
   /** Spend referral / travel credit on the trip price. The server re-checks the cap. */
   useTravelCredit?: boolean;
   creditsToApply?: number;
+  /** The guest agreed to extend the trip they still have instead of booking again (see previewAutoExtend). */
+  autoExtend?: { tripId: string };
+};
+
+/** Checkout preview: do these dates extend a trip the guest still has? A `message` with `applies: false` says why not. */
+export type AutoExtendPreview =
+  | { applies: false; message: string | null }
+  | {
+      applies: true;
+      tripId: string;
+      tripNumber: string;
+      mode: 'live' | 'upcoming';
+      previousEndMs: number;
+      newEndMs: number;
+      days: number;
+      total: number;
+      needsHost: boolean;
+      instant: boolean;
+      message: string;
+    };
+
+/** What the server returns when the booking became an extension of an existing trip. */
+export type AutoExtendedResult = {
+  tripId: string;
+  tripNumber: string;
+  extensionId: string;
+  outcome: 'approved' | 'requested';
+  previousEndMs: number;
+  newEndMs: number;
+  days: number;
+  amount: number;
 };
 
 export type BookingDates = {
@@ -149,6 +180,13 @@ export async function createBooking(
     headers: idempotencyKey
       ? { 'Idempotency-Key': idempotencyKey }
       : undefined,
+  });
+}
+
+export async function previewAutoExtend(listingId: string, bookingDates: BookingDatesInput): Promise<AutoExtendPreview> {
+  return apiFetch<AutoExtendPreview>('v1/bookings/auto-extend/preview', {
+    method: 'POST',
+    json: { listingId, bookingDates },
   });
 }
 

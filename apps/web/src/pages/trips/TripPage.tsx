@@ -95,6 +95,18 @@ export default function TripPage() {
     navigate(`${tripHref}/extension?outcome=${outcome}`, { state: { fromTrip: true } });
   }, [booking, action, viewer, navigate, tripHref]);
 
+  // Seeing the answer from the extension page (or straight after checkout) counts as seen, so closing doesn't replay it.
+  useEffect(() => {
+    if (!booking || action !== 'extension' || viewer !== 'guest') return;
+    const outcome = extensionOutcome(booking);
+    if (!outcome) return;
+    try {
+      localStorage.setItem(seenKey(booking, outcome), '1');
+    } catch {
+      /* private mode */
+    }
+  }, [booking, action, viewer]);
+
   if (!isAuthenticated) {
     return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
   }
@@ -211,8 +223,14 @@ export default function TripPage() {
       if (viewer === 'host') dialog = <HostExtensionDialog {...dialogProps} />;
       else {
         const param = params.get('outcome');
-        const outcome = param === 'approved' || param === 'declined' ? param : extensionOutcome(booking);
-        dialog = outcome ? <ExtensionResultDialog booking={booking} outcome={outcome} onClose={close} /> : <ExtendDialog {...dialogProps} />;
+        const outcome = param === 'requested' || param === 'approved' || param === 'declined' ? param : extensionOutcome(booking);
+        // Straight from checkout (booked while still on the trip): the numbers ride on the link.
+        const num = (key: string) => {
+          const n = Number(params.get(key));
+          return Number.isFinite(n) && n > 0 ? n : undefined;
+        };
+        const shown = { days: num('days'), amount: num('amount'), newEndMs: num('newEndMs'), prevEndMs: num('prevEndMs') };
+        dialog = outcome ? <ExtensionResultDialog booking={booking} outcome={outcome} onClose={close} shown={shown} /> : <ExtendDialog {...dialogProps} />;
       }
       break;
     }

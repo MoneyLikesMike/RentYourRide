@@ -415,6 +415,28 @@ export default function BookingCheckoutScreen({ navigation, route }) {
   const [applePayMethod, setApplePayMethod] = useState(null);
   const submittingRef = useRef(false);
   const idempotencyKeyRef = useRef(null);
+  // Still have this car? Then these dates extend the trip instead of booking again (server decides, we show it).
+  const [autoExtend, setAutoExtend] = useState(null);
+  const [autoExtendNonce, setAutoExtendNonce] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setAutoExtend(null);
+    if (!isAuthenticated || !isReady || !isRemoteListingId(listing?.id) || bookingDates?.start == null || bookingDates?.end == null) {
+      return undefined;
+    }
+    bookingsApi
+      .previewAutoExtend({ listingId: String(listing.id), bookingDates })
+      .then((result) => {
+        if (live && result) setAutoExtend(result);
+      })
+      .catch(() => {
+        /* a normal booking is always the fallback */
+      });
+    return () => {
+      live = false;
+    };
+  }, [isAuthenticated, isReady, listing?.id, bookingDates, autoExtendNonce]);
+  const extending = autoExtend?.applies === true;
 
   const checkoutSessionKey = useMemo(() => {
     const lid =
@@ -739,7 +761,7 @@ export default function BookingCheckoutScreen({ navigation, route }) {
           return null;
         }
         const normalizedPaymentMethod = normalizeCheckoutPaymentMethod(paymentMethod) || paymentMethod;
-        if (isRemoteListingId(listing?.id) && bookingDates?.start != null && bookingDates?.end != null) {
+        if (!extending && isRemoteListingId(listing?.id) && bookingDates?.start != null && bookingDates?.end != null) {
           let blockSource = listing;
           try {
             const fresh = await getListing(String(listing.id));
@@ -824,6 +846,7 @@ export default function BookingCheckoutScreen({ navigation, route }) {
           },
           selectedPaymentMethod: normalizedPaymentMethod,
           stripePaymentIntentId: paymentIntentId || null,
+          ...(extending ? { autoExtend: { tripId: autoExtend.tripId } } : {}),
         };
         const verificationBlocked = (error) =>
           error?.cause?.body?.code === 'VERIFICATION_INCOMPLETE' ||
@@ -850,11 +873,15 @@ export default function BookingCheckoutScreen({ navigation, route }) {
                 ),
               )
             : 0;
-          saved = await addGuestBooking({
-            ...bookingPayload,
-            useTravelCredit: useTravelCredit === true,
-            ...(applyCredits > 0 ? { creditsToApply: applyCredits } : {}),
-          });
+          saved = await addGuestBooking(
+            extending
+              ? bookingPayload
+              : {
+                  ...bookingPayload,
+                  useTravelCredit: useTravelCredit === true,
+                  ...(applyCredits > 0 ? { creditsToApply: applyCredits } : {}),
+                },
+          );
         } catch (e) {
           if (
             typeof __DEV__ !== 'undefined' &&
@@ -863,6 +890,11 @@ export default function BookingCheckoutScreen({ navigation, route }) {
             verificationBlocked(e)
           ) {
             return previewSavedRequest();
+          }
+          if (extending && e?.cause?.body?.code === 'AUTO_EXTEND_CHANGED') {
+            Alert.alert('Your trip changed', e?.cause?.body?.message || e?.message || 'Please check the details and try again.');
+            setAutoExtendNonce((n) => n + 1);
+            return null;
           }
           if (!verificationBlocked(e)) {
             if (isDatesTakenError(e)) {
@@ -910,6 +942,19 @@ export default function BookingCheckoutScreen({ navigation, route }) {
         succeeded = true;
         maybeOpenNotificationPrompt('request');
         const bookingId = saved?.id ?? saved;
+        if (saved?.autoExtended) {
+          // Same result screens as an extension from the trip: requested (host to answer) or approved.
+          const done = saved.autoExtended;
+          navigation.navigate('ExtensionResultScreen', {
+            bookingId: done.tripId || bookingId,
+            outcome: done.outcome,
+            days: done.days,
+            amount: done.amount,
+            newEndMs: done.newEndMs,
+            previousEndMs: done.previousEndMs,
+          });
+          return bookingId;
+        }
         const savedStatus = saved?.status;
         const screen =
           savedStatus === 'awaiting_verification'
@@ -981,6 +1026,8 @@ export default function BookingCheckoutScreen({ navigation, route }) {
       useTravelCredit,
       creditBalance,
       quotePricing,
+      extending,
+      autoExtend?.tripId,
     ],
   );
 
@@ -1132,7 +1179,9 @@ export default function BookingCheckoutScreen({ navigation, route }) {
       <View style={[styles.header, { paddingTop: insets.top }]}>
         <View style={styles.headerRow}>
           <IconButton icon="back" onPress={() => navigation.goBack()} accessibilityLabel="Back" />
-          <Text style={[styles.headerTitle, { color: colors.text }]} pointerEvents="none">Review and request</Text>
+          <Text style={[styles.headerTitle, { color: colors.text }]} pointerEvents="none">
+            {extending ? 'Extend your trip' : 'Review and request'}
+          </Text>
         </View>
       </View>
 
@@ -1161,6 +1210,13 @@ export default function BookingCheckoutScreen({ navigation, route }) {
           </View>
         </View>
 
+        {autoExtend?.message ? (
+          <View accessibilityRole="summary" style={[styles.notice, { backgroundColor: colors.tinted }]}>
+            <Text style={[styles.noticeText, { color: colors.text }]}>{autoExtend.message}</Text>
+          </View>
+        ) : null}
+
+        {extending ? null : (
         <View style={styles.group}>
           <Text style={[styles.groupLabel, { color: colors.textSecondary }]}>Your trip</Text>
           <View style={[styles.card, { backgroundColor: colors.surface }, shadow.card]}>
@@ -1202,7 +1258,9 @@ export default function BookingCheckoutScreen({ navigation, route }) {
             ) : null}
           </View>
         </View>
+        )}
 
+        {extending ? null : (
         <View style={[styles.group, styles.deliveryGroup]}>
           <Text style={[styles.groupLabel, { color: colors.textSecondary }]}>How you'll get it</Text>
           <View style={[styles.card, styles.deliveryCard, { backgroundColor: colors.surface }, shadow.card]}>
@@ -1310,7 +1368,9 @@ export default function BookingCheckoutScreen({ navigation, route }) {
             )}
           </View>
         </View>
+        )}
 
+        {extending ? null : (
         <View style={styles.group}>
           <View style={styles.groupHead}>
             <Text style={[styles.groupLabel, { color: colors.textSecondary }]}>Add extras</Text>
@@ -1348,7 +1408,9 @@ export default function BookingCheckoutScreen({ navigation, route }) {
             ))}
           </View>
         </View>
+        )}
 
+        {extending ? null : (
         <View style={[styles.message, { backgroundColor: colors.fill }]}>
           <Text style={[styles.messageLabel, { color: colors.textSecondary }]}>Say hi to {hostName} (optional)</Text>
           <TextInput
@@ -1359,7 +1421,23 @@ export default function BookingCheckoutScreen({ navigation, route }) {
             style={[styles.messageInput, { color: colors.text }]}
           />
         </View>
+        )}
 
+        {extending ? (
+          <View style={[styles.summary, { backgroundColor: colors.fill }]}>
+            <View style={styles.totalRow}>
+              <Text style={[styles.totalLabel, { color: colors.text }]}>
+                {`Extension · ${autoExtend.days} day${autoExtend.days === 1 ? '' : 's'}`}
+              </Text>
+              <Text style={[styles.totalLabel, { color: colors.text }]}>{formatMoney(autoExtend.total)}</Text>
+            </View>
+            <Text style={[styles.kmSub, { color: colors.textSecondary }]}>
+              {autoExtend.needsHost
+                ? 'Your card is held now and only charged if the host approves.'
+                : 'Charged to your card now.'}
+            </Text>
+          </View>
+        ) : (
         <View style={[styles.summary, { backgroundColor: colors.fill }]}>
           {priceLines.map((line) => (
             <PriceLine key={line.key} label={line.label} amount={line.amount} emphasis={line.emphasis} />
@@ -1406,6 +1484,7 @@ export default function BookingCheckoutScreen({ navigation, route }) {
             <Text style={[styles.kmValue, { color: colors.success }]}>{kmTotalLabel}</Text>
           </View>
         </View>
+        )}
 
         <View style={styles.group}>
           <Text style={[styles.groupLabel, { color: colors.textSecondary }]}>Pay with</Text>
@@ -1441,11 +1520,17 @@ export default function BookingCheckoutScreen({ navigation, route }) {
           </View>
         </View>
 
-        <Text style={[styles.replyNote, { color: colors.textSecondary }]}>
-          {!isInstantBooking && hostReplyTime ? `${hostName} usually replies within ${hostReplyTime}. ` : ''}
-          {!isInstantBooking ? 'Hosts have up to 8 hours to reply, or the request is cancelled. ' : ''}
-          First trip? We'll do a quick licence check first.
-        </Text>
+        {extending ? (
+          <Text style={[styles.replyNote, { color: colors.textSecondary }]}>
+            {autoExtend.needsHost ? `${hostName} will be asked to approve the extra days. Until then, your return time stays the same.` : 'Your new return time is confirmed straight away.'}
+          </Text>
+        ) : (
+          <Text style={[styles.replyNote, { color: colors.textSecondary }]}>
+            {!isInstantBooking && hostReplyTime ? `${hostName} usually replies within ${hostReplyTime}. ` : ''}
+            {!isInstantBooking ? 'Hosts have up to 8 hours to reply, or the request is cancelled. ' : ''}
+            First trip? We'll do a quick licence check first.
+          </Text>
+        )}
       </ScrollView>
 
       {datesTaken ? (
@@ -1472,7 +1557,7 @@ export default function BookingCheckoutScreen({ navigation, route }) {
         </TermsCheckbox>
         <Button
           testID="request-to-book"
-          label={isInstantBooking ? 'Book now' : 'Request to book'}
+          label={extending ? 'Extend trip' : isInstantBooking ? 'Book now' : 'Request to book'}
           disabled={!requestReady}
           loading={submitting || applePayLoading}
           onPress={onStickyCtaPress}
@@ -1638,6 +1723,8 @@ const styles = StyleSheet.create({
   extraName: { fontFamily: fonts.heavy, fontSize: 14, lineHeight: 17, textAlign: 'center' },
   extraSub: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 15, textAlign: 'center' },
   extraPrice: { fontFamily: fonts.heavy, fontSize: 14, marginTop: 6 },
+  notice: { borderRadius: 18, paddingHorizontal: 16, paddingVertical: 14 },
+  noticeText: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 22 },
   message: { borderRadius: 18, minHeight: 62, paddingHorizontal: 16, paddingVertical: 8, justifyContent: 'center' },
   messageLabel: { fontFamily: fonts.bold, fontSize: 12, lineHeight: 16 },
   messageInput: { fontFamily: fonts.semibold, fontSize: 17, padding: 0, margin: 0 },
