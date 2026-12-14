@@ -1,6 +1,11 @@
 #!/bin/bash
 # Deploy Nest API to Production backend EC2 (port 8081). Requires ryr-prod AWS profile.
 set -euo pipefail
+# QA mail redirection is a bedev test aid. It must never be on for the live API.
+if [ -n "${EMAIL_REDIRECT_QA_TO:-}" ]; then
+  echo "REFUSING to deploy to production: EMAIL_REDIRECT_QA_TO is set (it is bedev only). Unset it and run again." >&2
+  exit 1
+fi
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../scripts/lib/aws-profile.sh"; ryr_aws_profile prod
 export AWS_REGION="${AWS_REGION:-us-east-2}"
 BACKEND_INSTANCE_ID="${BACKEND_INSTANCE_ID:-i-09d2607ccc3bafef5}"
@@ -25,6 +30,10 @@ cp -f src/migrations/*.sql /tmp/ryr-nest-deploy/migrations/
 
 echo "Fetching ${SECRET_ID} (profile ${AWS_PROFILE})..."
 SECRET=$(aws secretsmanager get-secret-value --secret-id "$SECRET_ID" --region "$AWS_REGION" --query SecretString --output text)
+if [ -n "$(echo "$SECRET" | jq -r '.EMAIL_REDIRECT_QA_TO // empty')" ]; then
+  echo "REFUSING to deploy to production: ${SECRET_ID} has EMAIL_REDIRECT_QA_TO (it is bedev only). Remove it from the secret." >&2
+  exit 1
+fi
 JWT=$(echo "$SECRET" | jq -r '.jwtSecret // .JWT_SECRET // empty')
 STRIPE=$(echo "$SECRET" | jq -r '.stripeSecretKey // .STRIPE_SECRET_KEY // empty')
 STRIPE_WEBHOOK=$(echo "$SECRET" | jq -r '.STRIPE_WEBHOOK_SECRET // .stripeWebhookSecret // empty')

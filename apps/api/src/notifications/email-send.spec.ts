@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { ConfigService } from '@nestjs/config';
 import { PinpointService } from './pinpoint.service';
 import { renderEmail, renderTemplate } from './email-render';
-import { formatFromAddress, sesTransactionalInput } from './email-send';
+import { formatFromAddress, redirectQaRecipient, sesPlainTextInput, sesTransactionalInput } from './email-send';
 import { TemplateName } from './template-names';
 import { loadV2 } from './email-v2-test-utils';
 
@@ -124,5 +124,44 @@ describe('PinpointService email goes out through SES only', async () => {
   it('has no Pinpoint client any more', () => {
     const t = make(ENV);
     assert.equal((t.svc as any).pinpoint, undefined);
+  });
+});
+
+describe('QA email redirect (bedev only)', () => {
+  const bedev = { PUBLIC_BASE_URL: 'https://bedev.rentyourride.ca', NODE_ENV: 'production', EMAIL_REDIRECT_QA_TO: 'okoyem@rentyourride.ca' };
+
+  it('sends qa-*@rentyourride.ca to the test inbox and says who it was for', () => {
+    assert.deepEqual(redirectQaRecipient('qa-guest@rentyourride.ca', 'Trip confirmed', bedev), { to: 'okoyem@rentyourride.ca', subject: '[to qa-guest] Trip confirmed' });
+    assert.deepEqual(redirectQaRecipient('QA-host+s3@RentYourRide.ca', 'Hi', bedev), { to: 'okoyem@rentyourride.ca', subject: '[to qa-host+s3] Hi' });
+  });
+  it('leaves everyone else alone', () => {
+    for (const to of ['quinn@gmail.com', 'okoyem@rentyourride.ca', 'qa-guest@gmail.com', 'xqa-guest@rentyourride.ca', 'qa-@x.ca']) {
+      assert.deepEqual(redirectQaRecipient(to, 'S', bedev), { to, subject: 'S' });
+    }
+  });
+  it('is off without the variable, off on the live API, and off outside bedev', () => {
+    const qa = 'qa-guest@rentyourride.ca';
+    assert.equal(redirectQaRecipient(qa, 'S', { ...bedev, EMAIL_REDIRECT_QA_TO: '' }).to, qa);
+    assert.equal(redirectQaRecipient(qa, 'S', { ...bedev, PUBLIC_BASE_URL: 'https://backend.rentyourride.ca' }).to, qa);
+    assert.equal(redirectQaRecipient(qa, 'S', { ...bedev, PUBLIC_BASE_URL: '' }).to, qa);
+    assert.equal(redirectQaRecipient(qa, 'S', { EMAIL_REDIRECT_QA_TO: 'okoyem@rentyourride.ca' }).to, qa);
+  });
+  it('the SES inputs use it (templates and plain text)', () => {
+    const before = { ...process.env };
+    Object.assign(process.env, bedev);
+    try {
+      const email = { subject: 'Welcome', html: '<p>x</p>', text: 'x' } as never;
+      const a = sesTransactionalInput({ from: 'a@b.ca', to: 'qa-guest@rentyourride.ca', email });
+      assert.deepEqual(a.Destination?.ToAddresses, ['okoyem@rentyourride.ca']);
+      assert.equal(a.Content?.Simple?.Subject?.Data, '[to qa-guest] Welcome');
+      const b = sesPlainTextInput({ from: 'a@b.ca', to: 'qa-host@rentyourride.ca', subject: 'Note', body: 'x' });
+      assert.deepEqual(b.Destination?.ToAddresses, ['okoyem@rentyourride.ca']);
+      assert.equal(b.Content?.Simple?.Subject?.Data, '[to qa-host] Note');
+    } finally {
+      for (const k of Object.keys(bedev)) {
+        if (before[k] === undefined) delete process.env[k];
+        else process.env[k] = before[k];
+      }
+    }
   });
 });

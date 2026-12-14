@@ -63,6 +63,9 @@ RENTAL_POLICY_EFFECTIVE_AT=${RENTAL_POLICY_EFFECTIVE_AT:-2026-12-01}
 # Redesigned transactional emails (all new templates, the return notices, and replaced plain-text emails).
 # On for bedev (the new layout passed a real Pinpoint test send). Prod stays off until the release.
 BRANDED_EMAILS_V2=${BRANDED_EMAILS_V2:-1}
+# Bedev only: mail to qa-*@rentyourride.ca goes to this inbox, with "[to qa-guest]" in the subject.
+# Set EMAIL_REDIRECT_QA_TO= (empty) when running the deploy to turn it off. The prod deploy script refuses it.
+EMAIL_REDIRECT_QA_TO=${EMAIL_REDIRECT_QA_TO-okoyem@rentyourride.ca}
 UPLOADS_DIR=/home/ec2-user/rentyourride-uploads
 ENV
 if [ -n "$STRIPE" ] && [ "$STRIPE" != "null" ]; then

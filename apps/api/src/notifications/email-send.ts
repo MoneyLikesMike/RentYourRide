@@ -1,5 +1,6 @@
 import type { SendEmailCommandInput } from '@aws-sdk/client-sesv2';
 import type { RenderedEmail } from './email-render';
+import { isBedevApi, isLiveProduction } from '../common/runtime-env';
 
 export const EMAIL_FROM_NAME = 'Rent Your Ride';
 
@@ -7,6 +8,25 @@ export const EMAIL_FROM_NAME = 'Rent Your Ride';
 const TRACKING: SendEmailCommandInput['ConfigurationOverrides'] = {
   Tracking: { ClickTrackingEnabled: 'DISABLED', OpenTrackingEnabled: 'ENABLED' },
 };
+
+const QA_RECIPIENT = /^(qa-[^@\s]+)@rentyourride\.ca$/i;
+
+/**
+ * Bedev only: mail to a QA account (`qa-*@rentyourride.ca`) goes to EMAIL_REDIRECT_QA_TO instead, with
+ * "[to qa-guest]" at the front of the subject so the test inbox shows who it was for. Off unless the
+ * variable is set, and never on the live API (the prod deploy script also refuses the variable).
+ */
+export function redirectQaRecipient(
+  to: string,
+  subject: string,
+  env: Record<string, string | undefined> = process.env,
+): { to: string; subject: string } {
+  const target = (env.EMAIL_REDIRECT_QA_TO ?? '').trim();
+  if (!target || isLiveProduction(env) || !isBedevApi(env)) return { to, subject };
+  const match = QA_RECIPIENT.exec(to.trim());
+  if (!match) return { to, subject };
+  return { to: target, subject: `[to ${match[1].toLowerCase()}] ${subject}` };
+}
 
 /**
  * The From header: `Rent Your Ride <donotreply@rentyourride.ca>`, so inboxes show the brand and not the address.
@@ -36,13 +56,14 @@ export function sesTransactionalInput(args: {
   email: RenderedEmail;
   replyTo?: string;
 }): SendEmailCommandInput {
+  const routed = redirectQaRecipient(args.to, args.email.subject);
   return {
     FromEmailAddress: args.from,
-    Destination: { ToAddresses: [args.to] },
+    Destination: { ToAddresses: [routed.to] },
     ...(args.replyTo?.trim() ? { ReplyToAddresses: [args.replyTo.trim()] } : {}),
     Content: {
       Simple: {
-        Subject: { Data: args.email.subject, Charset: 'UTF-8' },
+        Subject: { Data: routed.subject, Charset: 'UTF-8' },
         Body: {
           Html: { Data: args.email.html, Charset: 'UTF-8' },
           Text: { Data: args.email.text, Charset: 'UTF-8' },
@@ -61,13 +82,14 @@ export function sesPlainTextInput(args: {
   body: string;
   replyTo?: string;
 }): SendEmailCommandInput {
+  const routed = redirectQaRecipient(args.to, args.subject);
   return {
     FromEmailAddress: args.from,
-    Destination: { ToAddresses: [args.to] },
+    Destination: { ToAddresses: [routed.to] },
     ...(args.replyTo?.trim() ? { ReplyToAddresses: [args.replyTo.trim()] } : {}),
     Content: {
       Simple: {
-        Subject: { Data: args.subject, Charset: 'UTF-8' },
+        Subject: { Data: routed.subject, Charset: 'UTF-8' },
         Body: { Text: { Data: args.body, Charset: 'UTF-8' } },
       },
     },
