@@ -60,6 +60,8 @@ TRIP_COMPLETION_RULES=1
 RENTAL_POLICY_EFFECTIVE_AT=${RENTAL_POLICY_EFFECTIVE_AT:-2026-12-01}
 # Branded return-reminder / late-notice emails: on for bedev testing; prod stays on plain emails until switched on.
 BRANDED_RETURN_EMAILS=${BRANDED_RETURN_EMAILS:-1}
+# Redesigned transactional emails (new templates + replaced plain-text emails): on for bedev, off in prod.
+BRANDED_EMAILS_V2=${BRANDED_EMAILS_V2:-1}
 UPLOADS_DIR=/home/ec2-user/rentyourride-uploads
 ENV
 if [ -n "$STRIPE" ] && [ "$STRIPE" != "null" ]; then

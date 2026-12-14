@@ -89,3 +89,12 @@ export function commonEmailVars(webOrigin?: string | null): PinpointSubstitution
     'Url.Terms': [siteLinks.terms(o)],
   };
 }
+
+/**
+ * BRANDED_EMAILS_V2=1 turns on the redesigned emails: the new templates, and the new emails that replace
+ * plain-text ones. On for bedev, off in prod until the templates are uploaded to the prod Pinpoint project.
+ * Existing templates keep working either way (their variables are only ever added to, never renamed).
+ */
+export function brandedEmailsV2Enabled(value: string | undefined | null): boolean {
+  return String(value ?? '').trim() === '1';
+}
