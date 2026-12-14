@@ -33,6 +33,7 @@ import {
   formatNotificationTime,
   inAppRowToPushData,
   notificationSectionKey,
+  notificationTone,
   notificationTypeIcon,
 } from '../utils/inAppNotifications';
 import { presentInboxText, presentInboxTitle } from '../utils/inboxDisplay';
@@ -40,6 +41,7 @@ import { presentInboxText, presentInboxTitle } from '../utils/inboxDisplay';
 function InboxRow({ item, colors, onPress, isLast }) {
   const unread = !item.readAt;
   const iconName = notificationTypeIcon(item.type);
+  const late = notificationTone(item.type) === 'late';
   return (
     <>
       <Pressable accessibilityRole="button" onPress={onPress} style={styles.row}>
@@ -48,8 +50,8 @@ function InboxRow({ item, colors, onPress, isLast }) {
         ) : (
           <View style={styles.unreadSpacer} />
         )}
-        <View style={[styles.iconTile, { backgroundColor: colors.tinted }]}>
-          <Ionicons name={iconName} size={20} color={colors.primary} />
+        <View style={[styles.iconTile, { backgroundColor: late ? colors.lateBg : colors.tinted }]}>
+          <Ionicons name={iconName} size={20} color={late ? colors.lateInk : colors.primary} />
         </View>
         <View style={styles.rowBody}>
           <Text style={[styles.rowTitle, { color: colors.text }]} numberOfLines={2}>
@@ -303,9 +305,9 @@ const styles = StyleSheet.create({
     width: 8,
   },
   iconTile: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -93,3 +93,14 @@ describe('copy comes from the policy', () => {
     assert.match(t.note, /If Amara extends instead, you get the \$20\.00 late extension fee\.$/);
   });
 });
+
+describe('inbox tiles', () => {
+  it('the late notice is orange with a warning icon; reminders are mint clocks; Terms is a document', async () => {
+    const { notificationTone, notificationTypeIcon } = await import('./inAppNotifications');
+    assert.equal(notificationTone('tripOverdue'), 'late');
+    assert.equal(notificationTypeIcon('tripOverdue'), 'warning-outline');
+    assert.equal(notificationTone('return_soon'), 'mint');
+    assert.equal(notificationTypeIcon('return_soon'), 'time-outline');
+    assert.equal(notificationTypeIcon('terms_update'), 'document-text-outline');
+  });
+});

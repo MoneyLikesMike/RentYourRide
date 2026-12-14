@@ -15,6 +15,8 @@ import { payoutsAccountStatus } from '../services/payoutsApi';
 import { openBookingChat } from '../utils/openBookingChat';
 import { navigateToUserProfile } from '../utils/navigateRootStack';
 import { rideTimeZone, tripWallDate } from '../utils/tripLocalDate';
+import { HostLateCard } from '../components/trips/ReturnStateView';
+import { returnState } from '../utils/returnState';
 import { displayTitle, formatReplyLeft, isClosedNoShow, isPastTrip, modelName, openTripNote, personName, replyRemainingMs, returnWasDue, tripPhoto } from '../utils/tripsList';
 import { backFromTrip } from '../utils/tripNavigation';
 import ClosedTrip from '../components/trips/ClosedTrip';
@@ -272,6 +274,14 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
   const chargeRows = booking ? hostAfterTripRows(booking) : [];
   const youEarn = earnings.net + (booking ? hostAfterTripDollars(booking) : 0);
   const overdue = booking ? returnWasDue(booking) : false;
+  // The late count updates every minute (design/redesign/09-return-states).
+  const [clock, setClock] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setClock(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const lateState = booking && booking.status !== 'checkout_pending' ? returnState(booking, clock) : null;
+  const retLate = lateState?.kind === 'late' ? lateState : null;
   const [payoutLabel, setPayoutLabel] = useState('');
   const [closing, setClosing] = useState(false);
   useEffect(() => {
@@ -400,6 +410,16 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
           </View>
           <Text style={[styles.title, { color: colors.text }]}>{`${guest}’s trip`}</Text>
           <Text style={[styles.meta, { color: colors.textSecondary }]}>{`${ride} · ${range(booking)} · Trip #${tripNo}`}</Text>
+
+          {retLate ? (
+            <HostLateCard
+              guest={guest}
+              ride={ride}
+              state={retLate}
+              onMessage={() => openBookingChat(navigation, booking.id)}
+              onSupport={() => openCrispChat({ topic: 'trip', note: `Trip ${tripNo} · ${guest} has not returned the ride` })}
+            />
+          ) : null}
 
           <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
             <View style={styles.person}>
@@ -568,7 +588,7 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
           ])} /> : null}
           {overdue ? (
             <>
-            <Button label={closing ? 'Closing…' : 'Close this trip'} onPress={async () => {
+            <Button label={closing ? 'Closing…' : retLate ? 'Close trip' : 'Close this trip'} onPress={async () => {
               if (closing) return;
               setClosing(true);
               try {
@@ -579,7 +599,7 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
                 Alert.alert('Could not close this trip', err?.message || 'Try again.');
               }
             }} />
-            <Text style={[styles.meta, { color: colors.textSecondary }]}>Closing with no charges means the guest isn’t charged for the late return.</Text>
+            {retLate ? null : <Text style={[styles.meta, { color: colors.textSecondary }]}>Closing with no charges means the guest isn’t charged for the late return.</Text>}
             </>
           ) : null}
           {(() => {

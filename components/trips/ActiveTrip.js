@@ -19,6 +19,8 @@ import BottomActions from '../ui/BottomActions';
 import Button from '../ui/Button';
 import { POLICY_COPY } from '../../constants/rentalPolicy.generated';
 import { fonts, palette, shadow, useThemeColors } from '../../constants/theme';
+import { GuestReturnView } from './ReturnStateView';
+import { returnState } from '../../utils/returnState';
 import { openCrispChat } from '../../services/crispChat';
 import { openBookingChat } from '../../utils/openBookingChat';
 import { extraName } from '../../utils/extraName';
@@ -124,6 +126,26 @@ export default function ActiveTrip({ booking, navigation, part }) {
     if (!dropoff) return;
     Linking.openURL(`http://maps.apple.com/?daddr=${encodeURIComponent(dropoff)}`).catch(() => {});
   };
+
+  // From the first reminder on, new-terms trips show the return card / late options (design/redesign/09-return-states).
+  const retState = checkingOut ? null : returnState(booking, now);
+  if (retState) {
+    return (
+      <GuestReturnView
+        state={retState}
+        photo={cover}
+        title={title}
+        meta={`Hosted by ${host} · ${tripNo}`}
+        host={host}
+        returnSpot={sameSpot ? 'Same spot as pickup · Directions' : dropoff || 'Directions'}
+        onBack={() => backFromTrip(navigation)}
+        onDirections={directions}
+        onMessage={() => openBookingChat(navigation, booking.id)}
+        onExtend={() => navigation.navigate('ExtendTripScreen', { bookingId: booking.id })}
+        onEnd={endTrip}
+      />
+    );
+  }
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
