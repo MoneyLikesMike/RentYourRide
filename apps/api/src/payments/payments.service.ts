@@ -1009,6 +1009,13 @@ export class PaymentsService {
   }
 
   /** Real Stripe default (`invoice_settings`), not newest-by-list. */
+  /** The guest's default saved card, or null when they have none. */
+  async defaultCardForGuest(userId: string): Promise<string | null> {
+    if (!this.stripe) return null;
+    const { customerId } = await this.ensureStripeCustomer(userId);
+    return this.defaultCardId(customerId);
+  }
+
   async defaultCardId(customerId: string): Promise<string | null> {
     if (!this.stripe || !customerId) return null;
     const customer = await this.stripe.customers.retrieve(customerId);

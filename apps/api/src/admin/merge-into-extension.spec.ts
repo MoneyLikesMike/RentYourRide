@@ -60,6 +60,7 @@ function facts(over: Partial<MergeFacts> = {}): MergeFacts {
       metadataGuestId: 'guest-1',
     },
     stripeConfigured: true,
+    savedPaymentMethodId: 'pm_saved',
     ...over,
   };
 }
@@ -115,9 +116,103 @@ describe('merge into extension', () => {
     assert.equal(v.ok, false);
   });
 
-  it('refuses a gap that would add days the guest did not pay for', () => {
-    const v = planMergeIntoExtension(withDaily({ bookingDates: { start: T0 + 3 * D, end: T0 + 4 * D } }));
-    assert.match(v.problems.join(' '), /does not start where/);
+  describe('gap between the trips is charged (rule B)', () => {
+    const withGap = (gapHours: number, over: Partial<MergeFacts> = {}) => {
+      const f = facts(over);
+      const start = T0 + gapHours * H;
+      return facts({
+        ...over,
+        daily: { ...f.daily, bookingDates: { start, end: start + D, endDate: '2026-12-15', endTime: '10:00 AM' } },
+      });
+    };
+
+    it('gap 0h: no extra charge, the daily payment covers it', () => {
+      const v = planMergeIntoExtension(withGap(0));
+      assert.equal(v.ok, true, v.problems.join('; '));
+      assert.equal(v.plan!.daysAdded, 1);
+      assert.equal(v.plan!.extra, null);
+      assert.equal(v.plan!.totalCents, 5500);
+      assert.equal(v.plan!.dailyPreviousEndMs, T0);
+    });
+
+    it('a gap inside the one-hour leftover is not charged', () => {
+      const v = planMergeIntoExtension(withGap(0.5));
+      assert.equal(v.ok, true);
+      assert.equal(v.plan!.daysAdded, 1);
+      assert.equal(v.plan!.extra, null);
+    });
+
+    it('gap 3h: one extra day, charged with the trip fee; host earns the day after the 25% service fee', () => {
+      const v = planMergeIntoExtension(withGap(3));
+      assert.equal(v.ok, true, v.problems.join('; '));
+      const p = v.plan!;
+      assert.equal(p.daysAdded, 2);
+      assert.equal(p.parentDaysAfter, 5);
+      assert.ok(p.extra);
+      assert.equal(p.extra!.days, 1);
+      assert.equal(p.extra!.gapHours, 3);
+      assert.equal(p.extra!.cents, 5500); // $50 day + $5 trip fee
+      assert.equal(p.extra!.hostShareCents, 3750); // $50 less 25%
+      assert.equal(p.extra!.serviceFeeCents, 1250);
+      assert.equal(p.extra!.paymentMethodId, 'pm_saved');
+      assert.equal(p.extra!.startMs, T0);
+      assert.equal(p.extra!.endMs, T0 + 3 * H);
+      assert.equal(p.amountCents, 5500);
+      assert.equal(p.totalCents, 11000);
+      assert.equal(p.hostShareCents, 7500);
+      assert.equal(p.dailyHostShareCents, 3750);
+      assert.equal(p.dailyPreviousEndMs, T0 + 3 * H);
+      assert.equal(p.extensionPricing.tripDays, 2);
+      assert.equal(p.extensionPricing.grandTotal, 110);
+      assert.equal(p.dailyExtensionPricing.tripDays, 1);
+      assert.equal(p.dailyExtensionPricing.grandTotal, 55);
+      assert.match(v.warnings.join(' '), /3 hours after .* ends\. Those hours are paid/);
+    });
+
+    it('gap 23h: one extra day', () => {
+      const v = planMergeIntoExtension(withGap(23));
+      assert.equal(v.ok, true, v.problems.join('; '));
+      assert.equal(v.plan!.daysAdded, 2);
+      assert.equal(v.plan!.extra!.days, 1);
+      assert.equal(v.plan!.extra!.cents, 5500);
+    });
+
+    it('gap exactly 24h is still inside the auto-extend window', () => {
+      const v = planMergeIntoExtension(withGap(24));
+      assert.equal(v.ok, true, v.problems.join('; '));
+      assert.equal(v.plan!.extra!.days, 1);
+    });
+
+    it('gap 25h: refused with a clear message', () => {
+      const v = planMergeIntoExtension(withGap(25));
+      assert.equal(v.ok, false);
+      assert.equal(v.plan, null);
+      assert.match(v.problems.join(' '), /starts 25 hours after RYR-AAAA ends\. A gap over 24 hours is a separate booking/);
+    });
+
+    it('a charged gap needs a saved card', () => {
+      const v = planMergeIntoExtension(withGap(3, { savedPaymentMethodId: null }));
+      assert.equal(v.ok, false);
+      assert.match(v.problems.join(' '), /no saved card to charge \$55\.00/);
+    });
+
+    it('with no gap charge the saved card is not needed', () => {
+      assert.equal(planMergeIntoExtension(withGap(0, { savedPaymentMethodId: null })).ok, true);
+    });
+
+    it('a gap day takes the weekly discount tier of the whole trip', () => {
+      const f = withGap(3);
+      const v = planMergeIntoExtension(
+        facts({
+          daily: { ...f.daily, pricing: pricing(55, { weeklyDiscountPct: 10 }) },
+          parent: { ...f.parent, pricing: pricing(330, { tripDays: 6 }) },
+          savedPaymentMethodId: 'pm_saved',
+        }),
+      );
+      // 6 days + 2 added = 8 days: the weekly tier applies to the gap day too.
+      assert.equal(v.plan!.extra!.pricing.appliesWeeklyDiscount, true);
+      assert.equal(v.plan!.extra!.cents, 4950); // $45 + $4.50 trip fee
+    });
   });
 
   it('refuses when the payment is already used by another booking or extension', () => {

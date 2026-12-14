@@ -1,20 +1,27 @@
 /**
  * Admin "Merge into extension": fold a paid, not-yet-started daily booking into an extension on the
- * guest's earlier trip, re-using the daily's PaymentIntent (no new charge, no refund).
+ * guest's earlier trip, re-using the daily's PaymentIntent for the days the daily was priced for.
+ *
+ * The extension runs from the parent's end to the daily's end, days rounded up the same way auto-extend does
+ * (getTripBillingDays). Hours between the two trips are paid: when that makes the extension longer than the
+ * daily was priced for, the extra days are charged off-session to the guest's saved card as their own
+ * extension charge. A gap over 24 hours (the auto-extend window) is a separate booking and is refused.
  *
  * This file is the pure decision: given the facts, can it be done, what will it do, and what is wrong.
  * The service reads the facts, calls this, and only writes when `ok`. Nothing here touches the database
  * or Stripe.
  */
 import { getTripBillingDays } from '../bookings/trip-billing-days';
-import { hostNetCentsForPricing } from '../bookings/host-earnings';
+import { hostEarningsForPricing, hostNetCentsForPricing } from '../bookings/host-earnings';
 import { bookingTripNumber } from '../bookings/merged-booking';
+import { AUTO_EXTEND_WINDOW_MS } from '../bookings/auto-extend';
+import { mergeExtensionIntoTrip, quoteExtensionStay } from '../bookings/extension-quote';
 
 const HOUR_MS = 60 * 60 * 1000;
 /** Start times can differ by a few minutes between back-to-back days; more than this is a real overlap. */
 export const MERGE_OVERLAP_TOLERANCE_MS = HOUR_MS;
-/** The daily must begin where the parent ends. A longer gap would give the guest days they did not pay for. */
-export const MERGE_GAP_TOLERANCE_MS = 12 * HOUR_MS;
+/** The daily may begin up to this long after the parent ends (the auto-extend window). The gap is charged. */
+export const MERGE_MAX_GAP_MS = AUTO_EXTEND_WINDOW_MS;
 
 /** A trip that is upcoming or under way can take an extension. */
 export const MERGE_PARENT_STATUSES = ['confirmed', 'checkin_pending', 'active', 'extended', 'extension_declined'] as const;
@@ -55,12 +62,32 @@ export interface MergeFacts {
   overlappingBookings: Array<{ id: string; startMs: number; endMs: number }>;
   payment: MergePaymentFacts | null;
   stripeConfigured: boolean;
+  /** The guest's saved card for the extra charge (the daily's card, else the parent's, else their default). */
+  savedPaymentMethodId?: string | null;
 }
 
 export type MergePayoutPlan =
   | { mode: 'attach'; transferId: string; amountCents: number }
   | { mode: 'schedule'; amountCents: number }
   | { mode: 'none'; amountCents: 0 };
+
+/** The part of the extension the daily's payment does not cover: gap days, charged to the guest's saved card. */
+export interface MergeExtraCharge {
+  /** Days beyond what the daily was priced for. */
+  days: number;
+  /** Hours between the parent's end and the daily's start. */
+  gapHours: number;
+  /** What the guest is charged (days, trip fee). */
+  cents: number;
+  /** What the host earns on those days after the service fee. */
+  hostShareCents: number;
+  serviceFeeCents: number;
+  /** The gap days run from the parent's end to the daily's start. */
+  startMs: number;
+  endMs: number;
+  paymentMethodId: string;
+  pricing: Record<string, unknown>;
+}
 
 export interface MergePlan {
   previousEndMs: number;
@@ -71,10 +98,22 @@ export interface MergePlan {
   parentDaysAfter: number;
   paymentIntentId: string;
   chargeId: string | null;
+  /** What the daily's PaymentIntent already paid. */
   amountCents: number;
+  /** The whole extension: the daily's payment plus any extra charge. */
+  totalCents: number;
+  /** Host earnings on the whole extension, after the service fee. */
   hostShareCents: number;
+  /** Host earnings on the daily's own days (the part the daily's payment pays out). */
+  dailyHostShareCents: number;
   payout: MergePayoutPlan;
+  /** The whole extension (daily + gap days), as folded into the parent. */
   extensionPricing: Record<string, unknown>;
+  /** The daily's own days, saved on the extension the daily's payment pays for. */
+  dailyExtensionPricing: Record<string, unknown>;
+  /** From dailyStart when there is an extra charge, otherwise from the parent's end. */
+  dailyPreviousEndMs: number;
+  extra: MergeExtraCharge | null;
   parentStatusAfter: string;
 }
 
@@ -167,9 +206,10 @@ export function planMergeIntoExtension(f: MergeFacts): MergeVerdict {
       problems.push(
         `${label(daily)} overlaps time ${label(parent)} already covers (it starts before ${label(parent)} ends).`,
       );
-    } else if (dailyStart - parentEnd > MERGE_GAP_TOLERANCE_MS) {
+    } else if (dailyStart - parentEnd > MERGE_MAX_GAP_MS) {
+      const gapHours = Math.round((dailyStart - parentEnd) / HOUR_MS);
       problems.push(
-        `${label(daily)} does not start where ${label(parent)} ends. The extension would include days the guest did not pay for.`,
+        `${label(daily)} starts ${gapHours} hours after ${label(parent)} ends. A gap over 24 hours is a separate booking, so it cannot be merged into the extension.`,
       );
     }
     daysAdded = Math.max(1, getTripBillingDays(parentEnd, dailyEnd));
@@ -257,11 +297,75 @@ export function planMergeIntoExtension(f: MergeFacts): MergeVerdict {
   }
   const parentDays = Math.round(Number(parent.pricing?.tripDays) || 0)
     || getTripBillingDays(ms(parent.bookingDates?.start) ?? previousEndMs, previousEndMs);
-  const dailyDays = Math.round(Number(daily.pricing?.tripDays) || 0);
-  if (dailyDays && dailyDays !== daysAdded) {
+  const dailyStartMs = ms(daily.bookingDates?.start) ?? previousEndMs;
+  const dailyDays = Math.round(Number(daily.pricing?.tripDays) || 0)
+    || getTripBillingDays(dailyStartMs, newEndMs);
+  const gapMs = Math.max(0, dailyStartMs - previousEndMs);
+
+  // Days the daily's payment does not cover. These are charged to the guest as their own extension.
+  const extraDays = Math.max(0, daysAdded - dailyDays);
+  let extra: MergeExtraCharge | null = null;
+  if (extraDays > 0) {
+    const pricePerDay = Number(daily.pricing?.pricePerDay) || 0;
+    const kmPerDay = Number(daily.pricing?.kmPerDay) || 0;
+    const quote = quoteExtensionStay({
+      pricePerDay,
+      extraDays,
+      totalDays: parentDays + daysAdded,
+      weeklyDiscount: daily.pricing?.weeklyDiscountPct,
+      monthlyDiscount: daily.pricing?.monthlyDiscountPct,
+      dailyKm: kmPerDay ? `${kmPerDay} km` : null,
+      unlimitedKm: !kmPerDay,
+    }) as Record<string, unknown>;
+    const earnings = hostEarningsForPricing(quote);
+    const cents = Math.round((Number(quote.grandTotal) || 0) * 100);
+    const paymentMethodId = str(f.savedPaymentMethodId);
+    if (gapMs <= 0) {
+      problems.push(
+        `${label(daily)} was priced for ${dailyDays} day${dailyDays === 1 ? '' : 's'} but runs ${daysAdded} after ${label(parent)} ends, and there is no gap to charge for. Merge by hand.`,
+      );
+    }
+    if (pricePerDay <= 0) problems.push(`${label(daily)} has no day price, so the extra days cannot be priced.`);
+    if (cents < 50) problems.push('The extra days come to less than the smallest card charge. Merge by hand.');
+    if (!paymentMethodId) {
+      problems.push(`The guest has no saved card to charge ${money(cents)} for the extra days.`);
+    }
+    extra = {
+      days: extraDays,
+      gapHours: Math.round((gapMs / HOUR_MS) * 10) / 10,
+      cents,
+      hostShareCents: earnings.hostNetCents,
+      serviceFeeCents: earnings.serviceFeeCents,
+      startMs: previousEndMs,
+      endMs: dailyStartMs,
+      paymentMethodId,
+      pricing: {
+        ...quote,
+        mergedFromBookingId: daily.id,
+        gapBeforeBookingId: daily.id,
+        currentEndMs: previousEndMs,
+        newEndMs: dailyStartMs,
+      },
+    };
+    if (problems.length) return { ok: false, problems, warnings, plan: null };
+  } else if (dailyDays > daysAdded) {
     warnings.push(`${label(daily)} was priced for ${dailyDays} day${dailyDays === 1 ? '' : 's'}; the extension counts ${daysAdded}.`);
   }
-  const extensionPricing: Record<string, unknown> = {
+  if (extraDays > 0 && gapMs > 0) {
+    warnings.push(
+      `${label(daily)} starts ${Math.round((gapMs / HOUR_MS) * 10) / 10} hours after ${label(parent)} ends. Those hours are paid: ${extraDays} extra day${extraDays === 1 ? '' : 's'}, ${money(extra!.cents)}, charged to the guest's saved card.`,
+    );
+  }
+
+  const dailyExtensionPricing: Record<string, unknown> = {
+    ...(daily.pricing ?? {}),
+    tripDays: dailyDays || daysAdded,
+    totalTripDays: parentDays + daysAdded,
+    mergedFromBookingId: daily.id,
+    currentEndMs: extra ? dailyStartMs : previousEndMs,
+    newEndMs,
+  };
+  let extensionPricing: Record<string, unknown> = {
     ...(daily.pricing ?? {}),
     tripDays: daysAdded,
     totalTripDays: parentDays + daysAdded,
@@ -269,6 +373,20 @@ export function planMergeIntoExtension(f: MergeFacts): MergeVerdict {
     currentEndMs: previousEndMs,
     newEndMs,
   };
+  if (extra) {
+    // The daily's days plus the gap days, summed the way an extension is folded into a trip.
+    const sum = mergeExtensionIntoTrip(daily.pricing ?? {}, extra.pricing);
+    extensionPricing = {
+      ...sum,
+      tripDays: daysAdded,
+      totalTripDays: parentDays + daysAdded,
+      mergedFromBookingId: daily.id,
+      currentEndMs: previousEndMs,
+      newEndMs,
+    };
+    delete extensionPricing.extensionTotal;
+  }
+  const hostShareTotalCents = hostNetCentsForPricing(extensionPricing);
   const parentStatusAfter = ['active', 'extension_declined'].includes(parent.status) ? 'extended' : parent.status;
   return {
     ok: true,
@@ -284,9 +402,14 @@ export function planMergeIntoExtension(f: MergeFacts): MergeVerdict {
       paymentIntentId: piId,
       chargeId,
       amountCents: dailyTotalCents,
-      hostShareCents,
+      totalCents: dailyTotalCents + (extra?.cents ?? 0),
+      hostShareCents: extra ? hostShareTotalCents : hostShareCents,
+      dailyHostShareCents: hostShareCents,
       payout,
       extensionPricing,
+      dailyExtensionPricing,
+      dailyPreviousEndMs: extra ? dailyStartMs : previousEndMs,
+      extra,
       parentStatusAfter,
     },
   };

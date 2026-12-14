@@ -82,8 +82,10 @@ export default function MergeIntoExtensionDialog({
       <DialogContent>
         <Stack spacing={2} mt={1}>
           <Typography color="text.secondary" fontWeight={600}>
-            The guest&apos;s payment for this trip is moved onto an extension of their earlier trip. No new
-            charge and no refund. This trip is then cancelled and shows where it went.
+            The guest&apos;s payment for this trip is moved onto an extension of their earlier trip. The extension
+            runs from the earlier trip&apos;s end to this trip&apos;s end, and days are rounded up. Hours between the
+            two trips are paid: if that adds days, the guest&apos;s saved card is charged for them. This trip is then
+            cancelled and shows where it went.
           </Typography>
 
           {candidates.isPending ? <CircularProgress size={22} /> : null}
@@ -134,9 +136,23 @@ export default function MergeIntoExtensionDialog({
                 <Stack spacing={0.75}>
                   <Line label="Days added to the parent" value={`${plan.daysAdded} (→ ${plan.parentDaysAfter} total)`} />
                   <Line label="Parent now ends" value={formatWinnipegDateTime(plan.newEndMs)} />
-                  <Line label="Payment reused" value={plan.paymentIntentId} />
-                  <Line label="Amount (no new charge)" value={formatMoney(plan.amountCents)} />
-                  <Line label="Host share" value={formatMoney(plan.hostShareCents)} />
+                  <Line label="Price of the extension" value={formatMoney(plan.totalCents)} />
+                  <Line label="Covered by this trip's payment" value={`${formatMoney(plan.amountCents)} (${plan.paymentIntentId})`} />
+                  <Line
+                    label="Extra charge to the guest"
+                    value={
+                      plan.extra
+                        ? `${formatMoney(plan.extra.cents)} (${plan.extra.days} extra day${plan.extra.days === 1 ? '' : 's'}, ${plan.extra.gapHours} h gap)`
+                        : 'None'
+                    }
+                  />
+                  <Line label="Host earns on the whole extension" value={formatMoney(plan.hostShareCents)} />
+                  {plan.extra ? (
+                    <Line
+                      label="Host's extra earnings (service fee applied)"
+                      value={`${formatMoney(plan.extra.hostShareCents)} after ${formatMoney(plan.extra.serviceFeeCents)} fee`}
+                    />
+                  ) : null}
                   <Line
                     label="Host payout"
                     value={
@@ -164,7 +180,11 @@ export default function MergeIntoExtensionDialog({
           disabled={!p?.ok || !plan || preview.isFetching || run.isPending}
           onClick={() => run.mutate()}
         >
-          {run.isPending ? 'Merging…' : 'Merge'}
+          {run.isPending
+            ? 'Merging…'
+            : plan?.extra
+              ? `Charge ${formatMoney(plan.extra.cents)} and merge`
+              : 'Merge'}
         </Button>
       </DialogActions>
     </Dialog>

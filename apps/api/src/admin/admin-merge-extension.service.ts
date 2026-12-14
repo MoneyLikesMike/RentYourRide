@@ -105,6 +105,22 @@ export class AdminMergeExtensionService {
     }
   }
 
+  /** The card to charge for extra days: the one the daily was booked with, else the parent's, else their default. */
+  private async savedCardId(daily: BookingEntity, parent: BookingEntity): Promise<string | null> {
+    const fromBooking = (b: BookingEntity) => {
+      const id = (b.selectedPaymentMethod as { id?: unknown } | null)?.id;
+      return typeof id === 'string' && id.startsWith('pm_') ? id : null;
+    };
+    const direct = fromBooking(daily) || fromBooking(parent);
+    if (direct) return direct;
+    try {
+      return (await this.payments.defaultCardForGuest(daily.guestUserId)) || null;
+    } catch (err) {
+      this.log.warn(`Merge: could not read the guest's default card: ${err instanceof Error ? err.message : err}`);
+      return null;
+    }
+  }
+
   private async gather(
     daily: BookingEntity,
     parent: BookingEntity,
@@ -143,6 +159,7 @@ export class AdminMergeExtensionService {
 
     return {
       nowMs: Date.now(),
+      savedPaymentMethodId: await this.savedCardId(daily, parent),
       daily: facts(daily),
       parent: facts(parent),
       parentExtensions: parentExtensions.map((e) => ({ id: e.id, status: e.status })),
@@ -178,9 +195,21 @@ export class AdminMergeExtensionService {
             newEndMs: plan.newEndMs,
             paymentIntentId: plan.paymentIntentId,
             amountCents: plan.amountCents,
+            totalCents: plan.totalCents,
             hostShareCents: plan.hostShareCents,
             payout: plan.payout,
             parentStatusAfter: plan.parentStatusAfter,
+            extra: plan.extra
+              ? {
+                  days: plan.extra.days,
+                  gapHours: plan.extra.gapHours,
+                  cents: plan.extra.cents,
+                  hostShareCents: plan.extra.hostShareCents,
+                  serviceFeeCents: plan.extra.serviceFeeCents,
+                  startMs: plan.extra.startMs,
+                  endMs: plan.extra.endMs,
+                }
+              : null,
           }
         : null,
     };
@@ -188,13 +217,17 @@ export class AdminMergeExtensionService {
 
   /**
    * Fold the daily into an extension on the parent. One transaction: either all of it happens or none.
-   * No Stripe call is made: the daily's payment becomes the extension's payment as it is.
+   * The daily's payment becomes the extension's payment as it is. If the extension is longer than the daily
+   * was priced for (hours between the two trips are paid), the extra days are charged to the guest's saved
+   * card first, off-session, and recorded as their own extension. If that charge fails nothing is merged;
+   * if anything after it fails the charge is refunded.
    */
   async merge(dailyId: string, parentId: string, admin: { id: string }) {
     const [dailyPre, parentPre] = await Promise.all([this.requireBooking(dailyId), this.requireBooking(parentId)]);
     const payment = await this.readPayment(dailyPre.stripePaymentIntentId?.trim() || null);
 
     return this.dataSource.transaction(async (manager) => {
+      let extensionId = '';
       // Lock both rows so nothing else changes them while we decide and write.
       const lock = { mode: 'pessimistic_write' as const };
       const [first, second] = [dailyId, parentId].sort();
@@ -215,94 +248,173 @@ export class AdminMergeExtensionService {
       const beforeParent = { status: parent.status, bookingDates: parent.bookingDates, pricing: parent.pricing };
       const beforeDaily = { status: daily.status, lifecycle: daily.lifecycle };
 
-      // 1. The extension on the parent, paid by the daily's own payment.
-      const ext = manager.create(BookingExtensionEntity, {
-        bookingId: parent.id,
-        previousEndMs: String(plan.previousEndMs),
-        newEndMs: String(plan.newEndMs),
-        status: 'approved',
-        pricing: plan.extensionPricing,
-        stripePaymentIntentId: plan.paymentIntentId,
-        stripeChargeId: plan.chargeId,
-        hostPayoutStatus: plan.payout.mode === 'none' ? null : plan.payout.mode === 'attach' ? 'paid' : 'scheduled',
-        hostPayoutCents: plan.payout.mode === 'none' ? null : plan.payout.amountCents,
-        hostPayoutScheduledAt: plan.payout.mode === 'none' ? null : new Date(nowMs),
-        hostTransferId: plan.payout.mode === 'attach' ? plan.payout.transferId : null,
-        guestMessage: null,
-      });
-      const savedExt = await manager.save(BookingExtensionEntity, ext);
+      // 0. The extra days, if any, are charged first. Nothing is written if the card says no.
+      let gapCharge: { paymentIntentId: string; chargeId: string | null; amountCents: number } | null = null;
+      if (plan.extra) {
+        try {
+          const charged = await this.payments.chargeOffSession({
+            guestUserId: daily.guestUserId,
+            paymentMethodId: plan.extra.paymentMethodId,
+            amountCents: plan.extra.cents,
+            description: `Extension of ${bookingTripNumber(parent.id)}: ${plan.extra.days} extra day${plan.extra.days === 1 ? '' : 's'} before ${bookingTripNumber(daily.id)}`,
+            metadata: {
+              bookingId: parent.id,
+              dailyBookingId: daily.id,
+              purpose: 'merge_gap_extension',
+            },
+            // Each attempt is its own charge: a declined card must not replay the decline for the next try.
+            idempotencyKey: `${daily.id}_merge_gap_${parent.id}_${plan.extra.cents}_${plan.extra.paymentMethodId}_${nowMs}`,
+          });
+          gapCharge = {
+            paymentIntentId: charged.paymentIntentId,
+            chargeId: charged.chargeId,
+            amountCents: charged.amountCents,
+          };
+        } catch (err) {
+          const why = err instanceof Error && err.message ? err.message : 'The charge did not go through.';
+          const message = `The guest's saved card was not charged ${(plan.extra.cents / 100).toLocaleString('en-CA', { style: 'currency', currency: 'CAD' })} for the extra ${plan.extra.days} day${plan.extra.days === 1 ? '' : 's'}: ${why} Nothing was merged.`;
+          throw new BadRequestException({ message, problems: [message], cardDeclined: (err as { cardDeclined?: boolean })?.cardDeclined === true });
+        }
+      }
 
-      // 2. The parent now runs to the daily's end.
-      const parentDates = { ...((parent.bookingDates ?? {}) as Record<string, unknown>) };
-      const tz = typeof parentDates.timeZone === 'string' && parentDates.timeZone.trim() ? String(parentDates.timeZone) : 'America/Winnipeg';
-      parentDates.end = plan.newEndMs;
-      parentDates.endDate = plan.endDate || ymdInZone(plan.newEndMs, tz);
-      if (plan.endTime) parentDates.endTime = plan.endTime;
-      parent.bookingDates = parentDates as BookingEntity['bookingDates'];
-      parent.pricing = mergeExtensionIntoTrip(
-        (parent.pricing ?? {}) as Record<string, unknown>,
-        plan.extensionPricing,
-      ) as BookingEntity['pricing'];
-      parent.status = plan.parentStatusAfter as BookingEntity['status'];
-      const parentLife = { ...((parent.lifecycle ?? {}) as Record<string, unknown>) };
-      const folded = Array.isArray(parentLife.mergedDailies) ? (parentLife.mergedDailies as unknown[]) : [];
-      parentLife.mergedDailies = [
-        ...folded,
-        { bookingId: daily.id, extensionId: savedExt.id, mergedAt: nowMs, mergedBy: { type: 'admin', userId: admin.id } },
-      ];
-      parent.lifecycle = parentLife as BookingEntity['lifecycle'];
-      await manager.save(BookingEntity, parent);
+      try {
+        // 1. The extensions on the parent. With gap days there are two: the gap days (own charge), then the daily's days.
+        let gapExtId: string | null = null;
+        if (plan.extra && gapCharge) {
+          const gapExt = manager.create(BookingExtensionEntity, {
+            bookingId: parent.id,
+            previousEndMs: String(plan.extra.startMs),
+            newEndMs: String(plan.extra.endMs),
+            status: 'approved',
+            pricing: plan.extra.pricing,
+            stripePaymentIntentId: gapCharge.paymentIntentId,
+            stripeChargeId: gapCharge.chargeId,
+            hostPayoutStatus: plan.extra.hostShareCents > 0 ? 'scheduled' : null,
+            hostPayoutCents: plan.extra.hostShareCents > 0 ? plan.extra.hostShareCents : null,
+            hostPayoutScheduledAt: plan.extra.hostShareCents > 0 ? new Date(nowMs) : null,
+            hostTransferId: null,
+            guestMessage: null,
+          });
+          gapExtId = (await manager.save(BookingExtensionEntity, gapExt)).id;
+        }
+        const ext = manager.create(BookingExtensionEntity, {
+          bookingId: parent.id,
+          previousEndMs: String(plan.dailyPreviousEndMs),
+          newEndMs: String(plan.newEndMs),
+          status: 'approved',
+          pricing: plan.extra ? plan.dailyExtensionPricing : plan.extensionPricing,
+          stripePaymentIntentId: plan.paymentIntentId,
+          stripeChargeId: plan.chargeId,
+          hostPayoutStatus: plan.payout.mode === 'none' ? null : plan.payout.mode === 'attach' ? 'paid' : 'scheduled',
+          hostPayoutCents: plan.payout.mode === 'none' ? null : plan.payout.amountCents,
+          hostPayoutScheduledAt: plan.payout.mode === 'none' ? null : new Date(nowMs),
+          hostTransferId: plan.payout.mode === 'attach' ? plan.payout.transferId : null,
+          guestMessage: null,
+        });
+        const savedExt = await manager.save(BookingExtensionEntity, ext);
 
-      // 3. The daily is cancelled and says where it went. No refund, no cancel flow.
-      daily.status = 'cancelled';
-      daily.lifecycle = {
-        ...((daily.lifecycle ?? {}) as Record<string, unknown>),
-        ...mergeStamp({
-          targetBookingId: parent.id,
-          extensionId: savedExt.id,
-          nowMs,
-          by: { type: 'admin', userId: admin.id },
-        }),
-        cancelledReason: 'merged_as_extension',
-        cancelledAt: nowMs,
-      } as BookingEntity['lifecycle'];
-      await manager.save(BookingEntity, daily);
-
-      // 4. Audit, in the same transaction.
-      await manager.save(
-        AdminAuditLogEntity,
-        manager.create(AdminAuditLogEntity, {
-          adminUserId: admin.id,
-          action: 'merge_into_extension',
-          targetType: 'booking',
-          targetId: daily.id,
-          beforeJson: sanitizeForAdminAudit({ daily: beforeDaily, parent: beforeParent }) as Record<string, unknown>,
-          afterJson: sanitizeForAdminAudit({
-            dailyTrip: bookingTripNumber(daily.id),
-            parentTrip: bookingTripNumber(parent.id),
-            parentId: parent.id,
+        // 2. The parent now runs to the daily's end.
+        const parentDates = { ...((parent.bookingDates ?? {}) as Record<string, unknown>) };
+        const tz = typeof parentDates.timeZone === 'string' && parentDates.timeZone.trim() ? String(parentDates.timeZone) : 'America/Winnipeg';
+        parentDates.end = plan.newEndMs;
+        parentDates.endDate = plan.endDate || ymdInZone(plan.newEndMs, tz);
+        if (plan.endTime) parentDates.endTime = plan.endTime;
+        parent.bookingDates = parentDates as BookingEntity['bookingDates'];
+        parent.pricing = mergeExtensionIntoTrip(
+          (parent.pricing ?? {}) as Record<string, unknown>,
+          plan.extensionPricing,
+        ) as BookingEntity['pricing'];
+        parent.status = plan.parentStatusAfter as BookingEntity['status'];
+        const parentLife = { ...((parent.lifecycle ?? {}) as Record<string, unknown>) };
+        const folded = Array.isArray(parentLife.mergedDailies) ? (parentLife.mergedDailies as unknown[]) : [];
+        parentLife.mergedDailies = [
+          ...folded,
+          {
+            bookingId: daily.id,
             extensionId: savedExt.id,
-            paymentIntentId: plan.paymentIntentId,
-            amountCents: plan.amountCents,
-            daysAdded: plan.daysAdded,
-            newEndMs: plan.newEndMs,
-            hostPayout: plan.payout,
-          }) as Record<string, unknown>,
-        }),
-      );
+            ...(gapExtId ? { gapExtensionId: gapExtId } : {}),
+            mergedAt: nowMs,
+            mergedBy: { type: 'admin', userId: admin.id },
+          },
+        ];
+        parent.lifecycle = parentLife as BookingEntity['lifecycle'];
+        await manager.save(BookingEntity, parent);
+
+        // 3. The daily is cancelled and says where it went. No refund, no cancel flow.
+        daily.status = 'cancelled';
+        daily.lifecycle = {
+          ...((daily.lifecycle ?? {}) as Record<string, unknown>),
+          ...mergeStamp({
+            targetBookingId: parent.id,
+            extensionId: savedExt.id,
+            nowMs,
+            by: { type: 'admin', userId: admin.id },
+          }),
+          cancelledReason: 'merged_as_extension',
+          cancelledAt: nowMs,
+        } as BookingEntity['lifecycle'];
+        await manager.save(BookingEntity, daily);
+
+        // 4. Audit, in the same transaction.
+        await manager.save(
+          AdminAuditLogEntity,
+          manager.create(AdminAuditLogEntity, {
+            adminUserId: admin.id,
+            action: 'merge_into_extension',
+            targetType: 'booking',
+            targetId: daily.id,
+            beforeJson: sanitizeForAdminAudit({ daily: beforeDaily, parent: beforeParent }) as Record<string, unknown>,
+            afterJson: sanitizeForAdminAudit({
+              dailyTrip: bookingTripNumber(daily.id),
+              parentTrip: bookingTripNumber(parent.id),
+              parentId: parent.id,
+              extensionId: savedExt.id,
+              gapExtensionId: gapExtId,
+              paymentIntentId: plan.paymentIntentId,
+              amountCents: plan.amountCents,
+              extraCharge: gapCharge
+                ? { paymentIntentId: gapCharge.paymentIntentId, amountCents: gapCharge.amountCents, days: plan.extra?.days }
+                : null,
+              daysAdded: plan.daysAdded,
+              newEndMs: plan.newEndMs,
+              hostPayout: plan.payout,
+            }) as Record<string, unknown>,
+          }),
+        );
+
+        extensionId = savedExt.id;
+      } catch (err) {
+        // The card was charged but the merge could not be written: give the money back.
+        if (gapCharge) {
+          try {
+            await this.payments.refundBookingPayment(
+              gapCharge.paymentIntentId,
+              'Merge into extension failed; extra days not charged',
+            );
+          } catch (refundErr) {
+            this.log.error(
+              `Merge failed AND the refund of ${gapCharge.paymentIntentId} failed: ${refundErr instanceof Error ? refundErr.message : refundErr}`,
+            );
+          }
+        }
+        throw err;
+      }
 
       this.log.log(
-        `Merged ${bookingTripNumber(daily.id)} into ${bookingTripNumber(parent.id)} as extension ${savedExt.id} (admin ${admin.id}); payment ${plan.paymentIntentId} reused`,
+        `Merged ${bookingTripNumber(daily.id)} into ${bookingTripNumber(parent.id)} as extension ${extensionId} (admin ${admin.id}); payment ${plan.paymentIntentId} reused${gapCharge ? `, extra ${gapCharge.paymentIntentId}` : ''}`,
       );
       return {
         ok: true,
         dailyId: daily.id,
         parentId: parent.id,
         parentTrip: bookingTripNumber(parent.id),
-        extensionId: savedExt.id,
+        extensionId,
         daysAdded: plan.daysAdded,
         paymentIntentId: plan.paymentIntentId,
         payout: plan.payout,
+        extraCharge: gapCharge
+          ? { paymentIntentId: gapCharge.paymentIntentId, amountCents: gapCharge.amountCents, days: plan.extra?.days ?? 0 }
+          : null,
       };
     });
   }
