@@ -216,29 +216,61 @@ npm run eas:submit:ios
 
 ---
 
-## CoreStack (CDK) before the prod email release
+## Prod release order (email release)
 
-`infra/cdk/core`. The instance role now gets, from CDK: `ses:SendEmail` on the domain and the From-address identity,
+Nothing here runs until the owner says "go". Test emails only go to okoyem@rentyourride.ca.
+
+1. **Merge** the branch.
+2. **CDK IAM, via the reviewed change set** (CoreStack, steps below). Do not run a plain `cdk deploy`.
+3. **API with SES** (`apps/api/scripts/deploy-prod-ec2.sh`; sets `EMAIL_FROM_ADDRESS` / `EMAIL_FROM_NAME`, no Pinpoint email).
+   Send one test email to okoyem@ and confirm it arrives from "Rent Your Ride".
+4. **Web**.
+5. **App**.
+6. **Delete `RyrSendOtpSms` and `RyrOpsSmsSpendRead`** (hand-added inline policies on the prod instance role) after confirming
+   OTP and ops SMS sends work with the CDK-owned statements.
+
+Pinpoint cleanup (app, email channel, template stacks, mobiletargeting grants) is a separate commit after this release.
+
+### Step 2 in detail: CoreStack on prod
+
+`infra/cdk/core`. The instance role gets, from CDK: `ses:SendEmail` on the domain and the From-address identity,
 `ses:ApplyTrackingConfigurationOverrides` on `*` (IAM has no resource scope for it), `sms-voice:SendTextMessage`, and the
-ops SMS-spend read statements. Deploy with `NODE_ENV=production npx cdk deploy CoreStack --profile ryr-prod` only when told.
+ops SMS-spend read statements.
 
-**TODO before the prod deploy (found on the bedev deploy, 2026-12-14):**
+What changed in CDK so that it matches what already runs (no behaviour change):
 
-1. **Jump box gets replaced by any CoreStack update.** `RYRDBSetup/JumpBox` uses `AmazonLinuxImage`, which resolves the
-   *latest* AMI from SSM on every update. `cdk diff` (even with a change set) does not show it, but the bedev deploy
-   replaced the jump box (`i-0e2ec07b03f5f9973` to `i-08c99449d4857a4a7`; `db:tunnel` in `apps/api/package.json` updated).
-   Prod has the same exposure: its jump box is `i-00978775490d34182` on `ami-074530ec0acc5c63b`, latest is
-   `ami-007d8aa8826948c8a`. Pin the AMI in CDK first (or accept the replacement and update the instance id after).
-2. **bedev redirect (port 80) is not in the bedev stack.** The listener and the two security-group rules were made by hand
-   (`infra/runbooks/alb-http-redirect.md`). `cdk import` of the listener is blocked by the same AMI re-resolution
-   ("modified resources [RYRDBSetupJumpBoxA0585B00]"), and rules inside a security group cannot be imported. bedev was
-   deployed with `-c skipHttpRedirect=true`, which leaves the listener and both rules out. Every bedev deploy needs that
-   flag until the listener is imported (after the AMI is pinned) and the two hand rules are revoked and recreated by CDK.
-   Remove the flag from `alb.ts` afterwards. Prod already has the listener and rules in its stack.
-3. **Prod drift (CoreStack, read-only check 2026-12-14):** the backend listener rule
-   `RYRALBSetupRYRALBListenerBackendAppRuleE80B4EEC` points at the hand-made `ryr-nest-api-prod-8081` target group (the
-   template has the old one) and has an extra path-pattern condition; the EC2 security group has a hand-made 8081 rule;
-   the redirect rules have a different description; the Redis subnet group name differs in case; the instance role has
-   hand-added inline policies. The IAM change does not touch these, but any CDK change to the backend rule would send
-   `backend.rentyourride.ca` back to the old target group.
-4. After the prod deploy, delete the hand-added prod inline policies `RyrSendOtpSms` and `RyrOpsSmsSpendRead` (now in CDK).
+- **Jump box AMI is pinned** per environment in `lib/constructs/postgresql.ts` (`JUMPBOX_AMI`): dev `ami-007d8aa8826948c8a`,
+  prod `ami-074530ec0acc5c63b`. It used to resolve the latest AMI on every update, which replaced the bedev jump box on
+  2026-12-14. To move to a newer image, change the id on purpose, review the change set (it shows a replacement of the
+  jump box), then update the instance id in `db:tunnel` (`apps/api/package.json`).
+- **Backend rule** `backend.rentyourride.ca` + `/v1/*` forwards to the existing target group `ryr-nest-api-<env>-8081`
+  (`NEST_API_TARGET_GROUP_ARN` in `lib/constructs/alb.ts`).
+- **EC2 security group** has the port 8081 rule "Nest API from ALB" (source: the ELB security group), in `core-stack.ts`.
+- **Port 80 rules** carry the description "HTTP redirect to HTTPS".
+- **Redis subnet group name is left as is** (`RYRRedisSubnetGroup-<env>`). ElastiCache stores it in lower case; the property
+  cannot be updated in place, so changing the template to match would make CloudFormation replace the group.
+- bedev has all of this deployed and imported (listener on port 80, the 8081 rule and the backend rule are now in the stack;
+  the `skipHttpRedirect` flag is gone).
+
+**Prod procedure (read the change set first; run only after "go"):**
+
+1. Review a fresh change set for the stack (create it with `aws cloudformation create-change-set` from the synthesized
+   template, or `cdk deploy --no-execute`). Expected: no `AWS::EC2::Instance` entry, only the instance-role policy
+   change that matters (`RYRCodeDeployInstanceProfileDefaultPolicy...`) plus Modify entries that change nothing in reality
+   (the backend rule is re-applied with the values it already has, the ELB security group re-applies its port 80 rules with
+   the description, plus dependent no-op modifications). A `Add ...SecurityGroupIngress ...:8081` entry means the hand-made
+   8081 rule has not been imported yet: **do not execute that change set** (it would fail on "duplicate" and roll back).
+2. Execute the change set **without** the 8081 resource (the synthesized template minus
+   `RYRDBSetupEC2SecurityGroupfromCoreStackRYRALBSetupELBSecurityGroupD6F054788081079ABF29`). This stores the AMI pin.
+3. `IMPORT` the 8081 rule: stored template + that one resource with `DeletionPolicy: Delete`, identifier = the rule id
+   (`aws ec2 describe-security-group-rules`, port 8081 on the EC2 group; `sgr-096b0b28bac3c51b2` on 2026-12-14). IMPORT only
+   works after step 2 because it forbids any other modified resource (the pin counts as one).
+4. `cdk diff` again: no differences (apart from a leftover `DeletionPolicy` on the imported rule).
+
+If a stack ends in `UPDATE_ROLLBACK_FAILED` for a listener rule that "was not found", the stack recorded a rule that was
+since deleted by hand: `continue-update-rollback --resources-to-skip <rule>`, remove the resource, import the real rule.
+(That is what happened on bedev, 2026-12-14; prod's recorded rule `.../4dd25fa733e84d26` exists and is the live rule.)
+
+Still outside CDK on both accounts (hand-made, not touched): listener rules for priorities 4 to 8 on prod (apex / www /
+.com redirects) and 5 and 15 on bedev, the bedev RDS security group 5432 rule, hand-added inline policies on the prod
+instance role until step 6 above.

@@ -3,7 +3,7 @@ import * as ssm from "aws-cdk-lib/aws-ssm";
 import { Construct } from "constructs";
 import { Network } from "./constructs/network";
 import { PostgreSQL } from "./constructs/postgresql";
-import { InstanceType, SubnetType } from "aws-cdk-lib/aws-ec2";
+import { InstanceType, Port, SubnetType } from "aws-cdk-lib/aws-ec2";
 import { Types, Utils } from "../../shared";
 import { EmailConstruct } from "./constructs/emails";
 import { RedisConstruct } from "./constructs/redis";
@@ -60,6 +60,9 @@ export class CoreStack extends cdk.Stack {
       nodeEnv: props.deploymentEnvironment,
       vpc: network.vpc,
     });
+
+    // The ALB reaches the Nest API on :8081 (target group ryr-nest-api-<env>-8081). Hand-made before; as it runs today.
+    rds.ec2SecurityGroup.addIngressRule(alb.elbSecurityGroup, Port.tcp(8081), "Nest API from ALB");
 
     const pinpoint = new EmailConstruct(this, "RYRPinpointSetup", {
       nodeEnv: props.deploymentEnvironment,
