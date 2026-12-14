@@ -22,7 +22,7 @@ export const FEES_AND_CHARGES_BLOCKS: ContentBlock[] = [
         '10% of the trip price (after any longer-trip discount). Refunded when a trip is cancelled.',
       ],
       [
-        'Rent Your Ride fee',
+        'Service fee',
         'Host',
         '25% of the daily rate. Hosts keep 75%.',
       ],

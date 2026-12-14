@@ -467,7 +467,7 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
             <Text style={[styles.section, { color: colors.text }]}>Your earnings</Text>
             <Money label={`$${Number(rate).toFixed(0)} × ${days} day${days === 1 ? '' : 's'}`} amount={cents(tripAmount)} />
             {priced.savings > 0 ? <Money label={`${priced.discountKind} discount`} amount={`−${cents(priced.savings)}`} /> : null}
-            <Money label="Rent Your Ride fee" detail="25% of the daily rate" amount={`−${cents(earnings.serviceFee)}`} />
+            <Money label="Service fee" detail="25% of the daily rate" amount={`−${cents(earnings.serviceFee)}`} />
             {extras.map((extra) => (
               <Money key={`earn-${extra.key || extra.label}`} label={EXTRA[extra.key]?.label || extra.label || 'Extra'} detail="Extras are paid to you in full" amount={cents(extra.amount)} />
             ))}

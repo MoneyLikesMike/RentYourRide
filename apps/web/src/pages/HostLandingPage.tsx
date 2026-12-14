@@ -158,7 +158,7 @@ export default function HostLandingPage() {
 
               <p>
                 Based on {usedFallback ? `a $${FALLBACK_DAILY} fallback daily price` : 'smart pricing'}{' '}
-                for {typeMeta.phrase} in {city}, after the 25% Rent Your Ride fee. Extras and delivery
+                for {typeMeta.phrase} in {city}, after the 25% service fee. Extras and delivery
                 are paid to you in full on top.
               </p>
               <div className="mkt__actions">

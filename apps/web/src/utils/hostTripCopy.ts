@@ -37,7 +37,7 @@ export function hostEarnLines(booking: Trip): { lines: HostEarnLine[]; net: numb
     { label: `$${Math.round(charge.rate)} × ${charge.days} day${charge.days === 1 ? '' : 's'}`, amount: moneyLabel(charge.base) },
   ];
   if (charge.savings > 0) lines.push({ label: `${charge.discountKind} discount`, amount: `−${moneyLabel(charge.savings)}` });
-  lines.push({ label: 'Rent Your Ride fee', detail: '25% of the daily rate', amount: `−${moneyLabel(earned.serviceFee)}` });
+  lines.push({ label: 'Service fee', detail: '25% of the daily rate', amount: `−${moneyLabel(earned.serviceFee)}` });
   let first = true;
   for (const extra of Array.isArray(booking?.extras) ? (booking.extras as Array<Record<string, any>>) : []) {
     const amount = Number(extra?.amount);

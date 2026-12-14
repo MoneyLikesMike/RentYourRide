@@ -28,7 +28,7 @@ const SAMPLE = [
   { type: 'fuel', label: 'Fuel', detail: 'Half a tank × your $80 refuel price ($40) + $10 inconvenience fee', guestCents: 5000, hostCents: 5000, tripFeeCents: 0, defaultOn: true },
   { type: 'cleaning', label: 'Cleaning', detail: 'Only if it came back dirty. $150 + $10 inconvenience fee. Add a photo.', guestCents: 16000, hostCents: 16000, tripFeeCents: 0, needsPhoto: true },
   { type: 'smoking', label: 'Smoking or pets', detail: 'Smell, ash, burns or pet hair. $150 + $10 inconvenience fee. Add a photo.', guestCents: 16000, hostCents: 16000, tripFeeCents: 0, needsPhoto: true },
-  { type: 'late', label: 'Late return', detail: `2 h 12 min late (2 h or more): a full day at the $58 average daily rate, less the 25% Rent Your Ride fee ($43.50), + ${POLICY_COPY.inconvenienceLabel} inconvenience fee (all yours). Pre-filled for you.`, guestCents: 7800, hostCents: 6350, tripFeeCents: 580, defaultOn: true },
+  { type: 'late', label: 'Late return', detail: `2 h 12 min late (2 h or more): a full day at the $58 average daily rate, less the 25% service fee ($43.50), + ${POLICY_COPY.inconvenienceLabel} inconvenience fee (all yours). Pre-filled for you.`, guestCents: 7800, hostCents: 6350, tripFeeCents: 580, defaultOn: true },
   { type: 'improper_return', label: 'Improper return', detail: 'Not at the right spot, abandoned, or the guest stopped responding. $50.', guestCents: 5000, hostCents: 5000, tripFeeCents: 0, needsNote: true },
 ];
 
@@ -261,7 +261,7 @@ export default function HostReturnInspectionScreen({ navigation, route }) {
             <Text style={[styles.guestPays, { color: colors.textSecondary }]}>{money(totals.guestPays)}</Text>
           </View>
           <Text style={[styles.fine, { color: colors.textSecondary }]}>
-            {`You keep these charges and every inconvenience fee in full. The late return charge is pre-filled and only charged if you send it: a late day is paid like a trip day, so you get your rate after the 25% Rent Your Ride fee, plus the full ${POLICY_COPY.inconvenienceLabel} inconvenience fee. The guest also pays the ${POLICY_COPY.tripFeeLabel} trip fee and a ${POLICY_COPY.processingLabel} processing fee. They’re notified right away and can ask for help within 48 hours.`}
+            {`You keep these charges and every inconvenience fee in full. The late return charge is pre-filled and only charged if you send it: a late day is paid like a trip day, so you get your rate after the 25% service fee, plus the full ${POLICY_COPY.inconvenienceLabel} inconvenience fee. The guest also pays the ${POLICY_COPY.tripFeeLabel} trip fee and a ${POLICY_COPY.processingLabel} processing fee. They’re notified right away and can ask for help within 48 hours.`}
           </Text>
         </View>
         )}

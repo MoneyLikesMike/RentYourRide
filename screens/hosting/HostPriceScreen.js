@@ -192,7 +192,7 @@ export default function HostPriceScreen({ navigation, route }) {
           guests={guestLow === guestHigh ? `$${money(guestLow)} / day` : `$${guestLow} – $${guestHigh} / day`}
           guestsDetail="Plus the 10% trip fee"
           earn={guestLow === guestHigh ? `$${money(guestLow * 0.75)} / day` : `$${money(guestLow * 0.75)} – $${money(guestHigh * 0.75)} / day`}
-          earnDetail="After the 25% Rent Your Ride fee"
+          earnDetail="After the 25% service fee"
         />
       </HostingScroll>
       <HostingKeyboardBar nativeID="price-min" onNext={() => maxRef.current?.focus()} />

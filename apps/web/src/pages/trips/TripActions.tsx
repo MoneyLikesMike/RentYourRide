@@ -1452,7 +1452,7 @@ export function InspectionDialog({ booking, onClose, onChanged }: ActionProps) {
               <span>{`${guest} pays`} <span className="trip-muted">Incl. trip and processing fees</span></span>
               <span>{quote ? moneyLabel(quote.guestCents / 100) : '…'}</span>
             </div>
-            <p className="trip-fine">{`You keep these charges and every inconvenience fee in full, including the ${POLICY_COPY.inconvenienceLabel} fee for a late return. The day charge for a late return is paid like a trip day: your rate after the 25% Rent Your Ride fee.`}</p>
+            <p className="trip-fine">{`You keep these charges and every inconvenience fee in full, including the ${POLICY_COPY.inconvenienceLabel} fee for a late return. The day charge for a late return is paid like a trip day: your rate after the 25% service fee.`}</p>
             <p className="trip-muted">
               {`${hoursLeft(Number(preview.windowClosesAt), now)}. Nothing is charged if you don’t send within 24 hours.`}
             </p>

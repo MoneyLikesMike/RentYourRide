@@ -360,7 +360,7 @@ export function HostDetails({ booking, onNoShow, onCloseTrip, closing }: {
   const earningLines: ReceiptLine[] = [
     { label: `$${Number(priced.rate).toFixed(0)} × ${priced.days} day${priced.days === 1 ? '' : 's'}`, amount: moneyLabel(priced.base) },
     ...(priced.savings > 0 ? [{ label: `${priced.discountKind} discount`, amount: `−${moneyLabel(priced.savings)}` }] : []),
-    { label: 'Rent Your Ride fee', detail: '25% of the daily rate', amount: `−${moneyLabel(earnings.serviceFee)}` },
+    { label: 'Service fee', detail: '25% of the daily rate', amount: `−${moneyLabel(earnings.serviceFee)}` },
     ...(Array.isArray(booking.extras) ? (booking.extras as Array<Record<string, any>>) : [])
       .filter((e) => Number(e.amount) > 0)
       .map((e, i) => ({ label: e.label || e.name || 'Extra', detail: i === 0 ? 'Extras are paid to you in full' : undefined, amount: moneyLabel(e.amount) })),
