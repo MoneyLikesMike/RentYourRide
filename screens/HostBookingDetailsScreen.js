@@ -10,6 +10,7 @@ import { useGuestBookings } from '../context/GuestBookingsContext';
 import { openCrispChat } from '../services/crispChat';
 import { getHostEarningsBreakdown, hostAfterTripDollars, hostAfterTripRows, hostNoShowEarnings } from '../utils/hostBookingEarnings';
 import { earningPartRows, earningPartsServiceFee } from '../utils/hostEarningParts';
+import { bookingServiceFeeRate, serviceFeeOfDailyRateDetail } from '../utils/serviceFeeRateLabel';
 import { tripCharge } from '../utils/tripQuote';
 import * as bookingsApi from '../services/bookingsApi';
 import { payoutsAccountStatus } from '../services/payoutsApi';
@@ -495,7 +496,7 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
                 {priced.savings > 0 ? <Money label={`${priced.discountKind} discount`} amount={`−${cents(priced.savings)}`} /> : null}
               </>
             )}
-            <Money label="Service fee" detail="25% of the daily rate" amount={`−${cents(earningPartsServiceFee(booking) ?? earnings.serviceFee)}`} />
+            <Money label="Service fee" detail={serviceFeeOfDailyRateDetail(bookingServiceFeeRate(booking))} amount={`−${cents(earningPartsServiceFee(booking) ?? earnings.serviceFee)}`} />
             {extras.map((extra) => (
               <Money key={`earn-${extra.key || extra.label}`} label={EXTRA[extra.key]?.label || extra.label || 'Extra'} detail="Extras are paid to you in full" amount={cents(extra.amount)} />
             ))}

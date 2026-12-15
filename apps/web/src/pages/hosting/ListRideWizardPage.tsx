@@ -35,6 +35,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { VEHICLE_COLOR_OPTIONS } from '../../data/vehicleColors';
 import { formatCadMoney } from '../../utils/formatMoney';
 import { changedListingFields, isDraftDirty } from '../../utils/listRideDraft';
+import { afterServiceFeeLabel, resolveServiceFeeRate } from '../../utils/serviceFeeRateLabel';
 import { isValidVin, normalizeVin } from '../../utils/vin';
 import {
   draftRideName,
@@ -99,8 +100,8 @@ function guestDaily(price: number): number {
   return Math.round(price * 1.1 * 100) / 100;
 }
 
-function hostDaily(price: number): number {
-  return Math.round(price * 0.75 * 100) / 100;
+function hostDaily(price: number, feeRate: number): number {
+  return Math.round(price * (1 - feeRate) * 100) / 100;
 }
 
 export default function ListRideWizardPage() {
@@ -418,6 +419,7 @@ export default function ListRideWizardPage() {
   const previewName = draftRideName({ ...draft, title: listingTitle });
   const previewType = formatListingVehicleType(draft.vehicleType);
   const price = Number(draft.pricePerDay) || 0;
+  const hostFeeRate = resolveServiceFeeRate(user?.hostServiceFeeRate);
   const cover = useMemo(() => {
     const first = draft.photos.find(Boolean) || null;
     return photoPreview(first);
@@ -982,8 +984,8 @@ export default function ListRideWizardPage() {
                 </div>
                 <div>
                   <span className="acct-muted">You earn</span>
-                  <b>{formatCadMoney(hostDaily(price))} / day</b>
-                  <span className="acct-muted">After the 25% service fee</span>
+                  <b>{formatCadMoney(hostDaily(price, hostFeeRate))} / day</b>
+                  <span className="acct-muted">{afterServiceFeeLabel(hostFeeRate)}</span>
                 </div>
               </div>
             </section>

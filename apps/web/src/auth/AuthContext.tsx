@@ -84,6 +84,7 @@ function meToAuthUser(me: MeUser): AuthUser {
     avatarUrl: me.avatarUrl,
     termsAcceptedAt: me.termsAcceptedAt,
     onboardingCompletedAt: me.onboardingCompletedAt,
+    hostServiceFeeRate: me.hostServiceFeeRate ?? null,
   };
 }
 

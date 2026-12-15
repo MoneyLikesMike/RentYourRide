@@ -1,8 +1,14 @@
 import { useEffect, useState } from 'react';
+import { useAuth } from '../auth/AuthContext';
 import PageMeta, { breadcrumbLd, SITE_ORIGIN } from '../components/PageMeta';
 import { Button, CheckIcon, PageShell } from '../components/ui';
 import { suggestSmartPrice } from '../api/smartPrice';
 import { trackEvent } from '../utils/analytics';
+import {
+  DEFAULT_SERVICE_FEE_RATE,
+  resolveServiceFeeRate,
+  serviceFeePercentLabel,
+} from '../utils/serviceFeeRateLabel';
 
 const CITIES = ['Winnipeg', 'Brandon', 'Regina', 'Saskatoon'] as const;
 const TYPES = [
@@ -16,6 +22,7 @@ const TYPES = [
 const FALLBACK_DAILY = 59;
 
 export default function HostLandingPage() {
+  const { isAuthenticated, user } = useAuth();
   const [days, setDays] = useState(12);
   const [city, setCity] = useState<(typeof CITIES)[number]>('Winnipeg');
   const [vehicleType, setVehicleType] = useState<(typeof TYPES)[number]['id']>('SUV');
@@ -24,6 +31,11 @@ export default function HostLandingPage() {
   const [pulse, setPulse] = useState(false);
 
   const typeMeta = TYPES.find((t) => t.id === vehicleType) ?? TYPES[0];
+  // Public copy stays 25%; signed-in hosts with a custom rate see theirs on the estimate.
+  const hostFeeRate = isAuthenticated
+    ? resolveServiceFeeRate(user?.hostServiceFeeRate)
+    : DEFAULT_SERVICE_FEE_RATE;
+  const feeCopy = serviceFeePercentLabel(hostFeeRate);
 
   useEffect(() => {
     let cancelled = false;
@@ -54,7 +66,7 @@ export default function HostLandingPage() {
     };
   }, [city, vehicleType]);
 
-  const amount = Math.round(days * daily * 0.75);
+  const amount = Math.round(days * daily * (1 - hostFeeRate));
 
   useEffect(() => {
     setPulse(true);
@@ -158,7 +170,7 @@ export default function HostLandingPage() {
 
               <p>
                 Based on {usedFallback ? `a $${FALLBACK_DAILY} fallback daily price` : 'smart pricing'}{' '}
-                for {typeMeta.phrase} in {city}, after the 25% service fee. Extras and delivery
+                for {typeMeta.phrase} in {city}, after the {feeCopy} service fee. Extras and delivery
                 are paid to you in full on top.
               </p>
               <div className="mkt__actions">

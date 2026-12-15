@@ -4,6 +4,7 @@ import { payoutDetail, payoutRequirements } from '../../api/payouts';
 import HostingShell from '../../components/hosting/HostingShell';
 import { Button, Note, Pill, Skeleton } from '../../components/ui';
 import { formatCadMoney } from '../../utils/formatMoney';
+import { serviceFeeOfDailyRateDetail } from '../../utils/serviceFeeRateLabel';
 
 type TripRow = {
   id?: string;
@@ -15,6 +16,7 @@ type TripRow = {
   days?: number;
   daily?: number;
   fee?: number;
+  serviceFeeRate?: number | null;
   extras?: number;
   delivery?: number;
   afterTrip?: number;
@@ -201,7 +203,7 @@ function Body() {
                       <span>{formatCadMoney(daily * days)}</span>
                     </div>
                     <div className="host-payout-detail__line">
-                      <span>Service fee · 25% of the daily rate</span>
+                      <span>Service fee · {serviceFeeOfDailyRateDetail(trip.serviceFeeRate)}</span>
                       <span>{formatCadMoney(-fee)}</span>
                     </div>
                     {delivery > 0 ? (

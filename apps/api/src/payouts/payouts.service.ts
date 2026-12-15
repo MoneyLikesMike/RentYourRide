@@ -905,6 +905,7 @@ export class PayoutsService {
       days: isExtension ? extensionDays : spanDays,
       daily: dailyCents / 100,
       fee: (isExtension ? extensionFee : feeCents) / 100,
+      serviceFeeRate: earnings.serviceFeeRate,
       extras: weekSlice || isExtension ? 0 : earnings.extrasTotalCents / 100,
       delivery: weekSlice || isExtension ? 0 : earnings.deliveryFeeCents / 100,
       afterTrip: part.afterCents / 100,

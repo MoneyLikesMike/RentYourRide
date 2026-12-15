@@ -48,6 +48,8 @@ export type MeUser = {
   voiceAvailable?: boolean;
   googleConnected?: boolean;
   appleConnected?: boolean;
+  /** Null = platform default 25%. Used for host earn estimates. */
+  hostServiceFeeRate?: number | null;
 };
 
 export type PatchMeInput = {

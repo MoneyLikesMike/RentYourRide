@@ -21,6 +21,8 @@ export interface AuthUser {
   termsAcceptedAt?: string | null;
   /** Null until phone verification finishes (sign-up isn't complete before that). */
   onboardingCompletedAt?: string | null;
+  /** Null = platform default 25%. Used for host earn estimates. */
+  hostServiceFeeRate?: number | null;
 }
 
 export interface LoginPayload {

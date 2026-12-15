@@ -5,6 +5,7 @@ import { HostingScroll } from '../../components/ui/HostingScroll';
 import ScreenHeader from '../../components/ui/ScreenHeader';
 import { fonts, palette, radius, shadow, spacing, type, useThemeColors } from '../../constants/theme';
 import { payoutDetail, payoutRequirements } from '../../services/payoutsApi';
+import { serviceFeeOfDailyRateDetail } from '../../utils/serviceFeeRateLabel';
 
 function money(amount) {
   const value = Number(amount);
@@ -37,6 +38,7 @@ function tripFromPayout(tripPayout) {
     days: trip.days,
     daily: trip.daily,
     fee: trip.fee,
+    serviceFeeRate: trip.serviceFeeRate,
     extras: trip.extras || 0,
     delivery: trip.delivery || 0,
     afterTrip: trip.afterTrip || 0,
@@ -142,7 +144,7 @@ export default function PayoutDetailScreen({ navigation, route }) {
               {trip.breakdown !== false ? (
                 <>
                   <Line label={`${money(trip.daily)} × ${trip.days} day${trip.days === 1 ? '' : 's'}`} value={money(trip.daily * trip.days)} colors={colors} />
-                  <Line label="Service fee · 25% of the daily rate" value={money(-trip.fee)} colors={colors} />
+                  <Line label={`Service fee · ${serviceFeeOfDailyRateDetail(trip.serviceFeeRate)}`} value={money(-trip.fee)} colors={colors} />
                   {trip.delivery > 0 ? <Line label="Delivery" value={money(trip.delivery)} colors={colors} /> : null}
                   {trip.extras > 0 ? <Line label="Extras" value={money(trip.extras)} colors={colors} /> : null}
                 </>
