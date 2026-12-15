@@ -36,6 +36,8 @@ import {
 import { pickedDate } from '../utils/carTime';
 import { coversWholeDay, dayClosed, listingTimeNote, nearestAllowedTime, offeredTimes, usesNewAvailability } from '../utils/guestPickupTimes';
 import { parseTripConstraintDays } from '../utils/tripConstraints';
+import { listBookings } from '../services/bookingsApi';
+import { ownTripReturnTime } from '../utils/ownTripReturnTime';
 
 const { width: screenWidth } = Dimensions.get('window');
 const scale = uiScale;
@@ -124,6 +126,30 @@ const hasBlockedOverlap = (blockedRanges, start, end) => {
   return blockedRanges.some((r) => rangesOverlap(r, range));
 };
 
+/**
+ * True when the picked days run into a blocked stretch. With the newer availability rules only a
+ * range that covers a whole picked day blocks it, so a guest can start on the day another trip
+ * (their own included) ends. Picking and saving must use this same check, or Save does nothing.
+ */
+const selectionHitsBlocked = (newRules, blockedRanges, start, end, timeZone) => {
+  const s = start.getTime() <= end.getTime() ? start : end;
+  const e = start.getTime() <= end.getTime() ? end : start;
+  if (!newRules) return hasBlockedOverlap(blockedRanges, s, e);
+  const blocking = blockedRanges.filter((r) => {
+    const cursor = new Date(s);
+    let guard = 0;
+    while (cursor <= e && guard < 4000) {
+      if (coversWholeDay(cursor, r, timeZone)) return true;
+      const before = cursor.getTime();
+      cursor.setDate(cursor.getDate() + 1);
+      if (cursor.getTime() === before) break;
+      guard += 1;
+    }
+    return false;
+  });
+  return hasBlockedOverlap(blocking, s, e);
+};
+
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
 const getTripLengthDays = (start, end, startTime, endTime) =>
@@ -193,6 +219,7 @@ const CalendarScreen = ({ navigation, route }) => {
   const [tripEndTime, setTripEndTime] = useState(() => defaultTripEndTime(defaultTripStartTime()));
   const [datesTaken, setDatesTaken] = useState(false);
   const availabilityDataRef = useRef(route.params?.availabilityData);
+  const [ownTrips, setOwnTrips] = useState([]);
   const startTimeScrollRef = useRef(null);
   const endTimeScrollRef = useRef(null);
   const minBookingDays = useMemo(
@@ -234,6 +261,24 @@ const CalendarScreen = ({ navigation, route }) => {
       setTripEndTime(defaultTripEndTime(nextStart));
     }
   }, [isBooking, route.params?.bookingSessionKey, route.params?.savedCalendarData, route.params?.bookingDates]);
+
+  // The guest's own trips on this ride: extending one should keep its return time.
+  const bookingListingId = route.params?.listing?.id;
+  useEffect(() => {
+    if (!isBooking || !bookingListingId) {
+      setOwnTrips([]);
+      return undefined;
+    }
+    let live = true;
+    listBookings('guest')
+      .then((rows) => {
+        if (live) setOwnTrips((Array.isArray(rows) ? rows : []).filter((b) => String(b?.listingSnapshot?.id) === String(bookingListingId)));
+      })
+      .catch(() => live && setOwnTrips([]));
+    return () => {
+      live = false;
+    };
+  }, [isBooking, bookingListingId]);
 
   useEffect(() => {
     if (!isBooking || !selectionStart || !isTodayDate(selectionStart)) return;
@@ -377,24 +422,7 @@ const CalendarScreen = ({ navigation, route }) => {
           alertTripLengthInvalid(requestedDays, minBookingDays, maxBookingDays);
           return;
         }
-        if (hasBlockedOverlap(
-          newRules
-            ? blockedRanges.filter((r) => {
-              const cursor = new Date(s);
-              let guard = 0;
-              while (cursor <= e && guard < 4000) {
-                if (coversWholeDay(cursor, r, listingForRules?.timeZone)) return true;
-                const before = cursor.getTime();
-                cursor.setDate(cursor.getDate() + 1);
-                if (cursor.getTime() === before) break;
-                guard += 1;
-              }
-              return false;
-            })
-            : blockedRanges,
-          s,
-          e,
-        )) {
+        if (selectionHitsBlocked(newRules, blockedRanges, s, e, listingForRules?.timeZone)) {
           setDatesTaken(true);
           return;
         }
@@ -408,7 +436,10 @@ const CalendarScreen = ({ navigation, route }) => {
             const startMoved = s.getTime() !== selectionStart.getTime();
             setTripStartTime((prev) => (startMoved ? nearestAllowedTime(prev, startSlots) : (startSlots.includes(prev) ? prev : startSlots[0])));
           }
-          if (endSlots.length) setTripEndTime(endSlots[0]);
+          if (endSlots.length) {
+            const kept = ownTripReturnTime(ownTrips, s, listingForRules);
+            setTripEndTime(kept ? nearestAllowedTime(kept, endSlots) : endSlots[0]);
+          }
         }
         return;
       }
@@ -471,7 +502,15 @@ const CalendarScreen = ({ navigation, route }) => {
         alertTripLengthInvalid(requestedDays, minBookingDays, maxBookingDays);
         return;
       }
-      if (hasBlockedOverlap(blockedRanges, selectionStart, selectionEnd)) {
+      if (
+        selectionHitsBlocked(
+          usesNewAvailability(route.params?.listing),
+          blockedRanges,
+          selectionStart,
+          selectionEnd,
+          route.params?.listing?.timeZone,
+        )
+      ) {
         return;
       }
       const bookingDates = {

@@ -1,7 +1,12 @@
 import type { ContentBlock } from '../pages/legalContentTypes';
+import { POLICY_COPY } from '../constants/rentalPolicy.generated';
 
 export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
-  { type: 'updated', text: 'Last updated: December 7, 2026' },
+  { type: 'updated', text: `Last updated: ${POLICY_COPY.termsLastUpdated}` },
+  {
+    type: 'p',
+    text: `Effective ${POLICY_COPY.termsEffectiveLabel} for bookings made on or after that date; earlier bookings keep the previous terms.`,
+  },
 
   { type: 'section', title: '1. — Scope of RYR Services' },
   {
@@ -158,7 +163,7 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '5.4',
-    text: 'When you provide RYR a payment method, you authorize RYR, or third-party service providers acting on behalf of RYR, to store your payment credential for future use in the event you owe RYR any money. You authorize RYR to use stored payment credentials for balances, including for Trip costs, service fees, guest fees, processing fees, after-trip charges and claims costs, and related administrative fees. In some cases, our payment processors have arrangements with card networks to automatically update stored payment credentials whenever you receive a new card (e.g., replacing an expired card or one that was reported lost or stolen) and we will rely on such updates to stored payment credentials for balances.',
+    text: 'When you provide RYR a payment method, you authorize RYR, or third-party service providers acting on behalf of RYR, to store your payment credential for future use in the event you owe RYR any money. You authorize RYR to use stored payment credentials for balances, including for Trip costs, service fees, guest fees, processing fees, after-trip charges, late return fees, late extension fees, extension costs and claims costs, and related administrative fees. In some cases, our payment processors have arrangements with card networks to automatically update stored payment credentials whenever you receive a new card (e.g., replacing an expired card or one that was reported lost or stolen) and we will rely on such updates to stored payment credentials for balances.',
   },
   {
     type: 'sub',
@@ -313,12 +318,38 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '8.5',
-    text: 'You agree to return the vehicle no later than the return time that the Host specifies in the Offering or such other time as mutually agreed upon between you and the Host. If you retain possession of the vehicle past the agreed upon return time without the Host’s consent (“Overhold”), you no longer have a license to possess and use the vehicle and the Host shall be entitled to all remedies available at law. In addition, you agree to pay an additional fee in accordance with the terms of the RYR Fines and Fees Policy in the event of Overholding, to cover the inconvenience suffered by the Host, plus all applicable Guest Fees, Taxes, and any legal expenses incurred by the Host to repossess the vehicle (collectively, “Overhold Fees”). RYR Payments can collect Overhold Fees from you pursuant to these Terms of Service.',
+    text: `You agree to return the vehicle no later than the return time that the Host specifies in the Offering (as changed by any extension under Section 8.8) or such other time as mutually agreed upon between you and the Host. ${POLICY_COPY.termsGraceNote} Returns and extensions within that grace period don’t incur late fees. If you retain possession of the vehicle past the return time and the grace period without the Host’s consent (“Overhold”), you no longer have a license to possess and use the vehicle and the Host shall be entitled to all remedies available at law. In addition, you agree to pay the late return fees set out in Section 8.7 to cover the inconvenience suffered by the Host, plus all applicable Guest Fees, Taxes, and any legal expenses incurred by the Host to repossess the vehicle (collectively, “Overhold Fees”). RYR Payments can collect Overhold Fees from you pursuant to these Terms of Service.`,
   },
   {
     type: 'sub',
     id: '8.6',
     text: 'You are solely responsible for returning the vehicle in the condition it was in when you took possession. You are responsible for your own acts and omissions and are also responsible for the acts and omissions of any passengers or individuals whom you provide access to, the vehicle, other than the Host.',
+  },
+
+  {
+    type: 'sub',
+    id: '8.7',
+    text: `Late return fees. ${POLICY_COPY.termsLateReturnRule} See also the Fees and charges page on the Site.`,
+  },
+  {
+    type: 'sub',
+    id: '8.8',
+    text: `Extensions and the late extension fee. You may ask the Host for more time by requesting an extension through the RYR Platform, ideally before the return time. An extension is a Booking Modification under Section 9.1, is subject to the Host’s acceptance (or approved automatically when the vehicle has instant book) and the vehicle’s availability, and is priced at the normal extension price, in whole days (see Booking times on the Site). ${POLICY_COPY.termsLateExtensionRule}`,
+  },
+  {
+    type: 'sub',
+    id: '8.9',
+    text: `Booking the same vehicle again (automatic extension). ${POLICY_COPY.termsAutoExtendRule}`,
+  },
+  {
+    type: 'sub',
+    id: '8.10',
+    text: `Late return charges. ${POLICY_COPY.termsLateReturnCharges}`,
+  },
+  {
+    type: 'sub',
+    id: '8.11',
+    text: `The late extension fee in Section 8.8 applies to bookings made on or after ${POLICY_COPY.termsEffectiveLabel}. Bookings made before that date keep the previous terms for extensions.`,
   },
 
   { type: 'section', title: '9. — Booking Modifications, Cancellations and Refunds' },
@@ -421,12 +452,12 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '12.4',
-    text: 'Users may be required to add a financial instrument to their RYR Account in order to use the RYR Platform, publish or accept an Offering. Such financial instruments could include a credit card, debit card or other payment method that is accepted on the RYR Platform from time to time (for Guests, a “Payment Method” and for Hosts, a “Payout Method”). Host payout accounts are provided through Stripe.',
+    text: 'Users may be required to add a financial instrument to their RYR Account in order to use the RYR Platform, publish or accept an Offering. Such financial instruments could include a credit card, debit card, a digital wallet such as Apple Pay or Google Pay, or other payment method that is accepted on the RYR Platform from time to time (for Guests, a “Payment Method” and for Hosts, a “Payout Method”). Host payout accounts are provided through Stripe.',
   },
   {
     type: 'sub',
     id: '12.5',
-    text: 'In order to add a Payment Method or Payout Method, you will be required to provide customary billing information including your name, billing address, and financial instrument information either to RYR or, if applicable, a third-party payment processor such as Stripe. You must provide up-to-date, accurate, and complete information when adding a Payment Method or Payout Method, and you are required to keep your Payment Method and Payout Method up-to-date and accurate at all times. For Guests booking a vehicle, the cardholder name on your Payment Method must match the legal name on your driver\'s licence as verified through Didit; RYR may decline or cancel a booking when names do not match, to reduce fraud and unauthorized use of payment cards. You are solely responsible for the accuracy and completeness of your Payment Method and Payout Method information. RYR is not responsible for any loss suffered by you as a result of your failure to provide accurate and complete Payment Method and Payout Method information.',
+    text: 'In order to add a Payment Method or Payout Method, you will be required to provide customary billing information including your name, billing address, and financial instrument information (or, for Apple Pay and Google Pay, the payment details that your wallet provider shares with us) either to RYR or, if applicable, a third-party payment processor such as Stripe. You must provide up-to-date, accurate, and complete information when adding a Payment Method or Payout Method, and you are required to keep your Payment Method and Payout Method up-to-date and accurate at all times. For Guests booking a vehicle with a credit or debit card, the cardholder name on the card must match the legal name on your driver\'s licence as verified through Didit. This rule applies to cards only; payments made with Apple Pay or Google Pay do not require it. RYR may decline or cancel a booking when card names do not match, to reduce fraud and unauthorized use of payment cards. You are solely responsible for the accuracy and completeness of your Payment Method and Payout Method information. RYR is not responsible for any loss suffered by you as a result of your failure to provide accurate and complete Payment Method and Payout Method information.',
   },
   {
     type: 'sub',
@@ -508,6 +539,10 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
         mark: '(e)',
         text: 'the payment of a Claim that you agree to pay or that RYR determines that you are responsible for pursuant to Section 5, 9, and 11 of these Terms of Service;',
       },
+      {
+        mark: '(f)',
+        text: 'late return fees that the Host adds as after-trip charges under Section 8.10, late extension fees and extension costs payable under Section 8 of these Terms of Service;',
+      },
     ],
   },
   {
@@ -517,7 +552,7 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '12.18',
-    text: 'If RYR is unable collect any amounts due by charging your selected Payment Method, you authorize RYR to charge any other Payments Methods on file in your RYR Account (unless at the time of the charge the authorization to charge such Payment Method(s) has been removed). You also authorize RYR to charge any Payment Method on file in your RYR Account in the event of a Claim pursuant to Section 11 (“Damage to Vehicles, User Disputes”) or in respect of Overhold Fees or Cancellation Fees.',
+    text: 'If RYR is unable collect any amounts due by charging your selected Payment Method, you authorize RYR to charge any other Payments Methods on file in your RYR Account (unless at the time of the charge the authorization to charge such Payment Method(s) has been removed). You also authorize RYR to charge any Payment Method on file in your RYR Account in the event of a Claim pursuant to Section 11 (“Damage to Vehicles, User Disputes”) or in respect of Overhold Fees, late return fees, late extension fees or Cancellation Fees.',
   },
   {
     type: 'sub',
@@ -543,6 +578,12 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
     type: 'sub',
     id: '12.23',
     text: 'If RYR is unable to collect any amounts you owe under these Terms of Service, RYR may engage in collection efforts to recover such amounts from you. You hereby explicitly agree that all communication in relation to amounts owed may be made by electronic mail or by phone, as provided to RYR and/or RYR by you. Such communication may be made by RYR, RYR, or by anyone on their behalf, including but not limited to a third party collection agent.',
+  },
+
+  {
+    type: 'sub',
+    id: '12.24',
+    text: `${POLICY_COPY.termsPaymentMethodsRule} By adding a Payment Method, the Guest authorizes RYR, or third-party service providers acting on behalf of RYR, to charge it for the amounts described in Sections 8 and 12.17, including late return fees that the Host adds as after-trip charges under Section 8.10, late extension fees and extension costs.`,
   },
 
   { type: 'section', title: '13. — Taxes' },
@@ -682,7 +723,7 @@ export const TERMS_OF_SERVICE_BLOCKS: ContentBlock[] = [
   {
     type: 'sub',
     id: '15.3',
-    text: 'You may delete your RYR Account at any time from the RentYourRide mobile application (Profile → Delete account) or from the website under Contact information. For security, you must sign in again (using your password or Apple or Google, as applicable) before deletion starts. You are not required to call, email, or otherwise contact customer service to delete your account. Your Guest and Host profiles are part of the same RYR Account and are deleted together.',
+    text: 'You may delete your RYR Account at any time from the RentYourRide mobile application (Profile → Delete account) or from the website under Contact information. For security, you must sign in again (using your password or Apple or Google, as applicable) before deletion starts. You are not required to call, email, or otherwise contact support to delete your account. Your Guest and Host profiles are part of the same RYR Account and are deleted together.',
   },
   {
     type: 'sub',

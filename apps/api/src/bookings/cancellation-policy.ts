@@ -1,7 +1,9 @@
 import { lateCancellationKeep } from './host-earnings';
 
 const HOUR_MS = 60 * 60 * 1000;
-const DAY_MS = 24 * HOUR_MS;
+/** A guest cancels free when pickup is more than this many hours away (and the trip hasn't started). */
+export const FREE_CANCEL_LEAD_HOURS = 24;
+const DAY_MS = FREE_CANCEL_LEAD_HOURS * HOUR_MS;
 
 const PENDING_STATUSES = new Set([
   'pending_host',
@@ -38,9 +40,14 @@ export function hostCannotCancelTrip(
   return DURING_TRIP_STATUSES.has(status);
 }
 
+/** Why a `free` cancel is free, so emails never have to read the wording of `reason`. */
+export type FreeCancelBasis = 'pending_request' | 'lead_time' | 'booking_grace';
+
 export type CancelRefundPreview = {
   kind: CancelOutcomeKind;
   reason: string;
+  /** Set when `kind` is `free`. */
+  freeBasis?: FreeCancelBasis;
   /** Amount refunded to the guest's card (cents). */
   refundCents: number;
   /** Amount kept from the guest (cents). 0 when free/host. */
@@ -111,6 +118,7 @@ export function previewCancelRefund(opts: {
   if (PENDING_STATUSES.has(opts.status)) {
     return {
       kind: 'free',
+      freeBasis: 'pending_request',
       reason: 'Pending request — cancelling is free.',
       refundCents: chargedCents,
       keptGuestCents: 0,
@@ -152,6 +160,7 @@ export function previewCancelRefund(opts: {
   if (freeByLeadTime || freeByGrace) {
     return {
       kind: 'free',
+      freeBasis: freeByGrace ? 'booking_grace' : 'lead_time',
       reason: freeByGrace
         ? 'Within 1 hour of booking a trip that starts within 24 hours — free.'
         : 'More than 24 hours before pickup — free.',

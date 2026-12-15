@@ -108,7 +108,7 @@ function noShowLines(keptBase, fee, delivery, payout, days) {
       amount: money(keptBase),
     },
     {
-      label: 'Rent Your Ride fee',
+      label: 'Service fee',
       detail: '25% of the daily rate',
       amount: `−${money(fee)}`,
     },
@@ -173,7 +173,7 @@ export function hostCancellationEarnings(booking) {
       amount: money(keptBase),
     },
     {
-      label: 'Rent Your Ride fee',
+      label: 'Service fee',
       detail: '25% of the daily rate',
       amount: `−${money(fee)}`,
     },

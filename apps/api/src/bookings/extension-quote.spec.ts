@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { BookingsService } from './bookings.service';
-import { extensionLimit, quoteExtensionStay } from './extension-quote';
+import { extensionLimit, mergeExtensionIntoTrip, quoteExtensionStay } from './extension-quote';
+import { RENTAL_POLICY } from '../policy/rental-policy.generated';
 import type { BookingEntity } from '../entities/booking.entity';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -139,5 +140,99 @@ describe('decline releases the extension hold', () => {
     assert.equal(ext.status, 'declined');
     assert.deepEqual(released, ['pi_hold']);
     assert.equal((booking.bookingDates as { end: number }).end, END);
+  });
+});
+
+describe('late extension fee', () => {
+  const base = {
+    pricePerDay: 58,
+    extraDays: 1,
+    totalDays: 3,
+    weeklyDiscount: '',
+    monthlyDiscount: '',
+    dailyKm: '200 km/day',
+  };
+
+  it('adds $20 + 10% processing to the normal price, and the host keeps the $20', () => {
+    const normal = quoteExtensionStay(base);
+    const late = quoteExtensionStay({ ...base, lateExtension: true });
+    assert.equal(normal.lateExtensionApplies, false);
+    assert.equal(normal.lateExtensionTotal, 0);
+    assert.equal(late.lateExtensionApplies, true);
+    assert.equal(late.lateExtensionFee, 20);
+    assert.equal(late.lateExtensionProcessing, 2);
+    assert.equal(late.lateExtensionTotal, 22);
+    assert.equal(Math.round((late.grandTotal - normal.grandTotal) * 100), 2200);
+    assert.equal(Math.round((late.hostReceiveTotal - normal.hostReceiveTotal) * 100), 2000);
+    assert.equal(late.tripFee, normal.tripFee, 'the 10% trip fee is on the days, not on the late fee');
+  });
+
+  it('comes from the shared policy amounts', () => {
+    const late = quoteExtensionStay({ ...base, lateExtension: true });
+    assert.equal(late.lateExtensionFee * 100, RENTAL_POLICY.lateExtension.feeCents);
+  });
+
+  it('folds into the trip when approved, so the host is paid the fee once', () => {
+    const trip = { tripDays: 2, grandTotal: 127.6, hostReceiveTotal: 87, discountedTripSubtotal: 116, baseTripSubtotal: 116, subtotal: 116, tripFee: 11.6 };
+    const late = quoteExtensionStay({ ...base, lateExtension: true });
+    const merged = mergeExtensionIntoTrip(trip, late as unknown as Record<string, unknown>);
+    assert.equal(merged.lateExtensionFee, 20);
+    assert.equal(merged.lateExtensionTotal, 22);
+    assert.equal(Number(merged.hostReceiveTotal), Math.round((87 + late.hostReceiveTotal) * 100) / 100);
+    assert.equal(Number(merged.grandTotal), Math.round((127.6 + late.grandTotal) * 100) / 100);
+  });
+});
+
+describe('who can extend, and when', () => {
+  const NEW_TERMS = { termsVersion: RENTAL_POLICY.terms.version };
+  const OLD_TERMS = { termsVersion: RENTAL_POLICY.terms.previousVersion };
+
+  function serviceFor(booking: Record<string, unknown>) {
+    return new BookingsService(
+      { findOne: async () => booking, save: async (row: unknown) => row } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+  }
+  const call = (service: BookingsService, newEndMs: number) =>
+    (service as unknown as {
+      requireBookingForExtension(g: string, b: string, n: number, e: boolean, a?: boolean): Promise<unknown>;
+    }).requireBookingForExtension('guest-1', 'booking-1', newEndMs, false);
+
+  function booking(lifecycle: Record<string, unknown>, end: number) {
+    return {
+      id: 'booking-1',
+      guestUserId: 'guest-1',
+      status: 'active',
+      bookingDates: { start: end - 2 * DAY, end },
+      lifecycle,
+    };
+  }
+
+  it('new terms: still allowed after the return time while the car is out', async () => {
+    const end = Date.now() - 3 * 60 * 60 * 1000;
+    const service = serviceFor(booking(NEW_TERMS, end));
+    await call(service, Date.now() + DAY);
+  });
+
+  it('new terms: not once the guest has returned the ride, or for a time already past', async () => {
+    const end = Date.now() - 3 * 60 * 60 * 1000;
+    await assert.rejects(
+      call(serviceFor(booking({ ...NEW_TERMS, guestCheckedOutAt: Date.now() - 1000 }, end)), Date.now() + DAY),
+      /already been returned/,
+    );
+    await assert.rejects(call(serviceFor(booking(NEW_TERMS, end)), end + 60 * 60 * 1000), /hasn't passed/);
+  });
+
+  it('old terms keep the 1-hour rule', async () => {
+    const end = Date.now() + 30 * 60 * 1000;
+    await assert.rejects(call(serviceFor(booking(OLD_TERMS, end)), end + DAY), /at least 1 hour/);
+    await assert.rejects(call(serviceFor(booking({}, Date.now() - 60 * 60 * 1000)), Date.now() + DAY), /at least 1 hour/);
   });
 });

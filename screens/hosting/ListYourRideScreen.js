@@ -59,8 +59,8 @@ export default function ListYourRideScreen({ navigation, route }) {
         </View>
         <Text style={[styles.fine, { color: colors.textSecondary }]}>
           {rideName
-            ? `Based on smart pricing for a ${rideName} in Winnipeg, after the 25% Rent Your Ride fee. Extras and delivery are paid to you in full on top.`
-            : 'Based on a typical ride in Winnipeg, after the 25% Rent Your Ride fee. Extras and delivery are paid to you in full on top.'}
+            ? `Based on smart pricing for a ${rideName} in Winnipeg, after the 25% service fee. Extras and delivery are paid to you in full on top.`
+            : 'Based on a typical ride in Winnipeg, after the 25% service fee. Extras and delivery are paid to you in full on top.'}
         </Text>
         <Text style={[styles.section, { color: colors.text }]}>How it works</Text>
         {STEPS.map(([title, body], index) => (

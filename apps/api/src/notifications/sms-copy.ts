@@ -84,6 +84,8 @@ export const SmsCopy = {
       `Your trip is ending soon. Don't forget to coordinate the drop off location and time with ${guestFirstName}.`,
     ),
 
+  returnNotice: (text: string) => withPrefix(text),
+
   newMessageFromHost: (hostFirstName: string, message: string) =>
     withPrefix(`You received a message from ${hostFirstName} - ${message}`),
 
@@ -130,7 +132,7 @@ export const SmsCopy = {
 
   extensionCreatedGuest: () =>
     withPrefix(
-      "You sent a trip extension request. This is not a confirmed booking yet. You'll get a response within 24 hours.",
+      'You sent a trip extension request. This is not a confirmed booking yet. Your host has until your return time to reply.',
     ),
 
   extensionCreatedHost: (guestFirstName: string) =>

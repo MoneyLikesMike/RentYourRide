@@ -3,9 +3,12 @@ import PageShell from '../ui/PageShell';
 import Scene from './Scene';
 import { StatChips } from './parts';
 import type { SceneName } from '../illustrations/scenes.generated';
+import type { SceneCalendar } from '../illustrations/sceneCalendar';
 
 type Props = {
   scene?: SceneName;
+  /** The real month and days for the extension calendar scenes. */
+  calendar?: SceneCalendar;
   /** Custom art instead of a scene (e.g. the W2 illustrations). */
   art?: ReactNode;
   title: string;
@@ -18,7 +21,7 @@ type Props = {
 };
 
 /** A result: the scene, a Carter One title, optional chips, then the buttons. */
-export function Celebration({ scene, art, title, subtitle, chips, note, children, actions }: Props) {
+export function Celebration({ scene, calendar, art, title, subtitle, chips, note, children, actions }: Props) {
   // The result swaps in without a page load, so move focus to the title.
   const titleRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -26,7 +29,7 @@ export function Celebration({ scene, art, title, subtitle, chips, note, children
   }, []);
   return (
     <section className="trip-celebrate">
-      {scene ? <Scene name={scene} /> : art}
+      {scene ? <Scene name={scene} calendar={calendar} /> : art}
       <h1 ref={titleRef} tabIndex={-1} className="trip-celebrate__title">
         {title}
       </h1>

@@ -14,7 +14,7 @@ const ISSUES = [
   { key: 'keys', label: "I can't get the keys or into the car", icon: 'key-outline' },
   { key: 'find', label: "I can't find the car", icon: 'location-outline' },
   { key: 'late', label: "I'm going to be late", icon: 'time-outline' },
-  { key: 'longer', label: 'I need the car longer', icon: 'calendar-outline' },
+  { key: 'longer', label: 'I need the ride longer', icon: 'calendar-outline' },
   { key: 'wrong', label: "Something's wrong with the car", icon: 'warning-outline' },
   { key: 'accident', label: 'Accident or breakdown', icon: 'car-sport-outline', accent: true },
 ];

@@ -2,7 +2,7 @@
   "expo": {
     "name": "RentYourRide",
     "slug": "rentyourride",
-    "version": "3.0.10",
+    "version": "3.1.0",
     "orientation": "portrait",
     "icon": "./assets/icons/RYRAppStoreIcon-1024.png",
     "splash": {
@@ -11,7 +11,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.rentyourride.ios",
-      "buildNumber": "62",
+      "buildNumber": "63",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "RentYourRide uses your location to search nearby vehicles and set pickup addresses.",
         "UIBackgroundModes": [
@@ -34,7 +34,10 @@
       "devApiUrl": "https://bedev.rentyourride.ca",
       "stripePublishableKey": "",
       "stripeMerchantIdentifier": "",
-      "crispWebsiteId": "065277e6-bbc9-4e14-936d-66e377740234"
+      "crispWebsiteId": "065277e6-bbc9-4e14-936d-66e377740234",
+      "eas": {
+        "projectId": "2db48105-5545-44e1-b076-9d4a21434ae3"
+      }
     },
     "plugins": [
       "expo-font",
@@ -91,6 +94,7 @@
           }
         }
       ]
-    ]
+    ],
+    "owner": "rentyourride"
   }
 }

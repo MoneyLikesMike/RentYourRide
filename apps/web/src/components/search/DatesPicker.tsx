@@ -24,6 +24,8 @@ type Props = {
   rules?: TimeRules | null;
   /** Booked / blocked windows (epoch ms). Greyed out when given. */
   blocked?: BlockedRange[];
+  /** The guest's own trips on this ride (epoch ms). A booking that starts inside one keeps its return time. */
+  ownTrips?: DateRangeMs[];
   onApply: (range: DateRangeMs) => void;
   onClear?: () => void;
   /** Footer button text; gets the day count appended ("Show rides · 2 days"). */
@@ -79,7 +81,7 @@ export function formatRangeShort(start: number | null, end: number | null, tz?: 
   return `${MONTHS_SHORT[a.getMonth()]} ${a.getDate()} – ${MONTHS_SHORT[b.getMonth()]} ${b.getDate()}`;
 }
 
-export default function DatesPicker({ start, end, rules, blocked, onApply, onClear, applyLabel = 'Show rides', note }: Props) {
+export default function DatesPicker({ start, end, rules, blocked, ownTrips, onApply, onClear, applyLabel = 'Show rides', note }: Props) {
   const tz = rules?.timeZone ?? null;
   const phone = useMediaQuery(PHONE_QUERY);
   const months = phone ? 1 : 2;
@@ -165,6 +167,13 @@ export default function DatesPicker({ start, end, rules, blocked, onApply, onCle
       }
     }
     setEndDay(day);
+    // Extending one of their own trips: keep its return time, so only whole days are added.
+    const own = (ownTrips ?? []).find((t) => {
+      const from = fromMs(t.start, tz).day;
+      const to = fromMs(t.end, tz).day;
+      return startDay >= from && startDay.getTime() <= to.getTime() + 24 * 60 * 60 * 1000;
+    });
+    if (own) setEndTime(fromMs(own.end, tz).time);
   };
 
   const shift = (delta: number) => setView((v) => new Date(v.getFullYear(), v.getMonth() + delta, 1));

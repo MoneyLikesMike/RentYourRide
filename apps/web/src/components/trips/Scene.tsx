@@ -1,10 +1,13 @@
 import { useEffect, useId, useMemo, useRef } from 'react';
 import { SCENES, type SceneName } from '../illustrations/scenes.generated';
+import { withSceneCalendar, type SceneCalendar } from '../illustrations/sceneCalendar';
 
 type Props = {
   name: SceneName;
   /** Rendered width in px; the scenes are drawn 320 × 229. */
   width?: number;
+  /** Real month and days for the extension calendars. */
+  calendar?: SceneCalendar;
 };
 
 function reducedMotion(): boolean {
@@ -15,10 +18,14 @@ function reducedMotion(): boolean {
  * The app's trip and hosting scenes. They play once when the screen appears. With Reduce Motion,
  * one-shot animations jump to their last frame and loops stop.
  */
-export default function Scene({ name, width = 310 }: Props) {
+export default function Scene({ name, width = 310, calendar }: Props) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const ref = useRef<HTMLDivElement>(null);
-  const { scope, html } = SCENES[name];
+  const { scope, html: baseHtml } = SCENES[name];
+  const html = useMemo(
+    () => withSceneCalendar(baseHtml, calendar),
+    [baseHtml, calendar?.month, calendar?.fromDay, calendar?.toDay], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const markup = useMemo(() => {
     const ids = Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]);
     let out: string = html;

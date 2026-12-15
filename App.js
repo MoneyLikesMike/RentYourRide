@@ -37,9 +37,14 @@ import { subscribeFirstScreenReady } from './utils/launchReady';
 import { startHomeDiscovery } from './utils/homeDiscoveryLoad';
 
 function QaDevTools() {
-  if (typeof __DEV__ === 'undefined' || !__DEV__) return null;
+  // Self-gates via qaToolsEnabled() (bedev + __DEV__ or EXPO_PUBLIC_QA_TOOLS).
   const Menu = require('./components/dev/QaDevMenu').default;
   return <Menu />;
+}
+
+function TestEnvBannerMount() {
+  const Banner = require('./components/TestEnvBanner').default;
+  return <Banner />;
 }
 import { dark } from './constants/theme';
 
@@ -95,6 +100,7 @@ function AppProviders() {
                 <NotificationPromptGate />
                 <SessionExpiredGate />
                 <UpdateRequiredGate />
+                <TestEnvBannerMount />
                 <QaDevTools />
               </MessagingProvider>
             </FavoritesProvider>

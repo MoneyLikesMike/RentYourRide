@@ -1,146 +1,338 @@
 [
   {
-    "name": "YouDeniedABookingRequest",
-    "subject": "You Denied A Booking Request ⛔",
-    "htmlFile": "html/DenyBookingRequestTemplate/You Denied A Booking Request.html",
-    "textPart": "You denied a booking request."
+    "name": "VerifyEmail",
+    "subject": "Verify Your Email 📩",
+    "htmlFile": "html/VerifyEmail.html",
+    "textPart": "Please Verify Your Email\n\nHi {{User.FirstName}}, tap the button to verify your email. This link expires in 72 hours.\nOr tap here to verify ({{Auth.EmailVerificationLink}})\nDidn’t ask for this? You can ignore this email.\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
-    "name": "YourTripExtensionRequestWasDenied",
-    "subject": "Your Trip Extension Request Was Denied ⛔",
-    "htmlFile": "html/DenyBookingExtensionTemplate/Your Trip Extension Request Was Denied.html",
-    "textPart": "Your trip extension request doesn't work for the host."
+    "name": "Welcome",
+    "subject": "Welcome To Rent Your Ride, {{User.FirstName}}!",
+    "htmlFile": "html/Welcome.html",
+    "textPart": "Welcome To Rent Your Ride!\n\nHi {{User.FirstName}}, your email is verified. Here’s how to get going.\n1\nAdd your driver’s licence so you can book.\n2\nAdd a card, Apple Pay or Google Pay.\n3\nFind a ride near you — or list your own and start earning.\nFind a ride ({{Url.FindARide}}) List your ride ({{Url.ListARide}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
-    "name": "YouHaveDeniedATripExtenison",
-    "subject": "You Denied A Trip Extension Request ⛔",
-    "htmlFile": "html/DenyBookingExtensionTemplate/You Denied A Trip Extension Request.html",
-    "textPart": "You denied a trip extension request."
+    "name": "PasswordRecovery",
+    "subject": "Reset Your Password",
+    "htmlFile": "html/PasswordRecovery.html",
+    "textPart": "Reset Your Password\n\nHi {{User.FirstName}}, tap below to choose a new password. The link expires in 1 hour.\nReset password ({{Auth.PasswordRecoveryLink}})\nDidn’t ask for this? You can ignore this email — your password won’t change.\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
-    "name": "YoureCheckedInGuest",
-    "subject": "You're Checked In 😀",
-    "htmlFile": "html/CheckInBookingTemplate/Youre Checked In Guest.html",
-    "textPart": "You have successfully checked in for your trip."
+    "name": "PasswordChanged",
+    "subject": "Your Password Was Changed",
+    "htmlFile": "html/PasswordChanged.html",
+    "textPart": "Your Password Was Changed\n\nHi {{User.FirstName}}, the password on your account was just changed.\nWhen {{Security.When}}\nWasn’t you? Reset your password right away and contact support.\nReset password ({{Url.ResetPassword}}) Contact support ({{Url.Contact}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
-    "name": "GuestHasCheckedInUsingYourRide",
-    "subject": "{{Renter.FirstName}} Has Checked In Using Your Ride👍",
-    "htmlFile": "html/CheckInBookingTemplate/Guest Has Checked In Using Your Ride.html",
-    "textPart": "{{Renter.FirstName}} has checked in using your ride."
+    "name": "EmailChanged",
+    "subject": "Your Email Was Changed",
+    "htmlFile": "html/EmailChanged.html",
+    "textPart": "Your Email Was Changed\n\nHi {{User.FirstName}}, the email on your account was just changed.\nWhen {{Security.When}}\nWasn’t you? Reset your password right away and contact support.\nReset password ({{Url.ResetPassword}}) Contact support ({{Url.Contact}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
-    "name": "YoureCheckedOutGuest",
-    "subject": "You're Checked Out 👋",
-    "htmlFile": "html/CheckOutBookingTemplate/Youre Checked Out Guest.html",
-    "textPart": "You have successfully checked out and ended your trip."
-  },
-  {
-    "name": "GuestCheckedOutOfYourRide",
-    "subject": "{{Renter.FirstName}} Has Checked Out",
-    "htmlFile": "html/CheckOutBookingTemplate/Guest Checked Out Of Your Ride.html",
-    "textPart": "{{Renter.FirstName}} has checked out of your ride."
-  },
-  {
-    "name": "BookingRequest",
-    "subject": "You Have A Booking Request 😊",
-    "htmlFile": "html/BookingTemplates/BookingRequest.html",
-    "textPart": "Your booking request has been created."
-  },
-  {
-    "name": "ConfirmedBookingRequestHost",
-    "subject": "You Have Confirmed {{Renter.FirstName}}'s Booking Request ✅",
-    "htmlFile": "html/BookingTemplates/ConfirmedBookingRequestHost.html",
-    "textPart": "Your booking request has been approved."
-  },
-  {
-    "name": "TripExtensionRequestHost",
-    "subject": "{{Renter.FirstName}} Would Like To Extend Their Trip With Your Ride 😊",
-    "htmlFile": "html/BookingTemplates/TripExtensionRequestHost.html",
-    "textPart": "Your booking extension has been created."
-  },
-  {
-    "name": "BookingRequestConfirmedGuest",
-    "subject": "{{Host.FirstName}} Confirmed Your Booking Request ✅",
-    "htmlFile": "html/BookingTemplates/BookingRequestConfirmedGuest.html",
-    "textPart": "Your booking request has been approved."
-  },
-  {
-    "name": "YourTripIsBeginningSoonGuest",
-    "subject": "Your Trip with {{Host.FirstName}} is Beginning Soon 👀",
-    "htmlFile": "html/BookingTemplates/YourTripIsBeginningSoonGuest.html",
-    "textPart": "Your trip is beginning soon. Get ready!"
-  },
-  {
-    "name": "YourTripIsEndingSoonGuest",
-    "subject": "Your Trip with {{Host.FirstName}} is Ending Soon 👀",
-    "htmlFile": "html/BookingTemplates/YourTripIsEndingSoonGuest.html",
-    "textPart": "Your trip is ending soon. Don't forget to check out!"
-  },
-  {
-    "name": "TripBeginningSoonHost",
-    "subject": "Your Trip with {{Renter.FirstName}} is Beginning Soon 👀",
-    "htmlFile": "html/BookingTemplates/TripBeginningSoonHost.html",
-    "textPart": "Your trip is beginning soon. Get ready!"
-  },
-  {
-    "name": "YourTripIsEndingSoonHost",
-    "subject": "Your Trip with {{Renter.FirstName}} is Ending Soon 👀",
-    "htmlFile": "html/BookingTemplates/YourTripIsEndingSoonHost.html",
-    "textPart": "Your trip is ending soon. Don't forget to check out!"
-  },
-  {
-    "name": "YourTripExtensionIsConfirmedGuest",
-    "subject": "{{Host.FirstName}} Confirmed Your Trip Extension ✅",
-    "htmlFile": "html/BookingTemplates/YourTripExtensionIsConfirmedGuest.html",
-    "textPart": "Your booking extension has been approved."
-  },
-  {
-    "name": "YouConfirmedATripExtension",
-    "subject": "You Have Confirmed A Trip Extension ✅",
-    "htmlFile": "html/BookingTemplates/YouConfirmedATripExtension.html",
-    "textPart": "Your booking extension has been approved."
-  },
-  {
-    "name": "ListingApproved",
-    "subject": "We Approved Your Listing! ✅",
-    "htmlFile": "html/ListingTemplates/ListingApproved.html",
-    "textPart": "Your listing has been approved."
+    "name": "PhoneChanged",
+    "subject": "Your Phone Number Was Changed",
+    "htmlFile": "html/PhoneChanged.html",
+    "textPart": "Your Phone Number Was Changed\n\nHi {{User.FirstName}}, the phone number on your account was just changed.\nWhen {{Security.When}}\nWasn’t you? Reset your password right away and contact support.\nReset password ({{Url.ResetPassword}}) Contact support ({{Url.Contact}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
     "name": "AccountActivityNewPaymentMethod",
     "subject": "Account Activity: New Payment Method",
-    "htmlFile": "html/AccountTemplates/AccountActivityNewPaymentMethod.html",
-    "textPart": "A new payment method has been added to your account."
+    "htmlFile": "html/AccountActivityNewPaymentMethod.html",
+    "textPart": "Did You Add A Card?\n\nHi {{User.FirstName}}, a new payment method was added to your account. If this was you, there’s nothing to do.\nCard {{Card.Brand}}\nWhen {{Card.When}}\nWasn’t you? Remove it and contact support.\nManage payment methods ({{Url.PaymentMethods}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "BackupCardCharged",
+    "subject": "We Charged Your Backup Card",
+    "htmlFile": "html/BackupCardCharged.html",
+    "textPart": "We Used Your Backup Card\n\nHi {{User.FirstName}}, a charge didn’t go through, so we charged a backup card on your account.\nManage payment methods ({{Url.PaymentMethods}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "LicenseApproved",
+    "subject": "We Approved Your Licence! ✅",
+    "htmlFile": "html/LicenseApproved.html",
+    "textPart": "Your Licence Is Approved!\n\nHi {{User.FirstName}}, your driver’s licence is verified. You’re ready to book.\nFind a ride ({{Url.FindARide}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "LicenseDenied",
+    "subject": "We Couldn’t Verify Your Licence",
+    "htmlFile": "html/LicenseDenied.html",
+    "textPart": "We Couldn’t Verify Your Licence\n\nHi {{User.FirstName}}, we couldn’t verify the licence you added.\nCommon fixes: make sure the photo is sharp and not cut off, the licence isn’t expired, and the name matches your account.\nTry again ({{Url.VerifyLicence}}) Contact support ({{Url.Contact}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
     "name": "YouSentAReservationRequest",
     "subject": "You Sent A Booking Request",
-    "htmlFile": "html/BookingTemplates/YouSentAReservationRequest.html",
-    "textPart": "Your booking request has been created."
+    "htmlFile": "html/YouSentAReservationRequest.html",
+    "textPart": "Your Booking Request Was Sent\n\nHi {{Renter.FirstName}}, your request is with {{Host.FirstName}}. This isn’t a confirmed booking yet — you’ll hear back {{Booking.ReplyWhen}}.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nPrice details\n{{Booking.PricePerDay}} × {{Booking.TripDaysLabel}} {{Booking.BaseTripSubtotal}}\nTrip fee {{Booking.TripFee}}\nTotal {{Booking.GuestPayTotal}}\nWe’ve checked your card. You’re only charged if {{Host.FirstName}} accepts. If they don’t, any hold is released.\nView your request ({{Url.Trip}})\nMessage {{Host.FirstName}} ({{Url.Messages}})\nNeed to cancel? Read our cancellation policy ({{Url.CancellationPolicy}}) first — fees may apply.\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "BookingRequest",
+    "subject": "You Have A Booking Request 😊",
+    "htmlFile": "html/BookingRequest.html",
+    "textPart": "Someone Would Like To Book Your Ride!\n\nHi {{Host.FirstName}}, {{Renter.FirstName}} would like to book your ride. Reply {{Booking.ReplyWhen}} or the request expires.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nGuest {{Renter.FirstName}}\nPrice details\n{{Booking.PricePerDay}} × {{Booking.TripDaysLabel}} {{Booking.BaseTripSubtotal}}\nService fee {{Booking.ServiceFeeMinus}}\nYou earn {{Booking.HostRecieveTotal}}\nAccept ({{Url.Trip}}) Decline ({{Url.TripDecline}})\nQuestions first? Message {{Renter.FirstName}} ({{Url.Messages}})\nIf you accept and later cancel, penalties may apply. Read our cancellation policy ({{Url.CancellationPolicy}}).\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "BookingRequestConfirmedGuest",
+    "subject": "{{Booking.GuestConfirmSubject}}",
+    "htmlFile": "html/BookingRequestConfirmedGuest.html",
+    "textPart": "You’re Booked!\n\n{{Booking.GuestConfirmLead}}\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nHost {{Host.FirstName}}\nPrice details\n{{Booking.PricePerDay}} × {{Booking.TripDaysLabel}} {{Booking.BaseTripSubtotal}}\nTrip fee {{Booking.TripFee}}\n{{Booking.ChargeTotalLabel}} {{Booking.GuestPayTotal}}\n1\nMessage {{Host.FirstName}} to plan the pick-up.\n2\nBring your driver’s licence.\n3\nCheck in with photos in the app when you pick up the ride.\nView your trip ({{Url.Trip}})\nMessage {{Host.FirstName}} ({{Url.Messages}})\nNeed to cancel? Read our cancellation policy ({{Url.CancellationPolicy}}) first — fees may apply.\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "ConfirmedBookingRequestHost",
+    "subject": "{{Booking.HostConfirmSubject}}",
+    "htmlFile": "html/ConfirmedBookingRequestHost.html",
+    "textPart": "You Confirmed A Booking\n\n{{Booking.HostConfirmLead}}\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nGuest {{Renter.FirstName}}\nPrice details\n{{Booking.PricePerDay}} × {{Booking.TripDaysLabel}} {{Booking.BaseTripSubtotal}}\nService fee {{Booking.ServiceFeeMinus}}\nYou earn {{Booking.HostRecieveTotal}}\nView the trip ({{Url.Trip}})\nMessage {{Renter.FirstName}} ({{Url.Messages}})\nIf you cancel now, penalties may apply. Read our cancellation policy ({{Url.CancellationPolicy}}).\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
     "name": "YourBookingRequestWasDenied",
-    "subject": "Your Booking Request Was Denied ⛔",
-    "htmlFile": "html/BookingTemplates/YourBookingRequestWasDenied.html",
-    "textPart": "Your booking request has been denied."
+    "subject": "Your Booking Request Wasn’t Accepted",
+    "htmlFile": "html/YourBookingRequestWasDenied.html",
+    "textPart": "Let’s Find You Another Ride\n\nHi {{Renter.FirstName}}, {{Host.FirstName}} couldn’t take your request for {{Booking.DateRangeShort}}. You weren’t charged, and any hold on your card is released.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nFind another ride ({{Url.FindARide}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "YouDeniedABookingRequest",
+    "subject": "You Declined A Booking Request",
+    "htmlFile": "html/YouDeniedABookingRequest.html",
+    "textPart": "You Declined A Request\n\nHi {{Host.FirstName}}, you declined {{Renter.FirstName}}’s request for {{Booking.DateRangeShort}}. We’ve let them know.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nTip: keep your calendar up to date so you only get requests you can take.\nUpdate your calendar ({{Url.Calendar}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "BookingRequestExpiredGuest",
+    "subject": "Your Booking Request Expired",
+    "htmlFile": "html/BookingRequestExpiredGuest.html",
+    "textPart": "Your Request Expired\n\nHi {{Renter.FirstName}}, {{Host.FirstName}} didn’t reply {{Booking.ReplyWhen}}, so your request expired. You weren’t charged, and any hold on your card is released.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nFind another ride ({{Url.FindARide}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "BookingRequestExpiredHost",
+    "subject": "A Booking Request Expired",
+    "htmlFile": "html/BookingRequestExpiredHost.html",
+    "textPart": "A Request Expired\n\nHi {{Host.FirstName}}, {{Renter.FirstName}}’s request for {{Booking.DateRangeShort}} expired because it wasn’t answered {{Booking.ReplyWhen}}.\nTurn on Instant Book to skip requests.\nTurn on Instant Book ({{Url.InstantBook}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "YouCancelledYourTripGuest",
+    "subject": "Your Trip Was Cancelled",
+    "htmlFile": "html/YouCancelledYourTripGuest.html",
+    "textPart": "Your Trip Was Cancelled\n\n{{Booking.CancelLead}}\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nPrice details\nPaid {{Booking.PaidAmount}}\nCancellation fee {{Booking.CancellationFee}}\n{{Booking.RefundTotalLabel}} {{Booking.RefundAmount}}\nFind another ride ({{Url.FindARide}})\nSee how refunds work in our cancellation policy ({{Url.CancellationPolicy}}).\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "HostCancelledYourTripGuest",
+    "subject": "{{Host.FirstName}} Cancelled Your Trip",
+    "htmlFile": "html/HostCancelledYourTripGuest.html",
+    "textPart": "Your Host Cancelled\n\nHi {{Renter.FirstName}}, we’re sorry — {{Host.FirstName}} had to cancel your trip. You’ll get a full refund.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nPrice details\nPaid {{Booking.PaidAmount}}\n{{Booking.FullRefundLabel}} {{Booking.RefundAmount}}\nFind another ride ({{Url.FindARide}})\nContact support ({{Url.Contact}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "GuestCancelledTripHost",
+    "subject": "{{Renter.FirstName}} Cancelled Their Trip",
+    "htmlFile": "html/GuestCancelledTripHost.html",
+    "textPart": "A Trip Was Cancelled\n\nHi {{Host.FirstName}}, {{Renter.FirstName}} cancelled their trip in your {{Vehicle.Model}}. Your calendar is open again for those dates.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nView your calendar ({{Url.Calendar}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
     "name": "YouRequestedATripExtension",
     "subject": "You Sent A Trip Extension Request",
-    "htmlFile": "html/BookingTemplates/YouRequestedATripExtension.html",
-    "textPart": "Your booking extension has been created."
+    "htmlFile": "html/YouRequestedATripExtension.html",
+    "textPart": "Your Extension Request Was Sent\n\nHi {{Renter.FirstName}}, your request to keep the {{Vehicle.Model}} longer is with {{Host.FirstName}}. It isn’t confirmed yet.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nCurrent return {{Extension.CurrentReturnLabel}}\nNew return {{Extension.NewReturnLabel}}\nPrice details\n{{Booking.PricePerDay}} × {{Booking.TripDaysLabel}} {{Booking.BaseTripSubtotal}}\nTrip fee {{Booking.TripFee}}\n{{Extension.TotalLabel}} {{Booking.GuestPayTotal}}\nUntil {{Host.FirstName}} accepts, your return time stays {{Extension.OriginalReturn}}. You’re only charged if they accept.\nView your trip ({{Url.Trip}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
-    "name": "HostWroteYouAReview",
-    "subject": "{{Host.FirstName}} Left You A Review ⭐",
-    "htmlFile": "html/ReviewTemplates/HostWroteYouAReview.html",
-    "textPart": "{{Host.FirstName}} left you a review."
+    "name": "TripExtensionRequestHost",
+    "subject": "{{Renter.FirstName}} Wants To Extend Their Trip 😊",
+    "htmlFile": "html/TripExtensionRequestHost.html",
+    "textPart": "Someone Would Like To Extend\n\nHi {{Host.FirstName}}, {{Renter.FirstName}} would like to keep your {{Vehicle.Model}} longer. Let them know if it works.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nCurrent return {{Extension.CurrentReturnLabel}}\nNew return {{Extension.NewReturnLabel}}\nPrice details\n{{Booking.PricePerDay}} × {{Booking.TripDaysLabel}} {{Booking.BaseTripSubtotal}}\nService fee {{Booking.ServiceFeeMinus}}\nYou earn {{Booking.HostRecieveTotal}}\nAccept ({{Url.TripExtension}}) Decline ({{Url.TripExtension}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "YourTripExtensionIsConfirmedGuest",
+    "subject": "{{Extension.GuestSubject}}",
+    "htmlFile": "html/YourTripExtensionIsConfirmedGuest.html",
+    "textPart": "Your Trip Is Extended\n\nHi {{Renter.FirstName}}, {{Extension.GuestIntro}}\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nCurrent return {{Extension.CurrentReturnLabel}}\nNew return {{Extension.NewReturnLabel}}\nPrice details\n{{Booking.PricePerDay}} × {{Booking.TripDaysLabel}} {{Booking.BaseTripSubtotal}}\nTrip fee {{Booking.TripFee}}\n{{Extension.TotalLabel}} {{Booking.GuestPayTotal}}\nView your trip ({{Url.Trip}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "YouConfirmedATripExtension",
+    "subject": "{{Extension.HostSubject}}",
+    "htmlFile": "html/YouConfirmedATripExtension.html",
+    "textPart": "You Confirmed An Extension\n\nHi {{Host.FirstName}}, {{Extension.HostIntro}}\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nCurrent return {{Extension.CurrentReturnLabel}}\nNew return {{Extension.NewReturnLabel}}\nPrice details\n{{Booking.PricePerDay}} × {{Booking.TripDaysLabel}} {{Booking.BaseTripSubtotal}}\nService fee {{Booking.ServiceFeeMinus}}\nYou earn {{Booking.HostRecieveTotal}}\nView the trip ({{Url.Trip}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "YourTripExtensionRequestWasDenied",
+    "subject": "Your Extension Request Wasn’t Accepted",
+    "htmlFile": "html/YourTripExtensionRequestWasDenied.html",
+    "textPart": "Your Extension Wasn’t Accepted\n\nHi {{Renter.FirstName}}, {{Host.FirstName}} can’t extend your trip this time. You weren’t charged.\nPlease return the {{Vehicle.Model}} by your original time: {{Extension.OriginalReturn}}. Late fees may apply after the {{Policy.GraceLabel}} grace period.\nGet directions ({{Url.ReturnDirections}})\nFind another ride ({{Url.FindARide}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "YouHaveDeniedATripExtenison",
+    "subject": "You Declined A Trip Extension",
+    "htmlFile": "html/YouHaveDeniedATripExtenison.html",
+    "textPart": "You Declined An Extension\n\nHi {{Host.FirstName}}, you declined {{Renter.FirstName}}’s extension. Their return time stays {{Extension.OriginalReturn}}. We’ve let them know.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nCurrent return {{Extension.CurrentReturnLabel}}\nMessage {{Renter.FirstName}} ({{Url.Messages}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "ListingApproved",
+    "subject": "We Approved Your Listing! ✅",
+    "htmlFile": "html/ListingApproved.html",
+    "textPart": "You’re Good To Go!\n\nHi {{Host.FirstName}}, your {{Vehicle.Model}} is live. Guests can find and book it now.\n{{Vehicle.Model}}\n1\nSet up payouts so you get paid.\n2\nKeep your calendar up to date.\n3\nTurn on Instant Book to get more trips.\nView your listing ({{Url.Listing}}) Read the host guidelines ({{Url.HostGuidelines}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "ListingDenied",
+    "subject": "Your Listing Needs Changes",
+    "htmlFile": "html/ListingDenied.html",
+    "textPart": "Your Listing Needs Changes\n\nHi {{Host.FirstName}}, we couldn’t approve your listing yet.\nPlease make sure your ride fits our guidelines, then update the listing and send it again.\nEdit your listing ({{Url.ListingEdit}}) Contact support ({{Url.Contact}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "PayoutSetupNeeded",
+    "subject": "Set Up Payouts To Get Paid",
+    "htmlFile": "html/PayoutSetupNeeded.html",
+    "textPart": "Set Up Payouts\n\nHi {{Host.FirstName}}, Stripe needs a bit more before we can send your earnings.\nSet up payouts ({{Url.PayoutSetup}})\nIt takes about 3 minutes. Your bank details are handled securely by Stripe.\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "PayoutSent",
+    "subject": "Your Payout Is On Its Way 💸",
+    "htmlFile": "html/PayoutSent.html",
+    "textPart": "Your Payout Is On Its Way\n\nHi {{Host.FirstName}}, we sent your earnings to your bank.\nAmount {{Payout.Amount}}\nSee your earnings ({{Url.Payouts}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "PayoutSentBack",
+    "subject": "Your Payout Was Sent Back",
+    "htmlFile": "html/PayoutSentBack.html",
+    "textPart": "Your Payout Was Sent Back\n\nHi {{Host.FirstName}}, your bank returned a payout. This usually means the account details are wrong or the account is closed.\nUpdate your payout details and we’ll send it again.\nUpdate payout details ({{Url.PayoutBank}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "TripsCombinedGuest",
+    "subject": "We Combined Your Trips ✅",
+    "htmlFile": "html/TripsCombinedGuest.html",
+    "textPart": "Your Trips Are Combined\n\nHi {{Renter.FirstName}}, we combined your two trips on the {{Vehicle.Model}} into one. Your trip now ends {{Merge.NewReturn}}.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Merge.PickupLabel}}\nNew return {{Merge.NewReturnLabel}}\nExtra charge {{Merge.ExtraChargeLabel}}\n{{Merge.PaymentMovedLine}}\n{{Merge.ChargeLine}}\nView your trip ({{Url.Trip}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "TripsCombinedHost",
+    "subject": "{{Renter.FirstName}}’s Two Trips Are Now One",
+    "htmlFile": "html/TripsCombinedHost.html",
+    "textPart": "Two Trips, Now One\n\nHi {{Host.FirstName}}, {{Renter.FirstName}}’s two trips on your {{Vehicle.Model}} are now one. Your calendar stays blocked through the new return.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Merge.PickupLabel}}\nNew return {{Merge.NewReturnLabel}}\nYou earn {{Merge.HostEarnLabel}}\nView the trip ({{Url.Trip}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "YourTripEndsIn2HoursGuest",
+    "subject": "Your Trip Ends In 2 Hours ⏰",
+    "htmlFile": "html/YourTripEndsIn2HoursGuest.html",
+    "textPart": "Your Trip Ends In 2 Hours\n\nHi {{Renter.FirstName}}, your trip in {{Host.FirstName}}’s {{Vehicle.Model}} ends today at {{Notice.ReturnTime}}. Please return it to the same spot you picked it up.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nReturn by {{Booking.ReturnLabel}}\nReturn spot {{Notice.ReturnSpot}}\nNeed more time? Extend in the app before {{Notice.ReturnTime}}. It’s the normal daily price, with no late fee.\nExtend your trip ({{Url.TripExtend}})\nThere’s a {{Notice.GraceMinutes}}-minute grace period after your return time. See Terms §8.5 ({{Url.Terms}}).\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "YourTripEndsIn30MinutesGuest",
+    "subject": "Your Trip Ends In 30 Minutes ⏰",
+    "htmlFile": "html/YourTripEndsIn30MinutesGuest.html",
+    "textPart": "Your Trip Ends In 30 Minutes\n\nHi {{Renter.FirstName}}, your trip in {{Host.FirstName}}’s {{Vehicle.Model}} ends at {{Notice.ReturnTime}} — in 30 minutes.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nReturn by {{Booking.ReturnLabel}}\nReturn spot {{Notice.ReturnSpot}}\nNeed more time? Extend before {{Notice.ReturnTime}} to avoid late fees. After {{Notice.GraceEndTime}}, extending adds a {{Notice.LateExtFee}} late extension fee.\nExtend your trip ({{Url.TripExtend}})\nMessage {{Host.FirstName}} ({{Url.Messages}})\nThere’s a {{Notice.GraceMinutes}}-minute grace period after your return time. See Terms §8.5 ({{Url.Terms}}).\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "YourReturnTimeHasPassedGuest",
+    "subject": "Your Return Time Has Passed ⚠️",
+    "htmlFile": "html/YourReturnTimeHasPassedGuest.html",
+    "textPart": "Your Return Time Has Passed\n\nHi {{Renter.FirstName}}, your trip ended at {{Notice.ReturnTime}} and the {{Notice.GraceMinutes}}-minute grace period is over. Please return the ride now, or extend your trip.\nYou’re now late. Late fees may apply.\nExtend now\nNormal price from {{Notice.ReturnTime}} + {{Notice.LateExtFee}} late extension fee + {{Notice.LateExtProcessing}} processing\nReturn late\n{{Host.FirstName}} can add a late return fee: half a day ({{Notice.HalfDayRange}} late) or a full day ({{Notice.FullDayFrom}} or more), plus a {{Notice.Inconvenience}} inconvenience fee and fees\nYou’re never charged a late return fee and a late extension fee for the same hours.\nExtend your trip ({{Url.TripExtend}})\nMessage {{Host.FirstName}} ({{Url.Messages}})\nSee Terms §8.7 ({{Url.Terms}}) and §8.8 ({{Url.Terms}}) for late returns and late extensions.\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "YourGuestHasntReturnedYourRideHost",
+    "subject": "Your Guest Hasn’t Returned Your Ride ⚠️",
+    "htmlFile": "html/YourGuestHasntReturnedYourRideHost.html",
+    "textPart": "Your Guest Hasn’t Returned Your Ride\n\nHi {{Host.FirstName}}, {{Renter.FirstName}}’s trip in your {{Vehicle.Model}} ended at {{Notice.ReturnTime}} and the {{Notice.GraceMinutes}}-minute grace period is over. We’ve sent {{Renter.FirstName}} a late notice.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nGuest {{Renter.FirstName}}\nWas due back {{Booking.ReturnLabel}}\nWhen you close the trip, a late return fee is filled in for you — half a day if {{Notice.HalfDayRange}} late, a full day after that, plus the {{Notice.Inconvenience}} inconvenience fee. It’s only charged if you send it. If {{Renter.FirstName}} extends instead, you get the {{Notice.LateExtFee}} late extension fee.\nMessage {{Renter.FirstName}} ({{Url.Messages}})\nView the trip ({{Url.Trip}})\nCan’t reach your guest? Contact support ({{Url.Contact}}).\nSee Terms §8.10 ({{Url.Terms}}) for after-trip charges.\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "YoureOverTwoHoursLateGuest",
+    "subject": "You’re Over 2 Hours Late ⚠️",
+    "htmlFile": "html/YoureOverTwoHoursLateGuest.html",
+    "textPart": "You’re Over 2 Hours Late\n\nHi {{Renter.FirstName}}, your trip in {{Host.FirstName}}’s {{Vehicle.Model}} ended at {{Notice.ReturnTime}}. You’re now over {{Notice.FullDayFromLong}} late.\nA full day now applies: {{Host.FirstName}} can charge {{Booking.PricePerDay}} plus fees. Return the ride now, or extend your trip so the extra time is booked.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nWas due back {{Booking.ReturnLabel}}\nExtend your trip ({{Url.TripExtend}})\nMessage {{Host.FirstName}} ({{Url.Messages}})\nSee Terms §8.7 ({{Url.Terms}}) for late return fees.\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "TermsUpdateNotice",
+    "subject": "We’ve Updated Our Terms Of Service",
+    "htmlFile": "html/TermsUpdateNotice.html",
+    "textPart": "We’ve Updated Our Terms\n\nHi {{User.FirstName}}, we’ve updated our Terms of Service. Here’s what’s new:\n1\n{{Terms.Change1}}\n2\n{{Terms.Change2}}\n3\n{{Terms.Change3}}\n4\n{{Terms.Change4}}\n5\n{{Terms.Change5}}\nThese changes apply to bookings made on or after {{Terms.EffectiveLabel}}. Earlier bookings keep the terms they were booked under.\nRead the Terms ({{Terms.Url}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "WriteAReviewGuest",
+    "subject": "How Was Your Trip With {{Host.FirstName}}? ⭐",
+    "htmlFile": "html/WriteAReviewGuest.html",
+    "textPart": "Leave A Review!\n\nHi {{Renter.FirstName}}, how was your trip in {{Host.FirstName}}’s {{Vehicle.ShortName}}? Reviews keep Rent Your Ride a trusted community.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nReview {{Host.FirstName}} ({{Url.TripReview}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "WriteAReviewForGuestName",
+    "subject": "How Was {{Renter.FirstName}} As A Guest? ⭐",
+    "htmlFile": "html/WriteAReviewForGuestName.html",
+    "textPart": "Leave A Review!\n\nHi {{Host.FirstName}}, how was {{Renter.FirstName}} as a guest? Your review helps other hosts.\n{{Renter.FirstName}}\nTrip in your {{Vehicle.Model}}\nDates {{Booking.DateRangeShort}}\nReview {{Renter.FirstName}} ({{Url.TripReview}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   },
   {
     "name": "GuestNameWroteAReview",
     "subject": "{{Renter.FirstName}} Left You A Review ⭐",
-    "htmlFile": "html/ReviewTemplates/GuestNameWroteAReview.html",
-    "textPart": "{{Renter.FirstName}} left you a review."
+    "htmlFile": "html/GuestNameWroteAReview.html",
+    "textPart": "You Got A Review\n\nHi {{Host.FirstName}}, {{Renter.FirstName}} reviewed their trip in your {{Vehicle.ShortName}}.\n{{Review.Stars}}\nReply to the review ({{Url.TripReview}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "HostWroteYouAReview",
+    "subject": "{{Host.FirstName}} Left You A Review ⭐",
+    "htmlFile": "html/HostWroteYouAReview.html",
+    "textPart": "You Got A Review\n\nHi {{Renter.FirstName}}, {{Host.FirstName}} reviewed your trip.\n{{Review.Stars}}\nReview {{Host.FirstName}} ({{Url.TripReview}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "NewMessageFromHost",
+    "subject": "New Message From {{Host.FirstName}}",
+    "htmlFile": "html/NewMessageFromHost.html",
+    "textPart": "You Have A New Message\n\nHi {{Renter.FirstName}}, {{Host.FirstName}} sent you a message about your trip.\n{{Sender.Initial}}\n{{Sender.FirstName}}\n{{Message.Text}}\nReply ({{Url.Messages}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "NewMessageFromRenter",
+    "subject": "New Message From {{Renter.FirstName}}",
+    "htmlFile": "html/NewMessageFromRenter.html",
+    "textPart": "You Have A New Message\n\nHi {{Host.FirstName}}, {{Renter.FirstName}} sent you a message about your trip.\n{{Sender.Initial}}\n{{Sender.FirstName}}\n{{Message.Text}}\nReply ({{Url.Messages}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "YourTripIsBeginningSoonGuest",
+    "subject": "Your Trip With {{Host.FirstName}} Starts Tomorrow 👀",
+    "htmlFile": "html/YourTripIsBeginningSoonGuest.html",
+    "textPart": "Your Trip Is Starting Soon\n\nHi {{Renter.FirstName}}, your trip with {{Host.FirstName}} starts tomorrow. Here’s what to have ready.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\n1\nConfirm the pick-up details with {{Host.FirstName}}.\n2\nBring your driver’s licence.\n3\nCheck in with photos before you drive away.\nGet directions ({{Url.PickupDirections}})\nMessage {{Host.FirstName}} ({{Url.Messages}})\nRead our guest guidelines ({{Url.GuestGuidelines}}) · cancellation policy ({{Url.CancellationPolicy}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "TripBeginningSoonHost",
+    "subject": "Your Trip With {{Renter.FirstName}} Starts Tomorrow 👀",
+    "htmlFile": "html/TripBeginningSoonHost.html",
+    "textPart": "Your Trip Is Starting Soon\n\nHi {{Host.FirstName}}, {{Renter.FirstName}} picks up your {{Vehicle.Model}} tomorrow.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nPick-up {{Booking.PickupLabel}}\nReturn {{Booking.ReturnLabel}}\nGuest {{Renter.FirstName}}\n1\nConfirm the pick-up details with {{Renter.FirstName}}.\n2\nClean the ride and top up the fuel.\n3\nCheck in with photos at hand-over.\nMessage {{Renter.FirstName}} ({{Url.Messages}})\nRead our host guidelines ({{Url.HostGuidelines}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "YoureCheckedInGuest",
+    "subject": "You’re Checked In 😀",
+    "htmlFile": "html/YoureCheckedInGuest.html",
+    "textPart": "You’re Checked In\n\nHi {{Renter.FirstName}}, you’re checked in to {{Host.FirstName}}’s {{Vehicle.Model}}. Enjoy the drive!\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nReturn by {{Booking.ReturnLabel}}\nReturn spot {{Booking.ReturnSpot}}\nNeed more time? Extend in the app before {{Booking.ReturnClock}}. It’s the normal daily price, with no late fee.\nOpen your trip ({{Url.Trip}})\nMessage {{Host.FirstName}} ({{Url.Messages}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "GuestHasCheckedInUsingYourRide",
+    "subject": "{{Renter.FirstName}} Has Checked In 👍",
+    "htmlFile": "html/GuestHasCheckedInUsingYourRide.html",
+    "textPart": "Your Guest Has Checked In\n\nHi {{Host.FirstName}}, {{Renter.FirstName}} checked in and is on the road with your {{Vehicle.Model}}.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nDue back {{Booking.ReturnLabel}}\nSee check-in photos ({{Url.TripPhotos}})\nMessage {{Renter.FirstName}} ({{Url.Messages}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "YourTripIsEndingSoonGuest",
+    "subject": "Your Trip Ends Tomorrow 👀",
+    "htmlFile": "html/YourTripIsEndingSoonGuest.html",
+    "textPart": "Your Trip Is Ending Soon\n\nHi {{Renter.FirstName}}, your trip ends tomorrow at {{Booking.ReturnClock}}.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nReturn by {{Booking.ReturnLabel}}\nReturn spot {{Booking.ReturnSpot}}\nNeed more time? Extend in the app before your return time. {{Policy.LateExtensionAgreement}}\nExtend your trip ({{Url.TripExtend}})\nMessage {{Host.FirstName}} ({{Url.Messages}})\nRead our guest guidelines ({{Url.GuestGuidelines}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "YourTripIsEndingSoonHost",
+    "subject": "{{Renter.FirstName}}’s Trip Ends Tomorrow 👀",
+    "htmlFile": "html/YourTripIsEndingSoonHost.html",
+    "textPart": "Your Trip Is Ending Soon\n\nHi {{Host.FirstName}}, {{Renter.FirstName}}’s trip ends tomorrow at {{Booking.ReturnClock}}. Send them any return details.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nDue back {{Booking.ReturnLabel}}\nGuest {{Renter.FirstName}}\nMessage {{Renter.FirstName}} ({{Url.Messages}})\nRead our host guidelines ({{Url.HostGuidelines}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "YoureCheckedOutGuest",
+    "subject": "Thanks For Riding With {{Host.FirstName}} 👋",
+    "htmlFile": "html/YoureCheckedOutGuest.html",
+    "textPart": "You’re Checked Out\n\nHi {{Renter.FirstName}}, thanks for returning the {{Vehicle.Model}}. Your trip is complete.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nTotal paid {{Booking.GuestPayTotal}}\nReviews keep Rent Your Ride a trusted community. It only takes a moment.\nReview {{Host.FirstName}} ({{Url.TripReview}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "GuestCheckedOutOfYourRide",
+    "subject": "{{Renter.FirstName}} Has Checked Out",
+    "htmlFile": "html/GuestCheckedOutOfYourRide.html",
+    "textPart": "Your Ride Is Back\n\nHi {{Host.FirstName}}, {{Renter.FirstName}} returned your {{Vehicle.Model}} and checked out.\n{{Vehicle.Model}}\nTrip {{Booking.TripCode}}\nYour payout {{Booking.HostRecieveTotal}}\nSomething wrong? You have {{Policy.ChargeWindow}} to add after-trip charges like fuel, cleaning or a late return fee.\nReview {{Renter.FirstName}} ({{Url.TripReview}})\nAdd after-trip charges ({{Url.TripInspection}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "AfterTripChargesGuest",
+    "subject": "After-Trip Charges From {{Host.FirstName}}",
+    "htmlFile": "html/AfterTripChargesGuest.html",
+    "textPart": "After-Trip Charges\n\nHi {{Renter.FirstName}}, {{Host.FirstName}} added charges after your trip. Here’s what they’re for.\nPrice details\n{{Charge.TotalLabel}} {{Charge.Total}}\nThink something’s wrong? Ask for help within {{Charge.HelpWindow}}.\nSee the details ({{Url.TripCharges}})\nContact support ({{Url.Contact}})\nSee Terms §8.7 and §8.10 ({{Url.Terms}}) for how after-trip charges work.\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
+  },
+  {
+    "name": "UpdateYourCardGuest",
+    "subject": "Action Needed: Update Your Card",
+    "htmlFile": "html/UpdateYourCardGuest.html",
+    "textPart": "Please Update Your Card\n\nHi {{Renter.FirstName}}, we couldn’t charge your {{Payment.CardPhrase}} for {{Charge.Total}} in after-trip charges.\n{{Charge.RetryCallout}}\nUpdate your card ({{Url.PaymentMethods}})\n\nHelp centre: {{Url.Help}}\nContact support: {{Url.Contact}}\nNotification settings: {{Url.NotificationSettings}}"
   }
 ]

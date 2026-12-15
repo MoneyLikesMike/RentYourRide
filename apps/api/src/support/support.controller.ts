@@ -16,6 +16,12 @@ import { diskStorage } from 'multer';
 import { mkdirSync, unlinkSync } from 'node:fs';
 import { IsArray, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import { uploadsSubdir } from '../common/uploads-path';
+import {
+  PHOTO_KINDS,
+  safeUploadFilename,
+  uploadFileFilter,
+  verifyStoredUpload,
+} from '../common/upload-security';
 import { SupportService } from './support.service';
 
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -79,22 +85,10 @@ export class SupportController {
           mkdirSync(dir, { recursive: true });
           cb(null, dir);
         },
-        filename: (_req, file, cb) => {
-          const ext = file.originalname.includes('.')
-            ? file.originalname.split('.').pop()
-            : 'jpg';
-          cb(null, `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`);
-        },
+        filename: safeUploadFilename(PHOTO_KINDS),
       }),
       limits: { fileSize: MAX_BYTES },
-      fileFilter: (_req, file, cb) => {
-        const mime = String(file.mimetype || '').toLowerCase();
-        if (IMAGE_MIME.has(mime) || mime.startsWith('image/')) {
-          cb(null, true);
-          return;
-        }
-        cb(new BadRequestException('Only JPEG, PNG, or WebP photos are allowed.') as Error, false);
-      },
+      fileFilter: uploadFileFilter(PHOTO_KINDS, 'Only JPEG, PNG, WebP, or HEIC photos are allowed.'),
     }),
   )
   uploadPhoto(@UploadedFile() file: Express.Multer.File) {
@@ -103,6 +97,7 @@ export class SupportController {
       unlinkQuiet(file.path);
       throw new BadRequestException('Photo must be under 10 MB.');
     }
+    verifyStoredUpload(file, PHOTO_KINDS, 'Only JPEG, PNG, WebP, or HEIC photos are allowed.');
     const base =
       this.config.get<string>('PUBLIC_BASE_URL') ||
       `http://127.0.0.1:${Number(process.env.PORT) || 8080}`;

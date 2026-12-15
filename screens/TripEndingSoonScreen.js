@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import BottomActions from '../components/ui/BottomActions';
 import Button from '../components/ui/Button';
+import { POLICY_COPY } from '../constants/rentalPolicy.generated';
 import { fonts, palette, useThemeColors } from '../constants/theme';
 import useTripBooking from '../components/trips/useTripBooking';
 import { tripEndMs } from '../utils/tripsList';
@@ -70,6 +71,7 @@ export default function TripEndingSoonScreen({ navigation, route }) {
         </View>
         <Text style={[styles.title, { color: colors.text }]}>Heading back soon?</Text>
         <Text style={[styles.sub, { color: colors.textSecondary }]}>Return by {when} at {where}.</Text>
+        <Text style={[styles.sub, styles.grace, { color: colors.textSecondary }]}>{`${POLICY_COPY.graceNote} Need more time? Extend before the return time to avoid late fees.`}</Text>
       </View>
       <BottomActions>
         <Button
@@ -121,5 +123,6 @@ const styles = StyleSheet.create({
   ringTime: { fontFamily: fonts.display, fontSize: 46, lineHeight: 50 },
   ringLabel: { fontFamily: fonts.bold, fontSize: 14 },
   title: { fontFamily: fonts.display, fontSize: 28, lineHeight: 32, textAlign: 'center' },
+  grace: { marginTop: -8, fontSize: 14, lineHeight: 20 },
   sub: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 23, textAlign: 'center', marginTop: -12 },
 });

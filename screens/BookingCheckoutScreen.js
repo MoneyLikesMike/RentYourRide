@@ -63,6 +63,8 @@ import {
 import { getReferralsSummary } from '../services/referralsApi';
 import { isApplePayConfigured } from '../constants/stripe';
 import { useApplePayCheckout } from '../hooks/useApplePayCheckout';
+import ApplePayCheckoutButton from '../components/ApplePayCheckoutButton';
+import { formatPaymentMethodLabel, hostReplyDeadlineMs } from '../utils/walletLabels';
 import { ensureIdentityVerified, registerVerifySheet } from '../utils/verificationGates';
 import { getDevVerificationMode } from '../utils/devVerification';
 import { hostReplyPhrase } from '../utils/hostReplyTime';
@@ -283,10 +285,7 @@ const iconStyles = StyleSheet.create({
 function paymentMethodName(method) {
   if (!method) return 'Add a payment method';
   if (method.type === 'paypal' || method.brand === 'paypal') return 'PayPal';
-  if (method.type === 'apple_pay' || method.brand === 'apple_pay') return 'Apple Pay';
-  const brand = String(method.brand || 'Card');
-  const titled = brand.charAt(0).toUpperCase() + brand.slice(1);
-  return method.last4 ? `${titled} ending ${method.last4}` : titled;
+  return formatPaymentMethodLabel(method);
 }
 
 function hostFirstNameFrom(hostName) {
@@ -305,16 +304,12 @@ const parsePercent = (value) => {
 function isCardPaymentMethod(m) {
   if (!m) return false;
   if (m.type === 'paypal' || m.brand === 'paypal') return false;
-  if (m.type === 'apple_pay' || m.brand === 'apple_pay') return false;
   return true;
 }
 
 function checkoutMethodSubtitle(m) {
   if (!m) return '';
-  if (m.type === 'apple_pay' || m.brand === 'apple_pay') return 'Apple Pay';
-  const brand = String(m.brand || 'Card');
-  const titled = brand.charAt(0).toUpperCase() + brand.slice(1);
-  return m.last4 ? `${titled} •••• ${m.last4}` : titled;
+  return formatPaymentMethodLabel(m);
 }
 
 function normalizeCheckoutPaymentMethod(method) {
@@ -352,7 +347,7 @@ function PaymentMethodIcons() {
 
 function CheckoutBrandChip({ method }) {
   if (!method) return null;
-  if (method.type === 'apple_pay' || method.brand === 'apple_pay') {
+  if (method.walletType === 'apple_pay' || method.type === 'apple_pay' || method.brand === 'apple_pay') {
     return (
       <View style={[checkoutChipStyles.chip, { backgroundColor: '#000000' }]}>
         <Text style={checkoutChipStyles.chipText}>APPLE PAY</Text>
@@ -388,7 +383,7 @@ export default function BookingCheckoutScreen({ navigation, route }) {
   const { addGuestBooking } = useGuestBookings();
   const { firstName, lastName, photoUri: profilePhotoUri } = useUserProfile();
   const { isAuthenticated, isReady } = useAuth();
-  const { supported: applePaySupported, payForBooking, savePaymentMethod } = useApplePayCheckout();
+  const { supported: applePaySupported, savePaymentMethod } = useApplePayCheckout();
   const [quotePricing, setQuotePricing] = useState(null);
   const [useTravelCredit, setUseTravelCredit] = useState(true);
   const [creditBalance, setCreditBalance] = useState(0);
@@ -413,12 +408,35 @@ export default function BookingCheckoutScreen({ navigation, route }) {
   );
   useFocusEffect(useCallback(() => registerVerifySheet(openVerifySheet), [openVerifySheet]));
   const [applePayLoading, setApplePayLoading] = useState(false);
+  const [applePayError, setApplePayError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [datesTaken, setDatesTaken] = useState(false);
   const [confirmedPaymentIntentId, setConfirmedPaymentIntentId] = useState(null);
   const [applePayMethod, setApplePayMethod] = useState(null);
   const submittingRef = useRef(false);
   const idempotencyKeyRef = useRef(null);
+  // Still have this car? Then these dates extend the trip instead of booking again (server decides, we show it).
+  const [autoExtend, setAutoExtend] = useState(null);
+  const [autoExtendNonce, setAutoExtendNonce] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setAutoExtend(null);
+    if (!isAuthenticated || !isReady || !isRemoteListingId(listing?.id) || bookingDates?.start == null || bookingDates?.end == null) {
+      return undefined;
+    }
+    bookingsApi
+      .previewAutoExtend({ listingId: String(listing.id), bookingDates })
+      .then((result) => {
+        if (live && result) setAutoExtend(result);
+      })
+      .catch(() => {
+        /* a normal booking is always the fallback */
+      });
+    return () => {
+      live = false;
+    };
+  }, [isAuthenticated, isReady, listing?.id, bookingDates, autoExtendNonce]);
+  const extending = autoExtend?.applies === true;
 
   const checkoutSessionKey = useMemo(() => {
     const lid =
@@ -442,7 +460,6 @@ export default function BookingCheckoutScreen({ navigation, route }) {
   const [extraPrepaidClean, setExtraPrepaidClean] = useState(false);
   const [introMessage, setIntroMessage] = useState('');
   const [addressFocused, setAddressFocused] = useState(false);
-  const [paymentMode, setPaymentMode] = useState('card');
   const [agreedToTerms, setAgreedToTerms] = useState(false);
 
   const showApplePayButton =
@@ -466,21 +483,16 @@ export default function BookingCheckoutScreen({ navigation, route }) {
     setExtraPrepaidClean(false);
     setIntroMessage('');
     setAgreedToTerms(false);
-    setPaymentMode(
-      Platform.OS === 'ios' && isApplePayConfigured() && applePaySupported && isAuthenticated && isReady
-        ? 'apple_pay'
-        : 'card',
-    );
     setSelectedMethodId(null);
     setConfirmedPaymentIntentId(null);
     setApplePayMethod(null);
+    setApplePayError('');
     setSubmitting(false);
     submittingRef.current = false;
     // One key per checkout session so double-taps reuse the same server booking.
     idempotencyKeyRef.current = `book_${checkoutSessionKey}_${Date.now()}_${Math.random()
       .toString(36)
       .slice(2, 10)}`;
-    // applePaySupported / auth captured for default paymentMode on session start only
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkoutSessionKey]);
 
@@ -749,7 +761,7 @@ export default function BookingCheckoutScreen({ navigation, route }) {
           return null;
         }
         const normalizedPaymentMethod = normalizeCheckoutPaymentMethod(paymentMethod) || paymentMethod;
-        if (isRemoteListingId(listing?.id) && bookingDates?.start != null && bookingDates?.end != null) {
+        if (!extending && isRemoteListingId(listing?.id) && bookingDates?.start != null && bookingDates?.end != null) {
           let blockSource = listing;
           try {
             const fresh = await getListing(String(listing.id));
@@ -757,7 +769,7 @@ export default function BookingCheckoutScreen({ navigation, route }) {
           } catch (_) {
             /* use listing snapshot */
           }
-          if (bookingOverlapsListingBlocks(bookingDates, resolveListingCalendarData(blockSource) || blockSource)) {
+          if (bookingOverlapsListingBlocks(bookingDates, resolveListingCalendarData(blockSource) || blockSource, blockSource)) {
             navigation.navigate('DatesJustBookedScreen', {
               range: bookedRangeLabel(bookingDates),
               listing,
@@ -834,6 +846,7 @@ export default function BookingCheckoutScreen({ navigation, route }) {
           },
           selectedPaymentMethod: normalizedPaymentMethod,
           stripePaymentIntentId: paymentIntentId || null,
+          ...(extending ? { autoExtend: { tripId: autoExtend.tripId } } : {}),
         };
         const verificationBlocked = (error) =>
           error?.cause?.body?.code === 'VERIFICATION_INCOMPLETE' ||
@@ -860,11 +873,15 @@ export default function BookingCheckoutScreen({ navigation, route }) {
                 ),
               )
             : 0;
-          saved = await addGuestBooking({
-            ...bookingPayload,
-            useTravelCredit: useTravelCredit === true,
-            ...(applyCredits > 0 ? { creditsToApply: applyCredits } : {}),
-          });
+          saved = await addGuestBooking(
+            extending
+              ? bookingPayload
+              : {
+                  ...bookingPayload,
+                  useTravelCredit: useTravelCredit === true,
+                  ...(applyCredits > 0 ? { creditsToApply: applyCredits } : {}),
+                },
+          );
         } catch (e) {
           if (
             typeof __DEV__ !== 'undefined' &&
@@ -873,6 +890,11 @@ export default function BookingCheckoutScreen({ navigation, route }) {
             verificationBlocked(e)
           ) {
             return previewSavedRequest();
+          }
+          if (extending && e?.cause?.body?.code === 'AUTO_EXTEND_CHANGED') {
+            Alert.alert('Your trip changed', e?.cause?.body?.message || e?.message || 'Please check the details and try again.');
+            setAutoExtendNonce((n) => n + 1);
+            return null;
           }
           if (!verificationBlocked(e)) {
             if (isDatesTakenError(e)) {
@@ -920,6 +942,19 @@ export default function BookingCheckoutScreen({ navigation, route }) {
         succeeded = true;
         maybeOpenNotificationPrompt('request');
         const bookingId = saved?.id ?? saved;
+        if (saved?.autoExtended) {
+          // Same result screens as an extension from the trip: requested (host to answer) or approved.
+          const done = saved.autoExtended;
+          navigation.navigate('ExtensionResultScreen', {
+            bookingId: done.tripId || bookingId,
+            outcome: done.outcome,
+            days: done.days,
+            amount: done.amount,
+            newEndMs: done.newEndMs,
+            previousEndMs: done.previousEndMs,
+          });
+          return bookingId;
+        }
         const savedStatus = saved?.status;
         const screen =
           savedStatus === 'awaiting_verification'
@@ -991,69 +1026,48 @@ export default function BookingCheckoutScreen({ navigation, route }) {
       useTravelCredit,
       creditBalance,
       quotePricing,
+      extending,
+      autoExtend?.tripId,
     ],
   );
 
   const handleApplePay = useCallback(async () => {
     if (submittingRef.current || applePayLoading) return;
-    if (!agreedToTerms) {
-      Alert.alert(
-        'Agreement required',
-        'Please agree to the total, Terms of Service, cancellation policy, and privacy policy before booking.',
-      );
-      return;
-    }
     if (!isAuthenticated || !isReady) {
-      Alert.alert('Sign in required', 'Please sign in to pay with Apple Pay.');
+      setApplePayError('Please sign in to pay with Apple Pay.');
       return;
     }
-    const isInstant = listing.instantBooking === true;
-    const rentalLabel = rideLabel(listing);
     setApplePayLoading(true);
+    setApplePayError('');
     try {
-      if (isInstant && effectiveGrandTotal > 0) {
-        const result = await payForBooking({
-          amountDollars: effectiveGrandTotal,
-          description: rentalLabel,
-          metadata: {
-            listingId: listing?.id != null ? String(listing.id) : '',
-            purpose: 'booking',
-          },
-        });
-        setConfirmedPaymentIntentId(result.paymentIntentId);
-        setApplePayMethod(result.paymentMethod);
-        await submitBooking({
-          paymentIntentId: result.paymentIntentId,
-          paymentMethod: result.paymentMethod,
-        });
-        return;
-      }
+      const pickupMs = Number(bookingDates?.start);
       const method = await savePaymentMethod({
         amountDollars: effectiveGrandTotal,
-        description: rentalLabel,
+        instantBooking: listing?.instantBooking === true,
+        pickupMs: Number.isFinite(pickupMs) ? pickupMs : null,
+        deferredPaymentDateMs: hostReplyDeadlineMs({
+          instantBooking: listing?.instantBooking === true,
+          pickupMs: Number.isFinite(pickupMs) ? pickupMs : null,
+        }),
       });
       setApplePayMethod(method);
       setConfirmedPaymentIntentId(null);
       await refreshFromApi();
       if (method.id) setSelectedMethodId(method.id);
-      await submitBooking({ paymentMethod: method });
-      return;
     } catch (err) {
-      Alert.alert('Apple Pay', err?.message || 'Could not complete Apple Pay.');
+      setApplePayError(err?.message || 'Could not save Apple Pay.');
     } finally {
       setApplePayLoading(false);
     }
   }, [
-    agreedToTerms,
     applePayLoading,
+    bookingDates?.start,
     effectiveGrandTotal,
     isAuthenticated,
     isReady,
-    listing,
-    payForBooking,
+    listing?.instantBooking,
     refreshFromApi,
     savePaymentMethod,
-    submitBooking,
   ]);
 
   const onStickyCtaPress = useCallback(async () => {
@@ -1065,15 +1079,11 @@ export default function BookingCheckoutScreen({ navigation, route }) {
       return;
     }
     try {
-      if (paymentMode === 'apple_pay' && showApplePayButton) {
-        await handleApplePay();
-      } else {
-        await submitBooking();
-      }
+      await submitBooking();
     } catch (err) {
       Alert.alert('Booking failed', err?.message || 'Could not send booking request.');
     }
-  }, [agreedToTerms, handleApplePay, paymentMode, showApplePayButton, submitBooking]);
+  }, [agreedToTerms, submitBooking]);
 
   const openCurrentLocationPicker = async () => {
     try {
@@ -1153,12 +1163,9 @@ export default function BookingCheckoutScreen({ navigation, route }) {
   const kmSub = extraUnlimitedKm
     ? 'Unlimited kilometres added. No overage fees.'
     : `${kmPerDayNumber.toLocaleString('en-CA')} km a day × ${effectiveTripDays} day${effectiveTripDays === 1 ? '' : 's'}. Then $${Number(overageFee.toFixed(2))} for each extra km.`;
-  const paymentLabel =
-    paymentMode === 'apple_pay' && showApplePayButton
-      ? 'Apple Pay'
-      : selectedPaymentMethod
-        ? paymentMethodName(selectedPaymentMethod)
-        : 'Add a payment method';
+  const paymentLabel = selectedPaymentMethod
+    ? paymentMethodName(selectedPaymentMethod)
+    : 'Add a payment method';
   const extras = [
     { key: 'km', on: extraUnlimitedKm, toggle: () => setExtraUnlimitedKm((v) => !v), name: 'Unlimited kilometres', sub: 'No overage fees', price: 150, icon: require('../assets/icons/road.png') },
     { key: 'fuel', on: extraPrepaidFuel, toggle: () => setExtraPrepaidFuel((v) => !v), name: 'Prepaid fuel', sub: 'Any fuel level', price: 80, icon: require('../assets/icons/fuel.png') },
@@ -1172,7 +1179,9 @@ export default function BookingCheckoutScreen({ navigation, route }) {
       <View style={[styles.header, { paddingTop: insets.top }]}>
         <View style={styles.headerRow}>
           <IconButton icon="back" onPress={() => navigation.goBack()} accessibilityLabel="Back" />
-          <Text style={[styles.headerTitle, { color: colors.text }]} pointerEvents="none">Review and request</Text>
+          <Text style={[styles.headerTitle, { color: colors.text }]} pointerEvents="none">
+            {extending ? 'Extend your trip' : 'Review and request'}
+          </Text>
         </View>
       </View>
 
@@ -1201,6 +1210,13 @@ export default function BookingCheckoutScreen({ navigation, route }) {
           </View>
         </View>
 
+        {autoExtend?.message ? (
+          <View accessibilityRole="summary" style={[styles.notice, { backgroundColor: colors.tinted }]}>
+            <Text style={[styles.noticeText, { color: colors.text }]}>{autoExtend.message}</Text>
+          </View>
+        ) : null}
+
+        {extending ? null : (
         <View style={styles.group}>
           <Text style={[styles.groupLabel, { color: colors.textSecondary }]}>Your trip</Text>
           <View style={[styles.card, { backgroundColor: colors.surface }, shadow.card]}>
@@ -1242,7 +1258,9 @@ export default function BookingCheckoutScreen({ navigation, route }) {
             ) : null}
           </View>
         </View>
+        )}
 
+        {extending ? null : (
         <View style={[styles.group, styles.deliveryGroup]}>
           <Text style={[styles.groupLabel, { color: colors.textSecondary }]}>How you'll get it</Text>
           <View style={[styles.card, styles.deliveryCard, { backgroundColor: colors.surface }, shadow.card]}>
@@ -1350,7 +1368,9 @@ export default function BookingCheckoutScreen({ navigation, route }) {
             )}
           </View>
         </View>
+        )}
 
+        {extending ? null : (
         <View style={styles.group}>
           <View style={styles.groupHead}>
             <Text style={[styles.groupLabel, { color: colors.textSecondary }]}>Add extras</Text>
@@ -1388,7 +1408,9 @@ export default function BookingCheckoutScreen({ navigation, route }) {
             ))}
           </View>
         </View>
+        )}
 
+        {extending ? null : (
         <View style={[styles.message, { backgroundColor: colors.fill }]}>
           <Text style={[styles.messageLabel, { color: colors.textSecondary }]}>Say hi to {hostName} (optional)</Text>
           <TextInput
@@ -1399,7 +1421,23 @@ export default function BookingCheckoutScreen({ navigation, route }) {
             style={[styles.messageInput, { color: colors.text }]}
           />
         </View>
+        )}
 
+        {extending ? (
+          <View style={[styles.summary, { backgroundColor: colors.fill }]}>
+            <View style={styles.totalRow}>
+              <Text style={[styles.totalLabel, { color: colors.text }]}>
+                {`Extension · ${autoExtend.days} day${autoExtend.days === 1 ? '' : 's'}`}
+              </Text>
+              <Text style={[styles.totalLabel, { color: colors.text }]}>{formatMoney(autoExtend.total)}</Text>
+            </View>
+            <Text style={[styles.kmSub, { color: colors.textSecondary }]}>
+              {autoExtend.needsHost
+                ? 'Your card is held now and only charged if the host approves.'
+                : 'Charged to your card now.'}
+            </Text>
+          </View>
+        ) : (
         <View style={[styles.summary, { backgroundColor: colors.fill }]}>
           {priceLines.map((line) => (
             <PriceLine key={line.key} label={line.label} amount={line.amount} emphasis={line.emphasis} />
@@ -1446,9 +1484,28 @@ export default function BookingCheckoutScreen({ navigation, route }) {
             <Text style={[styles.kmValue, { color: colors.success }]}>{kmTotalLabel}</Text>
           </View>
         </View>
+        )}
 
         <View style={styles.group}>
           <Text style={[styles.groupLabel, { color: colors.textSecondary }]}>Pay with</Text>
+          {showApplePayButton ? (
+            <View style={{ gap: 8, marginBottom: 12 }}>
+              <ApplePayCheckoutButton
+                variant="plain"
+                loading={applePayLoading}
+                disabled={applePayLoading || submitting}
+                onPress={handleApplePay}
+              />
+              {applePayError ? (
+                <Text style={{ fontFamily: fonts.semibold, fontSize: 14, color: palette.error }}>
+                  {applePayError}
+                </Text>
+              ) : null}
+              <Text style={[styles.listSub, { color: colors.textSecondary, textAlign: 'center' }]}>
+                or pay with card
+              </Text>
+            </View>
+          ) : null}
           <View style={[styles.card, { backgroundColor: colors.surface }, shadow.card]}>
             <Pressable
               accessibilityRole="button"
@@ -1463,11 +1520,17 @@ export default function BookingCheckoutScreen({ navigation, route }) {
           </View>
         </View>
 
-        <Text style={[styles.replyNote, { color: colors.textSecondary }]}>
-          {!isInstantBooking && hostReplyTime ? `${hostName} usually replies within ${hostReplyTime}. ` : ''}
-          {!isInstantBooking ? 'Hosts have up to 8 hours to reply, or the request is cancelled. ' : ''}
-          First trip? We'll do a quick licence check first.
-        </Text>
+        {extending ? (
+          <Text style={[styles.replyNote, { color: colors.textSecondary }]}>
+            {autoExtend.needsHost ? `${hostName} will be asked to approve the extra days. Until then, your return time stays the same.` : 'Your new return time is confirmed straight away.'}
+          </Text>
+        ) : (
+          <Text style={[styles.replyNote, { color: colors.textSecondary }]}>
+            {!isInstantBooking && hostReplyTime ? `${hostName} usually replies within ${hostReplyTime}. ` : ''}
+            {!isInstantBooking ? 'Hosts have up to 8 hours to reply, or the request is cancelled. ' : ''}
+            First trip? We'll do a quick licence check first.
+          </Text>
+        )}
       </ScrollView>
 
       {datesTaken ? (
@@ -1494,7 +1557,7 @@ export default function BookingCheckoutScreen({ navigation, route }) {
         </TermsCheckbox>
         <Button
           testID="request-to-book"
-          label={isInstantBooking ? 'Book now' : 'Request to book'}
+          label={extending ? 'Extend trip' : isInstantBooking ? 'Book now' : 'Request to book'}
           disabled={!requestReady}
           loading={submitting || applePayLoading}
           onPress={onStickyCtaPress}
@@ -1508,32 +1571,25 @@ export default function BookingCheckoutScreen({ navigation, route }) {
       >
         <View style={styles.paymentPickerBody}>
           {showApplePayButton ? (
-            <TouchableOpacity
-              style={[
-                styles.paymentPickerRow,
-                paymentMode === 'apple_pay' && styles.paymentPickerRowActive,
-              ]}
-              onPress={() => {
-                setPaymentMode('apple_pay');
-                setApplePayMethod(null);
-                setConfirmedPaymentIntentId(null);
-                setPaymentPickerVisible(false);
-              }}
-              activeOpacity={0.85}
-            >
-              <View style={[checkoutChipStyles.chip, { backgroundColor: '#000000' }]}>
-                <Text style={checkoutChipStyles.chipText}>APPLE PAY</Text>
-              </View>
-              <View style={styles.savedMethodTextCol}>
-                <Text style={[styles.paymentPickerLine, { color: colors.text }]}>Apple Pay</Text>
-              </View>
-              {paymentMode === 'apple_pay' ? (
-                <Ionicons name="checkmark-circle" size={22} color={palette.teal} />
+            <View style={{ gap: 8, marginBottom: 8 }}>
+              <ApplePayCheckoutButton
+                variant="plain"
+                loading={applePayLoading}
+                disabled={applePayLoading || submitting}
+                onPress={async () => {
+                  await handleApplePay();
+                  setPaymentPickerVisible(false);
+                }}
+              />
+              {applePayError ? (
+                <Text style={{ fontFamily: fonts.semibold, fontSize: 14, color: palette.error }}>
+                  {applePayError}
+                </Text>
               ) : null}
-            </TouchableOpacity>
+            </View>
           ) : null}
           {sortedPaymentMethods.map((m) => {
-            const active = m.id === selectedPaymentMethod?.id && paymentMode === 'card';
+            const active = m.id === selectedPaymentMethod?.id;
             const showDeclined = declinedLast4.has(String(m.last4 || ''));
             return (
               <TouchableOpacity
@@ -1543,7 +1599,6 @@ export default function BookingCheckoutScreen({ navigation, route }) {
                   setApplePayMethod(null);
                   setConfirmedPaymentIntentId(null);
                   setSelectedMethodId(m.id);
-                  setPaymentMode('card');
                   setPaymentPickerVisible(false);
                 }}
                 activeOpacity={0.85}
@@ -1668,6 +1723,8 @@ const styles = StyleSheet.create({
   extraName: { fontFamily: fonts.heavy, fontSize: 14, lineHeight: 17, textAlign: 'center' },
   extraSub: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 15, textAlign: 'center' },
   extraPrice: { fontFamily: fonts.heavy, fontSize: 14, marginTop: 6 },
+  notice: { borderRadius: 18, paddingHorizontal: 16, paddingVertical: 14 },
+  noticeText: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 22 },
   message: { borderRadius: 18, minHeight: 62, paddingHorizontal: 16, paddingVertical: 8, justifyContent: 'center' },
   messageLabel: { fontFamily: fonts.bold, fontSize: 12, lineHeight: 16 },
   messageInput: { fontFamily: fonts.semibold, fontSize: 17, padding: 0, margin: 0 },

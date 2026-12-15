@@ -53,6 +53,7 @@ import HelpMessagePage from './pages/help/HelpMessagePage';
 import ArticlePage from './pages/ArticlePage';
 import NewsPage from './pages/NewsPage';
 import StudioPage from './pages/StudioPage';
+import WhatsNewPage from './pages/WhatsNewPage';
 import TermsConditionsPage from './pages/TermsConditionsPage';
 import TripsListPage from './pages/trips/TripsListPage';
 import TripPage from './pages/trips/TripPage';
@@ -129,6 +130,7 @@ function AppRoutes() {
         <Route path="/help/message" element={<HelpMessagePage />} />
         <Route path="/news" element={<NewsPage />} />
         <Route path="/news/:slug" element={<ArticlePage />} />
+        <Route path="/whats-new" element={<WhatsNewPage />} />
         <Route path="/studio" element={<StudioPage />} />
         <Route path="/insurance" element={<InsurancePage />} />
         <Route path="/faq" element={<Navigate to="/help" replace />} />

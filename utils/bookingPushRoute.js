@@ -1,3 +1,5 @@
+import { TERMS_URL } from '../constants/legalLinks.js';
+
 function normalizeType(type) {
   return String(type || '')
     .replace(/([a-z])([A-Z])/g, '$1_$2')
@@ -27,6 +29,10 @@ export function bookingPushRoute(data) {
       },
     };
   }
+  if (type === 'terms_update') {
+    // No in-app Terms screen exists; the Terms of Service live on the website (same link as signup and checkout).
+    return { kind: 'link', url: TERMS_URL };
+  }
   if (type === 'payout_sent' || type === 'payout_failed') {
     return payoutsTabRoute();
   }
@@ -50,12 +56,16 @@ export function bookingPushRoute(data) {
   if (type === 'listing_unsnoozed' && data.listingId) {
     return { kind: 'root', name: 'ListRideStack', params: { screen: 'ManageRideScreen', params: { listingId: String(data.listingId) } } };
   }
-  if (type === 'request_expired') {
-    return { kind: 'tab', name: 'RentalManagerScreen', params: { role: 'host', when: 'upcoming' } };
-  }
-
   const bookingId = data?.bookingId ? String(data.bookingId) : null;
   const host = data.role === 'host';
+
+  if (type === 'request_expired') {
+    // The guest's notice opens their trip. The host's keeps opening the upcoming list.
+    if (data.role === 'guest' && bookingId) {
+      return { kind: 'nested', name: 'GuestBookingDetailsScreen', params: { bookingId } };
+    }
+    return { kind: 'tab', name: 'RentalManagerScreen', params: { role: 'host', when: 'upcoming' } };
+  }
 
   if (type === 'request_reply_reminder' && bookingId) {
     return { kind: 'nested', name: 'HostRequestScreen', params: { bookingId } };

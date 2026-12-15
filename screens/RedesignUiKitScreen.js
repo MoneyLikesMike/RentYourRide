@@ -505,7 +505,7 @@ export default function RedesignUiKitScreen({ navigation, route }) {
             guests="$54 – $66 / day"
             guestsDetail="Plus the 10% trip fee"
             earn="$40.50 – $49.50 / day"
-            earnDetail="After the 25% Rent Your Ride fee"
+            earnDetail="After the 25% service fee"
           />
           <GuestCard
             name="Amara"

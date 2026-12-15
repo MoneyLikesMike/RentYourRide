@@ -14,7 +14,7 @@ export function hostEarnLines(booking) {
   if (charge.savings > 0) {
     lines.push({ label: `${charge.discountKind} discount`, amount: `−${moneyLabel(charge.savings)}` });
   }
-  lines.push({ label: 'Rent Your Ride fee', detail: '25% of the daily rate', amount: `−${moneyLabel(earned.serviceFee)}` });
+  lines.push({ label: 'Service fee', detail: '25% of the daily rate', amount: `−${moneyLabel(earned.serviceFee)}` });
   (Array.isArray(booking?.extras) ? booking.extras : []).forEach((extra) => {
     const amount = Number(extra?.amount);
     if (!(amount > 0)) return;

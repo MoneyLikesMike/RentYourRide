@@ -54,7 +54,7 @@ export function hostAfterTripDollars(booking: Trip): number {
   return items.reduce((sum, item) => sum + Math.max(0, Number(item?.hostCents) || 0), 0) / 100;
 }
 
-/** Fuel $20 and the $10 inconvenience fee as separate rows when the charge bundled them. */
+/** A charge and its inconvenience fee as separate rows when the charge bundled them. */
 export function hostAfterTripRows(booking: Trip): Array<{ label: string; amount: number }> {
   const items: Array<Record<string, unknown>> = Array.isArray(booking?.afterTripCharges?.items)
     ? booking.afterTripCharges.items
@@ -91,7 +91,7 @@ function deliveryDollars(booking: Trip): number {
 function keptLines(keptBase: number, fee: number, delivery: number, payout: number, days: number, daily: number) {
   const lines: EarnLine[] = [
     { label: days >= 2 ? `${money(daily)} × 1 day` : '50% of the trip', amount: money(keptBase) },
-    { label: 'Rent Your Ride fee', detail: '25% of the daily rate', amount: `−${money(fee)}` },
+    { label: 'Service fee', detail: '25% of the daily rate', amount: `−${money(fee)}` },
   ];
   if (delivery > 0) lines.push({ label: 'Delivery', amount: money(delivery) });
   lines.push({ label: 'You earn', amount: money(payout), strong: true });

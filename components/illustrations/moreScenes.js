@@ -28,6 +28,13 @@ const PLANE_PATH = arcTable({ x: 150, y: 76 }, { x: 176, y: 44 }, { x: 204, y: 4
 const COIN_PATH = arcTable({ x: 214, y: 104 }, { x: 196, y: 40 }, { x: 140, y: 44 }, { x: 112, y: 104 });
 const PHOTO_PATH = arcTable({ x: 120, y: 92 }, { x: 140, y: 30 }, { x: 190, y: 30 }, { x: 214, y: 96 });
 
+/** The "+N days" pill on the extension scenes: the real day count, wider when the word is plural. */
+function plusDaysLabel(days) {
+  const n = Math.max(1, Math.round(Number(days) || 1));
+  const wide = n !== 1 || n >= 10;
+  return { label: `+${n} day${n === 1 ? '' : 's'}`, half12: wide ? 28 : 22, half13: wide ? 34 : 30 };
+}
+
 function loopUnit(now, delay, period) {
   'worklet';
   if (now < delay) return -1;
@@ -68,7 +75,8 @@ const STARS = [0, 1, 2, 3, 4].map((i) => {
   };
 });
 
-export function ExtensionRequestedArt({ fromDay = '29', toDay = '30', month = 'NOV' }) {
+export function ExtensionRequestedArt({ fromDay = '29', toDay = '30', month = 'NOV', days = 1 }) {
+  const plus = plusDaysLabel(days);
   const reduce = useReduceMotion();
   const stage = useStageClocks();
   const once = useSceneClock(900, false, reduce);
@@ -161,8 +169,8 @@ export function ExtensionRequestedArt({ fromDay = '29', toDay = '30', month = 'N
         <DayWindow oldProps={oldProps} newProps={newProps} fromDay={fromDay} toDay={toDay} />
         <G transform="translate(140 146)">
           <AnimatedG animatedProps={plusProps}>
-            <Rect x="-22" y="-12" width="44" height="24" rx="12" fill={YELLOW} stroke={WHITE} strokeWidth={3} />
-            <SvgText x="0" y="5" textAnchor="middle" fontFamily={fonts.heavy} fontSize="12" fill={INK}>+1 day</SvgText>
+            <Rect x={-plus.half12} y="-12" width={plus.half12 * 2} height="24" rx="12" fill={YELLOW} stroke={WHITE} strokeWidth={3} />
+            <SvgText x="0" y="5" textAnchor="middle" fontFamily={fonts.heavy} fontSize="12" fill={INK}>{plus.label}</SvgText>
           </AnimatedG>
         </G>
       </AnimatedG>
@@ -183,7 +191,8 @@ export function ExtensionRequestedArt({ fromDay = '29', toDay = '30', month = 'N
   );
 }
 
-export function ExtensionApprovedArt({ fromDay = '29', toDay = '30', month = 'NOV' }) {
+export function ExtensionApprovedArt({ fromDay = '29', toDay = '30', month = 'NOV', days = 1 }) {
+  const plus = plusDaysLabel(days);
   const reduce = useReduceMotion();
   const stage = useStageClocks();
   const clock = useSceneClock(4000, false, reduce, fromDay && toDay ? `${fromDay}-${toDay}` : '');
@@ -227,8 +236,8 @@ export function ExtensionApprovedArt({ fromDay = '29', toDay = '30', month = 'NO
         <DayWindow oldProps={oldProps} newProps={newProps} fromDay={fromDay} toDay={toDay} />
         <G transform="translate(96 168)">
           <AnimatedG animatedProps={plusProps}>
-            <Rect x="-30" y="-13" width="60" height="26" rx="13" fill={YELLOW} stroke={WHITE} strokeWidth={3} />
-            <SvgText x="0" y="5" textAnchor="middle" fontFamily={fonts.heavy} fontSize="13" fill={INK}>+1 day</SvgText>
+            <Rect x={-plus.half13} y="-13" width={plus.half13 * 2} height="26" rx="13" fill={YELLOW} stroke={WHITE} strokeWidth={3} />
+            <SvgText x="0" y="5" textAnchor="middle" fontFamily={fonts.heavy} fontSize="13" fill={INK}>{plus.label}</SvgText>
           </AnimatedG>
         </G>
       </AnimatedG>

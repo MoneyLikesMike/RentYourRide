@@ -6,11 +6,12 @@ import RequestAcceptedArt from '../../components/illustrations/RequestAcceptedAr
 import RequestDeclinedArt from '../../components/illustrations/RequestDeclinedArt';
 import ReviewSentArt from '../../components/illustrations/ReviewSentArt';
 import { useGuestBookings } from '../../context/GuestBookingsContext';
-import { devFinishBooking, getBooking } from '../../services/bookingsApi';
+import { getBooking } from '../../services/bookingsApi';
 import { getHostNetEarnings } from '../../utils/hostBookingEarnings';
 import { blockedChip, bookingSpan, pickupSentence } from '../../utils/hostTripCopy';
 import { formatZoneWhen } from '../../utils/guestPickupTimes';
 import { navigateRootStack } from '../../utils/navigateRootStack';
+import { openBookingChat } from '../../utils/openBookingChat';
 
 function guest(booking) {
   return String(booking?.guestName || 'Guest').trim().split(' ')[0] || 'Guest';
@@ -89,18 +90,14 @@ export function ExtensionApprovedScreen({ navigation, route }) {
           month={to?.monthUp || from?.monthUp}
           fromDay={from ? String(from.day) : undefined}
           toDay={to ? String(to.day) : undefined}
+          days={Number(route.params?.days) || Number(booking?.extension?.days) || undefined}
         />
       )}
       chips={chips}
       onClose={() => navigation.popToTop()}
     >
       <Button label="See the trip" onPress={() => navigation.replace('HostBookingDetailsScreen', { bookingId })} />
-      {typeof __DEV__ !== 'undefined' && __DEV__ ? (
-        <Button label="End this trip" variant="outline" onPress={async () => {
-          await devFinishBooking(bookingId);
-          navigation.replace('HostReviewGuestScreen', { bookingId });
-        }} />
-      ) : null}
+      <Button label={`Message ${guest(booking)}`} variant="outline" onPress={() => openBookingChat(navigation, bookingId)} />
     </Celebration>
   );
 }

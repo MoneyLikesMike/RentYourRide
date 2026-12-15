@@ -41,8 +41,9 @@ npm run web:deploy:testing        # → fedev
 
 aws sso login --profile ryr-prod
 # set live Stripe in .env.production.local first
-export WEB_INSTANCE_ID=i-xxxxxxxx   # if auto-detect fails
-npm run web:deploy:production     # → app.rentyourride.ca
+# WEB_INSTANCE_ID=i-xxxxxxxx        # add if auto-detect fails
+# The profile is passed per command; never `export AWS_PROFILE`. Scripts ignore the ambient one.
+RYR_AWS_PROFILE=ryr-prod npm run web:deploy:production     # → app.rentyourride.ca
 ```
 
 Never mix: no production host on bedev, no fedev with live Stripe.

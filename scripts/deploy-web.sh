@@ -11,7 +11,7 @@
 #
 # Optional env:
 #   WEB_INSTANCE_ID  — EC2 that serves /var/www/html for that host
-#   AWS_PROFILE      — default: testing→dev, production→ryr-prod
+#   RYR_AWS_PROFILE  — testing: default dev. production: required, pass RYR_AWS_PROFILE=ryr-prod (ambient AWS_PROFILE is ignored)
 #   DEPLOY_BUCKET    — default: testing→dev-ryrbs, production→prod-ryrbs
 set -euo pipefail
 
@@ -26,7 +26,7 @@ AWS_REGION="${AWS_REGION:-us-east-2}"
 KEY="deploy/web-dist.tgz"
 
 if [[ "$MODE" == "testing" ]]; then
-  export AWS_PROFILE="${AWS_PROFILE:-dev}"
+  . "$ROOT/scripts/lib/aws-profile.sh"; ryr_aws_profile dev
   BUCKET="${DEPLOY_BUCKET:-dev-ryrbs}"
   HOST="fedev.rentyourride.ca"
   API="https://bedev.rentyourride.ca"
@@ -35,7 +35,7 @@ if [[ "$MODE" == "testing" ]]; then
   VITE_MODE="development"
   BUILD_LABEL="testing (fedev → bedev)"
 else
-  export AWS_PROFILE="${AWS_PROFILE:-ryr-prod}"
+  . "$ROOT/scripts/lib/aws-profile.sh"; ryr_aws_profile prod
   BUCKET="${DEPLOY_BUCKET:-prod-ryrbs}"
   HOST="app.rentyourride.ca"
   API="https://backend.rentyourride.ca"

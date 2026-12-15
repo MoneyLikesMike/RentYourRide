@@ -3,6 +3,8 @@ export enum TemplateName {
   YourTripExtensionIsConfirmedGuest = 'YourTripExtensionIsConfirmedGuest',
   YouConfirmedATripExtension = 'YouConfirmedATripExtension',
   YouRequestedATripExtension = 'YouRequestedATripExtension',
+  TripsCombinedGuest = 'TripsCombinedGuest',
+  TripsCombinedHost = 'TripsCombinedHost',
   TripExtensionRequestHost = 'TripExtensionRequestHost',
   YoureCheckedInGuest = 'YoureCheckedInGuest',
   GuestHasCheckedInUsingYourRide = 'GuestHasCheckedInUsingYourRide',
@@ -18,6 +20,11 @@ export enum TemplateName {
   BookingRequestConfirmedGuest = 'BookingRequestConfirmedGuest',
   YourBookingRequestWasDenied = 'YourBookingRequestWasDenied',
   YouDeniedABookingRequest = 'YouDeniedABookingRequest',
+  BookingRequestExpiredGuest = 'BookingRequestExpiredGuest',
+  BookingRequestExpiredHost = 'BookingRequestExpiredHost',
+  YouCancelledYourTripGuest = 'YouCancelledYourTripGuest',
+  HostCancelledYourTripGuest = 'HostCancelledYourTripGuest',
+  GuestCancelledTripHost = 'GuestCancelledTripHost',
   LicenseApproved = 'LicenseApproved',
   LicenseDenied = 'LicenseDenied',
   VerifyEmail = 'VerifyEmail',
@@ -35,4 +42,27 @@ export enum TemplateName {
   NewMessageFromGuest = 'NewMessageFromRenter',
   YourTripExtensionRequestWasDenied = 'YourTripExtensionRequestWasDenied',
   YouHaveDeniedATripExtenison = 'YouHaveDeniedATripExtenison',
+  /** Return notices (branded). Sent only when BRANDED_RETURN_EMAILS=1. */
+  YourTripEndsIn2HoursGuest = 'YourTripEndsIn2HoursGuest',
+  YourTripEndsIn30MinutesGuest = 'YourTripEndsIn30MinutesGuest',
+  YourReturnTimeHasPassedGuest = 'YourReturnTimeHasPassedGuest',
+  YourGuestHasntReturnedYourRideHost = 'YourGuestHasntReturnedYourRideHost',
+  YoureOverTwoHoursLateGuest = 'YoureOverTwoHoursLateGuest',
+  /** One-off "we updated our Terms" email (scripts/terms-update-notice.cjs). */
+  TermsUpdateNotice = 'TermsUpdateNotice',
+  /** Itemised after-trip charges. Sent only when BRANDED_EMAILS_V2=1 (plain text otherwise). */
+  AfterTripChargesGuest = 'AfterTripChargesGuest',
+  /** Card declined on after-trip charges. Sent only when BRANDED_EMAILS_V2=1. */
+  UpdateYourCardGuest = 'UpdateYourCardGuest',
+  /** Account security. Sent only when BRANDED_EMAILS_V2=1 (plain text otherwise). */
+  PasswordChanged = 'PasswordChanged',
+  EmailChanged = 'EmailChanged',
+  PhoneChanged = 'PhoneChanged',
+  /** Guest backup card. Sent only when BRANDED_EMAILS_V2=1. */
+  BackupCardCharged = 'BackupCardCharged',
+  /** Host payouts. PayoutSetupNeeded also covers payoutRequirementDue when the flag is on. */
+  PayoutSetupNeeded = 'PayoutSetupNeeded',
+  PayoutSent = 'PayoutSent',
+  /** Replaces the mistaken AccountActivityNewPaymentMethod send from payoutFailed. */
+  PayoutSentBack = 'PayoutSentBack',
 }

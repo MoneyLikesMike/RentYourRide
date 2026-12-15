@@ -2,7 +2,7 @@ export const HOST_GUIDELINE_SECTIONS = [
   { type: 'title', text: 'Rent Your Ride Host Guideline' },
   {
     type: 'body',
-    text: 'Rent Your Ride wants to create the best rental experience for both owner and renter. Here are some tips we have created to help improve your satisfaction on our platform.',
+    text: 'Rent Your Ride wants to create the best rental experience for both hosts and guests. Here are some tips we have created to help improve your satisfaction on our platform.',
   },
   { type: 'title', text: 'Tips' },
   {
@@ -144,7 +144,7 @@ export const GUEST_GUIDELINE_SECTIONS = [
   { type: 'title', text: 'Rent Your Ride Guest Guideline' },
   {
     type: 'body',
-    text: 'Rent Your Ride wants to create the best rental experience for both owner and renter. Here are some tips we have created to help improve your satisfaction on our platform.',
+    text: 'Rent Your Ride wants to create the best rental experience for both hosts and guests. Here are some tips we have created to help improve your satisfaction on our platform.',
   },
   { type: 'title', text: 'Tips' },
   {
@@ -179,7 +179,7 @@ export const GUEST_GUIDELINE_SECTIONS = [
   { type: 'title', text: 'Picking your ride' },
   {
     type: 'body',
-    text: 'We have provided you a place to rent a diverse selection of vehicles from owners. We have created a low cost, short term opportunity for you to drive your dream vehicle. Rent Your Ride provides a convenient method to charter a vehicle that suits your individual needs and style, and get you where you need to go. Experience Rent Your Ride by searching available listings under “Find Your Ride”. You are able to filter your search with the following:',
+    text: 'We have provided you a place to rent a diverse selection of vehicles from hosts. We have created a low cost, short term opportunity for you to drive your dream vehicle. Rent Your Ride provides a convenient method to charter a vehicle that suits your individual needs and style, and get you where you need to go. Experience Rent Your Ride by searching available listings under “Find Your Ride”. You are able to filter your search with the following:',
   },
   { type: 'item', text: '• Vehicle type' },
   { type: 'item', text: '• Colour' },
@@ -188,7 +188,7 @@ export const GUEST_GUIDELINE_SECTIONS = [
   { type: 'title', text: 'Booking your trip' },
   {
     type: 'body',
-    text: 'Rent Your Ride gives you the ability to instantly book a vehicle as long as its available. A notification will be sent to the owner via email and through the app on their dashboard. The host has up to eight hours to accept or reject your requests. If the owner accepts your request you will pre-pay for the trip. The payment will not be taken out until the day of the trip.',
+    text: 'Rent Your Ride gives you the ability to instantly book a vehicle as long as its available. A notification will be sent to the host via email and through the app on their dashboard. The host has up to eight hours to accept or reject your requests. If the host accepts your request you will pre-pay for the trip. The payment will not be taken out until the day of the trip.',
   },
   {
     type: 'body',

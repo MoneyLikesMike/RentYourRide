@@ -38,7 +38,10 @@ function pushCrisp(...args: unknown[]) {
   window.$crisp.push(args);
 }
 
-/** Crisp opens its welcome card on page load. Close it so the launcher is the only entry point. */
+/**
+ * Crisp opens its chatbox on page load for some visitors. Close it so the launcher is the only entry
+ * point. The "Questions? Chat with us" welcome card beside the closed launcher is hidden in crisp.css.
+ */
 function keepLauncherOnly() {
   pushCrisp('on', 'session:loaded', () => {
     if (!document.documentElement.classList.contains('ryr-crisp-open')) pushCrisp('do', 'chat:close');

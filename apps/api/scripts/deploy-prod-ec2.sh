@@ -1,7 +1,12 @@
 #!/bin/bash
 # Deploy Nest API to Production backend EC2 (port 8081). Requires ryr-prod AWS profile.
 set -euo pipefail
-export AWS_PROFILE="${AWS_PROFILE:-ryr-prod}"
+# QA mail redirection is a bedev test aid. It must never be on for the live API.
+if [ -n "${EMAIL_REDIRECT_QA_TO:-}" ]; then
+  echo "REFUSING to deploy to production: EMAIL_REDIRECT_QA_TO is set (it is bedev only). Unset it and run again." >&2
+  exit 1
+fi
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../scripts/lib/aws-profile.sh"; ryr_aws_profile prod
 export AWS_REGION="${AWS_REGION:-us-east-2}"
 BACKEND_INSTANCE_ID="${BACKEND_INSTANCE_ID:-i-09d2607ccc3bafef5}"
 BUCKET="${DEPLOY_BUCKET:-prod-ryrbs}"
@@ -16,12 +21,19 @@ cd "$ROOT"
 npm run build
 rm -rf /tmp/ryr-nest-deploy && mkdir -p /tmp/ryr-nest-deploy/migrations
 cp -r dist package.json package-lock.json scripts /tmp/ryr-nest-deploy/
+# The built email templates: the API renders them itself and sends through SES (src/notifications/email-render.ts).
+mkdir -p /tmp/ryr-nest-deploy/email-templates
+cp -r email-templates/html email-templates/templates.json /tmp/ryr-nest-deploy/email-templates/
 # Production uses TYPEORM_SYNCHRONIZE=0 — ship SQL migrations and apply on the host.
 cp -f src/migrations/*.sql /tmp/ryr-nest-deploy/migrations/
 (cd /tmp/ryr-nest-deploy && COPYFILE_DISABLE=1 tar -czf /tmp/nest-api-deploy.tgz .)
 
 echo "Fetching ${SECRET_ID} (profile ${AWS_PROFILE})..."
 SECRET=$(aws secretsmanager get-secret-value --secret-id "$SECRET_ID" --region "$AWS_REGION" --query SecretString --output text)
+if [ -n "$(echo "$SECRET" | jq -r '.EMAIL_REDIRECT_QA_TO // empty')" ]; then
+  echo "REFUSING to deploy to production: ${SECRET_ID} has EMAIL_REDIRECT_QA_TO (it is bedev only). Remove it from the secret." >&2
+  exit 1
+fi
 JWT=$(echo "$SECRET" | jq -r '.jwtSecret // .JWT_SECRET // empty')
 STRIPE=$(echo "$SECRET" | jq -r '.stripeSecretKey // .STRIPE_SECRET_KEY // empty')
 STRIPE_WEBHOOK=$(echo "$SECRET" | jq -r '.STRIPE_WEBHOOK_SECRET // .stripeWebhookSecret // empty')
@@ -31,8 +43,7 @@ DIDIT_CONSOLE_TEAM=$(echo "$SECRET" | jq -r '.DIDIT_CONSOLE_TEAM // empty')
 DIDIT_CONSOLE_APP=$(echo "$SECRET" | jq -r '.DIDIT_CONSOLE_APP // empty')
 PHONENUMBER=$(echo "$SECRET" | jq -r '.PHONENUMBER // empty')
 SMS_PROTECT_CONFIGURATION_ID=$(echo "$SECRET" | jq -r '.SMS_PROTECT_CONFIGURATION_ID // empty')
-PINPOINT_APP=$(echo "$SECRET" | jq -r '.AWS_PINPOINT_APP_ID // empty')
-PINPOINT_SENDER=$(echo "$SECRET" | jq -r '.AWS_PINPOINT_SENDER_ADDRESS // empty')
+EMAIL_FROM=$(echo "$SECRET" | jq -r '.EMAIL_FROM_ADDRESS // .AWS_PINPOINT_SENDER_ADDRESS // empty')
 ADMIN_EMAIL=$(echo "$SECRET" | jq -r '.ADMIN_EMAIL // empty')
 GEOCODE_KEY=$(echo "$SECRET" | jq -r '.GOOGLE_GEOCODING_API_KEY // .GOOGLE_MAPS_KEY // empty')
 PLACES_KEY=$(echo "$SECRET" | jq -r '.GOOGLE_PLACES_API_KEY // empty')
@@ -91,6 +102,11 @@ AWS_REGION=${AWS_REGION}
 UPLOADS_DIR=/home/ec2-user/rentyourride-uploads
 ADMIN_BASE_URL=https://admin.rentyourride.ca
 PUBLIC_WEB_ORIGIN=https://www.rentyourride.ca
+TRIP_COMPLETION_RULES=${TRIP_COMPLETION_RULES:-0}
+# Set to the Terms effective date at release (e.g. 2026-12-28). Empty keeps the new late-extension fee / return reminders off.
+RENTAL_POLICY_EFFECTIVE_AT=${RENTAL_POLICY_EFFECTIVE_AT:-}
+# Redesigned transactional emails. Off until the release; pass BRANDED_EMAILS_V2=1 when cutting over.
+BRANDED_EMAILS_V2=${BRANDED_EMAILS_V2:-0}
 ENV
 
 append_env() {
@@ -117,9 +133,9 @@ append_env DIDIT_CONSOLE_TEAM "$DIDIT_CONSOLE_TEAM"
 append_env DIDIT_CONSOLE_APP "$DIDIT_CONSOLE_APP"
 append_env PHONENUMBER "$PHONENUMBER"
 append_env SMS_PROTECT_CONFIGURATION_ID "$SMS_PROTECT_CONFIGURATION_ID"
-# RentYourRidePinpoint-production — without this every email is only logged.
-append_env AWS_PINPOINT_APP_ID "$PINPOINT_APP" "7cd30b694f16415999c21780666247b9"
-append_env AWS_PINPOINT_SENDER_ADDRESS "$PINPOINT_SENDER" "donotreply@rentyourride.ca"
+# Email goes out through SES (no Pinpoint). The From address is a verified SES identity; the name is "Rent Your Ride".
+append_env EMAIL_FROM_ADDRESS "$EMAIL_FROM" "donotreply@rentyourride.ca"
+append_env EMAIL_FROM_NAME "Rent Your Ride"
 append_env ADMIN_EMAIL "$ADMIN_EMAIL" "donotreply@rentyourride.ca"
 append_env MAILERLITE_API_TOKEN "$MAILERLITE_API_TOKEN"
 append_env MAILERLITE_GROUP_ID "$MAILERLITE_GROUP_ID"
@@ -156,6 +172,7 @@ cat > "$PARAMS" <<'REMOTE'
     "UPLOADS_DIR=/home/ec2-user/rentyourride-uploads",
     "mkdir -p $UPLOADS_DIR/listings $UPLOADS_DIR/avatars $UPLOADS_DIR/articles $UPLOADS_DIR/team /home/ec2-user/tmp",
     "chown -R ec2-user:ec2-user $UPLOADS_DIR /home/ec2-user/tmp",
+    "if [ -d $APP_DIR ]; then rm -rf $APP_DIR.rollback && mv $APP_DIR $APP_DIR.rollback; fi",
     "rm -rf $APP_DIR && mkdir -p $APP_DIR /tmp/nest-extract",
     "aws s3 cp s3://prod-ryrbs/deploy/nest-api-deploy.tgz /tmp/nest-api-deploy.tgz --region us-east-2",
     "aws s3 cp s3://prod-ryrbs/deploy/nest-api.env $APP_DIR/.env --region us-east-2",

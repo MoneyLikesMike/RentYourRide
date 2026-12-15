@@ -154,11 +154,13 @@ export function GuestBookingsProvider({ children }) {
                 stripePaymentIntentId: snapshot.stripePaymentIntentId,
                 instantBooking: snapshot.instantBooking,
                 guestName: snapshot.guestName,
+                // Set only when the guest agreed to extend the trip they still have (3.1.0+).
+                ...(snapshot.autoExtend ? { autoExtend: snapshot.autoExtend } : {}),
               },
               idempotencyKey,
             );
             await refreshFromApi();
-            return { id: row.id, status: row.status };
+            return { id: row.id, status: row.status, autoExtended: row.autoExtended || null };
           } catch (e) {
             const msg =
               e?.body?.message ||

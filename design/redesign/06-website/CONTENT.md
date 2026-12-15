@@ -46,7 +46,7 @@ Update these content files so the website, the app and the agreement say the sam
 13. **Travel credit and invites** (new section in Terms or the fees page): give $25, get $25. Credit pays the trip price, not the trip fee, deposits or after-trip charges. It can't be cashed out, doesn't expire while the account is open, and comes back if a trip is cancelled. One welcome credit per new account.
 14. **Reviews** (Terms 10): reviews are shared when both people have reviewed, or after 14 days.
 15. **Payments outside the app** (`outOfAppPolicyContent.ts`): keep. It matches the chat safety tip. Remove the duplicate "Deposits" bullet.
-16. **Licence verification**: done by Didit. The cardholder name must match the licence (already in booking rules).
+16. **Licence verification**: done by Didit. For cards, the cardholder name must match the licence (already in booking rules). Apple Pay and Google Pay don't need this.
 17. **Privacy Policy**: keep. Add Didit (ID checks), Stripe (payments and payouts) and the CRA reporting as named third parties if they aren't already. Add that the website asks for camera and location permission only when needed (check-in photos, sharing a location in chat).
 
 All "Last updated" lines change to the date the edits ship.

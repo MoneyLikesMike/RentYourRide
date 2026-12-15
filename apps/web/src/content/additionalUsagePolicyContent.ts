@@ -1,7 +1,8 @@
 import type { ContentBlock } from '../pages/legalContentTypes';
+import { POLICY_COPY } from '../constants/rentalPolicy.generated';
 
 export const ADDITIONAL_USAGE_POLICY_BLOCKS: ContentBlock[] = [
-  { type: 'updated', text: 'Last updated: December 7, 2026' },
+  { type: 'updated', text: `Last updated: ${POLICY_COPY.termsLastUpdated}` },
   {
     type: 'p',
     text: 'Guests must return the vehicle at the scheduled trip end time. A late return can disrupt the host’s next trip. If you need more time, message your host as soon as you know and request an extension in the app or on the website. Extensions are only valid when booked through Rent Your Ride.',
@@ -9,21 +10,44 @@ export const ADDITIONAL_USAGE_POLICY_BLOCKS: ContentBlock[] = [
   { type: 'section', title: 'Guest obligation' },
   {
     type: 'p',
-    text: 'Return the vehicle on time. If you might be late, contact the host and Rent Your Ride support right away and send a trip extension. An extension can’t be booked if there aren’t enough funds or the vehicle isn’t available — in that case, return it at the scheduled end time.',
+    text: 'Return the vehicle on time. If you might be late, contact the host and Rent Your Ride support right away and send a trip extension before the return time. An extension can’t be booked if the payment can’t be taken or the vehicle isn’t available — in that case, return it at the scheduled end time.',
   },
   { type: 'section', title: 'Host obligation' },
   {
     type: 'p',
-    text: 'Hosts should try to accommodate late returns or extensions within reason, and stay in contact about return times. To charge for additional usage, message the guest promptly to extend the trip.',
+    text: `Hosts should try to accommodate late returns or extensions within reason, and stay in contact about return times. The late-return charge is pre-filled and ticked when you close the trip. It is only charged if you send it. To charge for additional usage, message the guest promptly to extend the trip.`,
   },
   { type: 'section', title: 'Late return charges' },
   {
     type: 'p',
-    text: 'There is a 30-minute grace period after the scheduled return. Returning the vehicle late without the host’s approval is not permitted.',
+    text: POLICY_COPY.lateReturnRule,
   },
   {
     type: 'p',
-    text: 'A return 30 minutes to 1 hour 59 minutes late is charged half of the trip’s average daily rate. A return 2 hours or more late is charged the full average daily rate. In either case the guest also pays the trip fee, a $20 inconvenience fee (to the host) and the processing fee.',
+    text: POLICY_COPY.lateReturnHostCharges,
+  },
+  { type: 'section', title: 'Extending late' },
+  {
+    type: 'p',
+    text: `${POLICY_COPY.graceNote} Returns and extensions within the grace period don't incur late fees.`,
+  },
+  {
+    type: 'p',
+    text: POLICY_COPY.lateExtensionRule,
+  },
+  { type: 'section', title: 'Booking the same ride again' },
+  {
+    type: 'p',
+    text: POLICY_COPY.autoExtendRule,
+  },
+  { type: 'section', title: 'How late charges are paid' },
+  {
+    type: 'p',
+    text: POLICY_COPY.paymentMethodsRule,
+  },
+  {
+    type: 'p',
+    text: `The late extension fee applies to bookings made on or after ${POLICY_COPY.termsEffectiveLabel}. Earlier bookings keep the previous rules.`,
   },
   { type: 'section', title: 'Fuel' },
   {

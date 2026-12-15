@@ -32,6 +32,11 @@ module.exports = () => {
     extra.googleIosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID.trim();
   }
 
+  // Expo push tokens need an EAS project id (SDK 53 throws "No projectId found" without one).
+  if (process.env.EXPO_PUBLIC_EAS_PROJECT_ID?.trim()) {
+    extra.eas = { ...(extra.eas || {}), projectId: process.env.EXPO_PUBLIC_EAS_PROJECT_ID.trim() };
+  }
+
   // Only expose a merchant ID when Apple Pay is explicitly enabled for this build.
   if (enableApplePay) {
     const merchant =
@@ -55,6 +60,11 @@ module.exports = () => {
     }
     return [plugin[0], opts];
   });
+
+  // PassKit merchant entitlement only when the flag is on (App Store-safe when off).
+  if (enableApplePay) {
+    plugins.push('./plugins/withApplePayWhenEnabled');
+  }
 
   return {
     ...appJson,

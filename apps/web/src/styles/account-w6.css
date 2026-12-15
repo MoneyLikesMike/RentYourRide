@@ -655,7 +655,7 @@
   display: block;
 }
 .acct-bell__row {
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto auto 1fr auto;
   border: 0;
   border-radius: var(--ui-radius-button);
   padding: 10px;
@@ -667,13 +667,18 @@
   font-size: 13px;
 }
 .acct-inbox__icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 12px;
   display: grid;
   place-items: center;
-  background: var(--ui-fill);
-  color: var(--ui-deep-teal);
+  background: var(--ui-info-tint);
+  color: var(--ui-success);
+}
+.acct-inbox__icon--late {
+  background: var(--ui-late-bg);
+  color: var(--ui-late-ink);
 }
 .acct-dot {
   width: 8px;

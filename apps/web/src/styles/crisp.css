@@ -1,5 +1,12 @@
 /* Crisp launcher: keep it out of the way of dialogs and phone bottom bars. */
 
+/* First-time visitors get Crisp's "Questions? Chat with us" welcome card beside the closed launcher.
+   `chat:close` doesn't remove it (the chat isn't open), so the card is hidden here and only the
+   launcher button shows. Matched by attributes because Crisp's class names are generated. */
+#crisp-chatbox [role='button'][data-maximized='false'] > span:has([role='dialog']) {
+  display: none !important;
+}
+
 html.ryr-hide-crisp:not(.ryr-crisp-open) #crisp-chatbox,
 html.ryr-overlay-open:not(.ryr-crisp-open) #crisp-chatbox {
   display: none !important;

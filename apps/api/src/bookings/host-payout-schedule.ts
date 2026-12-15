@@ -33,6 +33,13 @@ export type PlannedHostPayoutPart = {
 
 export type HostPayoutScheduleView = {
   mode: 'sent' | 'pending' | 'short' | 'long' | 'held';
+  /**
+   * Closed early: the payout is scheduled for `releaseBy` (the booked end), or sooner once
+   * the guest returns the ride. Sent with mode `long` and a single part so builds that
+   * predate this field show "Next part: $X on <date>" instead of "finish payout setup".
+   * Newer clients check this flag first.
+   */
+  heldUntilEnd?: boolean;
   sentAt: number | null;
   nextAmountCents: number | null;
   nextDueAt: number | null;
@@ -273,6 +280,8 @@ export function hostPayoutScheduleForBooking(input: {
   parts: StoredHostPayoutPart[];
   hostTransferId?: string | null;
   hostTransferredAt?: number | null;
+  /** Set while a trip closed early waits for the guest to return the ride or the booked end. */
+  holdUntilEndMs?: number | null;
   nowMs: number;
 }): HostPayoutScheduleView {
   const completed = input.status === 'completed';
@@ -290,6 +299,22 @@ export function hostPayoutScheduleForBooking(input: {
       week: null,
       weeks: null,
       releaseBy: null,
+    };
+  }
+  if (completed && Number(input.holdUntilEndMs) > 0) {
+    const releaseAt = Number(input.holdUntilEndMs);
+    const paid = input.parts
+      .filter((part) => part.transferId)
+      .reduce((sum, part) => sum + part.amountCents, 0);
+    return {
+      mode: 'long',
+      sentAt: null,
+      nextAmountCents: Math.max(0, input.hostNetCents - paid),
+      nextDueAt: releaseAt,
+      week: 1,
+      weeks: 1,
+      releaseBy: releaseAt,
+      heldUntilEnd: true,
     };
   }
   if (breakdownHoldOpen(input.breakdownHold, input.nowMs)) {

@@ -503,6 +503,32 @@ function previousYmd(ymd: string): string {
   return date.toISOString().slice(0, 10);
 }
 
+export type ExtensionCapResult = {
+  maxExtraDays: number | null;
+  limitLabel: string | null;
+  /**
+   * New availability settings only: the last instant the trip may run to (next trip's start less the
+   * turnover buffer, a blocked day, or the longest trip). Booking the same dates as a new trip is allowed up
+   * to exactly this instant, so an exact return time before it is available even when it is not a whole
+   * number of days after the current return.
+   */
+  latestEndMs?: number | null;
+  /** The longest-trip cap in days on its own (no calendar), to apply together with `latestEndMs`. */
+  legacyMaxExtraDays?: number | null;
+};
+
+/**
+ * Is this exact return available? The whole-day cap (`maxExtraDays`) is what the stepper offers; a return time
+ * that is not a whole number of days later is also fine when it ends before `latestEndMs`, the same rule a new
+ * booking on those dates follows.
+ */
+export function extensionEndAllowed(cap: ExtensionCapResult, extraDays: number, newEndMs: number): boolean {
+  if (cap.maxExtraDays == null || extraDays <= cap.maxExtraDays) return true;
+  const latest = cap.latestEndMs;
+  if (latest == null || !Number.isFinite(latest) || newEndMs > latest) return false;
+  return cap.legacyMaxExtraDays == null || extraDays <= cap.legacyMaxExtraDays;
+}
+
 /** Day-sized extension cap. New settings also stop at the turnover buffer. */
 export function extensionCap(input: {
   listing: AvailabilityListing;
@@ -512,7 +538,7 @@ export function extensionCap(input: {
   obstacles: ExtensionObstacle[];
   trips: OccupiedTrip[];
   blockedYmds: string[];
-}) {
+}): ExtensionCapResult {
   if (!usesNewAvailability(input.listing)) {
     return extensionLimit({
       currentEndMs: input.currentEndMs,
@@ -535,16 +561,17 @@ export function extensionCap(input: {
     input.blockedYmds,
   );
   if (latest == null || latest === Number.POSITIVE_INFINITY) return legacy;
+  const calendar = { latestEndMs: latest, legacyMaxExtraDays: legacy.maxExtraDays };
   if (latest <= input.currentEndMs) {
-    return { maxExtraDays: 0, limitLabel: 'That return would run into the next trip' };
+    return { maxExtraDays: 0, limitLabel: 'That return would run into the next trip', ...calendar };
   }
   const room = getTripBillingDays(input.currentEndMs, latest) - 1;
   if (legacy.maxExtraDays == null || room < legacy.maxExtraDays) {
-    if (room < 1) return { maxExtraDays: 0, limitLabel: 'That return would run into the next trip' };
+    if (room < 1) return { maxExtraDays: 0, limitLabel: 'That return would run into the next trip', ...calendar };
     const lastDay = ymdInZone(input.currentEndMs + room * 24 * 60 * 60 * 1000, listingZone(input.listing));
-    return { maxExtraDays: room, limitLabel: `Available until ${formatCivilDay(Date.parse(`${lastDay}T00:00:00Z`))}` };
+    return { maxExtraDays: room, limitLabel: `Available until ${formatCivilDay(Date.parse(`${lastDay}T00:00:00Z`))}`, ...calendar };
   }
-  return legacy;
+  return { ...legacy, ...calendar };
 }
 
 /** Same whole-day overlap checkout uses today. Exposed so the legacy test can pin it. */
@@ -578,4 +605,25 @@ export function listingBlockedForSearch(
     const range = toDayRangeMs(Date.parse(block.start), Date.parse(block.end));
     return !!range && dayRangesOverlap(wanted, range);
   });
+}
+
+/**
+ * True when a ride can't be booked for the searched window, using the same rules as booking:
+ * new-availability rides compare real times (with turnover) and blocked days, older rides whole days.
+ */
+export function listingUnavailableForSearch(
+  listing: AvailabilityListing,
+  startMs: number,
+  endMs: number,
+  trips: OccupiedTrip[],
+  blockedYmds: string[],
+  legacyBlocks: Array<{ start?: string; end?: string }>,
+): boolean {
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return false;
+  if (!usesNewAvailability(listing)) return listingBlockedForSearch(startMs, endMs, legacyBlocks);
+  const tz = listingZone(listing);
+  return (
+    blockedDayHit(startMs, endMs, blockedYmds, tz) != null ||
+    tripsConflict(startMs, endMs, trips, listing.turnoverMinutes, tz) != null
+  );
 }

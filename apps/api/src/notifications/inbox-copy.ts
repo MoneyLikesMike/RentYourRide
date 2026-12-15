@@ -62,6 +62,10 @@ const INBOX_TITLES: Record<string, string> = {
   trip_cancelled: 'Trip cancelled',
   payoutSent: 'Payout on the way',
   payoutFailed: 'Payout sent back',
+  extension: 'Extension request',
+  extension_approved: 'Trip extended',
+  extension_declined: 'Extension declined',
+  trips_merged: 'We combined your trips',
 };
 
 /** Strip the SMS prefix and a car-name fragment left by an old cut. */

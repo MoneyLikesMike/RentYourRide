@@ -4,16 +4,20 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '../components/ui/Button';
 import useTripBooking from '../components/trips/useTripBooking';
+import { POLICY_COPY } from '../constants/rentalPolicy.generated';
 import { fonts, palette, shadow, useThemeColors } from '../constants/theme';
 import { useGuestBookings } from '../context/GuestBookingsContext';
 import { openCrispChat } from '../services/crispChat';
 import { getHostEarningsBreakdown, hostAfterTripDollars, hostAfterTripRows, hostNoShowEarnings } from '../utils/hostBookingEarnings';
+import { earningPartRows, earningPartsServiceFee } from '../utils/hostEarningParts';
 import { tripCharge } from '../utils/tripQuote';
 import * as bookingsApi from '../services/bookingsApi';
 import { payoutsAccountStatus } from '../services/payoutsApi';
 import { openBookingChat } from '../utils/openBookingChat';
 import { navigateToUserProfile } from '../utils/navigateRootStack';
 import { rideTimeZone, tripWallDate } from '../utils/tripLocalDate';
+import { HostLateCard } from '../components/trips/ReturnStateView';
+import { returnState } from '../utils/returnState';
 import { displayTitle, formatReplyLeft, isClosedNoShow, isPastTrip, modelName, openTripNote, personName, replyRemainingMs, returnWasDue, tripPhoto } from '../utils/tripsList';
 import { backFromTrip } from '../utils/tripNavigation';
 import ClosedTrip from '../components/trips/ClosedTrip';
@@ -192,6 +196,14 @@ function sentDate(ms, booking) {
   return `Sent ${formatted}`;
 }
 
+/** A trip closed early: the payout is sent once the guest returns the ride or the booked end passes. */
+function heldUntilEndLine(releaseBy, booking) {
+  const when = partDate(releaseBy, booking);
+  return when
+    ? `Scheduled for ${when}. Sent sooner if the guest returns the ride first.`
+    : 'Scheduled for the return time. Sent sooner if the guest returns the ride first.';
+}
+
 function tripPayoutLine(booking) {
   const schedule = booking?.hostPayoutSchedule;
   if (schedule?.mode === 'sent') return sentDate(schedule.sentAt, booking);
@@ -201,6 +213,7 @@ function tripPayoutLine(booking) {
       ? `Held while we look at a breakdown report. Sent by ${when} at the latest.`
       : 'Held while we look at a breakdown report.';
   }
+  if (schedule?.heldUntilEnd) return heldUntilEndLine(schedule.releaseBy, booking);
   if (schedule?.mode === 'pending') return 'Pending: finish payout setup';
   if (schedule?.mode === 'long' && schedule.nextDueAt) {
     return `Next part: ${partMoney(schedule.nextAmountCents)} on ${partDate(schedule.nextDueAt, booking)} · Week ${schedule.week} of ${schedule.weeks}`;
@@ -217,6 +230,7 @@ function chargePayoutLine(booking, payoutLabel) {
   const charges = booking?.afterTripCharges;
   if (!charges || charges.status === 'none' || charges.status === 'refunded') return '';
   const status = String(charges.payoutStatus || '');
+  if (status === 'held') return heldUntilEndLine(booking?.bookingDates?.end, booking);
   const transferred = Boolean(charges.transferId) || status === 'paid';
   if (!transferred || status === 'pending' || status === 'support') return 'Pending: finish payout setup';
   return paidOutLine(
@@ -261,6 +275,14 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
   const chargeRows = booking ? hostAfterTripRows(booking) : [];
   const youEarn = earnings.net + (booking ? hostAfterTripDollars(booking) : 0);
   const overdue = booking ? returnWasDue(booking) : false;
+  // The late count updates every minute (design/redesign/09-return-states).
+  const [clock, setClock] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setClock(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const lateState = booking && booking.status !== 'checkout_pending' ? returnState(booking, clock) : null;
+  const retLate = lateState?.kind === 'late' ? lateState : null;
   const [payoutLabel, setPayoutLabel] = useState('');
   const [closing, setClosing] = useState(false);
   useEffect(() => {
@@ -275,6 +297,7 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
   const days = priced.days;
   const rate = priced.rate;
   const tripAmount = priced.base;
+  const partRows = earningPartRows(booking, priced.discountKind);
   const paidWeeks = (Array.isArray(booking?.hostPayoutParts) ? booking.hostPayoutParts : [])
     .filter((part) => part?.transferId && part.kind === 'week');
   const extensionClash = booking?.extension?.conflict === true;
@@ -390,6 +413,16 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
           <Text style={[styles.title, { color: colors.text }]}>{`${guest}’s trip`}</Text>
           <Text style={[styles.meta, { color: colors.textSecondary }]}>{`${ride} · ${range(booking)} · Trip #${tripNo}`}</Text>
 
+          {retLate ? (
+            <HostLateCard
+              guest={guest}
+              ride={ride}
+              state={retLate}
+              onMessage={() => openBookingChat(navigation, booking.id)}
+              onSupport={() => openCrispChat({ topic: 'trip', note: `Trip ${tripNo} · ${guest} has not returned the ride` })}
+            />
+          ) : null}
+
           <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
             <View style={styles.person}>
               <View style={[styles.avatar, { backgroundColor: palette.teal }]}>
@@ -454,9 +487,15 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
 
           <View style={[styles.card, shadow.card, { backgroundColor: colors.surface }]}>
             <Text style={[styles.section, { color: colors.text }]}>Your earnings</Text>
-            <Money label={`$${Number(rate).toFixed(0)} × ${days} day${days === 1 ? '' : 's'}`} amount={cents(tripAmount)} />
-            {priced.savings > 0 ? <Money label={`${priced.discountKind} discount`} amount={`−${cents(priced.savings)}`} /> : null}
-            <Money label="Rent Your Ride fee" detail="25% of the daily rate" amount={`−${cents(earnings.serviceFee)}`} />
+            {partRows ? (
+              partRows.map((row, index) => <Money key={`part-${index}`} label={row.label} detail={row.detail} amount={row.amount} />)
+            ) : (
+              <>
+                <Money label={`$${Number(rate).toFixed(0)} × ${days} day${days === 1 ? '' : 's'}`} amount={cents(tripAmount)} />
+                {priced.savings > 0 ? <Money label={`${priced.discountKind} discount`} amount={`−${cents(priced.savings)}`} /> : null}
+              </>
+            )}
+            <Money label="Service fee" detail="25% of the daily rate" amount={`−${cents(earningPartsServiceFee(booking) ?? earnings.serviceFee)}`} />
             {extras.map((extra) => (
               <Money key={`earn-${extra.key || extra.label}`} label={EXTRA[extra.key]?.label || extra.label || 'Extra'} detail="Extras are paid to you in full" amount={cents(extra.amount)} />
             ))}
@@ -545,13 +584,19 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
           {extension && extensionClash ? (
             <Text style={[styles.meta, { color: palette.error }]}>You can't approve — this extension overlaps another trip.</Text>
           ) : null}
+          {extension && booking.extension?.pricing?.lateExtensionApplies === true ? (
+            <Text style={[styles.meta, { color: colors.textSecondary }]}>
+              {`Requested after the return time. It includes a ${POLICY_COPY.lateExtensionFeeLabel} late extension fee that goes to you.`}
+            </Text>
+          ) : null}
           {extension ? <Button label="Approve extension" disabled={extensionClash} onPress={async () => { await respondExtension(booking.id, true); backFromTrip(navigation); }} /> : null}
           {extension ? <Button label="Decline extension" variant="danger" onPress={() => Alert.alert('Decline extension', 'Turn down this trip extension?', [
             { text: 'Keep', style: 'cancel' },
             { text: 'Decline', style: 'destructive', onPress: async () => { await respondExtension(booking.id, false); backFromTrip(navigation); } },
           ])} /> : null}
           {overdue ? (
-            <Button label={closing ? 'Closing…' : 'Close this trip'} onPress={async () => {
+            <>
+            <Button label={closing ? 'Closing…' : retLate ? 'Close trip' : 'Close this trip'} onPress={async () => {
               if (closing) return;
               setClosing(true);
               try {
@@ -562,6 +607,8 @@ export default function HostBookingDetailsScreen({ navigation, route }) {
                 Alert.alert('Could not close this trip', err?.message || 'Try again.');
               }
             }} />
+            {retLate ? null : <Text style={[styles.meta, { color: colors.textSecondary }]}>Closing with no charges means the guest isn’t charged for the late return.</Text>}
+            </>
           ) : null}
           {(() => {
             const hostBlocked =

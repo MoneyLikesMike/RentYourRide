@@ -27,6 +27,8 @@ export interface HostEarnings {
   serviceFeeCents: number;
   extrasTotalCents: number;
   deliveryFeeCents: number;
+  /** Late extension fee, kept by the host in full. */
+  lateExtensionFeeCents: number;
   hostNetCents: number;
   serviceFeeRate: number;
   serviceFeeBase: ServiceFeeBase;
@@ -64,10 +66,11 @@ export function computeHostEarnings(
     ? Math.max(0, toCents(p.unlimitedKmFee) + toCents(p.prepaidFuelFee) + toCents(p.prepaidCleanFee))
     : Math.max(0, toCents(p.subtotal) - discountedCents - deliveryFeeCents);
 
+  const lateExtensionFeeCents = Math.max(0, toCents(p.lateExtensionFee));
   const serviceFeeCents = Math.round(dailyRateTotalCents * rate);
   const hostNetCents = Math.max(
     0,
-    discountedCents - serviceFeeCents + extrasTotalCents + deliveryFeeCents,
+    discountedCents - serviceFeeCents + extrasTotalCents + deliveryFeeCents + lateExtensionFeeCents,
   );
 
   return {
@@ -75,6 +78,7 @@ export function computeHostEarnings(
     serviceFeeCents,
     extrasTotalCents,
     deliveryFeeCents,
+    lateExtensionFeeCents,
     hostNetCents,
     serviceFeeRate: rate,
     serviceFeeBase: base,

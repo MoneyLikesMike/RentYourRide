@@ -1,0 +1,410 @@
+/*
+ * /whats-new — the full guide. Matches design/redesign/10-whats-new/index.html.
+ * The design is one fixed light page (it is linked from emails), so it keeps its own palette
+ * and does not switch with the device's dark setting.
+ */
+.wn {
+  --wn-ink: var(--ui-night-road);
+  --wn-deep: var(--ui-deep-teal);
+  --wn-teal: var(--ui-teal);
+  --wn-mint: var(--ui-mint);
+  --wn-white: var(--ui-white);
+  --wn-yellow: var(--ui-yellow);
+  --wn-body: #455155;
+  --wn-muted: #687175;
+  --wn-rule: #c4c8ca;
+  --wn-tint: #eef8f8;
+  --wn-panel: #1b3438;
+  --wn-card-shadow: 0 8px 24px rgba(23, 37, 42, 0.08);
+  --wn-phone-shadow: 0 16px 40px rgba(23, 37, 42, 0.18);
+
+  min-height: 100%;
+  background: var(--wn-mint);
+  font-family: 'Nunito', 'Avenir Next', system-ui, sans-serif;
+  color: var(--wn-ink);
+}
+.wn,
+.wn *,
+.wn *::before,
+.wn *::after {
+  /* The design was drawn without the site's border-box reset; keep its sizes exact. */
+  box-sizing: content-box;
+}
+.wn img {
+  max-width: 100%;
+}
+.wn a {
+  color: var(--wn-deep);
+}
+.wn a:hover {
+  color: var(--wn-ink);
+}
+.wn h1,
+.wn h2 {
+  font-family: 'Carter One', 'Arial Rounded MT Bold', sans-serif;
+  font-weight: 400;
+}
+
+/* Highlighted word: a yellow bar behind the lower part of the text. */
+.wn-mark {
+  position: relative;
+  display: inline-block;
+  z-index: 0;
+}
+.wn-mark__bar {
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  right: 0.08em;
+  bottom: -0.04em;
+  height: 0.6em;
+  background: var(--wn-yellow);
+  border-radius: 0.08em;
+}
+
+/* Header */
+.wn-head {
+  background: var(--wn-teal);
+  position: relative;
+  overflow: hidden;
+}
+.wn-head__inner {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 28px 32px 0;
+  position: relative;
+  z-index: 1;
+}
+.wn-head__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.wn-head__logo {
+  width: 132px;
+  height: auto;
+  filter: brightness(0) invert(1);
+}
+.wn .wn-getapp {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: var(--wn-ink);
+  color: var(--wn-white);
+  font-weight: 800;
+  font-size: 15px;
+  text-decoration: none;
+}
+.wn .wn-getapp:hover {
+  color: var(--wn-white);
+}
+.wn-hero {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 40px;
+  align-items: flex-end;
+  margin-top: 40px;
+}
+.wn-hero__copy {
+  flex: 1 1 420px;
+  padding-bottom: 56px;
+}
+.wn-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--wn-ink);
+  color: var(--wn-white);
+  font-weight: 800;
+  font-size: 13px;
+}
+.wn-badge--yellow {
+  background: var(--wn-yellow);
+  color: var(--wn-ink);
+}
+.wn .wn-hero__title {
+  margin: 16px 0 14px;
+  font-size: 60px;
+  line-height: 1.02;
+  color: var(--wn-white);
+}
+.wn-hero__lead {
+  margin: 0 0 24px;
+  max-width: 520px;
+  font-size: 18px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--wn-ink);
+}
+.wn-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.wn .wn-jump__btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: var(--wn-white);
+  color: var(--wn-ink);
+  font-weight: 800;
+  font-size: 14px;
+  text-decoration: none;
+  box-shadow: var(--wn-card-shadow);
+}
+.wn .wn-jump__btn:hover {
+  color: var(--wn-ink);
+}
+.wn-hero__phones {
+  flex: 0 1 auto;
+  display: flex;
+  gap: 20px;
+  align-items: flex-end;
+  margin-bottom: -60px;
+}
+
+/* Phone frame */
+.wn-phone {
+  flex: none;
+  width: 250px;
+  height: 495px;
+  box-sizing: border-box;
+  padding: 8px;
+  border-radius: 37px;
+  background: var(--wn-ink);
+  box-shadow: var(--wn-phone-shadow);
+}
+.wn-phone__screen {
+  width: 234px;
+  height: 479px;
+  border-radius: 29px;
+  overflow: hidden;
+  position: relative;
+  background: var(--wn-white);
+}
+.wn-phone--sm {
+  width: 209px;
+  height: 413px;
+  padding: 7px;
+  border-radius: 31px;
+}
+.wn-phone--sm .wn-phone__screen {
+  width: 195px;
+  height: 399px;
+  border-radius: 24px;
+}
+.wn-phone__img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+@media (max-width: 600px) {
+  .wn .wn-hero__second {
+    display: none;
+  }
+}
+
+/* Body */
+.wn-main {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 24px 32px 64px;
+}
+.wn-where {
+  background: var(--wn-ink);
+  border-radius: 24px;
+  padding: 28px 32px;
+  color: var(--wn-white);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: center;
+  margin-top: 24px;
+}
+.wn-where__intro {
+  flex: 1 1 280px;
+}
+.wn-eyebrow-light {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--wn-mint);
+}
+.wn-where__text {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--wn-white);
+}
+.wn-where__box {
+  background: var(--wn-panel);
+  border-radius: 16px;
+  padding: 16px;
+}
+.wn-where__box--app {
+  flex: 1 1 240px;
+}
+.wn-where__box--web {
+  flex: 1 1 300px;
+}
+.wn-where__label {
+  font-weight: 800;
+  font-size: 14px;
+  color: var(--wn-teal);
+}
+.wn-where__line {
+  font-size: 14px;
+  line-height: 1.6;
+  margin-top: 6px;
+}
+
+/* Sections */
+.wn-section {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 40px;
+  align-items: flex-start;
+  padding: 56px 0;
+  border-top: 1px solid var(--wn-rule);
+}
+.wn-section__side {
+  flex: 1 1 300px;
+  max-width: 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.wn-eyebrow {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--wn-deep);
+}
+.wn .wn-section__title {
+  margin: 0;
+  font-size: 40px;
+  line-height: 1.08;
+  color: var(--wn-ink);
+}
+.wn-section__lead {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--wn-body);
+}
+.wn-cards {
+  flex: 999 1 560px;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+}
+.wn-card {
+  background: var(--wn-white);
+  border-radius: 20px;
+  padding: 22px;
+  box-shadow: var(--wn-card-shadow);
+  display: flex;
+  flex-direction: column;
+}
+.wn-card__title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.3;
+  font-weight: 800;
+  color: var(--wn-ink);
+}
+.wn-card__text {
+  margin: 6px 0 0;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--wn-body);
+}
+.wn-card__try {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--wn-body);
+}
+.wn-card__try b:first-child {
+  color: var(--wn-ink);
+}
+.wn-card__spacer {
+  margin-top: auto;
+}
+.wn-where-to {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--wn-tint);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 600;
+  color: var(--wn-ink);
+}
+.wn-where-to__row {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.wn-where-to__tag {
+  flex: none;
+  width: 36px;
+  font-weight: 800;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--wn-deep);
+}
+
+/* Coming next */
+.wn-next {
+  background: var(--wn-white);
+  border-radius: 24px;
+  padding: 28px 32px;
+  border: 2px dashed var(--wn-teal);
+}
+.wn .wn-next__title {
+  margin: 12px 0 6px;
+  font-size: 28px;
+  line-height: 1.15;
+  color: var(--wn-ink);
+}
+.wn-next__text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--wn-body);
+}
+.wn-foot {
+  margin: 40px 0 0;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--wn-muted);
+}
+.wn .wn-foot a {
+  color: var(--wn-deep);
+  font-weight: 800;
+}
+
+/* The site footer sits straight under the page, with no white band between. */
+.wn + .ui-footer {
+  margin-top: 0;
+}

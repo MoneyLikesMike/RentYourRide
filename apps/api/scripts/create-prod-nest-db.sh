@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-export AWS_PROFILE="${AWS_PROFILE:-ryr-prod}"
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../scripts/lib/aws-profile.sh"; ryr_aws_profile prod
 export AWS_REGION="${AWS_REGION:-us-east-2}"
 BACKEND_INSTANCE_ID="${BACKEND_INSTANCE_ID:-i-09d2607ccc3bafef5}"
 NEST_DATABASE="${NEST_DATABASE:-rentyourride_v2}"

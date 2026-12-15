@@ -142,7 +142,7 @@ export default function PayoutDetailScreen({ navigation, route }) {
               {trip.breakdown !== false ? (
                 <>
                   <Line label={`${money(trip.daily)} × ${trip.days} day${trip.days === 1 ? '' : 's'}`} value={money(trip.daily * trip.days)} colors={colors} />
-                  <Line label="Rent Your Ride fee · 25% of the daily rate" value={money(-trip.fee)} colors={colors} />
+                  <Line label="Service fee · 25% of the daily rate" value={money(-trip.fee)} colors={colors} />
                   {trip.delivery > 0 ? <Line label="Delivery" value={money(trip.delivery)} colors={colors} /> : null}
                   {trip.extras > 0 ? <Line label="Extras" value={money(trip.extras)} colors={colors} /> : null}
                 </>

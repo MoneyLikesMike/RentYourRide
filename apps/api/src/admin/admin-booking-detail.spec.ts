@@ -152,6 +152,14 @@ describe('admin booking detail helpers', () => {
     assert.equal(notifyChannelLabel('inbox'), 'In-app');
     assert.equal(notifyChannelLabel('sms'), 'SMS');
     assert.equal(formatCardLabel({ brand: 'visa', last4: '0341' }), 'Visa •••• 0341');
+    assert.equal(
+      formatCardLabel({ brand: 'visa', last4: '4242', walletType: 'apple_pay' }),
+      'Apple Pay · Visa •••• 4242',
+    );
+    assert.equal(
+      formatCardLabel({ brand: 'mastercard', last4: '4444', walletType: 'google_pay' }),
+      'Google Pay · Mastercard •••• 4444',
+    );
   });
 
   it('fills 72A8-style timeline from readings and photo URL timestamps', () => {
@@ -274,6 +282,19 @@ describe('admin booking detail helpers', () => {
       }),
       /Paid .* · tr_123/,
     );
+    assert.equal(
+      hostPayoutPlainLabel({
+        kind: 'trip',
+        status: null,
+        heldUntilMs: Date.parse('2026-12-15T16:00:00.000Z'),
+      }),
+      'Held until Dec 15 (or when the guest returns the ride)',
+    );
+    // Paid wins over held.
+    assert.match(
+      hostPayoutPlainLabel({ status: 'paid', transferId: 'tr_1', heldUntilMs: Date.parse('2026-12-15T16:00:00.000Z') }),
+      /^Paid/,
+    );
   });
 
   it('splits RYR-72A8 trip vs after-trip when hostTransferId is the charges transfer', () => {
@@ -322,3 +343,17 @@ describe('admin booking detail helpers', () => {
     assert.match(summaryLabel, /Extension \$43\.50/);
   });
 });
+
+describe('timeline after a merge', () => {
+  it('both rows of a merge read "Trips combined (RYR-…)", ordinary extensions keep their label', () => {
+    const daily = '565f0000-0000-4000-8000-000000000009';
+    const rows = [
+      { id: 'e1', status: 'approved', createdAt: new Date('2026-11-03T12:00:00.000Z'), pricing: { tripDays: 1 } },
+      { id: 'e2', status: 'approved', createdAt: new Date('2026-12-01T12:00:00.000Z'), pricing: { gapBeforeBookingId: daily } },
+      { id: 'e3', status: 'approved', createdAt: new Date('2026-12-01T12:00:01.000Z'), pricing: { mergedFromBookingId: daily } },
+    ] as unknown as BookingExtensionEntity[];
+    const labels = buildBookingTimeline({}, bookingStub(), rows).map((e) => e.label).filter((l) => /xtension|combined/.test(l));
+    assert.deepEqual(labels, ['Extension (approved)', 'Trips combined (RYR-565F)', 'Trips combined (RYR-565F)']);
+  });
+});
+

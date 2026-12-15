@@ -37,7 +37,7 @@ export function hostEarnLines(booking: Trip): { lines: HostEarnLine[]; net: numb
     { label: `$${Math.round(charge.rate)} × ${charge.days} day${charge.days === 1 ? '' : 's'}`, amount: moneyLabel(charge.base) },
   ];
   if (charge.savings > 0) lines.push({ label: `${charge.discountKind} discount`, amount: `−${moneyLabel(charge.savings)}` });
-  lines.push({ label: 'Rent Your Ride fee', detail: '25% of the daily rate', amount: `−${moneyLabel(earned.serviceFee)}` });
+  lines.push({ label: 'Service fee', detail: '25% of the daily rate', amount: `−${moneyLabel(earned.serviceFee)}` });
   let first = true;
   for (const extra of Array.isArray(booking?.extras) ? (booking.extras as Array<Record<string, any>>) : []) {
     const amount = Number(extra?.amount);
@@ -139,6 +139,11 @@ export function hostQuote(booking: Trip, others: Trip[]): string {
 }
 
 export function guestStats(booking: Trip, others: Trip[]): { rating: string | null; trips: number | null } {
+  // The server counts these for the host, so the request page and the trip page always agree.
+  const served = (booking as Record<string, any>)?.guestStats;
+  if (served && typeof served === 'object') {
+    return { rating: served.rating ? String(served.rating) : null, trips: Number(served.trips) > 0 ? Number(served.trips) : null };
+  }
   const guestId = String(booking?.guestUserId || '');
   if (!guestId) return { rating: null, trips: null };
   const rows = (others || []).filter((i) => String(i.guestUserId || '') === guestId && i.id !== booking?.id);

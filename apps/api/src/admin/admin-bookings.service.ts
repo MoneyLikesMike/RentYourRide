@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
 import moment from 'moment-timezone';
@@ -41,8 +41,19 @@ import {
   payoutFigures,
   bookedTripDays,
 } from '../bookings/host-payout-schedule';
+import { payoutHeldUntilEnd } from '../bookings/trip-completion';
+import { mergedByLabel, mergedViewOf } from '../bookings/merged-booking';
+import { TRIP_IN_PROGRESS_STATUSES } from '../bookings/host-payout-schedule';
+import { ADMIN_STATUS_TABS, isReturnOverdueRow, resolveAdminStatusFilter } from './admin-status-filter';
+import { isInspectWaitingRow } from './admin-overview.service';
 import { hostEarningsForPricing, hostNetDollarsForPricing } from '../bookings/host-earnings';
 import { getTripBillingDays } from '../bookings/trip-billing-days';
+import {
+  extensionHostNetCents,
+  guestPaidFromRecords,
+  mergeGapCharges,
+  type PaidExtension,
+} from './admin-guest-paid';
 import {
   buildBookingTimeline,
   chargeKeyLabel,
@@ -111,8 +122,13 @@ export class AdminBookingsService {
   async list(opts: AdminBookingsListOptionsDto) {
     const q = opts.q?.trim();
     // Trip # / text search looks across every status (SPEC A1.1).
-    const tab = (q ? 'all' : opts.status?.trim() || 'all') as AdminBookingStatusTab;
-    const statuses = statusesForAdminTab(tab);
+    const filter = resolveAdminStatusFilter(q ? 'all' : opts.status);
+    if (!filter) {
+      throw new BadRequestException(
+        `Unknown trip status "${opts.status}". Use one of: ${ADMIN_STATUS_TABS.join(', ')}.`,
+      );
+    }
+    const statuses = filter.statuses;
     const qb = this.bookings
       .createQueryBuilder('booking')
       .leftJoinAndSelect('booking.guest', 'guest')
@@ -190,25 +206,27 @@ export class AdminBookingsService {
       const attention = opts.attention.trim().toLowerCase();
       const nowMs = Date.now();
       if (attention === 'returns_overdue') {
-        // On the road and return time has passed — not yet closed/completed.
-        qb.andWhere(`booking.status = 'ongoing'`).andWhere(
-          `CAST(booking.booking_dates->>'end' AS BIGINT) < :attentionNowMs`,
-          { attentionNowMs: nowMs },
-        );
+        // Out on the road and past the booked end. Same rule as the Overview card, so the count matches.
+        const candidates = await this.bookings
+          .createQueryBuilder('b')
+          .select(['b.id', 'b.status', 'b.bookingDates'])
+          .where('b.status IN (:...statuses)', { statuses: TRIP_IN_PROGRESS_STATUSES })
+          .getMany();
+        const ids = candidates.filter((b) => isReturnOverdueRow(b, nowMs)).map((b) => b.id);
+        if (ids.length) qb.andWhere('booking.id IN (:...attentionIds)', { attentionIds: ids });
+        else qb.andWhere('1 = 0');
       } else if (attention === 'awaiting_inspection') {
-        // Returned / awaiting inspection for 24h+
-        qb.andWhere(`booking.status IN ('returned','awaiting_inspection','pending_inspection')`).andWhere(
-          `(
-            CASE
-              WHEN booking.lifecycle->>'returnedAt' ~ '^[0-9]+$'
-                THEN CAST(booking.lifecycle->>'returnedAt' AS BIGINT)
-              WHEN booking.lifecycle->>'returnedAt' IS NOT NULL
-                THEN EXTRACT(EPOCH FROM (booking.lifecycle->>'returnedAt')::timestamptz) * 1000
-              ELSE EXTRACT(EPOCH FROM booking.updated_at) * 1000
-            END
-          ) < :attentionCutoffMs`,
-          { attentionCutoffMs: nowMs - 24 * 60 * 60 * 1000 },
-        );
+        // In return for 24h+ with no host return photos. Same rule as the Overview card.
+        const candidates = await this.bookings
+          .createQueryBuilder('b')
+          .select(['b.id', 'b.lifecycle', 'b.updatedAt'])
+          .where('b.status = :status', { status: 'checkout_pending' })
+          .getMany();
+        const ids = candidates
+          .filter((b) => isInspectWaitingRow({ lifecycle: b.lifecycle, updatedAt: b.updatedAt }, nowMs))
+          .map((b) => b.id);
+        if (ids.length) qb.andWhere('booking.id IN (:...attentionIds)', { attentionIds: ids });
+        else qb.andWhere('1 = 0');
       }
     }
 
@@ -328,6 +346,7 @@ export class AdminBookingsService {
       parts: Array.isArray(lifecycle.hostPayoutParts) ? lifecycle.hostPayoutParts : [],
       hostTransferId: (lifecycle.hostTransferId as string | null) ?? null,
       hostTransferredAt: (lifecycle.hostTransferredAt as number | null) ?? null,
+      holdUntilEndMs: booking.status === 'completed' ? payoutHeldUntilEnd(booking, Date.now()) : null,
       nowMs: Date.now(),
     });
 
@@ -349,20 +368,10 @@ export class AdminBookingsService {
 
     const paymentMethod = await this.resolvePaymentMethod(booking);
     const showCancellation = ['cancelled', 'declined', 'no_show'].includes(booking.status);
-    const approvedExtensionDays = extensions
-      .filter((e) => e.status === 'approved')
-      .reduce((sum, e) => {
-        const extPricing = (e.pricing ?? {}) as Record<string, unknown>;
-        const days =
-          Number(extPricing.tripDays) ||
-          getTripBillingDays(toEpochMs(e.previousEndMs) ?? 0, toEpochMs(e.newEndMs) ?? 0);
-        return sum + (Number.isFinite(days) ? days : 0);
-      }, 0);
     const creditsDollars = creditRows
       .filter((row) => Number(row.amount) < 0)
       .reduce((sum, row) => sum + Math.abs(Number(row.amount) || 0), 0);
-    const paidSplit = guestPaidSplit(pricing, {
-      extensionDays: approvedExtensionDays,
+    const paidSplit = guestPaidFromRecords(pricing, extensions as unknown as PaidExtension[], {
       creditsDollars,
     });
 
@@ -377,6 +386,7 @@ export class AdminBookingsService {
         guest: { id: booking.guestUserId, fullName: fullName(booking.guest) },
         stripePaymentIntentId: booking.stripePaymentIntentId,
         conversationId: conversation?.id ?? null,
+        mergedInto: adminMergedInto(lifecycle),
       },
       pricing: {
         ...pricing,
@@ -397,7 +407,7 @@ export class AdminBookingsService {
             label: formatCardLabel(paymentMethod),
           }
         : null,
-      chargeAttempts: charges.map((c) => ({
+      chargeAttempts: [...charges.map((c) => ({
         id: c.id,
         chargeKey: c.chargeKey,
         chargeLabel: chargeKeyLabel(c.chargeKey),
@@ -408,7 +418,7 @@ export class AdminBookingsService {
         createdAt: c.createdAt,
         updatedAt: c.updatedAt,
         canRefund: c.status !== 'refunded' && !!c.chargeKey,
-      })),
+      })), ...mergeGapCharges(extensions as unknown as PaidExtension[])],
       extensions: extensions.map((e) => {
         const previousEndMs = toEpochMs(e.previousEndMs);
         const newEndMs = toEpochMs(e.newEndMs);
@@ -445,7 +455,7 @@ export class AdminBookingsService {
       cancellation: showCancellation
         ? {
             declineReason: booking.declineReason,
-            cancelledBy: lifecycle.cancelledBy ?? lifecycle.cancelledByRole ?? null,
+            cancelledBy: mergedCancelledBy(lifecycle) ?? lifecycle.cancelledBy ?? lifecycle.cancelledByRole ?? null,
             cancelledAt: msToIso(lifecycle.cancelledAt) ?? msToIso(lifecycle.declinedAt),
             policy: lifecycle.cancellationPolicy ?? lifecycle.cancelPolicy ?? null,
             refundCents: lifecycle.cancelRefundCents ?? null,
@@ -462,9 +472,14 @@ export class AdminBookingsService {
             : '';
         const tripTransfer =
           hostTransferRaw && hostTransferRaw !== afterTransfer ? hostTransferRaw : null;
+        // The trip's host earnings already include its extensions; the trip slice is what is left once each
+        // extension is listed on its own, so the parts add up to the host's total.
+        const extensionNetCents = (extensions as unknown as PaidExtension[])
+          .filter((e) => e.status === 'approved')
+          .reduce((sum, e) => sum + extensionHostNetCents(e), 0);
         const payoutSlices = hostPayoutSlices({
           lifecycle,
-          tripAmountCents: figures.hostNetCents,
+          tripAmountCents: Math.max(0, figures.hostNetCents - extensionNetCents),
           extensions,
         });
         let slices = payoutSlices.slices;
@@ -477,6 +492,7 @@ export class AdminBookingsService {
             : null,
           nextRetryAt: lifecycle.hostNextPayoutRetryAt,
           supportFlaggedAt: lifecycle.hostPayoutSupportFlaggedAt,
+          heldUntilMs: schedule.heldUntilEnd ? schedule.releaseBy : null,
           scheduledAt:
             lifecycle.hostPayoutScheduledAt ??
             lifecycle.hostPayoutPendingSince ??
@@ -522,6 +538,7 @@ export class AdminBookingsService {
             ? 'amount_mismatch'
             : (lifecycle.hostPayoutStatus ?? null),
           label,
+          heldUntil: schedule.heldUntilEnd && schedule.releaseBy ? new Date(schedule.releaseBy).toISOString() : null,
           summaryLabel: payoutSlices.summaryLabel,
           slices,
           schedule,
@@ -597,7 +614,7 @@ export class AdminBookingsService {
       notifyAttempts: notifyAttempts.map((row) => ({
         ...row,
         channelLabel: notifyChannelLabel(row.channel),
-        templateLabel: notifyTemplateLabel(row),
+        templateLabel: row.templateLabel || notifyTemplateLabel(row),
       })),
     };
   }
@@ -631,6 +648,7 @@ export class AdminBookingsService {
       const resolved = {
         brand: String(fromCust.brand || 'Card'),
         last4: String(fromCust.last4 || '').replace(/\D/g, '').slice(-4) || null,
+        walletType: (fromCust as { walletType?: string | null }).walletType ?? null,
       };
       resolved.brand = resolved.brand.charAt(0).toUpperCase() + resolved.brand.slice(1);
       this.pmCache.set(piId, resolved);
@@ -639,6 +657,7 @@ export class AdminBookingsService {
         id: pmId,
         brand: resolved.brand,
         last4: resolved.last4,
+        walletType: resolved.walletType,
       };
       await this.bookings.save(booking).catch((err) => {
         this.log.warn(
@@ -741,5 +760,26 @@ function sanitizeReport(item: unknown, index: number) {
     photos,
     handledAt,
     handledBy: typeof row.handledBy === 'string' ? row.handledBy : null,
+  };
+}
+/** A trip folded into another trip's extension was cancelled by the merge, not by a person. */
+function mergedCancelledBy(lifecycle: Record<string, unknown>): string | null {
+  const view = mergedViewOf(lifecycle);
+  if (!view) return null;
+  const type = view.mergedBy?.type;
+  return type === 'admin' ? 'Admin (merged)' : type === 'system' ? 'System (merged)' : 'Merged';
+}
+
+/** "Merged into RYR-xxxx" block for the admin trip page (null for a normal booking). */
+function adminMergedInto(lifecycle: Record<string, unknown>) {
+  const view = mergedViewOf(lifecycle);
+  if (!view) return null;
+  return {
+    bookingId: view.bookingId,
+    tripNumber: view.tripNumber,
+    extensionId: view.extensionId,
+    mergedAt: view.mergedAt ? new Date(view.mergedAt).toISOString() : null,
+    by: mergedByLabel(view.mergedBy),
+    note: `Merged into ${view.tripNumber}`,
   };
 }

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import PageMeta, { breadcrumbLd, SITE_ORIGIN } from '../components/PageMeta';
 import { Button, PageShell } from '../components/ui';
+import { POLICY_COPY } from '../constants/rentalPolicy.generated';
 
 const CARDS = [
   {
@@ -26,7 +27,7 @@ const GUEST_GUIDES = [
   { slug: 'using-travel-credit', title: 'Using travel credit' },
   { slug: 'cancelling-a-trip-and-refunds', title: 'Cancelling a trip and refunds' },
   { slug: 'how-does-check-in-work', title: 'How does check-in work?' },
-  { slug: 'what-if-i-return-the-car-late', title: 'What if I return the car late?' },
+  { slug: 'what-if-i-return-the-car-late', title: 'Returning late' },
 ] as const;
 
 const HOST_GUIDES = [
@@ -64,6 +65,22 @@ const FAQS = [
   {
     q: 'How does insurance work?',
     a: 'Manitoba and Saskatchewan use Udrive. See Protection and insurance for deductibles and liability.',
+  },
+  {
+    q: 'What if I return the ride late?',
+    a: `${POLICY_COPY.graceNote} After that, a late return costs half a day or a full day, plus fees. ${POLICY_COPY.lateReturnHostCharges}`,
+  },
+  {
+    q: 'Can I extend my trip?',
+    a: `Yes. Ask your host in the app or on the website, ideally before the trip ends. ${POLICY_COPY.lateExtensionRule}`,
+  },
+  {
+    q: 'What if I book the same ride again while I still have it?',
+    a: POLICY_COPY.autoExtendRule,
+  },
+  {
+    q: 'What are after-trip charges?',
+    a: `Hosts can charge for kilometres, fuel, cleaning, smoking or pets, tickets and late returns. ${POLICY_COPY.paymentMethodsRule}`,
   },
   {
     q: 'How do taxes work for hosts?',

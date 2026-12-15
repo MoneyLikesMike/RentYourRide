@@ -70,11 +70,11 @@ export const PRIVACY_POLICY_BLOCKS: ContentBlock[] = [
   { type: 'section', title: 'Communications with Rent Your Ride' },
   {
     type: 'p',
-    text: 'If you communicate with Rent Your Ride through customer service via telephone, we may record your telephone call to ensure we are able to provide the best customer service. We also may record your phone call for documentation, training purposes, and record keeping. By contacting Rent Your Ride via telephone you are agree to the terms of this Privacy Policy. If you do not agree with this Privacy Policy please refrain from communicating with us via telephone.',
+    text: 'If you communicate with Rent Your Ride through support via telephone, we may record your telephone call to ensure we are able to provide the best support. We also may record your phone call for documentation, training purposes, and record keeping. By contacting Rent Your Ride via telephone you are agree to the terms of this Privacy Policy. If you do not agree with this Privacy Policy please refrain from communicating with us via telephone.',
   },
   {
     type: 'p',
-    text: 'If you communicate with Rent Your Ride through customer service via email, your email may be stored or saved to be accessible to us at a later date to ensure we are able to provide the best customer service. We may save or store your email for documentation, training and record keeping. By contacting Rent Your Ride via email you are agree to the terms of this Privacy Policy. If you do not agree with this Privacy Policy please refrain from communicating with us via email.',
+    text: 'If you communicate with Rent Your Ride through support via email, your email may be stored or saved to be accessible to us at a later date to ensure we are able to provide the best support. We may save or store your email for documentation, training and record keeping. By contacting Rent Your Ride via email you are agree to the terms of this Privacy Policy. If you do not agree with this Privacy Policy please refrain from communicating with us via email.',
   },
 
   { type: 'section', title: 'Communication with Other Users' },
@@ -178,7 +178,7 @@ export const PRIVACY_POLICY_BLOCKS: ContentBlock[] = [
     type: 'bullets',
     items: [
       'Allow secure access to our RYR Platform',
-      'create a tailored personal customer service experience',
+      'create a tailored personal customer support experience',
       'enable you to communicate with other Users on the RYR Platform by sending messages or information during the process of reserving or booking a rental',
       'send you messages for reminders, bookings, updates, security alerts, service, and information requested by you',
       'settle disputes and Claims',
@@ -213,7 +213,7 @@ export const PRIVACY_POLICY_BLOCKS: ContentBlock[] = [
   },
   {
     type: 'p',
-    text: 'Rent Your Ride may share Personal Information with Third Party Service Providers who are working with us or have a direct connection with us in terms of customer service and operating our business. These Third Party Service Providers may collect Personal Information from you for our use. An example of us disclosing Personal Information to a Third Party would be for the use of a photography company to get your contact information to shoot your vehicle.',
+    text: 'Rent Your Ride may share Personal Information with Third Party Service Providers who are working with us or have a direct connection with us in terms of customer support and operating our business. These Third Party Service Providers may collect Personal Information from you for our use. An example of us disclosing Personal Information to a Third Party would be for the use of a photography company to get your contact information to shoot your vehicle.',
   },
   {
     type: 'p',
@@ -278,7 +278,7 @@ export const PRIVACY_POLICY_BLOCKS: ContentBlock[] = [
   },
   {
     type: 'p',
-    text: 'If you would like to change any information in your Rent Your Ride account you can do so by logging in and visiting your profile. To delete your account entirely, use Delete account in the RentYourRide app (Profile → Delete account) or on the website under Contact information. For security, you must sign in again before deletion starts. You do not need to call or email customer service to start or complete account deletion. You cannot delete an account while you have an active or upcoming trip or an outstanding balance. Deletion immediately deactivates your account (including Guest and Host profiles). You may cancel by signing in again within 30 days. After 30 days, your personal information is removed from your profile, listings, and payment methods; past trip records for other guests or hosts may remain without your personal details.',
+    text: 'If you would like to change any information in your Rent Your Ride account you can do so by logging in and visiting your profile. To delete your account entirely, use Delete account in the RentYourRide app (Profile → Delete account) or on the website under Contact information. For security, you must sign in again before deletion starts. You do not need to call or email support to start or complete account deletion. You cannot delete an account while you have an active or upcoming trip or an outstanding balance. Deletion immediately deactivates your account (including Guest and Host profiles). You may cancel by signing in again within 30 days. After 30 days, your personal information is removed from your profile, listings, and payment methods; past trip records for other guests or hosts may remain without your personal details.',
   },
 
   { type: 'section', title: 'Questions and Contact Information' },

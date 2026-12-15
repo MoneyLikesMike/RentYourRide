@@ -32,6 +32,7 @@ import {
 import { markTripReportHandled } from '../api/support';
 import CrispMessageDialog from '../components/CrispMessageDialog';
 import ConfirmDialog from '../components/ConfirmDialog';
+import MergeIntoExtensionDialog from '../components/MergeIntoExtensionDialog';
 import StatusPill from '../components/StatusPill';
 import { colors } from '../constants/brand';
 import {
@@ -71,6 +72,7 @@ export default function TripDetailPage() {
   } | null>(null);
   const [markReportId, setMarkReportId] = useState<string | null>(null);
   const [crispOpen, setCrispOpen] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
   const [crispToast, setCrispToast] = useState<{
     message: string;
     severity: 'success' | 'error';
@@ -251,6 +253,19 @@ export default function TripDetailPage() {
             <Typography fontWeight={800} mb={1} sx={{ whiteSpace: 'nowrap' }}>
               {summary.tripNumber}
             </Typography>
+            {summary.mergedInto ? (
+              <Alert severity="info" sx={{ mb: 1 }}>
+                Merged into{' '}
+                <Link to={`/trips/${summary.mergedInto.bookingId}`} style={{ fontWeight: 800 }}>
+                  {summary.mergedInto.tripNumber}
+                </Link>{' '}
+                as an extension ·{' '}
+                {summary.mergedInto.mergedAt
+                  ? formatWinnipegDateTime(summary.mergedInto.mergedAt)
+                  : 'time not recorded'}{' '}
+                · {summary.mergedInto.by}
+              </Alert>
+            ) : null}
             <Stack direction="row" gap={1} flexWrap="wrap">
               <ChipLink to={`/members/${summary.host.id}`} label={`Host · ${summary.host.fullName}`} />
               <ChipLink to={`/members/${summary.guest.id}`} label={`Guest · ${summary.guest.fullName}`} />
@@ -260,6 +275,11 @@ export default function TripDetailPage() {
             <Button variant="contained" onClick={() => setCrispOpen(true)}>
               Message in Crisp
             </Button>
+            {summary.status === 'confirmed' ? (
+              <Button variant="outlined" onClick={() => setMergeOpen(true)}>
+                Merge into extension…
+              </Button>
+            ) : null}
             {stripePiUrl ? (
               <Button href={stripePiUrl} target="_blank" rel="noopener noreferrer" variant="outlined">
                 Open in Stripe
@@ -587,6 +607,7 @@ export default function TripDetailPage() {
                     <TableCell>When</TableCell>
                     <TableCell>Channel</TableCell>
                     <TableCell>What was sent</TableCell>
+                    <TableCell>Result</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -605,6 +626,7 @@ export default function TripDetailPage() {
                         <TableCell>
                           {String(row.templateLabel ?? row.template ?? row.event ?? '—')}
                         </TableCell>
+                        <TableCell>{String(row.resultLabel ?? '—')}</TableCell>
                       </TableRow>
                     );
                   })}
@@ -823,7 +845,11 @@ export default function TripDetailPage() {
             />
             <Line
               label="Host earnings"
-              value={formatMoneyDollars(pricing.hostEarningsDollars)}
+              value={
+                summary.mergedInto
+                  ? `Moved to ${summary.mergedInto.tripNumber}`
+                  : formatMoneyDollars(pricing.hostEarningsDollars)
+              }
             />
             {(data.hostPayout as { summaryLabel?: string }).summaryLabel ? (
               <Line
@@ -936,6 +962,14 @@ export default function TripDetailPage() {
           confirm?.action();
           setConfirm(null);
         }}
+      />
+      <MergeIntoExtensionDialog
+        guestName={summary.guest.fullName}
+        bookingId={id!}
+        tripNumber={summary.tripNumber}
+        open={mergeOpen}
+        onClose={() => setMergeOpen(false)}
+        onDone={invalidate}
       />
       <ConfirmDialog
         open={!!markReportId}
@@ -1080,7 +1114,10 @@ type GuestPaidLine = {
   pricePerDay?: number;
   days?: number;
   rateTimesDays?: number;
+  discount?: number;
   tripFee?: number;
+  lateFee?: number;
+  other?: number;
   credits?: number;
   total?: number;
   summary?: string;
@@ -1097,8 +1134,20 @@ function GuestPaidLineBlock({ line }: { line: GuestPaidLine }) {
         {line.label}
       </Typography>
       <Line label="Rate × days" value={rate} />
+      {Number(line.discount) ? (
+        <Line label="Discount" value={`−${formatMoneyDollars(Number(line.discount))}`} />
+      ) : null}
       {Number(line.tripFee) ? (
         <Line label="Trip fee" value={formatMoneyDollars(Number(line.tripFee))} />
+      ) : null}
+      {Number(line.lateFee) ? (
+        <Line label="Late extension fee" value={formatMoneyDollars(Number(line.lateFee))} />
+      ) : null}
+      {Number(line.other) ? (
+        <Line
+          label="Extras and delivery"
+          value={`${Number(line.other) < 0 ? '−' : ''}${formatMoneyDollars(Math.abs(Number(line.other)))}`}
+        />
       ) : null}
       {Number(line.credits) ? (
         <Line

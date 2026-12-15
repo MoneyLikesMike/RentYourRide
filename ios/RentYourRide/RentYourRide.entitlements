@@ -8,5 +8,10 @@
     </array>
     <key>aps-environment</key>
     <string>production</string>
+    <!-- Apple Pay: needs EXPO_PUBLIC_APPLE_PAY_ENABLED=true in the build to show the wallet button (3.1.0+). -->
+    <key>com.apple.developer.in-app-payments</key>
+    <array>
+      <string>merchant.com.rentyourride.ios</string>
+    </array>
   </dict>
 </plist>

@@ -13,6 +13,7 @@ import { getReferralsSummary } from '../../api/referrals';
 import AccountShell, { useAccount } from '../../components/account/AccountShell';
 import { brandLabel, cardTitle, formatMoney, moneyAmount } from '../../components/account/format';
 import AddCardPanel from '../../components/AddCardPanel';
+import WalletExpressCheckout, { walletMethodLabel } from '../../components/WalletExpressCheckout';
 import { trackEvent } from '../../utils/analytics';
 import {
   Button,
@@ -168,8 +169,19 @@ function PaymentsBody() {
       {error ? <Note tone="error">{error}</Note> : null}
 
       <section>
-        <h2 className="acct-section">Cards</h2>
-        {loading ? <p className="acct-muted">Loading cards…</p> : null}
+        <h2 className="acct-section">Payment methods</h2>
+        <WalletExpressCheckout
+          className="acct-wallet"
+          footer="payments-hint"
+          dark={typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark'}
+          onSaved={async () => {
+            trackEvent('card_added');
+            toast.show('Wallet saved');
+            await load();
+          }}
+          onError={(message) => toast.show(message, 'error')}
+        />
+        {loading ? <p className="acct-muted">Loading…</p> : null}
         {!loading && sorted.length === 0 ? (
           <div className="acct-empty">
             <h2>Add a way to pay</h2>
@@ -183,14 +195,26 @@ function PaymentsBody() {
               {sorted.map((method) => (
                 <li key={method.id} className="acct-card">
                   <span className="acct-card__brand" aria-hidden="true">
-                    {brandLabel(method.brand).slice(0, 4)}
+                    {method.walletType === 'apple_pay'
+                      ? 'AP'
+                      : method.walletType === 'google_pay'
+                        ? 'GP'
+                        : brandLabel(method.brand).slice(0, 4)}
                   </span>
                   <span>
-                    <b>{cardTitle(method.brand, method.last4)}</b>
+                    <b>
+                      {walletMethodLabel({
+                        walletType: method.walletType,
+                        brand: method.brand,
+                        last4: method.last4,
+                      })}
+                    </b>
                     <span className="acct-muted">
-                      {formatCardExpiry(method.expMonth, method.expYear)
-                        ? `Expires ${formatCardExpiry(method.expMonth, method.expYear)}`
-                        : 'Saved card'}
+                      {method.walletType
+                        ? 'Saved wallet'
+                        : formatCardExpiry(method.expMonth, method.expYear)
+                          ? `Expires ${formatCardExpiry(method.expMonth, method.expYear)}`
+                          : 'Saved card'}
                     </span>
                   </span>
                   {method.isDefault ? <Pill>Default</Pill> : <span />}
@@ -198,7 +222,7 @@ function PaymentsBody() {
                     <button
                       type="button"
                       className="acct-more"
-                      aria-label={`Card options for ${cardTitle(method.brand, method.last4)}`}
+                      aria-label={`Options for ${walletMethodLabel(method)}`}
                       aria-haspopup="menu"
                       aria-expanded={menuId === method.id}
                       onClick={() => setMenuId((id) => (id === method.id ? null : method.id))}
@@ -212,18 +236,20 @@ function PaymentsBody() {
                             Make this my default
                           </button>
                         ) : null}
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setMenuId(null);
-                            setBillName(method.cardholderName || '');
-                            setBillPostal(method.postalCode || '');
-                            setBilling(method);
-                          }}
-                        >
-                          Edit billing details
-                        </button>
+                        {!method.walletType ? (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setMenuId(null);
+                              setBillName(method.cardholderName || '');
+                              setBillPostal(method.postalCode || '');
+                              setBilling(method);
+                            }}
+                          >
+                            Edit billing details
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           role="menuitem"
@@ -232,7 +258,7 @@ function PaymentsBody() {
                             setRemoveTarget(method);
                           }}
                         >
-                          Remove card
+                          Remove
                         </button>
                       </div>
                     ) : null}
@@ -249,7 +275,7 @@ function PaymentsBody() {
           </div>
         ) : null}
         <p className="acct-muted">
-          Your default card is used for new trips. Each trip keeps the card it was booked with, for any after-trip charges. The name on the card must match your licence.
+          Your default card is used for new trips. Each trip keeps the card it was booked with, for any after-trip charges. For cards, the name on the card must match your licence. Apple Pay and Google Pay don't need this.
         </p>
       </section>
 

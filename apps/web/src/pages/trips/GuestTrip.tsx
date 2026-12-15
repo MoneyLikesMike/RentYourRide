@@ -1,6 +1,9 @@
 import { Link } from 'react-router-dom';
+import { POLICY_COPY } from '../../constants/rentalPolicy.generated';
 import { Frame, HostDeclinedScreen, RequestExpiredScreen, Timeline } from '../../components/checkout/ResultScreens';
 import { QrCard } from '../../components/trips/PhoneHandoff';
+import { LateOptions, ReturnCard, ReturnRide } from '../../components/trips/ReturnStates';
+import { returnState } from '../../utils/returnState';
 import Scene from '../../components/trips/Scene';
 import { ReceiptLines, type ReceiptLine } from '../../components/trips/parts';
 import {
@@ -67,6 +70,7 @@ import {
   personName,
   replyRemainingMs,
   tripEndMs,
+  mergedNote,
   tripNumber,
   tripPhoto,
   tripZone,
@@ -482,6 +486,7 @@ export function GuestActive({ booking }: { booking: Trip }) {
   const checkingOut = booking.status === 'checkout_pending';
   const endMs = tripEndMs(booking);
   const overdue = Boolean(endMs && now > endMs);
+  const pastGrace = Boolean(endMs && now > endMs + POLICY_COPY.graceMinutes * 60000);
   const pickup = pickupAddress(booking);
   const dropoff = formatAddressLine(booking.dropoffAddress) || pickup;
   const sameSpot = !booking.dropoffAddress || booking.dropoffAddress === booking.pickupAddress;
@@ -501,8 +506,18 @@ export function GuestActive({ booking }: { booking: Trip }) {
   const paid = guestTripLines(booking).total;
   const endingSoon = !checkingOut && !overdue && endMs > now && endMs - now <= 86400000;
   const endClock = booking.bookingDates?.endTime || whenParts(endMs, zone).time;
+  // The 2 hours before the return time, the grace period, and after it (new-terms trips only).
+  const ret = checkingOut ? null : returnState(booking, now);
 
-  const header = (
+  const header = ret ? (
+    <>
+      <ReturnRide photo={photo} title={title} meta={`Hosted by ${host} · ${no}`} />
+      <ReturnCard state={ret} />
+      {ret.kind === 'late' ? (
+        <LateOptions host={host} state={ret} extendHref={`${tripBase}/extend`} returnHref={`${tripBase}/check-out`} />
+      ) : null}
+    </>
+  ) : (
     <section className={`trip-live${overdue ? ' trip-live--late' : ''}`}>
       <div className="trip-live__scene" aria-hidden>
         <Scene name="tripStarted" width={420} />
@@ -516,10 +531,12 @@ export function GuestActive({ booking }: { booking: Trip }) {
         <p className="trip-live__detail">
           {checkingOut
             ? overdue
-              ? 'A late return can add a late fee. Finish checkout with your host.'
+              ? `${pastGrace ? POLICY_COPY.lateNoticeGuest : POLICY_COPY.graceNote} Finish checkout with your host.`
               : 'Pick up where you left off'
             : overdue
-              ? 'Head back when you can. A late return can add a late fee.'
+              ? pastGrace
+                ? POLICY_COPY.lateNoticeGuest
+                : `${POLICY_COPY.graceNote} Head back when you can.`
               : `left · return ${formatReturnClock(booking.bookingDates, booking.listingSnapshot)}`}
         </p>
         <p className="trip-live__ride">{title}</p>
@@ -543,7 +560,7 @@ export function GuestActive({ booking }: { booking: Trip }) {
   const main = (
     <>
       {header}
-      {endingSoon ? (
+      {endingSoon && !ret ? (
         <TripCardBox tone="yellow" className="trip-banner">
           <div className="trip-banner__row">
             <ClockIcon size={22} />
@@ -569,7 +586,7 @@ export function GuestActive({ booking }: { booking: Trip }) {
           actions={[
             { icon: <MessageIcon size={20} />, label: 'Message', onClick: message.open, disabled: message.busy },
             { icon: <MapIcon size={20} />, label: 'Directions', href: dropoff ? directionsHref(dropoff) : undefined, external: true, disabled: !dropoff },
-            ...(checkingOut || overdue || extension ? [] : [{ icon: <PlusIcon size={20} />, label: 'Extend', href: `${tripBase}/extend` }]),
+            ...(checkingOut || extension ? [] : [{ icon: <PlusIcon size={20} />, label: 'Extend', href: `${tripBase}/extend` }]),
             { icon: <HelpIcon size={20} />, label: 'Get help', onClick: () => openTripHelp(booking.id) },
           ]}
         />
@@ -590,6 +607,7 @@ export function GuestActive({ booking }: { booking: Trip }) {
           <FactRow label="Picked up" value={picked || 'At pickup'} detail={pickup} />
           <FactRow label="Return by" value={bookedAt(booking, 'end') || formatReturnClock(booking.bookingDates, booking.listingSnapshot)} detail={dropoff ? `${dropoff}${sameSpot ? ' · same spot' : ''}` : ''} />
         </dl>
+        <p className="trip-muted">{POLICY_COPY.graceNote}</p>
         {dropoff ? (
           <Button variant="secondary" full href={directionsHref(dropoff)} target="_blank" icon={<NavigationIcon size={16} />}>
             Directions to the return spot
@@ -647,6 +665,23 @@ export function GuestActive({ booking }: { booking: Trip }) {
 
   const aside = (
     <>
+      {ret ? (
+        <TripCardBox title="Your trip">
+          <dl className="trip-facts">
+            <FactRow label="Dates" value={formatTripRangeShort(booking.bookingDates, booking.listingSnapshot)} detail={`${ret.kind === 'late' ? 'Was due back' : 'Due back'} ${ret.clock}`} />
+            <FactRow label="Return spot" value={sameSpot ? 'Same spot as pickup' : dropoff} />
+          </dl>
+          <Button full href={`${tripBase}/extend`}>
+            Extend trip
+          </Button>
+          <Button variant="secondary" full onClick={message.open} loading={message.busy}>
+            {`Message ${host}`}
+          </Button>
+          <Button variant="secondary" full href={`${tripBase}/check-out`}>
+            End trip
+          </Button>
+        </TripCardBox>
+      ) : null}
       {desktop ? (
         <QrCard title={checkingOut ? 'Finish checkout on your phone' : 'End your trip on your phone'} text="Return photos, like check-in" path={`${tripBase}/check-out`} />
       ) : null}
@@ -655,9 +690,10 @@ export function GuestActive({ booking }: { booking: Trip }) {
           On your phone already? Tap End trip on this page. You’ll take 8 return photos, then hand back the keys.
         </p>
       ) : null}
-      {checkingOut || overdue ? null : (
+      {checkingOut || ret ? null : (
         <TripCardBox title="Need more time?">
           <p className="trip-muted">{`Ask ${host} for an extension. Your return time stays the same until they approve.`}</p>
+          {pastGrace ? <p className="trip-muted">{POLICY_COPY.lateExtensionLine}</p> : null}
           <Button variant="secondary" full href={`${tripBase}/extend`} disabled={Boolean(extension)}>
             {extension ? 'Extension requested' : 'Extend trip'}
           </Button>
@@ -875,6 +911,7 @@ function happened(booking: Trip, host: string, zone: string): string {
   const who = String(booking.cancelledBy || booking.cancelledByRole || '').toLowerCase();
   const date = atLabel(booking.cancelledAt || booking.paymentRefundedAt || booking.declinedAt, zone).split(' at ')[0];
   const amount = moneyLabel(booking.pricing?.grandTotal);
+  if (mergedNote(booking)) return mergedNote(booking);
   if (isClosedNoShow(booking) || status === 'no_show') return 'You were marked as a no-show';
   if (booking.lateCancel) return 'Late cancellation';
   if (status === 'declined') return `${host} declined · you weren't charged`;
@@ -888,7 +925,8 @@ export function GuestClosed({ booking }: { booking: Trip }) {
   const status = String(booking.status || '').toLowerCase();
   const declined = status === 'declined';
   const noShow = isClosedNoShow(booking);
-  const hostCancelled = String(booking.cancelledBy || booking.cancelledByRole || '').toLowerCase() === 'host';
+  const merged = Boolean(mergedNote(booking));
+  const hostCancelled = !merged && String(booking.cancelledBy || booking.cancelledByRole || '').toLowerCase() === 'host';
   const late = booking.lateCancel as Record<string, any> | undefined;
   const lateChargeFailed = Boolean(
     late && (String(late.status || '') === 'declined' || String(late.status || '') === 'support' || (Number(late.guestCents) > 0 && !late.stripeChargeId && !late.paymentIntentId)),
@@ -900,7 +938,7 @@ export function GuestClosed({ booking }: { booking: Trip }) {
   const start = tripWallMoment(booking.bookingDates, 'start', booking.listingSnapshot);
   const similarHref = `/find-your-car${booking.listingSnapshot?.city ? `?city=${encodeURIComponent(String(booking.listingSnapshot.city))}` : ''}`;
   const listingHref = `/find-your-car/${encodeURIComponent(booking.listingId)}`;
-  const chip = noShow ? 'No-show' : declined ? 'Declined' : late ? 'Late cancellation' : 'Cancelled';
+  const chip = merged ? 'Moved to extension' : noShow ? 'No-show' : declined ? 'Declined' : late ? 'Late cancellation' : 'Cancelled';
 
   const lines: ReceiptLine[] = noShow
     ? [
@@ -914,7 +952,9 @@ export function GuestClosed({ booking }: { booking: Trip }) {
     lines.push({ label: 'Paid', amount: moneyLabel(total) });
     lines.push({ label: `Kept by ${host} · 1 day, late cancellation`, amount: moneyLabel(kept) });
   }
-  const finalLabel = noShow
+  const finalLabel = merged
+    ? mergedNote(booking)
+    : noShow
     ? [atLabel(booking.noShow?.chargedAt, zone).split(' at ')[0] ? `Charged ${atLabel(booking.noShow?.chargedAt, zone).split(' at ')[0]}` : '', last4 ? cardName(booking) : '', 'No-show'].filter(Boolean).join(' · ')
     : declined
       ? 'Not charged'
@@ -923,7 +963,9 @@ export function GuestClosed({ booking }: { booking: Trip }) {
         : late
           ? `Refunded to ${last4 ? cardName(booking) : 'your card'}`
           : 'Refund';
-  const finalAmount = noShow
+  const finalAmount = merged
+    ? '—'
+    : noShow
     ? moneyLabel(Number(booking.noShow?.guestCents) / 100)
     : declined
       ? '$0.00'

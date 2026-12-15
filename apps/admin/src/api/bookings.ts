@@ -81,3 +81,77 @@ export async function refundBreakdown(
     json: reason ? { reason } : {},
   });
 }
+
+export interface MergeTripRow {
+  id: string;
+  tripNumber: string;
+  status: string;
+  startMs: number | null;
+  endMs: number | null;
+  grandTotal: number;
+}
+
+export interface MergeCandidates {
+  daily: MergeTripRow;
+  eligibleDaily: boolean;
+  parents: MergeTripRow[];
+}
+
+export interface MergePreview {
+  ok: boolean;
+  problems: string[];
+  warnings: string[];
+  daily: MergeTripRow;
+  parent: MergeTripRow;
+  plan: {
+    daysAdded: number;
+    parentDaysAfter: number;
+    previousEndMs: number;
+    newEndMs: number;
+    paymentIntentId: string;
+    /** What the daily's own payment already paid. */
+    amountCents: number;
+    /** The whole extension: the daily's payment plus any extra charge. */
+    totalCents: number;
+    hostShareCents: number;
+    payout: { mode: 'attach' | 'schedule' | 'none'; amountCents: number; transferId?: string };
+    parentStatusAfter: string;
+    /** Gap days charged to the guest's saved card. Null when the daily's payment covers it all. */
+    extra: {
+      days: number;
+      gapHours: number;
+      cents: number;
+      hostShareCents: number;
+      serviceFeeCents: number;
+      startMs: number;
+      endMs: number;
+    } | null;
+  } | null;
+}
+
+export async function fetchMergeCandidates(bookingId: string): Promise<MergeCandidates> {
+  return apiFetch(`v1/admin/bookings/${bookingId}/merge-candidates`, { method: 'GET' });
+}
+
+export async function fetchMergePreview(bookingId: string, parentId: string): Promise<MergePreview> {
+  return apiFetch(
+    `v1/admin/bookings/${bookingId}/merge-preview?parentId=${encodeURIComponent(parentId)}`,
+    { method: 'GET' },
+  );
+}
+
+export async function mergeIntoExtension(
+  bookingId: string,
+  parentId: string,
+): Promise<{
+  ok: boolean;
+  parentId: string;
+  parentTrip: string;
+  extensionId: string;
+  extraCharge: { paymentIntentId: string; amountCents: number; days: number } | null;
+}> {
+  return apiFetch(`v1/admin/bookings/${bookingId}/merge-into-extension`, {
+    method: 'POST',
+    json: { parentId },
+  });
+}

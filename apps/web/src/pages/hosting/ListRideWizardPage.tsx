@@ -983,7 +983,7 @@ export default function ListRideWizardPage() {
                 <div>
                   <span className="acct-muted">You earn</span>
                   <b>{formatCadMoney(hostDaily(price))} / day</b>
-                  <span className="acct-muted">After the 25% Rent Your Ride fee</span>
+                  <span className="acct-muted">After the 25% service fee</span>
                 </div>
               </div>
             </section>

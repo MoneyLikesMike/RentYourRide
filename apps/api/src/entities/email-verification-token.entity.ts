@@ -38,6 +38,10 @@ export class EmailVerificationTokenEntity {
   })
   pendingEmail: string | null;
 
+  /** Wrong tries against this code (purpose=otp). The code is dead after 5. */
+  @Column({ type: 'int', default: 0 })
+  attempts: number;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 }

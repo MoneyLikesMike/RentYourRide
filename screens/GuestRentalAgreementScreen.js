@@ -5,11 +5,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '../components/ui/Button';
 import IconButton from '../components/ui/IconButton';
 import useTripBooking from '../components/trips/useTripBooking';
+import { POLICY_COPY, RENTAL_POLICY } from '../constants/rentalPolicy.generated';
 import { fonts, palette, radius, useThemeColors } from '../constants/theme';
 import * as bookingsApi from '../services/bookingsApi';
 import { formatReturnClock, formatTripRangeShort } from '../utils/tripLocalDate';
-
-const ICONS = ['calendar-outline', 'location-outline', 'flash-outline', 'car-outline', 'information-circle-outline', 'information-circle-outline', 'document-text-outline'];
 
 export default function GuestRentalAgreementScreen({ navigation, route }) {
   const colors = useThemeColors();
@@ -31,15 +30,20 @@ export default function GuestRentalAgreementScreen({ navigation, route }) {
   const rate = Number(booking?.listingSnapshot?.kmOverageFee || booking?.pricing?.kmOverageFee || 0.25);
   const returnWhen = booking ? formatReturnClock(booking.bookingDates, booking.listingSnapshot) : '';
 
+  // Late fees only apply to bookings made on the current Terms version (or the checkout preview).
+  const bookingTermsVersion = booking?.termsVersion || booking?.lifecycle?.termsVersion || '';
+  const showLateFees = Boolean(preview) || !bookingId || (Boolean(bookingTermsVersion) && String(bookingTermsVersion) >= RENTAL_POLICY.terms.version);
+
   const rows = [
-    [`Return by ${returnWhen || 'the return time'}`, '30 min grace, then half a day or a full day + fees'],
-    ['Same spot you picked it up', 'Or a $50 improper return fee'],
-    ['Fuel', 'Same level, or the refuel cost + $10'],
-    ['Kilometres', unlimited ? 'Unlimited kilometres' : `${km * days} km included, then $${rate.toFixed(2)} a km`],
-    ['Return it clean', 'Or a $150 cleaning fee + $10 inconvenience fee'],
-    ['No smoking or pets', '$150 fee + $10 inconvenience fee'],
-    ['Tickets and damage', 'Fines and the insurance deductible are yours'],
-  ];
+    ['calendar-outline', `Return by ${returnWhen || 'the return time'}`, POLICY_COPY.graceShort],
+    showLateFees ? ['time-outline', 'Late fees', `${POLICY_COPY.lateExtensionLine}. The host may add a late return fee after the trip.`] : null,
+    ['location-outline', 'Same spot you picked it up', 'Or a $50 improper return fee'],
+    ['flash-outline', 'Fuel', 'Same level, or the refuel cost + $10'],
+    ['car-outline', 'Kilometres', unlimited ? 'Unlimited kilometres' : `${km * days} km included, then $${rate.toFixed(2)} a km`],
+    ['information-circle-outline', 'Return it clean', 'Or a $150 cleaning fee + $10 inconvenience fee'],
+    ['information-circle-outline', 'No smoking or pets', '$150 fee + $10 inconvenience fee'],
+    ['document-text-outline', 'Tickets and damage', 'Fines and the insurance deductible are yours'],
+  ].filter(Boolean);
 
   const sign = async () => {
     if (!ready || !bookingId) return;
@@ -86,9 +90,9 @@ export default function GuestRentalAgreementScreen({ navigation, route }) {
         <Text style={[styles.sub, { color: colors.textSecondary }]}>What you're agreeing to for this trip.</Text>
         {booking ? <Text style={[styles.when, { color: colors.textSecondary }]}>{formatTripRangeShort(booking.bookingDates, booking.listingSnapshot)}</Text> : null}
         <View style={[styles.card, { backgroundColor: colors.surface }]}>
-          {rows.map(([title, line], index) => (
+          {rows.map(([icon, title, line], index) => (
             <View key={title} style={[styles.row, index > 0 && { borderTopColor: colors.separator, borderTopWidth: StyleSheet.hairlineWidth }]}>
-              <Ionicons name={ICONS[index]} size={20} color={palette.teal} style={styles.icon} />
+              <Ionicons name={icon} size={20} color={palette.teal} style={styles.icon} />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.rowTitle, { color: colors.text }]}>{title}</Text>
                 <Text style={[styles.rowLine, { color: colors.textSecondary }]}>{line}</Text>

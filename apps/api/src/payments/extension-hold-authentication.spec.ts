@@ -16,6 +16,13 @@ function service(piStatus: string, created: Created[]) {
     {} as never,
   );
   (svc as unknown as { stripe: unknown }).stripe = {
+    paymentMethods: {
+      retrieve: async () => ({
+        id: 'pm_1',
+        customer: 'cus_1',
+        card: { funding: 'debit', last4: '3155' },
+      }),
+    },
     paymentIntents: {
       create: async (params: Record<string, unknown>, options?: { idempotencyKey?: string }) => {
         created.push({ params, options });

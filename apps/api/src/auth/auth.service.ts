@@ -41,7 +41,13 @@ import { UsersService } from '../users/users.service';
 import { qaAccountEmail, qaToolsAllowed } from './qa-account';
 import { isTestAccountEmail } from '../admin/admin-test-account';
 import { CURRENT_TERMS_VERSION, TERMS_ONBOARDING_PATCH_ID } from './terms';
+import { resolveJwtSecret } from '../common/runtime-env';
+import { MAX_OTP_ATTEMPTS, OTP_LOCKED_MESSAGE, recordWrongOtpTry } from './otp-attempts';
 
+const LINK_IN_SETTINGS_MESSAGE =
+  'Sign in with your email and password, then link Apple in settings.';
+const LINK_GOOGLE_IN_SETTINGS_MESSAGE =
+  'Sign in with your email and password, then link Google in settings.';
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const ACCESS_TTL = '15m';
 const RESET_TTL_MS = 60 * 60 * 1000;
@@ -112,7 +118,7 @@ export class AuthService implements OnModuleInit {
   }
 
   private jwtSecret(): string {
-    return this.config.get<string>('JWT_SECRET') || 'dev-jwt-secret-change-me';
+    return resolveJwtSecret(this.config.get<string>('JWT_SECRET'));
   }
 
   async register(body: {
@@ -181,7 +187,8 @@ export class AuthService implements OnModuleInit {
   }) {
     const profile = await this.googleAuth.verifyIdToken(body.idToken);
     const { user, isNewUser, deletionCancelled } = await this.findOrCreateOAuthUser({
-      email: profile.email,
+      // verifyIdToken only returns profiles whose email_verified claim is true.
+      verifiedEmail: profile.email,
       firstName: body.firstName?.trim() || profile.firstName,
       lastName: body.lastName?.trim() || profile.lastName,
       googleSub: profile.sub,
@@ -201,11 +208,15 @@ export class AuthService implements OnModuleInit {
     referralCode?: string;
   }) {
     const profile = await this.appleAuth.verifyIdentityToken(body.identityToken);
-    const email =
-      profile.email ||
-      (body.email?.trim() ? body.email.trim().toLowerCase() : null);
+    // Only the email claim inside the verified token may find or link an
+    // existing account. body.email comes from the client and is trusted for
+    // nothing except naming a brand new account.
+    const verifiedEmail =
+      profile.email && profile.emailVerified !== false ? profile.email : null;
+    const clientEmail = body.email?.trim() ? body.email.trim().toLowerCase() : null;
     const { user, isNewUser, deletionCancelled } = await this.findOrCreateOAuthUser({
-      email,
+      verifiedEmail,
+      signupEmail: verifiedEmail ? null : clientEmail,
       firstName: body.firstName?.trim(),
       lastName: body.lastName?.trim(),
       appleSub: profile.sub,
@@ -216,8 +227,11 @@ export class AuthService implements OnModuleInit {
     return this.issueLoginPayload(user, isNewUser, deletionCancelled);
   }
 
-  private async findOrCreateOAuthUser(opts: {
-    email?: string | null;
+  async findOrCreateOAuthUser(opts: {
+    /** Email claim from a verified Google/Apple token. Safe for finding and linking accounts. */
+    verifiedEmail?: string | null;
+    /** Email sent by the client. Only ever used to name a brand new account. */
+    signupEmail?: string | null;
     firstName?: string;
     lastName?: string;
     googleSub?: string;
@@ -225,6 +239,7 @@ export class AuthService implements OnModuleInit {
     avatarUrl?: string;
   }): Promise<{ user: UserEntity; isNewUser: boolean; deletionCancelled?: boolean }> {
     let user: UserEntity | null = null;
+    let matchedBySub = false;
 
     if (opts.googleSub) {
       user = await this.usersRepo.findOne({ where: { googleSub: opts.googleSub } });
@@ -232,13 +247,28 @@ export class AuthService implements OnModuleInit {
     if (!user && opts.appleSub) {
       user = await this.usersRepo.findOne({ where: { appleSub: opts.appleSub } });
     }
-    if (!user && opts.email) {
-      user = await this.usersRepo.findOne({ where: { email: opts.email } });
+    if (user) matchedBySub = true;
+    if (!user && opts.verifiedEmail) {
+      user = await this.usersRepo.findOne({ where: { email: opts.verifiedEmail } });
     }
 
     if (user) {
       if (user.deletedAt) {
         throw new UnauthorizedException('This account has been deleted');
+      }
+      if (!matchedBySub) {
+        // Found by the verified email claim, so this would link a provider.
+        const conflicting =
+          (opts.googleSub && user.googleSub && user.googleSub !== opts.googleSub) ||
+          (opts.appleSub && user.appleSub && user.appleSub !== opts.appleSub);
+        if (conflicting || user.role === 'admin') {
+          this.log.warn(
+            `[auth] refused to link ${opts.appleSub ? 'Apple' : 'Google'} sign-in to account ${user.id} (${conflicting ? 'another provider id is already linked' : 'admin account'})`,
+          );
+          throw new UnauthorizedException(
+            opts.appleSub ? LINK_IN_SETTINGS_MESSAGE : LINK_GOOGLE_IN_SETTINGS_MESSAGE,
+          );
+        }
       }
       const deletionCancelled = await this.users.restoreIfPendingDeletion(user);
       let dirty = false;
@@ -268,10 +298,19 @@ export class AuthService implements OnModuleInit {
       return { user, isNewUser: false, deletionCancelled };
     }
 
-    if (!opts.email) {
+    const newEmail = opts.verifiedEmail || opts.signupEmail || null;
+    if (!newEmail) {
       throw new BadRequestException(
         'Could not resolve an email for this Apple account. Try again or use email sign-in.',
       );
+    }
+    if (!opts.verifiedEmail) {
+      // The email did not come from the token, so it proves nothing. Never
+      // attach this sign-in to an account that already uses it.
+      const taken = await this.usersRepo.findOne({ where: { email: newEmail } });
+      if (taken) {
+        throw new ConflictException(LINK_IN_SETTINGS_MESSAGE);
+      }
     }
 
     let referralCode = randomReferralCode();
@@ -282,7 +321,7 @@ export class AuthService implements OnModuleInit {
     }
 
     const created = this.usersRepo.create({
-      email: opts.email,
+      email: newEmail,
       passwordHash: null,
       firstName: opts.firstName?.trim() || 'Guest',
       lastName: opts.lastName?.trim() || '',
@@ -354,6 +393,9 @@ export class AuthService implements OnModuleInit {
       'qa-fresh@rentyourride.ca': ['Avery', 'Fresh'],
       'qa-guest@rentyourride.ca': ['Quinn', 'Guest'],
       'qa-host-new@rentyourride.ca': ['Casey', 'Host'],
+      'qa-demo-jordan@rentyourride.ca': ['Jordan', 'Rivers'],
+      'qa-demo-em@rentyourride.ca': ['Em', 'Morgan'],
+      'qa-demo-sam@rentyourride.ca': ['Sam', 'Lee'],
     };
     const [firstName, lastName] = names[email] || ['QA', 'Account'];
     let referralCode = randomReferralCode();
@@ -400,11 +442,20 @@ export class AuthService implements OnModuleInit {
     await this.usersRepo.save(user);
   }
 
-  async adminLogin(email: string, password: string) {
-    const payload = await this.login(email, password);
+  async adminLogin(email: string, password: string, clientIp?: string | null) {
+    const who = `${String(email || '').trim().toLowerCase().slice(0, 200)} ip=${clientIp || 'unknown'}`;
+    let payload: Awaited<ReturnType<AuthService['login']>>;
+    try {
+      payload = await this.login(email, password);
+    } catch (err) {
+      this.log.warn(`[auth] FAILED admin login ${who}`);
+      throw err;
+    }
     if (payload.user.role !== 'admin') {
+      this.log.warn(`[auth] FAILED admin login (valid sign-in, not an admin) ${who}`);
       throw new ForbiddenException('Admin access required');
     }
+    this.log.log(`[auth] admin login ok ${who}`);
     return payload;
   }
 
@@ -585,6 +636,7 @@ export class AuthService implements OnModuleInit {
     user.phoneVerified = false;
     user.phoneOtpHash = hashOpaque(code);
     user.otpExpiresAt = new Date(Date.now() + PHONE_OTP_TTL_MS);
+    user.phoneOtpAttempts = 0;
     await this.usersRepo.save(user);
 
     const smsResult =
@@ -650,13 +702,29 @@ export class AuthService implements OnModuleInit {
     if (!user.phoneOtpHash || !user.otpExpiresAt || user.otpExpiresAt < new Date()) {
       throw new UnauthorizedException('Verification code expired. Request a new code.');
     }
+    if ((user.phoneOtpAttempts ?? 0) >= MAX_OTP_ATTEMPTS) {
+      user.phoneOtpHash = null;
+      user.otpExpiresAt = null;
+      await this.usersRepo.save(user);
+      throw new UnauthorizedException(OTP_LOCKED_MESSAGE);
+    }
     if (user.phoneOtpHash !== hashOpaque(cleanedCode)) {
-      throw new UnauthorizedException('Incorrect verification code');
+      const wrong = recordWrongOtpTry(user.phoneOtpAttempts);
+      user.phoneOtpAttempts = wrong.attempts;
+      if (wrong.locked) {
+        user.phoneOtpHash = null;
+        user.otpExpiresAt = null;
+      }
+      await this.usersRepo.save(user);
+      throw new UnauthorizedException(
+        wrong.locked ? OTP_LOCKED_MESSAGE : 'Incorrect verification code',
+      );
     }
 
     user.phoneVerified = true;
     user.phoneOtpHash = null;
     user.otpExpiresAt = null;
+    user.phoneOtpAttempts = 0;
     if (!user.onboardingCompletedAt) {
       user.onboardingCompletedAt = new Date();
     }
@@ -739,14 +807,26 @@ export class AuthService implements OnModuleInit {
       return { ok: true, alreadyVerified: true, user: user.toPublicDto() };
     }
 
-    const row = await this.emailVerifyRepo.findOne({
-      where: {
-        userId,
-        purpose: 'otp',
-        tokenHash: hashOpaque(cleanedCode),
-      },
+    const active = await this.emailVerifyRepo.findOne({
+      where: { userId, purpose: 'otp' },
     });
-    if (!row || row.expiresAt < new Date()) {
+    if (!active || active.expiresAt < new Date()) {
+      throw new UnauthorizedException(
+        'Incorrect or expired verification code. Request a new code.',
+      );
+    }
+    if ((active.attempts ?? 0) >= MAX_OTP_ATTEMPTS) {
+      await this.emailVerifyRepo.delete({ userId, purpose: 'otp' });
+      throw new UnauthorizedException(OTP_LOCKED_MESSAGE);
+    }
+    if (active.tokenHash !== hashOpaque(cleanedCode)) {
+      const wrong = recordWrongOtpTry(active.attempts);
+      if (wrong.locked) {
+        await this.emailVerifyRepo.delete({ userId, purpose: 'otp' });
+        throw new UnauthorizedException(OTP_LOCKED_MESSAGE);
+      }
+      active.attempts = wrong.attempts;
+      await this.emailVerifyRepo.save(active);
       throw new UnauthorizedException(
         'Incorrect or expired verification code. Request a new code.',
       );

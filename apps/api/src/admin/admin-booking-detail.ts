@@ -1,5 +1,6 @@
 import { BookingEntity } from '../entities/booking.entity';
 import { BookingExtensionEntity } from '../entities/booking-extension.entity';
+import { bookingTripNumber } from '../bookings/merged-booking';
 
 export function toEpochMs(value: unknown): number | null {
   if (value == null || value === '') return null;
@@ -371,10 +372,21 @@ export function buildBookingTimeline(
   ];
 
   for (const ext of extensions) {
+    const pricing = (ext.pricing ?? {}) as Record<string, unknown>;
+    const notes = [
+      pricing.autoExtended === true ? 'booked again while on the trip' : '',
+      pricing.lateExtensionApplies === true
+        ? `includes late extension fee $${Number(pricing.lateExtensionTotal || 0).toFixed(2)}`
+        : '',
+    ].filter(Boolean);
+    // A merge writes two extension rows (the gap days, then the folded trip). Both read as the merge.
+    const mergedTrip = String(pricing.mergedFromBookingId || pricing.gapBeforeBookingId || '');
     events.push({
       key: `extension_${ext.id}`,
       at: ext.createdAt?.toISOString?.() ?? msToIso(ext.createdAt),
-      label: `Extension (${ext.status})`,
+      label: mergedTrip
+        ? `Trips combined (${bookingTripNumber(mergedTrip)})`
+        : `Extension (${ext.status})${notes.length ? ` · ${notes.join(' · ')}` : ''}`,
     });
   }
 
@@ -466,7 +478,12 @@ export function buildBookingTimeline(
 
 export function mapPaymentMethodSnapshot(
   raw: Record<string, unknown> | null | undefined,
-): { brand: string; last4: string | null; paymentMethodId?: string } | null {
+): {
+  brand: string;
+  last4: string | null;
+  paymentMethodId?: string;
+  walletType?: 'apple_pay' | 'google_pay' | null;
+} | null {
   if (!raw || typeof raw !== 'object') return null;
   const card =
     raw.card && typeof raw.card === 'object'
@@ -487,15 +504,34 @@ export function mapPaymentMethodSnapshot(
   if (!brand && !last4 && !id) return null;
   if (brand) brand = brand.charAt(0).toUpperCase() + brand.slice(1);
   else brand = 'Card';
-  return { brand, last4: last4 || null, paymentMethodId: id };
+  const walletRaw = String(
+    raw.walletType ?? raw.wallet ?? card?.wallet ?? '',
+  ).trim();
+  let walletType: 'apple_pay' | 'google_pay' | null = null;
+  const w = walletRaw.toLowerCase().replace(/-/g, '_');
+  if (w === 'apple_pay' || w === 'applepay') walletType = 'apple_pay';
+  if (w === 'google_pay' || w === 'googlepay') walletType = 'google_pay';
+  return { brand, last4: last4 || null, paymentMethodId: id, walletType };
 }
 
-export function formatCardLabel(pm: { brand?: string | null; last4?: string | null } | null): string {
+export function formatCardLabel(
+  pm: {
+    brand?: string | null;
+    last4?: string | null;
+    walletType?: string | null;
+  } | null,
+): string {
   if (!pm) return '—';
   let brand = (pm.brand || 'Card').trim() || 'Card';
   brand = brand.charAt(0).toUpperCase() + brand.slice(1);
-  if (pm.last4) return `${brand} •••• ${pm.last4}`;
-  return brand;
+  const last4 = pm.last4 ? String(pm.last4).replace(/\D/g, '').slice(-4) : '';
+  const cardBit = last4 ? `${brand} •••• ${last4}` : brand;
+  const w = String(pm.walletType || '')
+    .toLowerCase()
+    .replace(/-/g, '_');
+  if (w === 'apple_pay' || w === 'applepay') return `Apple Pay · ${cardBit}`;
+  if (w === 'google_pay' || w === 'googlepay') return `Google Pay · ${cardBit}`;
+  return cardBit;
 }
 
 function shortWinnipegDate(ms: unknown): string | null {
@@ -533,6 +569,8 @@ export function hostPayoutPlainLabel(input: {
   nextRetryAt?: unknown;
   supportFlaggedAt?: unknown;
   scheduledAt?: unknown;
+  /** Payout held until the booked end (or the guest's return). Shown instead of "—" / "Scheduled". */
+  heldUntilMs?: unknown;
   /** Trip vs after-trip charges vs extension — never say "Charges" for a trip part. */
   kind?: HostPayoutLabelKind | null;
 }): string {
@@ -549,6 +587,10 @@ export function hostPayoutPlainLabel(input: {
   if (status === 'paid' || transfer) {
     const when = paidDate ? ` ${paidDate}` : '';
     return transfer ? `Paid${when} · ${transfer}` : `Paid${when}`.trim();
+  }
+  const heldDate = shortWinnipegDate(input.heldUntilMs);
+  if (heldDate && status !== 'paused' && status !== 'support' && !input.supportFlaggedAt) {
+    return `Held until ${heldDate} (or when the guest returns the ride)`;
   }
   if (status === 'paused') {
     return `${noun} payout paused`;
@@ -597,6 +639,8 @@ export function hostPayoutSlices(input: {
     hostPayoutCents?: number | null;
     hostTransferId?: string | null;
     updatedAt?: Date | string | null;
+    status?: string | null;
+    pricing?: Record<string, unknown> | null;
   }>;
 }): { slices: HostPayoutSlice[]; summaryLabel: string } {
   const life = input.lifecycle || {};
@@ -728,9 +772,10 @@ export function hostPayoutSlices(input: {
   for (const ext of input.extensions || []) {
     const cents = Math.max(0, Math.round(Number(ext.hostPayoutCents) || 0));
     if (!cents && !ext.hostTransferId && !ext.hostPayoutStatus) continue;
+    const gap = typeof ext.pricing?.gapBeforeBookingId === 'string' && ext.pricing.gapBeforeBookingId;
     slices.push({
       kind: 'extension',
-      label: 'Extension',
+      label: gap ? 'Merge gap days' : 'Extension',
       amountCents: cents,
       status: ext.hostPayoutStatus ?? null,
       statusLabel: hostPayoutPlainLabel({
@@ -768,7 +813,7 @@ function money2(n: number): number {
 }
 
 export type GuestPaidChargeLine = {
-  kind: 'original' | 'extension' | 'trip';
+  kind: 'original' | 'extension' | 'trip' | 'merged' | 'merge_gap';
   label: string;
   pricePerDay: number;
   days: number;

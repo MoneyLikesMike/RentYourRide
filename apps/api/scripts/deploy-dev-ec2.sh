@@ -1,7 +1,7 @@
 #!/bin/bash
 # Deploy Nest API to Dev backend EC2 (port 8081). Run from repo root with AWS SSO logged in.
 set -euo pipefail
-export AWS_PROFILE="${AWS_PROFILE:-dev}"
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../scripts/lib/aws-profile.sh"; ryr_aws_profile dev
 export AWS_REGION="${AWS_REGION:-us-east-2}"
 BACKEND_INSTANCE_ID="${BACKEND_INSTANCE_ID:-i-0107286b48e4e5189}"
 BUCKET="dev-ryrbs"
@@ -13,6 +13,9 @@ cd "$ROOT"
 npm run build
 rm -rf /tmp/ryr-nest-deploy && mkdir -p /tmp/ryr-nest-deploy
 cp -r dist package.json package-lock.json scripts /tmp/ryr-nest-deploy/
+# The built email templates: the API renders them itself and sends through SES (src/notifications/email-render.ts).
+mkdir -p /tmp/ryr-nest-deploy/email-templates
+cp -r email-templates/html email-templates/templates.json /tmp/ryr-nest-deploy/email-templates/
 # node_modules are installed on EC2 (Linux) — do not bundle macOS native addons like bcrypt
 (cd /tmp/ryr-nest-deploy && COPYFILE_DISABLE=1 tar -czf /tmp/nest-api-deploy.tgz .)
 
@@ -37,8 +40,7 @@ DIDIT_CONSOLE_APP=$(echo "$SECRET" | jq -r '.DIDIT_CONSOLE_APP // empty')
 CRISP_WEBSITE_ID=$(echo "$SECRET" | jq -r '.CRISP_WEBSITE_ID // empty')
 CRISP_TOKEN_ID=$(echo "$SECRET" | jq -r '.CRISP_TOKEN_ID // empty')
 CRISP_TOKEN_KEY=$(echo "$SECRET" | jq -r '.CRISP_TOKEN_KEY // empty')
-PINPOINT_APP=$(echo "$SECRET" | jq -r '.AWS_PINPOINT_APP_ID // empty')
-PINPOINT_SENDER=$(echo "$SECRET" | jq -r '.AWS_PINPOINT_SENDER_ADDRESS // empty')
+EMAIL_FROM=$(echo "$SECRET" | jq -r '.EMAIL_FROM_ADDRESS // .AWS_PINPOINT_SENDER_ADDRESS // empty')
 ADMIN_EMAIL=$(echo "$SECRET" | jq -r '.ADMIN_EMAIL // empty')
 MAILERLITE_API_TOKEN=$(echo "$SECRET" | jq -r '.MAILERLITE_API_TOKEN // .MAILERLITE_API_KEY // empty')
 MAILERLITE_GROUP_ID=$(echo "$SECRET" | jq -r '.MAILERLITE_GROUP_ID // empty')
@@ -55,6 +57,15 @@ NODE_ENV=production
 AWS_REGION=${AWS_REGION}
 SMS_EXPOSE_CODE=1
 ALLOW_DEV_SHORTCUTS=1
+TRIP_COMPLETION_RULES=1
+# New late-return / late-extension rules apply to bookings made on or after this date (bedev: already in force).
+RENTAL_POLICY_EFFECTIVE_AT=${RENTAL_POLICY_EFFECTIVE_AT:-2026-12-01}
+# Redesigned transactional emails (all new templates, the return notices, and replaced plain-text emails).
+# On for bedev (the new layout passed a real Pinpoint test send). Prod stays off until the release.
+BRANDED_EMAILS_V2=${BRANDED_EMAILS_V2:-1}
+# Bedev only: mail to qa-*@rentyourride.ca goes to this inbox, with "[to qa-guest]" in the subject.
+# Set EMAIL_REDIRECT_QA_TO= (empty) when running the deploy to turn it off. The prod deploy script refuses it.
+EMAIL_REDIRECT_QA_TO=${EMAIL_REDIRECT_QA_TO-okoyem@rentyourride.ca}
 UPLOADS_DIR=/home/ec2-user/rentyourride-uploads
 ENV
 if [ -n "$STRIPE" ] && [ "$STRIPE" != "null" ]; then
@@ -112,16 +123,13 @@ fi
 if [ -n "$CRISP_TOKEN_KEY" ] && [ "$CRISP_TOKEN_KEY" != "null" ]; then
   echo "CRISP_TOKEN_KEY=${CRISP_TOKEN_KEY}" >> /tmp/nest-api.env
 fi
-if [ -n "$PINPOINT_APP" ] && [ "$PINPOINT_APP" != "null" ]; then
-  echo "AWS_PINPOINT_APP_ID=${PINPOINT_APP}" >> /tmp/nest-api.env
+# Email goes out through SES (no Pinpoint). The From address is a verified SES identity; the name is "Rent Your Ride".
+if [ -n "$EMAIL_FROM" ] && [ "$EMAIL_FROM" != "null" ]; then
+  echo "EMAIL_FROM_ADDRESS=${EMAIL_FROM}" >> /tmp/nest-api.env
 else
-  echo "AWS_PINPOINT_APP_ID=1732d745d1004e60832c2e63211566ea" >> /tmp/nest-api.env
+  echo "EMAIL_FROM_ADDRESS=donotreply+dev@rentyourride.ca" >> /tmp/nest-api.env
 fi
-if [ -n "$PINPOINT_SENDER" ] && [ "$PINPOINT_SENDER" != "null" ]; then
-  echo "AWS_PINPOINT_SENDER_ADDRESS=${PINPOINT_SENDER}" >> /tmp/nest-api.env
-else
-  echo "AWS_PINPOINT_SENDER_ADDRESS=donotreply+dev@rentyourride.ca" >> /tmp/nest-api.env
-fi
+echo "EMAIL_FROM_NAME=Rent Your Ride" >> /tmp/nest-api.env
 if [ -n "$ADMIN_EMAIL" ] && [ "$ADMIN_EMAIL" != "null" ] && [ "$ADMIN_EMAIL" != "none" ]; then
   echo "ADMIN_EMAIL=${ADMIN_EMAIL}" >> /tmp/nest-api.env
 else

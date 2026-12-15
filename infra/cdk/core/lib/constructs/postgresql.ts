@@ -1,18 +1,18 @@
 import {
-  AmazonLinuxCpuType,
-  AmazonLinuxGeneration,
-  AmazonLinuxImage,
   Instance,
   InstanceClass,
   InstanceSize,
   InstanceType,
   IVpc,
+  IMachineImage,
   MachineImage,
+  OperatingSystemType,
   Peer,
   Port,
   SecurityGroup,
   Subnet,
   SubnetType,
+  UserData,
   Vpc,
 } from "aws-cdk-lib/aws-ec2";
 import { Construct } from "constructs";
@@ -34,7 +34,32 @@ export interface PostgreSQLProps {
   snapshotId: string;
 }
 
+/**
+ * The jump box runs on a FIXED Amazon Linux 2 (arm64) image per environment. `AmazonLinuxImage` resolves the latest
+ * image from SSM on every stack update, which silently replaced the jump box on the 2026-12-14 bedev deploy
+ * (a `cdk diff` change set does not show it). Move to a newer image deliberately: change the id here, review the
+ * change set (it shows a replacement of RYRDBSetup/JumpBox), and update `db:tunnel` in apps/api/package.json.
+ * Override once with `-c jumpboxAmi=ami-...`.
+ */
+const JUMPBOX_AMI: Partial<Record<Types.NodeEnvironment, string>> = {
+  development: "ami-007d8aa8826948c8a", // i-08c99449d4857a4a7
+  production: "ami-074530ec0acc5c63b", // i-00978775490d34182
+};
+
+function pinnedJumpboxImage(scope: Construct, nodeEnv: Types.NodeEnvironment): IMachineImage {
+  const imageId = (scope.node.tryGetContext("jumpboxAmi") as string | undefined) ?? JUMPBOX_AMI[nodeEnv];
+  if (!imageId) {
+    throw new Error(`No pinned jump box AMI for "${nodeEnv}". Add it to JUMPBOX_AMI or pass -c jumpboxAmi=ami-...`);
+  }
+  return {
+    getImage: () => ({ imageId, osType: OperatingSystemType.LINUX, userData: UserData.forLinux() }),
+  };
+}
+
 export class PostgreSQL extends Construct {
+  /** Security group of the API/web instances (the ALB reaches the Nest API on 8081 through it). */
+  readonly ec2SecurityGroup: SecurityGroup;
+
   constructor(scope: Construct, id: string, props: PostgreSQLProps) {
     super(scope, id);
 
@@ -54,6 +79,7 @@ export class PostgreSQL extends Construct {
       allowAllOutbound: true,
       description: "Security group for EC2 instances",
     });
+    this.ec2SecurityGroup = ec2SecurityGroup;
     // Allow access from the
     ec2SecurityGroup.addIngressRule(Peer.anyIpv4(), Port.tcp(8080));
 
@@ -140,10 +166,7 @@ export class PostgreSQL extends Construct {
 
       const jumpbox = new Instance(this, "JumpBox", {
         instanceType: InstanceType.of(InstanceClass.T4G, InstanceSize.MICRO),
-        machineImage: new AmazonLinuxImage({
-          generation: AmazonLinuxGeneration.AMAZON_LINUX_2,
-          cpuType: AmazonLinuxCpuType.ARM_64,
-        }),
+        machineImage: pinnedJumpboxImage(this, props.nodeEnv),
         vpc: props.vpc,
         vpcSubnets: { subnetType: SubnetType.PUBLIC },
         securityGroup: jumpboxSecurityGroup,

@@ -1,7 +1,8 @@
 import type { ContentBlock } from '../pages/legalContentTypes';
+import { POLICY_COPY } from '../constants/rentalPolicy.generated';
 
 export const BOOKING_TIME_RULES_BLOCKS: ContentBlock[] = [
-  { type: 'updated', text: 'Last updated: December 7, 2026' },
+  { type: 'updated', text: `Last updated: ${POLICY_COPY.termsLastUpdated}` },
 
   { type: 'section', title: 'Notice times' },
   {
@@ -26,7 +27,7 @@ export const BOOKING_TIME_RULES_BLOCKS: ContentBlock[] = [
   { type: 'section', title: 'Trip extensions' },
   {
     type: 'p',
-    text: 'Guests must request an extension at least 1 hour before the trip ends. Extensions can’t be sent after the trip ends. How long the host has to respond depends on when the extension was sent:',
+    text: 'Guests should request an extension before the trip ends. How long the host has to respond depends on when the extension was sent. A request sent after the return time is answered as soon as the host can.',
   },
   {
     type: 'table',
@@ -38,6 +39,15 @@ export const BOOKING_TIME_RULES_BLOCKS: ContentBlock[] = [
     ],
   },
 
+  {
+    type: 'p',
+    text: `${POLICY_COPY.graceNote} Returns and extensions within the grace period don't incur late fees. If the return time and the grace period have passed and the guest still has the ride, the guest can still extend. ${POLICY_COPY.lateExtensionRule}`,
+  },
+  {
+    type: 'p',
+    text: POLICY_COPY.autoExtendRule,
+  },
+
   { type: 'section', title: 'Time between trips' },
   {
     type: 'p',
@@ -47,6 +57,6 @@ export const BOOKING_TIME_RULES_BLOCKS: ContentBlock[] = [
   { type: 'section', title: 'Charges' },
   {
     type: 'p',
-    text: 'A Rent Your Ride trip day is 24 hours. Trips are charged in whole days only: any time up to 24 hours counts as 1 day, and each additional 24-hour period (or part of one) counts as another full day. The same rule applies to trip extensions.',
+    text: 'A Rent Your Ride trip day is 24 hours. Trips are charged in whole days only: any time up to 24 hours counts as 1 day, and each additional 24-hour period (or part of one) counts as another full day. The same rule applies to trip extensions, and extension days are rounded up.',
   },
 ];

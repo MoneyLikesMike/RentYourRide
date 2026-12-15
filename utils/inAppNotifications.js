@@ -1,3 +1,9 @@
+/** Late notices use the orange tile (design/redesign/09-return-states); everything else is mint. */
+export function notificationTone(type) {
+  const t = String(type || '').toLowerCase();
+  return t.includes('overdue') || t.includes('late') ? 'late' : 'mint';
+}
+
 /** Map in-app / push `type` to an Ionicons name for inbox rows (01c categories). */
 export function notificationTypeIcon(type) {
   const t = String(type || '').toLowerCase();
@@ -9,6 +15,9 @@ export function notificationTypeIcon(type) {
   if (t.includes('credit')) return 'gift-outline';
   // Review
   if (t.includes('review')) return 'star-outline';
+  // Late notice (orange tile) and Terms update, before the generic reminder match
+  if (t.includes('overdue') || t.includes('late')) return 'warning-outline';
+  if (t.includes('terms')) return 'document-text-outline';
   // Reminder
   if (
     t.includes('reminder') ||

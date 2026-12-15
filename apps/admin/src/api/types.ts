@@ -166,6 +166,14 @@ export interface AdminBookingFull {
     guest: { id: string; fullName: string };
     stripePaymentIntentId: string | null;
     conversationId: string | null;
+    mergedInto?: {
+      bookingId: string;
+      tripNumber: string;
+      extensionId: string | null;
+      mergedAt: string | null;
+      by: string;
+      note: string;
+    } | null;
   };
   pricing: Record<string, unknown> & {
     guestTotalCents: number;

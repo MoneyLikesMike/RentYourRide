@@ -50,7 +50,8 @@ const COUNTRIES = [
   { code: 'US', label: 'United States' },
 ];
 
-/** Stripe CardField on iOS only accepts hex colors (rgba parses as black). */
+/** Stripe CardField on iOS only accepts hex colors (rgba parses as black).
+ *  borderWidth / borderRadius / fontSize must stay integers (New Arch casts). */
 const CARD_FIELD_STYLE = {
   backgroundColor: '#F4F6F6',
   textColor: '#17252A',

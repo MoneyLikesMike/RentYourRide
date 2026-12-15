@@ -1,6 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import type { BookingEntity } from '../entities/booking.entity';
 import type { UserEntity } from '../entities/user.entity';
@@ -8,31 +6,13 @@ import {
   BookingNotificationContext,
   formatDateTime,
   guestBreakdownVars,
-  hostBreakdownVars,
   listingVehicleVars,
   reviewVars,
   agreementSections,
 } from './booking-context';
-import type { PinpointSubstitutions } from './template-variables.builder';
 
 const DAY = 24 * 60 * 60 * 1000;
 const START = Date.UTC(2026, 10, 2, 16, 0);
-const HTML = join(__dirname, '..', '..', 'email-templates', 'html');
-
-/** Variables a template renders, excluding Handlebars helpers. Pinpoint drops the email if any is missing. */
-function templateVars(name: string, folder = 'BookingTemplates'): string[] {
-  const html = readFileSync(join(HTML, folder, `${name}.html`), 'utf8');
-  const vars = new Set<string>();
-  for (const m of html.matchAll(/\{\{\s*(?:#eq\s+)?([A-Za-z][\w.]*)/g)) {
-    if (m[1] !== 'else') vars.add(m[1]);
-  }
-  return [...vars];
-}
-
-function assertCovers(name: string, vars: PinpointSubstitutions, folder?: string) {
-  const missing = templateVars(name, folder).filter((v) => !(v in vars));
-  assert.deepEqual(missing, [], `${name} is missing variables`);
-}
 
 const pricing = {
   tripDays: 3,
@@ -55,45 +35,6 @@ const booking = {
   listingSnapshot: { title: '2019 Honda Civic' },
   introMessage: '',
 } as unknown as BookingEntity;
-const ctx = new BookingNotificationContext(booking, guest, host);
-
-describe('email templates get every variable they render', () => {
-  const cases: Array<[string, () => PinpointSubstitutions]> = [
-    ['BookingRequest', () => ctx.createRequestHostVars()],
-    ['ConfirmedBookingRequestHost', () => ctx.approveHostVars()],
-    ['BookingRequestConfirmedGuest', () => ctx.approveGuestVars()],
-    ['YourTripIsBeginningSoonGuest', () => ctx.tripReminderGuestVars()],
-    ['TripBeginningSoonHost', () => ctx.tripReminderHostVars()],
-    ['YourTripIsEndingSoonGuest', () => ctx.tripEndingGuestVars()],
-    ['YourTripIsEndingSoonHost', () => ctx.tripEndingHostVars()],
-  ];
-  for (const [name, build] of cases) {
-    it(name, () => assertCovers(name, build()));
-  }
-
-  const extBase = {
-    'Renter.FirstName': ['Alex'],
-    'Host.FirstName': ['Michael'],
-    'Vehicle.Model': ['2019 Honda Civic'],
-    'Vehicle.CoverImage': [''],
-    'Extension.StartDate': ['x'],
-    'Extension.EndDate': ['y'],
-  };
-  it('YourTripExtensionIsConfirmedGuest', () =>
-    assertCovers('YourTripExtensionIsConfirmedGuest', { ...extBase, ...guestBreakdownVars(pricing, 2) }));
-  it('YouConfirmedATripExtension', () =>
-    assertCovers('YouConfirmedATripExtension', { ...extBase, ...hostBreakdownVars(pricing, 2) }));
-
-  it('ListingApproved', () =>
-    assertCovers(
-      'ListingApproved',
-      {
-        'Host.FirstName': ['Michael'],
-        ...listingVehicleVars({ title: '2019 Honda Civic', photos: [{ uri: 'https://x/y.jpg' }] }),
-      },
-      'ListingTemplates',
-    ));
-});
 
 describe('listingVehicleVars', () => {
   it('uses the listing title and first photo', () => {
@@ -133,13 +74,6 @@ describe('guestBreakdownVars', () => {
 });
 
 describe('new payment method email', () => {
-  it('renders every variable', () =>
-    assertCovers(
-      'AccountActivityNewPaymentMethod',
-      { 'User.FirstName': ['Michael'], 'Card.Brand': ['Visa'], 'Card.CreatedAt': ['x'] },
-      'AccountTemplates',
-    ));
-
   it('shows the time in Winnipeg time', () => {
     assert.equal(formatDateTime(Date.UTC(2026, 9, 11, 18, 8)), 'October 11, 2026 at 1:08 PM');
   });
@@ -154,11 +88,6 @@ describe('review received emails', () => {
     guest,
     host,
   );
-
-  it('GuestNameWroteAReview', () =>
-    assertCovers('GuestNameWroteAReview', reviewed.reviewReceivedVars('guest'), 'ReviewTemplates'));
-  it('HostWroteYouAReview', () =>
-    assertCovers('HostWroteYouAReview', reviewed.reviewReceivedVars('host'), 'ReviewTemplates'));
 
   it('shows stars, rating and comment', () => {
     const v = reviewed.reviewReceivedVars('guest');

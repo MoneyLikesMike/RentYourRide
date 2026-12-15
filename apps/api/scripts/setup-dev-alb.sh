@@ -3,7 +3,7 @@
 # Prerequisite: Nest listening on backend EC2 :8081, SSM agent Online.
 # DNS: point nestdev.rentyourride.ca CNAME to ALB DNS (in your DNS host).
 set -euo pipefail
-export AWS_PROFILE="${AWS_PROFILE:-dev}"
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../scripts/lib/aws-profile.sh"; ryr_aws_profile dev
 export AWS_REGION="${AWS_REGION:-us-east-2}"
 
 VPC_ID=$(aws ssm get-parameter --name RYRVPCId-development --query Parameter.Value --output text 2>/dev/null || true)

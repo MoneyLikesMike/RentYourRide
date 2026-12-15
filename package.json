@@ -27,6 +27,8 @@
     "web:deploy:production": "bash scripts/deploy-web.sh production",
     "web:preview": "npm run preview --prefix apps/web",
     "web:typecheck": "npm run typecheck --prefix apps/web",
+    "test:host-fee-label": "apps/api/node_modules/.bin/tsx --test utils/hostFeeLabel.spec.js utils/hostEarningParts.spec.js",
+    "test:return-state": "apps/api/node_modules/.bin/tsx --test utils/returnState.test.js",
     "test:listing-availability": "apps/api/node_modules/.bin/tsx --test utils/listingDraftPayload.spec.js",
     "test:listing-card-meta": "apps/api/node_modules/.bin/tsx --test utils/listingCardMeta.spec.js apps/web/src/utils/listingCardMeta.spec.ts",
     "test:places-autocomplete": "apps/api/node_modules/.bin/tsx --test utils/placesAutocompleteQuery.spec.js utils/formatSearchPlaceLabel.spec.js apps/api/src/geocode/places-autocomplete-query.spec.ts apps/web/src/api/placesAutocompleteParams.spec.ts apps/web/src/utils/formatSearchPlaceLabel.spec.ts",
@@ -36,7 +38,8 @@
     "ios:testflight:upload": "bash scripts/push-testflight.sh",
     "admin:deploy:legacy:prod": "bash scripts/deploy-admin-legacy-prod.sh",
     "lint:undef": "eslint screens components hooks utils --max-warnings 0",
-    "test": "npm run lint:undef"
+    "policy:sync": "node scripts/sync-policy.mjs",
+    "test": "node scripts/sync-policy.mjs --check && npm run lint:undef"
   },
   "dependencies": {
     "@didit-protocol/sdk-react-native": "^4.0.8",
@@ -50,7 +53,7 @@
     "@react-navigation/native": "^7.1.14",
     "@react-navigation/native-stack": "^7.3.21",
     "@shopify/react-native-skia": "v2.0.0-next.4",
-    "@stripe/stripe-react-native": "0.45.0",
+    "@stripe/stripe-react-native": "0.77.0",
     "@types/react": "19.0.10",
     "crisp-sdk-react-native": "^0.4.2",
     "expo": "~53.0.17",
@@ -84,7 +87,8 @@
     "react-native-reanimated": "~3.17.4",
     "react-native-safe-area-context": "5.4.0",
     "react-native-screens": "^4.11.1",
-    "react-native-svg": "15.11.2"
+    "react-native-svg": "15.11.2",
+    "react-native-webview": "^13.13.2"
   },
   "devDependencies": {
     "@babel/core": "^7.20.0",

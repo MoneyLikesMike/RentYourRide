@@ -1,4 +1,7 @@
-export const RENTAL_TERMS_VERSION = '2026-11-30';
+import { termsVersionAt } from '../policy/late-policy';
+
+/** Version of the rental agreement text the apps show. Bump with constants/rentalTerms.js and apps/web/src/content/rentalTerms.ts. */
+export const RENTAL_TERMS_VERSION = '2026-12-14';
 
 export const FUEL_LEVELS = ['E', '1/4', '1/2', '3/4', 'F'] as const;
 export type FuelLevel = (typeof FUEL_LEVELS)[number];
@@ -16,6 +19,7 @@ const EXACT_SERVER_KEYS = new Set([
   'hostTermsAcceptedVia',
   'hostTermsSource',
   'rentalTermsVersion',
+  'termsVersion',
   'guestAgreementTermsVersion',
   'hostAgreementTermsVersion',
   'agreementSignedAt',
@@ -66,6 +70,10 @@ export function termsOnCreate(
   const guest = {
     guestTermsAcceptedAt: now,
     rentalTermsVersion: RENTAL_TERMS_VERSION,
+    // The Terms of Service in force when the guest booked. The late extension fee and extending after
+    // the return time only apply to bookings stamped with the new version; older bookings keep the old rules.
+    termsVersion: termsVersionAt(now),
+    termsAcceptedAt: now,
   };
   if (!instant) return guest;
   const stamped = listingTerms?.acceptedAt != null;

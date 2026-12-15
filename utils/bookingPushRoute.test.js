@@ -26,6 +26,13 @@ describe('booking push routing', () => {
     assert.equal(bookingPushRoute({ type: 'booking_request', bookingId: id, role: 'host' }).name, 'HostRequestScreen');
     assert.equal(bookingPushRoute({ type: 'extension', bookingId: id, role: 'host' }).name, 'HostExtensionScreen');
     assert.equal(bookingPushRoute({ type: 'request_expired', bookingId: id }).kind, 'tab');
+    assert.equal(bookingPushRoute({ type: 'request_expired', bookingId: id, role: 'host' }).kind, 'tab');
+    assert.deepEqual(bookingPushRoute({ type: 'request_expired', bookingId: id, role: 'guest' }), {
+      kind: 'nested', name: 'GuestBookingDetailsScreen', params: { bookingId: id },
+    });
+    // The guest's confirmed and declined notices open the trip.
+    assert.equal(bookingPushRoute({ type: 'booking_approved', bookingId: id, role: 'guest' }).name, 'GuestBookingDetailsScreen');
+    assert.equal(bookingPushRoute({ type: 'booking_denied', bookingId: id, role: 'guest' }).name, 'GuestBookingDetailsScreen');
     assert.equal(bookingPushRoute({ type: 'listing_unsnoozed', listingId: id }).name, 'ListRideStack');
   });
 
@@ -36,5 +43,7 @@ describe('booking push routing', () => {
     assert.equal(bookingPushRoute({ type: 'tripOverdue', bookingId: id, role: 'guest' }).name, 'GuestBookingDetailsScreen');
     assert.equal(bookingPushRoute({ type: 'requestReplyReminder', bookingId: id, role: 'host' }).name, 'HostRequestScreen');
     assert.equal(bookingPushRoute({ type: 'paymentFallbackUsed' }).params.screen, 'PaymentInformationScreen');
+    assert.equal(bookingPushRoute({ type: 'terms_update' }).kind, 'link');
+    assert.match(bookingPushRoute({ type: 'termsUpdate' }).url, /terms-of-service/);
   });
 });

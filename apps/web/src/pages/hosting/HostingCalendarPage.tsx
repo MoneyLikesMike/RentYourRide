@@ -6,6 +6,7 @@ import {
   listHostListings,
 } from '../../api/hostListings';
 import { listingPhotoUrl, type ListingDetail } from '../../api/listings';
+import { POLICY_COPY } from '../../constants/rentalPolicy.generated';
 import HostingShell from '../../components/hosting/HostingShell';
 import { Button, Note, Skeleton } from '../../components/ui';
 import { rideLabel } from '../../utils/listingStatus';
@@ -597,7 +598,7 @@ function DayPanel({
       {sameDay ? (
         <div className="host-cal__late-note">
           <b>If the return runs late</b>
-          <p className="acct-muted">We text the next guest right away. The late return fee goes to you.</p>
+          <p className="acct-muted">{`We text the next guest right away. The late-return charge goes to you, including the ${POLICY_COPY.inconvenienceLabel} inconvenience fee in full.`}</p>
         </div>
       ) : null}
       {[returning, next].filter(Boolean).map((trip) => (

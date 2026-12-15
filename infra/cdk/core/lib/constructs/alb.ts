@@ -21,8 +21,21 @@ export interface ApplicationLoadBalancerConstructProps {
   nodeEnv: Types.NodeEnvironment;
 }
 
+/**
+ * The Nest API target group (instance :8081) was created by hand and the backend host's `/v1/*` rule was pointed at it
+ * (infra: `ryr-nest-api-<env>-8081`). It stays outside the stack and is referenced here, exactly as it runs today.
+ */
+const NEST_API_TARGET_GROUP_ARN: Partial<Record<Types.NodeEnvironment, string>> = {
+  development:
+    "arn:aws:elasticloadbalancing:us-east-2:050752619507:targetgroup/ryr-nest-api-dev-8081/89d3ace4d89b4af7",
+  production:
+    "arn:aws:elasticloadbalancing:us-east-2:148761673904:targetgroup/ryr-nest-api-prod-8081/51cdaa8d098310c4",
+};
+
 export class ApplicationLoadBalancerConstruct extends Construct {
   loadBalancer: ApplicationLoadBalancer;
+  /** The ALB's security group (the EC2 group lets it reach the Nest API on 8081). */
+  elbSecurityGroup: SecurityGroup;
 
   constructor(
     scope: Construct,
@@ -37,11 +50,12 @@ export class ApplicationLoadBalancerConstruct extends Construct {
       allowAllOutbound: true,
       description: "Security group for ELB",
     });
+    this.elbSecurityGroup = elbSecurityGroup;
 
     // HTTPS + HTTP (80 redirects to 443 — see infra/runbooks/alb-http-redirect.md)
     elbSecurityGroup.addIngressRule(Peer.anyIpv4(), Port.tcp(443));
-    elbSecurityGroup.addIngressRule(Peer.anyIpv4(), Port.tcp(80));
-    elbSecurityGroup.addIngressRule(Peer.anyIpv6(), Port.tcp(80));
+    elbSecurityGroup.addIngressRule(Peer.anyIpv4(), Port.tcp(80), "HTTP redirect to HTTPS");
+    elbSecurityGroup.addIngressRule(Peer.anyIpv6(), Port.tcp(80), "HTTP redirect to HTTPS");
 
     this.loadBalancer = new ApplicationLoadBalancer(this, "RYRALB", {
       vpc: props.vpc,
@@ -111,11 +125,29 @@ export class ApplicationLoadBalancerConstruct extends Construct {
       conditions: [ListenerCondition.hostHeaders([adminDomain])],
     });
 
-    listener.addTargetGroups("BackendApp", {
-      targetGroups: [backendTG],
-      priority: 1,
-      conditions: [ListenerCondition.hostHeaders([backendDomain])],
-    });
+    const nestApiTargetGroupArn = NEST_API_TARGET_GROUP_ARN[props.nodeEnv];
+    if (nestApiTargetGroupArn) {
+      // As it runs today: the API host's /v1/* goes to the Nest API target group (:8081).
+      listener.addTargetGroups("BackendApp", {
+        targetGroups: [
+          ApplicationTargetGroup.fromTargetGroupAttributes(this, "NestApiTG", {
+            targetGroupArn: nestApiTargetGroupArn,
+            loadBalancerArns: lb.loadBalancerArn,
+          }),
+        ],
+        priority: 1,
+        conditions: [
+          ListenerCondition.pathPatterns(["/v1/*"]),
+          ListenerCondition.hostHeaders([backendDomain]),
+        ],
+      });
+    } else {
+      listener.addTargetGroups("BackendApp", {
+        targetGroups: [backendTG],
+        priority: 1,
+        conditions: [ListenerCondition.hostHeaders([backendDomain])],
+      });
+    }
 
     listener.addAction("DefaultAction", {
       action: ListenerAction.forward([backendTG]),

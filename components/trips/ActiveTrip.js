@@ -17,7 +17,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import RoadScene from '../RoadScene';
 import BottomActions from '../ui/BottomActions';
 import Button from '../ui/Button';
+import { POLICY_COPY } from '../../constants/rentalPolicy.generated';
 import { fonts, palette, shadow, useThemeColors } from '../../constants/theme';
+import { GuestReturnView } from './ReturnStateView';
+import { returnState } from '../../utils/returnState';
 import { openCrispChat } from '../../services/crispChat';
 import { openBookingChat } from '../../utils/openBookingChat';
 import { extraName } from '../../utils/extraName';
@@ -124,6 +127,26 @@ export default function ActiveTrip({ booking, navigation, part }) {
     Linking.openURL(`http://maps.apple.com/?daddr=${encodeURIComponent(dropoff)}`).catch(() => {});
   };
 
+  // From the first reminder on, new-terms trips show the return card / late options (design/redesign/09-return-states).
+  const retState = checkingOut ? null : returnState(booking, now);
+  if (retState) {
+    return (
+      <GuestReturnView
+        state={retState}
+        photo={cover}
+        title={title}
+        meta={`Hosted by ${host} · ${tripNo}`}
+        host={host}
+        returnSpot={sameSpot ? 'Same spot as pickup · Directions' : dropoff || 'Directions'}
+        onBack={() => backFromTrip(navigation)}
+        onDirections={directions}
+        onMessage={() => openBookingChat(navigation, booking.id)}
+        onExtend={() => navigation.navigate('ExtendTripScreen', { bookingId: booking.id })}
+        onEnd={endTrip}
+      />
+    );
+  }
+
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <ScrollView
@@ -162,9 +185,9 @@ export default function ActiveTrip({ booking, navigation, part }) {
             <Text style={styles.left}>{checkingOut ? 'Finish checkout' : overdue ? 'Return was due' : timeLeft(booking, now)}</Text>
             <Text style={styles.leftDetail}>
               {checkingOut
-                ? (overdue ? 'A late return can add a late fee. Finish checkout with your host.' : 'Pick up where you left off')
+                ? (overdue ? `Late fees apply after the ${POLICY_COPY.graceMinutes}-minute grace period. Finish checkout with your host.` : 'Pick up where you left off')
                 : overdue
-                  ? 'Head back when you can. A late return can add a late fee.'
+                  ? `Return the ride or tap Extend. Late fees apply after the ${POLICY_COPY.graceMinutes}-minute grace period.`
                   : `left · return ${formatReturnClock(booking.bookingDates, booking.listingSnapshot)}`}
             </Text>
           </View>
@@ -188,7 +211,7 @@ export default function ActiveTrip({ booking, navigation, part }) {
           <View style={styles.actions}>
             <Quick icon="chatbubble-outline" label="Message" onPress={() => openBookingChat(navigation, booking.id)} />
             <Quick icon="map-outline" label="Directions" onPress={directions} />
-            {checkingOut || overdue ? null : (
+            {checkingOut ? null : (
               <Quick icon="time-outline" label="Extend" onPress={() => navigation.navigate('ExtendTripScreen', { bookingId: booking.id })} />
             )}
             <Quick icon="help-circle-outline" label="Get help" onPress={() => openCrispChat({ topic: 'trip', note: `Trip ${tripNo} · Get help` })} />
@@ -211,7 +234,7 @@ export default function ActiveTrip({ booking, navigation, part }) {
               icon="location-outline"
               label="Return by"
               value={returned || formatReturnClock(booking.bookingDates, booking.listingSnapshot)}
-              detail={dropoff ? `${dropoff}${sameSpot ? ' · same spot' : ''}` : ''}
+              detail={[dropoff ? `${dropoff}${sameSpot ? ' · same spot' : ''}` : '', POLICY_COPY.graceNote].filter(Boolean).join('\n')}
             />
             <Pressable onPress={directions} style={[styles.directions, { backgroundColor: colors.fill }]}>
               <Ionicons name="paper-plane" size={18} color={palette.deepTeal} />
@@ -320,9 +343,11 @@ function kmCount(value) {
 }
 
 function includedLine(booking, dailyKm, days) {
+  // The ride's allowance times today's trip days; the saved label is the booking-time figure and goes stale.
   const label = booking.pricing?.kmIncludedLabel;
+  if (/unlimited/i.test(String(label || ''))) return 'Unlimited kilometres';
+  if (dailyKm > 0) return `${(dailyKm * days).toLocaleString('en-CA')} km included`;
   if (label) return /included/i.test(label) ? label : `${label} included`;
-  if (dailyKm > 0) return `${dailyKm * days} km included`;
   return 'Unlimited kilometres';
 }
 

@@ -13,7 +13,7 @@ import { guestTripLines, moneyLabel } from '../../utils/tripQuote';
 import { extraName } from '../../utils/extraName';
 import { hostCancellationEarnings, hostNoShowEarnings } from '../../utils/hostBookingEarnings';
 import { payoutsAccountStatus } from '../../services/payoutsApi';
-import { displayTitle, isClosedNoShow, personName, tripPhoto } from '../../utils/tripsList';
+import { displayTitle, isClosedNoShow, mergedNote, personName, tripPhoto } from '../../utils/tripsList';
 import { backFromTrip } from '../../utils/tripNavigation';
 import ResultScreen from '../ui/ResultScreen';
 import StateArt from '../states/StateArt';
@@ -95,6 +95,7 @@ function happened({ booking, viewer, host, guest, cardName, zone }) {
   const who = String(booking.cancelledBy || booking.cancelledByRole || '').toLowerCase();
   const date = when(booking.cancelledAt || booking.paymentRefundedAt || booking.declinedAt, zone);
   const amount = cents(booking.pricing?.grandTotal);
+  if (mergedNote(booking)) return mergedNote(booking);
   if (status === 'no_show') {
     return viewer === 'host' ? "Guest didn't show up" : 'You were marked as a no-show';
   }
@@ -115,6 +116,7 @@ function happened({ booking, viewer, host, guest, cardName, zone }) {
 }
 
 function noPayout(booking, guest) {
+  if (mergedNote(booking)) return `No separate payout · see ${booking.mergedInto?.tripNumber || 'the extension'}`;
   const status = String(booking.status || '').toLowerCase();
   const who = String(booking.cancelledBy || booking.cancelledByRole || '').toLowerCase();
   if (status === 'declined') return 'No payout · You declined';
@@ -248,7 +250,7 @@ export default function ClosedTrip({ booking, navigation, viewer = 'guest' }) {
         </View>
         <View style={[styles.sheet, { backgroundColor: colors.background }]}>
           <View style={[styles.chip, { backgroundColor: colors.surface2 }]}>
-            <Text style={[styles.chipLabel, { color: colors.textSecondary }]}>{noShow ? 'No-show' : declined ? 'Declined' : late ? 'Late cancellation' : 'Cancelled'}</Text>
+            <Text style={[styles.chipLabel, { color: colors.textSecondary }]}>{mergedNote(booking) ? 'Moved to extension' : noShow ? 'No-show' : declined ? 'Declined' : late ? 'Late cancellation' : 'Cancelled'}</Text>
           </View>
           <Text style={[styles.title, { color: colors.text }]}>
             {viewer === 'host' ? `${guest}’s trip` : displayTitle(booking)}
@@ -331,7 +333,9 @@ export default function ClosedTrip({ booking, navigation, viewer = 'guest' }) {
                 ) : null}
                 <View style={styles.money}>
                   <Text style={[styles.rowTitle, { color: colors.text, flex: 1 }]}>
-                    {noShow
+                    {mergedNote(booking)
+                      ? mergedNote(booking)
+                      : noShow
                       ? noShowChargeLine(booking, zone, last4 ? cardName : '')
                       : declined
                         ? 'Not charged'
@@ -342,7 +346,9 @@ export default function ClosedTrip({ booking, navigation, viewer = 'guest' }) {
                             : 'Refund'}
                   </Text>
                   <Text style={[styles.rowTitle, { color: colors.text }]}>
-                    {noShow
+                    {mergedNote(booking)
+                      ? '—'
+                      : noShow
                       ? cents(Number(booking.noShow?.guestCents) / 100)
                       : declined
                         ? '$0.00'
@@ -358,7 +364,7 @@ export default function ClosedTrip({ booking, navigation, viewer = 'guest' }) {
                     <Button label="Change card" variant="secondary" onPress={() => navigation.navigate('PaymentInformationScreen')} />
                   </View>
                 ) : null}
-                {declined || noShow || late || !last4 ? null : (
+                {declined || noShow || late || !last4 || mergedNote(booking) ? null : (
                   <Text style={[styles.detail, { color: colors.textSecondary, marginTop: -6 }]}>
                     {cardName}
                   </Text>

@@ -1,4 +1,6 @@
-import type { BookingQuote } from '../../api/bookings';
+import { useEffect, useState } from 'react';
+import { listBookings, type BookingQuote } from '../../api/bookings';
+import { useAuth } from '../../auth/AuthContext';
 import type { ListingDetail } from '../../api/listings';
 import { useMediaQuery, PHONE_QUERY } from '../../hooks/useMediaQuery';
 import {
@@ -48,6 +50,27 @@ export default function PriceCard({
 }: Props) {
   const phone = useMediaQuery(PHONE_QUERY);
   const tz = listing.timeZone;
+  const { isAuthenticated } = useAuth();
+  const [ownTrips, setOwnTrips] = useState<{ start: number; end: number }[]>([]);
+  useEffect(() => {
+    if (!datesOpen || !isAuthenticated) return undefined;
+    let live = true;
+    listBookings('guest')
+      .then((rows) => {
+        if (!live) return;
+        setOwnTrips(
+          rows
+            .filter((b) => String(b.listingSnapshot?.id) === String(listing.id))
+            .filter((b) => ['confirmed', 'checkin_pending', 'active', 'extended'].includes(String(b.status)))
+            .map((b) => ({ start: Number(b.bookingDates?.start), end: Number(b.bookingDates?.end) }))
+            .filter((t) => Number.isFinite(t.start) && Number.isFinite(t.end)),
+        );
+      })
+      .catch(() => live && setOwnTrips([]));
+    return () => {
+      live = false;
+    };
+  }, [datesOpen, isAuthenticated, listing.id]);
   const cancel = w ? freeCancelUntil(w.start, tz) : null;
 
   const dialog = (
@@ -57,6 +80,7 @@ export default function PriceCard({
         end={w?.end ?? null}
         rules={listingRules(listing)}
         blocked={listingBlocked(listing)}
+        ownTrips={ownTrips}
         applyLabel="Save dates"
         note={carTimeNote(tz)}
         onClear={() => {

@@ -201,7 +201,7 @@ function Body() {
                       <span>{formatCadMoney(daily * days)}</span>
                     </div>
                     <div className="host-payout-detail__line">
-                      <span>Rent Your Ride fee · 25% of the daily rate</span>
+                      <span>Service fee · 25% of the daily rate</span>
                       <span>{formatCadMoney(-fee)}</span>
                     </div>
                     {delivery > 0 ? (

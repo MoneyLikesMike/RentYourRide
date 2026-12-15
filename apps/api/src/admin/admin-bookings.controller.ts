@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -22,6 +23,7 @@ import { AdminBookingsService } from './admin-bookings.service';
 import { BookingsService } from '../bookings/bookings.service';
 import { AdminAuditService } from './admin-audit.service';
 import { AdminSupportService } from './admin-support.service';
+import { AdminMergeExtensionService } from './admin-merge-extension.service';
 import { ReqUser } from '../common/req-user.decorator';
 import { UserEntity } from '../entities/user.entity';
 
@@ -35,6 +37,7 @@ export class AdminBookingsController {
     private readonly tripCharges: BookingsService,
     private readonly audit: AdminAuditService,
     private readonly support: AdminSupportService,
+    private readonly mergeExtension: AdminMergeExtensionService,
   ) {}
 
   @Get()
@@ -58,6 +61,32 @@ export class AdminBookingsController {
   @Get(':id')
   getRegistration(@Param('id', ParseUUIDPipe) id: string) {
     return this.bookings.getRegistration(id);
+  }
+
+  @Get(':id/merge-candidates')
+  mergeCandidates(@Param('id', ParseUUIDPipe) id: string) {
+    return this.mergeExtension.candidates(id);
+  }
+
+  @Get(':id/merge-preview')
+  mergePreview(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('parentId', ParseUUIDPipe) parentId: string,
+  ) {
+    return this.mergeExtension.preview(id, parentId);
+  }
+
+  @Post(':id/merge-into-extension')
+  mergeIntoExtension(
+    @ReqUser() admin: UserEntity,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { parentId?: string },
+  ) {
+    const parentId = String(body?.parentId ?? '').trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(parentId)) {
+      throw new BadRequestException('Pick the trip to merge into.');
+    }
+    return this.mergeExtension.merge(id, parentId, admin);
   }
 
   @Post(':id/breakdown-decline')

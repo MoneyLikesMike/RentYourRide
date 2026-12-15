@@ -387,7 +387,7 @@ export default function VehicleDetailScreen({ navigation, route }) {
       return;
     }
     const calendarData = await refreshListingCalendarData(bookingCalendarData);
-    if (bookingOverlapsListingBlocks(bookingDates, calendarData || listing)) {
+    if (bookingOverlapsListingBlocks(bookingDates, calendarData || listing, listing)) {
       setDatesTaken(true);
       return;
     }

@@ -3,7 +3,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-export AWS_PROFILE="${AWS_PROFILE:-dev}"
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/aws-profile.sh"; ryr_aws_profile dev
 export AWS_REGION="${AWS_REGION:-us-east-2}"
 ADMIN_INSTANCE_ID="${ADMIN_INSTANCE_ID:-}"
 BUCKET="${DEPLOY_BUCKET:-dev-ryrbs}"

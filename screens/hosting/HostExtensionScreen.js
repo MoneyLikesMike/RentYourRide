@@ -5,6 +5,7 @@ import GuestCard from '../../components/ui/GuestCard';
 import ReceiptLines from '../../components/ui/ReceiptLines';
 import { HostingScroll } from '../../components/ui/HostingScroll';
 import ScreenHeader from '../../components/ui/ScreenHeader';
+import { POLICY_COPY } from '../../constants/rentalPolicy.generated';
 import { fonts, palette, radius, shadow, useThemeColors } from '../../constants/theme';
 import { useGuestBookings } from '../../context/GuestBookingsContext';
 import { getBooking, listBookings, respondExtension } from '../../services/bookingsApi';
@@ -63,6 +64,7 @@ export default function HostExtensionScreen({ navigation, route }) {
   const nextWhen = ext?.newEndMs ? formatZoneWhen(Number(ext.newEndMs), tz) : null;
   const earned = ext?.pricing ? hostEarnLines({ pricing: ext.pricing, extras: [] }) : null;
   const held = Number(ext?.pricing?.grandTotal || 0);
+  const lateExtension = ext?.pricing?.lateExtensionApplies === true;
   const calendar = booking ? extensionCalendarLine(booking, others) : '';
 
   return (
@@ -71,6 +73,11 @@ export default function HostExtensionScreen({ navigation, route }) {
       <HostingScroll contentContainerStyle={styles.scroll}>
         <GuestCard name={booking?.guestName || 'Guest'} message={ext?.guestMessage || ''} />
         <Text style={[styles.title, { color: colors.text }]}>New return time</Text>
+        {ext?.autoExtended ? (
+          <Text style={[styles.body, { color: colors.textSecondary }]}>
+            Booked while still on their trip, so we added it as an extension.
+          </Text>
+        ) : null}
         <View style={styles.tiles}>
           <View style={[styles.tile, { backgroundColor: colors.fill }]}>
             <Text style={[styles.kicker, { color: colors.textSecondary }]}>Now</Text>
@@ -92,7 +99,13 @@ export default function HostExtensionScreen({ navigation, route }) {
           <Text style={[styles.body, { color: colors.textSecondary }]}>
             {held > 0 ? `${guest}'s card is held for $${held.toFixed(2)}. It's only charged if you approve.` : 'The card is only charged if you approve.'}
           </Text>
-          <Text style={[styles.body, { color: colors.textSecondary }]}>Reply before the current return time. After that the request closes.</Text>
+          {lateExtension ? (
+            <Text style={[styles.body, { color: colors.textSecondary }]}>
+              {`This extension was requested after the return time, so it includes a ${POLICY_COPY.lateExtensionFeeLabel} late extension fee that goes to you.`}
+            </Text>
+          ) : (
+            <Text style={[styles.body, { color: colors.textSecondary }]}>Reply before the current return time. After that the request closes.</Text>
+          )}
         </View>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Button label="Decline" variant="outline" onPress={() => reply(false)} loading={busy} />

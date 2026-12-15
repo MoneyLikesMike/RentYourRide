@@ -16,14 +16,14 @@ export default function ExtensionResultScreen({ navigation, route }) {
   const { bookingId, outcome = 'requested', amount } = route.params || {};
   const days = route.params?.days == null ? null : Number(route.params.days);
   const booking = useTripBooking(bookingId);
-  const scene = sceneDays(booking, outcome, route.params?.newEndMs);
+  const scene = sceneDays(booking, outcome, route.params?.newEndMs, route.params?.previousEndMs, days);
   const host = personName(booking, 'host');
   const endMs = Number(route.params?.newEndMs) || Number(booking?.bookingDates?.end || 0);
   const when = booking
     ? formatReturnMoment(
       outcome === 'declined'
         ? booking.bookingDates
-        : { ...booking.bookingDates, end: endMs, endDate: undefined },
+        : { ...booking.bookingDates, end: endMs, endDate: undefined, endTime: undefined },
       booking.listingSnapshot,
     )
     : 'the return time';
@@ -52,13 +52,17 @@ export default function ExtensionResultScreen({ navigation, route }) {
   };
 
   if (outcome === 'approved') {
+    // Admin merged another trip into this one: one outcome, the server adds up both rows.
+    const combined = !route.params?.newEndMs && !route.params?.days && typeof booking?.extension?.merged?.tripNumber === 'string'
+      ? booking.extension.merged.tripNumber
+      : '';
     return (
       <Celebration
         onClose={back}
-        scene={<ExtensionApprovedArt fromDay={scene.fromDay} toDay={scene.toDay} month={scene.month} />}
-        title="Trip extended!"
-        subtitle={`New return: ${when}.`}
-        chips={scene.extraDays ? [{ label: `+${scene.extraDays} day${scene.extraDays === 1 ? '' : 's'}` }] : []}
+        scene={<ExtensionApprovedArt fromDay={scene.fromDay} toDay={scene.toDay} month={scene.month} days={scene.extraDays || 1} />}
+        title={combined ? 'Your trips are combined' : 'Trip extended!'}
+        subtitle={combined ? `${combined} is now part of this trip. New return: ${when}.` : `New return: ${when}.`}
+        chips={[]}
       >
         <Button label="Back to my trip" onPress={back} />
       </Celebration>
@@ -87,13 +91,10 @@ export default function ExtensionResultScreen({ navigation, route }) {
   return (
     <Celebration
       onClose={back}
-      scene={<ExtensionRequestedArt />}
+      scene={<ExtensionRequestedArt fromDay={scene.toDay} toDay={scene.toDay} month={scene.month} days={days || 1} />}
       title="Request sent"
       subtitle={`${host} has been asked to extend your trip to ${when}. Until they approve, your return time stays the same.`}
-      chips={[
-        { label: `+${days || 1} day${(days || 1) === 1 ? '' : 's'}` },
-        ...(cost == null ? [] : [{ label: `${formatMoney(cost)} if approved` }]),
-      ]}
+      chips={cost == null ? [] : [{ label: `${formatMoney(cost)} if approved` }]}
     >
       <Button label="Back to my trip" onPress={back} />
       <Button label={`Message ${host}`} variant="secondary" onPress={() => openBookingChat(navigation, bookingId)} />
@@ -106,28 +107,34 @@ const MONTHS_UP = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP'
 const DAY = 24 * 60 * 60 * 1000;
 
 function wallDay(booking, ms) {
-  const dates = { ...(booking?.bookingDates || {}), end: ms, endDate: undefined };
+  const dates = { ...(booking?.bookingDates || {}), end: ms, endDate: undefined, endTime: undefined };
   const end = tripWallDate(dates, 'end', booking?.listingSnapshot);
   if (!end) return { day: '', month: '', label: '' };
   return { day: String(end.d), month: MONTHS_UP[end.m - 1], label: `${MONTHS[end.m - 1]} ${end.d}` };
 }
 
-function sceneDays(booking, outcome, paramEnd) {
+function sceneDays(booking, outcome, paramEnd, paramPrev, paramDays) {
   if (!booking) return { fromDay: '', toDay: '', month: '', label: '', extraDays: null };
   const ext = booking.extension || {};
   const current = Number(booking.bookingDates?.end) || 0;
   const nextMs = Number(paramEnd) || Number(ext.newEndMs) || current;
-  const prevMs = Number(ext.previousEndMs) || (nextMs ? nextMs - DAY : 0);
+  const prevMs = Number(paramPrev) || Number(ext.previousEndMs) || (nextMs ? nextMs - DAY : 0);
   const keptMs = outcome === 'declined' && ext.status === 'declined' ? (Number(ext.previousEndMs) || current) : current;
-  const shownMs = outcome === 'approved' ? nextMs : keptMs;
-  const fromMs = outcome === 'approved' ? prevMs : keptMs;
+  // Requested and approved both show the NEW return date; requested starts from the current one.
+  const showsNew = outcome === 'approved' || outcome === 'requested';
+  const shownMs = showsNew ? nextMs : keptMs;
+  const fromMs = outcome === 'approved' ? prevMs : outcome === 'requested' ? (Number(paramPrev) || Number(ext.previousEndMs) || current) : keptMs;
   const shown = wallDay(booking, shownMs);
   const from = wallDay(booking, fromMs);
   const tried = outcome === 'declined' && ext.status === 'declined' ? wallDay(booking, Number(ext.newEndMs)) : null;
-  const extraDays = outcome === 'approved' && prevMs && nextMs ? Math.max(1, Math.round((nextMs - prevMs) / DAY)) : null;
+  const extraDays = outcome === 'approved' && prevMs && nextMs
+    ? (Number.isFinite(paramDays) && paramDays > 0
+      ? paramDays
+      : Number(ext.days) > 0 ? Number(ext.days) : Math.max(1, Math.round((nextMs - prevMs) / DAY)))
+    : null;
   return {
     fromDay: from.day,
-    toDay: outcome === 'approved' ? shown.day : (tried?.day || ''),
+    toDay: showsNew ? shown.day : (tried?.day || ''),
     month: shown.month,
     label: shown.label,
     extraDays,

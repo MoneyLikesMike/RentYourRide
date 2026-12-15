@@ -5,10 +5,17 @@ import {
   formatZonedClock,
   formatZonedDateLong,
   formatZonedDateTime,
+  formatZonedDateShort,
+  formatZonedMonthShort,
+  formatZonedDay,
+  formatZonedWeekdayDate,
+  parseTimeLabel,
+  formatTimeLabel,
   timeZoneShortName,
 } from '../bookings/booking-time';
 import { hostEarningsForPricing, hostNetDollarsForPricing } from '../bookings/host-earnings';
 import { TemplateVariablesBuilder, PinpointSubstitutions } from './template-variables.builder';
+import { messagesLink, tripLink } from './email-links';
 
 const DEFAULT_TZ = 'America/Winnipeg';
 
@@ -264,6 +271,8 @@ export function hostBreakdownVars(
     'Booking.Subtotal': [money(e.hostNetCents + e.serviceFeeCents)],
     'Booking.ServiceFeeLabel': [`Service fee (${Math.round(e.serviceFeeRate * 100)}%)`],
     'Booking.ServiceFeeDeduction': [deduction(e.serviceFeeCents)],
+    /** Redesigned emails show the fee as a minus line: "−$19.65". */
+    'Booking.ServiceFeeMinus': [`\u2212${money(e.serviceFeeCents)}`],
     'Booking.HostRecieveTotal': [money(e.hostNetCents)],
   };
 }
@@ -362,6 +371,12 @@ export function extensionPaymentDetails(extPricing: Record<string, unknown> | nu
   return `Trip days: ${tripDays}\nYour earnings: $${(e.hostNetCents / 100).toFixed(2)}\nService Fee: $${(e.serviceFeeCents / 100).toFixed(2)}`;
 }
 
+/** "RYR-4821": the trip number every screen and the admin show (first 4 characters of the booking id). */
+export function tripCodeOf(bookingId: string): string {
+  const compact = String(bookingId || '').replace(/-/g, '');
+  return compact ? `RYR-${compact.slice(0, 4).toUpperCase()}` : '';
+}
+
 export class BookingNotificationContext {
   constructor(
     readonly booking: BookingEntity,
@@ -419,6 +434,78 @@ export class BookingNotificationContext {
       .setVariable('Booking.StartDate', this.startLabel())
       .setVariable('Booking.EndDate', this.endLabel())
       .build();
+  }
+
+  /** "Dec 9 – 10", or "Dec 30 – Jan 2" across months, or just "Dec 9" for a same-day trip. */
+  dateRangeShort(): string {
+    const a = startMs(this.booking);
+    const b = endMs(this.booking);
+    const from = formatZonedDateShort(a, this.tz);
+    if (from === formatZonedDateShort(b, this.tz)) return from;
+    const sameMonth = formatZonedMonthShort(a, this.tz) === formatZonedMonthShort(b, this.tz);
+    return `${from} \u2013 ${sameMonth ? formatZonedDay(b, this.tz) : formatZonedDateShort(b, this.tz)}`;
+  }
+
+  /**
+   * Variables the redesigned layout reads, on top of whatever the old template needed.
+   * Always a superset (old names are untouched), so the same call works for the old and new template.
+   * `webOrigin` comes from publicWebOrigin(). `showAddress` should be true only once the guest may see the address.
+   */
+  v2Vars(audience: 'guest' | 'host', opts: { webOrigin: string; showAddress?: boolean }): PinpointSubstitutions {
+    const b = this.booking;
+    const id = String(b.id ?? '');
+    const o = opts.webOrigin;
+    const dates = bookingDatesOf(b);
+    const dayLabel = (ms: number, time?: string | null) =>
+      `${formatZonedWeekdayDate(ms, this.tz)} · ${resolveTimeLabel(ms, time, this.tz)}`;
+    return new TemplateVariablesBuilder()
+      .init()
+      .mergeWith(this.baseBookingVars())
+      .mergeWith(audience === 'host' ? this.hostBreakdown() : this.guestBreakdown())
+      .setVariable('Booking.TripCode', tripCodeOf(id))
+      .setVariable('Booking.PickupLabel', dayLabel(startMs(b), dates.startTime))
+      .setVariable('Booking.ReturnLabel', dayLabel(endMs(b), dates.endTime))
+      .setVariable('Booking.DateRangeShort', this.dateRangeShort())
+      .setVariable('Booking.PickupAddress', opts.showAddress ? String(b.pickupAddress ?? '') : '')
+      .setVariable('Url.Trip', tripLink(o, id))
+      .setVariable('Url.TripDecline', tripLink(o, id, 'decline'))
+      .setVariable('Url.TripExtend', tripLink(o, id, 'extend'))
+      .setVariable('Url.TripExtension', tripLink(o, id, 'extension'))
+      .setVariable('Url.TripCancel', tripLink(o, id, 'cancel'))
+      .setVariable('Url.TripReview', tripLink(o, id, 'review'))
+      .setVariable('Url.TripCharges', tripLink(o, id, 'charges'))
+      .setVariable('Url.TripCheckIn', tripLink(o, id, 'check-in'))
+      .setVariable('Url.TripCheckOut', tripLink(o, id, 'check-out'))
+      .setVariable('Url.Messages', messagesLink(o))
+      .build();
+  }
+
+  /**
+   * The bits the return reminders and late notices need: the return clock time ("2:30 PM"), when the grace period
+   * ends ("3:00 PM"), where to return the ride, and a directions link to the pick-up address.
+   */
+  returnNoticeParts(graceMinutes: number): {
+    returnTime: string;
+    graceEndTime: string;
+    returnSpot: string;
+    directionsUrl: string;
+  } {
+    const b = this.booking;
+    const dates = bookingDatesOf(b);
+    const returnTime = resolveTimeLabel(endMs(b), dates.endTime, this.tz);
+    const booked = parseTimeLabel(returnTime);
+    const graceEndTime =
+      booked == null
+        ? formatZonedClock(endMs(b) + graceMinutes * 60_000, this.tz)
+        : formatTimeLabel((booked + graceMinutes) % (24 * 60));
+    const pickup = String(b.pickupAddress ?? '').trim();
+    const dropoff = String(b.dropoffAddress ?? '').trim();
+    const returnSpot = dropoff && dropoff !== pickup ? dropoff : 'Same as pick-up';
+    const where = dropoff || pickup;
+    const directionsUrl = where
+      ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(where)}`
+      : '';
+    return { returnTime, graceEndTime, returnSpot, directionsUrl };
   }
 
   createRequestGuestVars(): PinpointSubstitutions {

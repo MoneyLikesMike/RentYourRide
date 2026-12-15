@@ -74,6 +74,12 @@ const STATIC = [
     description: 'Help centre, message us, or call 204-977-7677 for trips happening now.',
   },
   {
+    path: '/whats-new',
+    title: "What's new on Rent Your Ride",
+    description:
+      "Everything that's new on the Rent Your Ride app and website, for guests and hosts, and where to find it.",
+  },
+  {
     path: '/download',
     title: 'Get the Rent Your Ride app | iPhone',
     description: 'Book, message and check in from your phone. Everything works on the website too.',

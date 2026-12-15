@@ -45,6 +45,10 @@ export class GoogleAuthService {
       if (!payload?.sub || !payload.email) {
         throw new UnauthorizedException('Invalid Google token');
       }
+      // Linking or creating by email is only safe when Google vouches for the address.
+      if (payload.email_verified !== true) {
+        throw new UnauthorizedException('Your Google email address is not verified.');
+      }
       return {
         sub: payload.sub,
         email: payload.email.trim().toLowerCase(),

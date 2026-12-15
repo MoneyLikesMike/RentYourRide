@@ -31,6 +31,7 @@ function HubBody() {
   const [trips, setTrips] = useState<number | null>(null);
   const [listed, setListed] = useState(0);
   const [drafts, setDrafts] = useState(0);
+  const [ridesFailed, setRidesFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -52,9 +53,11 @@ function HubBody() {
         if (!cancelled) {
           setListed(rides.filter((r) => r.published).length);
           setDrafts(rides.filter((r) => !r.published).length);
+          setRidesFailed(false);
         }
       } catch {
-        /* hosting rows still link */
+        // Show the failure; "No rides yet" would be wrong. The row still links to /hosting.
+        if (!cancelled) setRidesFailed(true);
       }
     })();
     return () => {
@@ -144,7 +147,7 @@ function HubBody() {
       <section>
         <h2 className="acct-kicker">Hosting</h2>
         <ListGroup>
-          <ListRow title="Your rides" sub={ridesDetail(listed, drafts)} href="/hosting" chevron />
+          <ListRow title="Your rides" sub={ridesDetail(listed, drafts, ridesFailed)} href="/hosting" chevron />
           <ListRow title="Payouts" href="/hosting/payouts" chevron />
         </ListGroup>
       </section>

@@ -4,10 +4,12 @@ import { zonedWallTimeToUtc } from './booking-time';
 import {
   blockedRangesForListing,
   listingBlockedForSearch,
+  listingUnavailableForSearch,
   clearsTurnover,
   withinWindow,
   earliestPickupMs,
   extensionCap,
+  extensionEndAllowed,
   latestExtensionEndMs,
   legacyDayConflict,
   tripRejection,
@@ -196,7 +198,8 @@ describe('listing availability', () => {
       trips: [next],
       blockedYmds: [],
     });
-    assert.deepEqual(cap, { maxExtraDays: 6, limitLabel: 'Available until Wed, Jun 24' });
+    assert.equal(cap.maxExtraDays, 6);
+    assert.equal(cap.limitLabel, 'Available until Wed, Jun 24');
     const none = extensionCap({
       listing: base,
       currentEndMs: at('2026-06-18', '10:00'),
@@ -206,7 +209,37 @@ describe('listing availability', () => {
       trips: [{ startMs: at('2026-06-18', '12:00'), endMs: at('2026-06-20', '10:00') }],
       blockedYmds: [],
     });
-    assert.deepEqual(none, { maxExtraDays: 0, limitLabel: 'That return would run into the next trip' });
+    assert.equal(none.maxExtraDays, 0);
+    assert.equal(none.limitLabel, 'That return would run into the next trip');
+  });
+
+  it('an exact return before the next trip is available to extend, like booking those dates is', () => {
+    // The checkout bug: the trip ends Apr 9 11:00, the next trip starts Apr 11 11:00, turnover 2 h.
+    // Booking Apr 10 10:00 to Apr 11 9:00 works, so extending the trip to Apr 11 9:00 must too.
+    const listing = { ...base, turnoverMinutes: 120 };
+    const end = at('2027-04-09', '11:00');
+    const start = at('2027-04-06', '11:00');
+    const next = { startMs: at('2027-04-11', '11:00'), endMs: at('2027-04-12', '11:00') };
+    const cap = extensionCap({ listing, currentEndMs: end, originalDays: 3, originalStartMs: start, obstacles: [], trips: [next], blockedYmds: [] });
+    assert.equal(cap.maxExtraDays, 1, 'the stepper still offers whole days: Apr 10');
+    assert.equal(cap.limitLabel, 'Available until Sat, Apr 10');
+    const newEnd = at('2027-04-11', '09:00');
+    assert.equal(tripRejection(listing, at('2027-04-10', '10:00'), newEnd, at('2027-04-01', '09:00'), [next], []), null, 'a new booking is fine');
+    assert.equal(extensionEndAllowed(cap, 2, newEnd), true, 'so is the extension');
+    // Past the buffer both say no.
+    const late = at('2027-04-11', '09:30');
+    assert.match(tripRejection(listing, at('2027-04-10', '10:00'), late, at('2027-04-01', '09:00'), [next], []) || '', /time between trips/);
+    assert.equal(extensionEndAllowed(cap, 2, late), false);
+    // Whole days still stop at the stepper's limit when there is no room.
+    assert.equal(extensionEndAllowed(cap, 3, at('2027-04-12', '11:00')), false);
+  });
+
+  it('the longest-trip limit still applies to an exact return', () => {
+    const listing = { ...base, turnoverMinutes: 120, maxTripDays: 5 };
+    const end = at('2027-04-09', '11:00');
+    const cap = extensionCap({ listing, currentEndMs: end, originalDays: 3, originalStartMs: at('2027-04-06', '11:00'), obstacles: [], trips: [], blockedYmds: [] });
+    assert.equal(extensionEndAllowed(cap, 2, at('2027-04-11', '10:00')), true);
+    assert.equal(extensionEndAllowed(cap, 3, at('2027-04-12', '10:00')), false);
   });
 
   it('treats a trip that overlaps the searched days as unavailable', () => {
@@ -222,5 +255,27 @@ describe('listing availability', () => {
       listingBlockedForSearch(at('2026-12-16', '10:00'), at('2026-12-18', '10:00'), [booked]),
       false,
     );
+  });
+
+  it('a search that starts after a trip ends the same day is not hidden (same as booking)', () => {
+    const trips: OccupiedTrip[] = [{ id: 'a', startMs: at('2026-06-08', '10:00'), endMs: at('2026-06-10', '11:00') }];
+    const legacyBlocks = [{ start: new Date(trips[0].startMs).toISOString(), end: new Date(trips[0].endMs).toISOString() }];
+    const after = [at('2026-06-10', '12:00'), at('2026-06-11', '12:00')] as const;
+    assert.equal(listingUnavailableForSearch(base, after[0], after[1], trips, [], legacyBlocks), false);
+    assert.equal(tripRejection(base, after[0], after[1], at('2026-06-01', '10:00'), trips, []), null);
+    // Still hidden when the times really overlap, or the turnover isn't cleared.
+    const during = [at('2026-06-10', '09:00'), at('2026-06-11', '12:00')] as const;
+    assert.equal(listingUnavailableForSearch(base, during[0], during[1], trips, [], legacyBlocks), true);
+    assert.equal(listingUnavailableForSearch({ ...base, turnoverMinutes: 180 }, after[0], after[1], trips, [], legacyBlocks), true);
+  });
+
+  it('older rides keep the whole-day rule in search', () => {
+    const trips: OccupiedTrip[] = [{ id: 'a', startMs: at('2026-06-08', '10:00'), endMs: at('2026-06-10', '11:00') }];
+    const legacyBlocks = [{ start: new Date(trips[0].startMs).toISOString(), end: new Date(trips[0].endMs).toISOString() }];
+    assert.equal(listingUnavailableForSearch(legacyListing, at('2026-06-10', '12:00'), at('2026-06-11', '12:00'), trips, [], legacyBlocks), true);
+  });
+
+  it('a blocked day hides a ride from search', () => {
+    assert.equal(listingUnavailableForSearch(base, at('2026-06-10', '12:00'), at('2026-06-11', '12:00'), [], ['2026-06-11'], []), true);
   });
 });

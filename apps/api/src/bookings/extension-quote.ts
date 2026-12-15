@@ -1,6 +1,7 @@
 import { hostEarningsPricingFields } from './host-earnings';
 import { toDayRangeMs } from './booking-date-ranges';
 import { getTripBillingDays } from './trip-billing-days';
+import { lateExtensionFeeCents } from '../policy/late-policy';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -106,6 +107,8 @@ export function quoteExtensionStay(input: {
   dailyKm: string | null;
   unlimitedKm?: boolean;
   baseAmount?: number | null;
+  /** Extending after the return time and grace while the car is out: adds the late extension fee (to the host) and its processing fee. */
+  lateExtension?: boolean;
 }) {
   const pricePerDay = Number(input.pricePerDay) || 0;
   const extraDays = Math.max(1, Math.round(input.extraDays));
@@ -125,7 +128,8 @@ export function quoteExtensionStay(input: {
   const discountCents = Math.round(baseCents * discountPct / 100);
   const discountedCents = Math.max(0, baseCents - discountCents);
   const tripFeeCents = Math.round(discountedCents * 0.1);
-  const grandCents = discountedCents + tripFeeCents;
+  const late = input.lateExtension ? lateExtensionFeeCents() : { feeCents: 0, processingCents: 0, totalCents: 0 };
+  const grandCents = discountedCents + tripFeeCents + late.totalCents;
   const perKm = Number(String(input.dailyKm || '').replace(/[^\d]/g, ''));
   const unlimited = Boolean(input.unlimitedKm) || /unlimited/i.test(String(input.dailyKm || ''));
   const dollars = (cents: number) => cents / 100;
@@ -142,6 +146,10 @@ export function quoteExtensionStay(input: {
     monthlyDiscountPct,
     subtotal: dollars(discountedCents),
     tripFee: dollars(tripFeeCents),
+    lateExtensionApplies: Boolean(input.lateExtension),
+    lateExtensionFee: dollars(late.feeCents),
+    lateExtensionProcessing: dollars(late.processingCents),
+    lateExtensionTotal: dollars(late.totalCents),
     grandTotal: dollars(grandCents),
     unlimitedKmFee: 0,
     prepaidFuelFee: 0,
@@ -184,12 +192,16 @@ export function mergeExtensionIntoTrip(
     weeklyDiscountPct: added.weeklyDiscountPct ?? current.weeklyDiscountPct,
     monthlyDiscountPct: added.monthlyDiscountPct ?? current.monthlyDiscountPct,
     tripFee: dollarsOf(current.tripFee) + dollarsOf(added.tripFee),
+    lateExtensionFee: dollarsOf(current.lateExtensionFee) + dollarsOf(added.lateExtensionFee),
+    lateExtensionProcessing:
+      dollarsOf(current.lateExtensionProcessing) + dollarsOf(added.lateExtensionProcessing),
+    lateExtensionTotal: dollarsOf(current.lateExtensionTotal) + dollarsOf(added.lateExtensionTotal),
     subtotal: dollarsOf(current.subtotal) + dollarsOf(added.discountedTripSubtotal),
-    grandTotal: dollarsOf(current.grandTotal) + dollarsOf(added.grandTotal),
+    grandTotal: dollarsOf(dollarsOf(current.grandTotal) + dollarsOf(added.grandTotal)),
     extensionTotal: dollarsOf(added.grandTotal),
   };
   if (current.hostReceiveTotal != null && added.hostReceiveTotal != null) {
-    next.hostReceiveTotal = dollarsOf(current.hostReceiveTotal) + dollarsOf(added.hostReceiveTotal);
+    next.hostReceiveTotal = dollarsOf(dollarsOf(current.hostReceiveTotal) + dollarsOf(added.hostReceiveTotal));
     next.serviceFee = dollarsOf(current.serviceFee) + dollarsOf(added.serviceFee);
     next.serviceFeeRate = added.serviceFeeRate ?? current.serviceFeeRate;
     next.serviceFeeBase = added.serviceFeeBase ?? current.serviceFeeBase;

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { extensionCalendarFor, tripCalendarFor } from '../../components/illustrations/sceneCalendar';
 import { Link } from 'react-router-dom';
 import {
   acceptBooking,
@@ -14,6 +15,7 @@ import {
   submitAfterTripCharges,
   submitReport,
   submitReview,
+  updateBookingPaymentMethod,
   uploadConditionPhoto,
   type CancelPreview,
   type ChargePreview,
@@ -23,7 +25,10 @@ import {
   type ExtensionQuote,
 } from '../../api/bookings';
 import { ApiError } from '../../api/http';
+import { POLICY_COPY } from '../../constants/rentalPolicy.generated';
 import { getStripePromise } from '../../components/AddCardPanel';
+import WalletExpressCheckout, { walletMethodLabel } from '../../components/WalletExpressCheckout';
+import { listPaymentMethods, type StripePaymentMethod } from '../../api/payments';
 import { Celebration } from '../../components/trips/Celebration';
 import { ChargeSwitchRow, ReceiptLines, type ReceiptLine } from '../../components/trips/parts';
 import { IconLine, Lightbox, mediaSrc, PersonCard } from '../../components/trips/TripUi';
@@ -123,6 +128,12 @@ function Stars({ value, onChange, words }: { value: number; onChange: (n: number
 
 // ─── Extend (guest) ────────────────────────────────────────────────────────────
 
+
+/** The month and days for the extension calendar art: the new return date in the trip's time zone. */
+function extensionCalendar(booking: Trip, fromMs: number | undefined, toMs: number | undefined, days?: number | null) {
+  return extensionCalendarFor(booking.bookingDates, booking.listingSnapshot, fromMs, toMs, days);
+}
+
 export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
   const [days, setDays] = useState(1);
   const [quote, setQuote] = useState<ExtensionQuote | null>(null);
@@ -130,12 +141,27 @@ export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sent, setSent] = useState<{ days: number; total: number; newEnd: number } | null>(null);
+  const [payMethods, setPayMethods] = useState<StripePaymentMethod[]>([]);
+  const [walletOpen, setWalletOpen] = useState(false);
   const idem = useRef(`ext-${booking.id}-${Date.now()}`);
   const host = personName(booking, 'host');
   const pending = booking.status === 'extension_pending';
   const currentEnd = Number(booking.bookingDates?.end || 0);
   const newEnd = currentEnd + days * DAY;
   const message = useMessageTrip(booking.id);
+
+  useEffect(() => {
+    let live = true;
+    listPaymentMethods()
+      .then((rows) => {
+        if (live) setPayMethods(rows);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [booking.id]);
+  const defaultWallet = payMethods.find((m) => m.isDefault) || payMethods[0] || null;
 
   useEffect(() => {
     if (pending || !currentEnd || days < 1) {
@@ -164,7 +190,10 @@ export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
   const atMax = noRoom || (Number.isFinite(maxDays) && days >= maxDays);
   const priced = !noRoom && Number(quote?.baseTripSubtotal) > 0;
   const total = Number(quote?.grandTotal);
-  const until = formatReturnClock({ ...booking.bookingDates, end: newEnd, endDate: undefined }, booking.listingSnapshot);
+  const until = formatReturnClock({ ...booking.bookingDates, end: newEnd, endDate: undefined, endTime: undefined }, booking.listingSnapshot);
+  // After the return time and the grace period: the API prices from the original return time and adds the late extension fee.
+  const lateExtensionTotal = Number(quote?.lateExtensionTotal);
+  const lateExtension = quote?.lateExtensionApplies === true && Number.isFinite(lateExtensionTotal) && lateExtensionTotal > 0;
   const lines: ReceiptLine[] = [];
   if (quote) {
     const d = Number(quote.tripDays) || 1;
@@ -175,6 +204,7 @@ export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
       lines.push({ label: `${kind} discount (${quote.totalTripDays}-day trip, ${pct}%)`, amount: `−${formatMoney(Number(quote.tripDiscountSavings))}` });
     }
     lines.push({ label: 'Trip fee (10%)', amount: formatMoney(Number(quote.tripFee)) });
+    if (lateExtension) lines.push({ label: 'Late extension fee', amount: formatMoney(lateExtensionTotal) });
   }
 
   const submit = async () => {
@@ -214,14 +244,15 @@ export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
   };
 
   if (sent) {
-    const when = formatReturnClock({ ...booking.bookingDates, end: sent.newEnd, endDate: undefined }, booking.listingSnapshot);
+    const when = formatReturnClock({ ...booking.bookingDates, end: sent.newEnd, endDate: undefined, endTime: undefined }, booking.listingSnapshot);
     return (
       <Shell title="Request sent" onClose={onClose}>
         <Celebration
           scene="extensionRequested"
+          calendar={extensionCalendar(booking, sent.newEnd, sent.newEnd, sent.days)}
           title="Request sent"
           subtitle={`${host} has been asked to extend your trip to ${when}. Until they approve, your return time stays the same.`}
-          chips={[{ label: `+${sent.days} day${sent.days === 1 ? '' : 's'}` }, ...(sent.total > 0 ? [{ label: `${formatMoney(sent.total)} if approved` }] : [])]}
+          chips={sent.total > 0 ? [{ label: `${formatMoney(sent.total)} if approved` }] : []}
           actions={
             <>
               <Button onClick={onClose}>Back to my trip</Button>
@@ -242,7 +273,7 @@ export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
       {pending ? (
         <p className="trip-body">{`You already asked to extend this trip. Waiting for ${host}.`}</p>
       ) : noRoom ? (
-        <p className="trip-body">You can't extend — the car is booked right after your trip.</p>
+        <p className="trip-body">You can't extend — the ride is booked right after your trip.</p>
       ) : (
         <div className="trip-stepper">
           <button type="button" className="trip-stepper__btn" aria-label="One day less" disabled={days <= 1} onClick={() => setDays((n) => Math.max(1, n - 1))}>
@@ -262,6 +293,7 @@ export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
       {!loading && priced ? (
         <>
           <ReceiptLines lines={lines} total={Number.isFinite(total) ? { label: 'Total', amount: formatMoney(total) } : undefined} />
+          {lateExtension ? <p className="trip-note">{POLICY_COPY.lateExtensionNote}</p> : null}
           <div className="trip-kv">
             <span>Kilometres added</span>
             <span>{quote?.kmAddedLabel || 'Unlimited'}</span>
@@ -284,31 +316,120 @@ export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
           </Button>
         )}
         {!noRoom && Number.isFinite(total) && total > 0 ? (
-          <p className="trip-muted trip-center">{`We'll hold ${formatMoney(total)} on ${cardName(booking)}. You're only charged if ${host} approves.`}</p>
+          <>
+            <p className="trip-muted trip-center">
+              {`We'll hold ${formatMoney(total)} on ${
+                defaultWallet
+                  ? walletMethodLabel(defaultWallet)
+                  : cardName(booking)
+              }. You're only charged if ${host} approves.`}
+            </p>
+            <button
+              type="button"
+              className="ld-link trip-center"
+              onClick={() => setWalletOpen((v) => !v)}
+            >
+              {walletOpen ? 'Hide wallet options' : 'Use Apple Pay or Google Pay'}
+            </button>
+            {walletOpen ? (
+              <WalletExpressCheckout
+                className="trip-wallet"
+                tripTotalDollars={total}
+                deferredPaymentDateMs={
+                  Number(booking.replyDeadline) > 0
+                    ? Number(booking.replyDeadline)
+                    : Date.now() + 8 * 60 * 60 * 1000
+                }
+                footer="or-card"
+                dark={typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark'}
+                onSaved={async ({ paymentMethodId }) => {
+                  try {
+                    await updateBookingPaymentMethod(booking.id, paymentMethodId);
+                    const rows = await listPaymentMethods();
+                    setPayMethods(rows);
+                    setWalletOpen(false);
+                    onChanged();
+                  } catch (err) {
+                    setError(errorText(err, 'Could not switch payment method.'));
+                  }
+                }}
+                onError={(message) => setError(message)}
+              />
+            ) : null}
+          </>
         ) : null}
       </div>
     </Shell>
   );
 }
 
-/** Extension approved / not approved, opened once from the trip page and from notification links. */
-export function ExtensionResultDialog({ booking, outcome, onClose }: { booking: Trip; outcome: 'approved' | 'declined'; onClose: () => void }) {
+/**
+ * Extension requested / approved / not approved. Opened once from the trip page, from notification links,
+ * and straight from checkout when a booking became an extension (the query carries the numbers).
+ */
+export function ExtensionResultDialog({
+  booking,
+  outcome,
+  onClose,
+  shown,
+}: {
+  booking: Trip;
+  outcome: 'requested' | 'approved' | 'declined';
+  onClose: () => void;
+  shown?: { days?: number; amount?: number; newEndMs?: number; prevEndMs?: number };
+}) {
   const host = personName(booking, 'host');
   const message = useMessageTrip(booking.id);
   const ext: Record<string, any> = booking.extension || {};
-  const when = formatReturnClock(booking.bookingDates, booking.listingSnapshot);
-  const prev = Number(ext.previousEndMs);
-  const next = Number(ext.newEndMs);
-  const extraDays = outcome === 'approved' && prev && next ? Math.max(1, Math.round((next - prev) / DAY)) : null;
+  const prev = Number(shown?.prevEndMs) || Number(ext.previousEndMs);
+  const next = Number(shown?.newEndMs) || Number(ext.newEndMs);
+  const when = formatReturnClock(
+    outcome === 'declined' ? booking.bookingDates : { ...booking.bookingDates, end: next || booking.bookingDates?.end, endDate: undefined, endTime: undefined },
+    booking.listingSnapshot,
+  );
+  // The API folds a merge's rows into one outcome: first start, last end, every day added.
+  const dayCount = Number(shown?.days) > 0
+    ? Number(shown?.days)
+    : Number(ext.days) > 0
+      ? Number(ext.days)
+      : prev && next ? Math.max(1, Math.round((next - prev) / DAY)) : null;
+  // Numbers on the link mean checkout just made this extension; otherwise the server's outcome decides.
+  const fromCheckout = Boolean(shown?.newEndMs || shown?.days);
+  const combined = outcome === 'approved' && !fromCheckout && typeof ext.merged?.tripNumber === 'string' ? String(ext.merged.tripNumber) : '';
+  const extraDays = outcome === 'approved' ? dayCount : null;
   const dropoff = formatAddressLine(booking.dropoffAddress || booking.pickupAddress || booking.listingSnapshot?.pickupAddress);
+  if (outcome === 'requested') {
+    const days = dayCount || 1;
+    const cost = Number(shown?.amount);
+    return (
+      <Shell title="Request sent" onClose={onClose}>
+        <Celebration
+          scene="extensionRequested"
+          calendar={extensionCalendar(booking, next, next, days)}
+          title="Request sent"
+          subtitle={`${host} has been asked to extend your trip to ${when}. Until they approve, your return time stays the same.`}
+          chips={Number.isFinite(cost) && cost > 0 ? [{ label: `${formatMoney(cost)} if approved` }] : []}
+          actions={
+            <>
+              <Button onClick={onClose}>Back to my trip</Button>
+              <Button variant="secondary" onClick={message.open} loading={message.busy}>
+                Message {host}
+              </Button>
+            </>
+          }
+        />
+      </Shell>
+    );
+  }
   if (outcome === 'approved') {
     return (
-      <Shell title="Trip extended" onClose={onClose}>
+      <Shell title={combined ? 'Trips combined' : 'Trip extended'} onClose={onClose}>
         <Celebration
           scene="extensionApproved"
-          title="Trip extended!"
-          subtitle={`New return: ${when}.`}
-          chips={extraDays ? [{ label: `+${extraDays} day${extraDays === 1 ? '' : 's'}` }] : []}
+          calendar={extensionCalendar(booking, prev, next, extraDays)}
+          title={combined ? 'Your trips are combined' : 'Trip extended!'}
+          subtitle={combined ? `${combined} is now part of this trip. New return: ${when}.` : `New return: ${when}.`}
+          chips={[]}
           actions={<Button onClick={onClose}>View trip</Button>}
         />
       </Shell>
@@ -627,7 +748,7 @@ export function GuestChargesDialog({ booking, onClose }: ActionProps) {
         <p className="trip-muted">{`${host} closed the trip with no extra charges.`}</p>
       )}
       <p className="trip-fine">
-        Charges come from the readings in your check-in and return photos. Hosts can choose not to charge. Extra kilometres and fuel use the rates on the listing. Fuel, cleaning and smoking or pets add a $10 inconvenience fee for the host; late returns add $20.
+        {`Charges come from the readings in your check-in and return photos. Hosts can choose not to charge. Extra kilometres and fuel use the rates on the listing. Fuel, cleaning and smoking or pets add a $10 inconvenience fee for the host; a late return adds a ${POLICY_COPY.inconvenienceLabel} inconvenience fee for the host. ${POLICY_COPY.lateReturnHostCharges} ${POLICY_COPY.paymentMethodsRule}`}
       </p>
       {error ? <p className="trip-error" role="alert">{error}</p> : null}
       {helpOpen ? (
@@ -700,6 +821,7 @@ export function AcceptedDialog({ booking, onClose }: ActionProps) {
     <Shell title="Trip confirmed" onClose={onClose}>
       <Celebration
         scene="requestAccepted"
+        calendar={tripCalendarFor(booking.bookingDates, booking.listingSnapshot, booking.guestName)}
         title="Trip confirmed!"
         subtitle={w ? `${guest}'s card has been charged. Pickup is on ${w.weekdayLong}, ${w.monthShort} ${w.day} at ${clock}.` : 'The trip is on your calendar.'}
         chips={[...(range ? [{ label: `${range} blocked` }] : []), { label: `You earn ${moneyLabel(getHostNetEarnings(booking))}` }]}
@@ -747,6 +869,7 @@ export function DeclineDialog({ booking, onClose, onChanged }: ActionProps) {
       <Shell title="Request declined" onClose={onClose}>
         <Celebration
           scene="requestDeclined"
+          calendar={tripCalendarFor(booking.bookingDates, booking.listingSnapshot, booking.guestName)}
           title="Request declined"
           subtitle="The guest is not charged."
           actions={
@@ -803,6 +926,8 @@ export function HostExtensionDialog({ booking, onClose, onChanged }: ActionProps
   const [busy, setBusy] = useState<'approve' | 'decline' | null>(null);
   const [error, setError] = useState('');
   const [approved, setApproved] = useState(false);
+  // Keep the dates from the moment of approval; the refresh afterwards can clear the extension.
+  const [approvedAt, setApprovedAt] = useState<{ fromMs?: number; toMs?: number }>({});
   const pending = booking.status === 'extension_pending';
 
   const reply = async (ok: boolean) => {
@@ -810,6 +935,7 @@ export function HostExtensionDialog({ booking, onClose, onChanged }: ActionProps
     setError('');
     try {
       await respondExtension(booking.id, ok);
+      if (ok) setApprovedAt({ fromMs: Number(ext.previousEndMs) || undefined, toMs: Number(ext.newEndMs) || undefined });
       onChanged();
       if (ok) setApproved(true);
       else onClose();
@@ -822,13 +948,15 @@ export function HostExtensionDialog({ booking, onClose, onChanged }: ActionProps
 
   if (approved) {
     const net = Number(ext.pricing?.hostReceiveTotal || 0);
+    const blockedW = approvedAt.toMs ? zoneWhenParts(approvedAt.toMs, tz) : nextW;
     return (
       <Shell title="Extension approved" onClose={onClose}>
         <Celebration
           scene="hostExtensionApproved"
+          calendar={extensionCalendar(booking, approvedAt.fromMs, approvedAt.toMs)}
           title="Extension approved"
           subtitle="The extra time is on the trip."
-          chips={[...(nextW ? [{ label: `${nextW.monthShort} ${nextW.day} blocked` }] : []), ...(net ? [{ label: `+${moneyLabel(net)}` }] : [])]}
+          chips={[...(blockedW ? [{ label: `${blockedW.monthShort} ${blockedW.day} blocked` }] : []), ...(net ? [{ label: `+${moneyLabel(net)}` }] : [])]}
           actions={<Button onClick={onClose}>See the trip</Button>}
         />
       </Shell>
@@ -853,6 +981,7 @@ export function HostExtensionDialog({ booking, onClose, onChanged }: ActionProps
       />
       {ext.guestMessage ? <p className="trip-quote">“{String(ext.guestMessage)}”</p> : null}
       <h2 className="trip-dialog__title">New return time</h2>
+      {ext.autoExtended ? <p className="trip-muted">Booked while still on their trip, so we added it as an extension.</p> : null}
       {pending ? null : <p className="trip-note">This request is no longer waiting for you.</p>}
       <div className="trip-tiles">
         {tile('Now', nowW)}
@@ -866,8 +995,15 @@ export function HostExtensionDialog({ booking, onClose, onChanged }: ActionProps
       <div className="trip-fillcard">
         <p className="trip-body trip-body--strong">You earn for the extra time</p>
         {earned ? <ReceiptLines lines={earned.lines} total={{ label: 'You earn', amount: moneyLabel(earned.net) }} /> : null}
+        {ext.pricing?.lateExtensionApplies === true ? (
+          <p className="trip-muted">{`This extension includes the ${POLICY_COPY.lateExtensionFeeLabel} late extension fee, which you keep in full.`}</p>
+        ) : null}
         <p className="trip-muted">{held > 0 ? `${guest}'s card is held for ${moneyLabel(held)}. It's only charged if you approve.` : 'The card is only charged if you approve.'}</p>
-        <p className="trip-muted">Reply before the current return time. After that the request closes.</p>
+        {ext.pricing?.lateExtensionApplies === true ? (
+          <p className="trip-muted">The guest asked after the return time, so they still have your ride. Reply as soon as you can.</p>
+        ) : (
+          <p className="trip-muted">Reply before the current return time. After that the request closes.</p>
+        )}
       </div>
       {clash && localFit.kind !== 'conflict' ? <p className="trip-error">You can't approve — this extension overlaps another trip.</p> : null}
       {error ? <p className="trip-error" role="alert">{error}</p> : null}
@@ -1294,7 +1430,17 @@ export function InspectionDialog({ booking, onClose, onChanged }: ActionProps) {
                 key={item.type}
                 icon={CHARGE_ICON[item.type]}
                 title={item.label}
-                detail={item.detail}
+                detail={
+                  item.type === 'late' ? (
+                    <>
+                      {item.detail}
+                      <br />
+                      {POLICY_COPY.lateChargeHostNote}
+                    </>
+                  ) : (
+                    item.detail
+                  )
+                }
                 amount={moneyLabel(item.hostCents / 100)}
                 value={!!on[item.type]}
                 onChange={(v) => setOn((c) => ({ ...c, [item.type]: v }))}
@@ -1329,8 +1475,10 @@ export function InspectionDialog({ booking, onClose, onChanged }: ActionProps) {
               <span>{`${guest} pays`} <span className="trip-muted">Incl. trip and processing fees</span></span>
               <span>{quote ? moneyLabel(quote.guestCents / 100) : '…'}</span>
             </div>
-            <p className="trip-fine">You keep these charges and every inconvenience fee in full. A late return is paid like a trip day: your rate after the 25% Rent Your Ride fee.</p>
-            <p className="trip-muted">{`${hoursLeft(Number(preview.windowClosesAt), now)}. Nothing is charged if you don’t send within 24 hours.`}</p>
+            <p className="trip-fine">{`You keep these charges and every inconvenience fee in full, including the ${POLICY_COPY.inconvenienceLabel} fee for a late return. The day charge for a late return is paid like a trip day: your rate after the 25% service fee.`}</p>
+            <p className="trip-muted">
+              {`${hoursLeft(Number(preview.windowClosesAt), now)}. Nothing is charged if you don’t send within 24 hours.`}
+            </p>
           </div>
           {missing.length ? (
             <ul className="trip-missing">

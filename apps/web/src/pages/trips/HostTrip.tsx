@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { listBookings } from '../../api/bookings';
+import { POLICY_COPY } from '../../constants/rentalPolicy.generated';
 import { QrCard } from '../../components/trips/PhoneHandoff';
 import { ReceiptLines, type ReceiptLine } from '../../components/trips/parts';
 import {
@@ -35,18 +36,23 @@ import {
 import { formatAddressLine } from '../../utils/formatAddress';
 import { getHostEarningsBreakdown, hostAfterTripDollars, hostAfterTripRows, hostCancellationEarnings, hostNoShowEarnings } from '../../utils/hostBookingEarnings';
 import { calendarFit, extraRows, guestFirstName, guestStats, hostEarnLines, hostQuote, verifiedChips } from '../../utils/hostTripCopy';
+import { earningPartRows, earningPartsServiceFee } from '../../utils/hostEarningParts';
 import { tripWallDate, tripWallMoment } from '../../utils/tripLocalDate';
 import { moneyLabel, photoList, tripCharge } from '../../utils/tripMoney';
 import { openTripHelp, useMessageTrip } from '../../utils/tripActions';
+import { HostLateCard } from '../../components/trips/ReturnStates';
+import { returnState } from '../../utils/returnState';
 import {
   displayTitle,
   formatReplyLeft,
+  hostCheckInChip,
   isClosedNoShow,
   isPastTrip,
   modelName,
   openTripNote,
   replyRemainingMs,
   returnWasDue,
+  mergedNote,
   tripNumber,
   tripPhoto,
   tripZone,
@@ -255,7 +261,9 @@ function chipFor(booking: Trip, now: number): { label: string; tone: 'mint' | 'y
   if (status === 'completed') return { label: 'Completed', tone: 'mint' };
   const startMs = Number(booking.bookingDates?.start);
   if (['confirmed', 'checkin_pending'].includes(status) && startMs && startMs < now) return { label: 'Pickup passed', tone: 'yellow' };
-  if (['active', 'extended', 'extension_declined'].includes(status) && !photoList(booking.hostCheckInPhotos).length && !booking.hostCheckedInAt) {
+  // Same rule as the app: only while the host's check-in is still open (2 hours from the trip start).
+  // A trip that went ahead without it, or has readings saved, is simply in progress.
+  if (['active', 'extended', 'extension_declined'].includes(status) && !booking.hostCheckedInAt && hostCheckInChip(booking, now)) {
     return { label: 'Check-in not finished', tone: 'yellow' };
   }
   if (status === 'checkin_pending') return { label: 'Check-in', tone: 'mint' };
@@ -293,6 +301,11 @@ function tripPayoutLine(booking: Trip, zone: string): string {
       ? `Held while we look at a breakdown report. Sent by ${day(schedule.releaseBy)} at the latest.`
       : 'Held while we look at a breakdown report.';
   }
+  if (schedule?.heldUntilEnd) {
+    return schedule.releaseBy
+      ? `Scheduled for ${day(schedule.releaseBy)}. Sent sooner if the guest returns the ride first.`
+      : 'Scheduled for the return time. Sent sooner if the guest returns the ride first.';
+  }
   if (schedule?.mode === 'pending') return 'Pending: finish payout setup';
   if (schedule?.mode === 'long' && schedule.nextDueAt) {
     return `Next part: ${moneyLabel(Number(schedule.nextAmountCents) / 100)} on ${day(schedule.nextDueAt)} · Week ${schedule.week} of ${schedule.weeks}`;
@@ -320,6 +333,9 @@ export function HostDetails({ booking, onNoShow, onCloseTrip, closing }: {
   const status = booking.status;
   const returned = status === 'checkout_pending';
   const overdue = !returned && returnWasDue(booking, now);
+  // After the grace period, new-terms trips only (design/redesign/09-return-states).
+  const retState = returned ? null : returnState(booking, now);
+  const retLate = retState?.kind === 'late' ? retState : null;
   const returnedAtMs = Number(booking.hostCheckoutTripEndedAt) || Number(booking.guestCheckedOutAt) || Number(booking.bookingDates?.end) || 0;
   const chargeWindowOpen = !returnedAtMs || now <= returnedAtMs + 86400000;
   const chip = chipFor(booking, now);
@@ -350,10 +366,13 @@ export function HostDetails({ booking, onNoShow, onCloseTrip, closing }: {
   const charges: Record<string, any> | undefined = booking.afterTripCharges;
   const windowOpen = status === 'checkout_pending' || (status === 'completed' && !charges);
 
+  const partRows = earningPartRows(booking, priced.discountKind);
   const earningLines: ReceiptLine[] = [
-    { label: `$${Number(priced.rate).toFixed(0)} × ${priced.days} day${priced.days === 1 ? '' : 's'}`, amount: moneyLabel(priced.base) },
-    ...(priced.savings > 0 ? [{ label: `${priced.discountKind} discount`, amount: `−${moneyLabel(priced.savings)}` }] : []),
-    { label: 'Rent Your Ride fee', detail: '25% of the daily rate', amount: `−${moneyLabel(earnings.serviceFee)}` },
+    ...(partRows ?? [
+      { label: `$${Number(priced.rate).toFixed(0)} × ${priced.days} day${priced.days === 1 ? '' : 's'}`, amount: moneyLabel(priced.base) },
+      ...(priced.savings > 0 ? [{ label: `${priced.discountKind} discount`, amount: `−${moneyLabel(priced.savings)}` }] : []),
+    ]),
+    { label: 'Service fee', detail: '25% of the daily rate', amount: `−${moneyLabel(earningPartsServiceFee(booking) ?? earnings.serviceFee)}` },
     ...(Array.isArray(booking.extras) ? (booking.extras as Array<Record<string, any>>) : [])
       .filter((e) => Number(e.amount) > 0)
       .map((e, i) => ({ label: e.label || e.name || 'Extra', detail: i === 0 ? 'Extras are paid to you in full' : undefined, amount: moneyLabel(e.amount) })),
@@ -385,7 +404,7 @@ export function HostDetails({ booking, onNoShow, onCloseTrip, closing }: {
         <TripCardBox tone="yellow" title={`${guest} returned your ${ride}`}>
           <p className="trip-muted">
             {chargeWindowOpen
-              ? 'Check the readings and photos, then choose what to charge. You have 24 hours from the return.'
+              ? `Check the readings and photos, then choose what to charge. You have ${POLICY_COPY.chargeWindowLabel} from the return. If the guest returned late, the late-return charge is pre-filled when you close the trip. It’s only charged if you send it.`
               : 'The 24-hour window for after-trip charges has closed. Nothing was charged.'}
           </p>
           <Button href={`${tripBase}/inspection`} variant={chargeWindowOpen ? 'primary' : 'secondary'}>
@@ -394,9 +413,28 @@ export function HostDetails({ booking, onNoShow, onCloseTrip, closing }: {
         </TripCardBox>
       ) : null}
 
-      {overdue ? (
+      {retLate ? (
+        <>
+          <HostLateCard
+            guest={guest}
+            ride={ride}
+            state={retLate}
+            onMessage={message.open}
+            messageBusy={message.busy}
+            onSupport={() => openTripHelp(booking.id, `${guest} has not returned the ride`)}
+          />
+          <div className="trip-reply__actions">
+            <Button variant="secondary" onClick={message.open} loading={message.busy}>
+              {`Message ${guest}`}
+            </Button>
+            <Button onClick={onCloseTrip} loading={closing}>
+              Close trip
+            </Button>
+          </div>
+        </>
+      ) : overdue ? (
         <TripCardBox tone="warn" title={openTripNote(booking)}>
-          <p className="trip-muted">If the car is back, close the trip. You can still add after-trip charges within 24 hours of the return.</p>
+          <p className="trip-muted">{`If the ride is back, close the trip. You can still add after-trip charges within ${POLICY_COPY.chargeWindowLabel} of the return. If the guest returned late, the late-return charge is pre-filled when you close the trip. It’s only charged if you send it.`}</p>
           <Button onClick={onCloseTrip} loading={closing}>
             Close this trip
           </Button>
@@ -526,7 +564,10 @@ export function HostClosed({ booking }: { booking: Trip }) {
   const date = atLabel(booking.cancelledAt || booking.declinedAt, zone).split(' at ')[0];
   const earnings = noShow ? hostNoShowEarnings(booking) : hostCancellationEarnings(booking);
   const expired = String(booking.cancelReason || '') === 'reply_timeout';
-  const happened = noShow
+  const mergedText = mergedNote(booking);
+  const happened = mergedText
+    ? mergedText
+    : noShow
     ? "Guest didn't show up"
     : expired
       ? "Request expired · you didn't reply in time"
@@ -535,13 +576,15 @@ export function HostClosed({ booking }: { booking: Trip }) {
         : who === 'host'
           ? `You cancelled${date ? ` on ${date}` : ''}`
           : `${guest} cancelled${date ? ` on ${date}` : ''}`;
-  const noPayout = declined ? 'No payout · You declined' : who === 'host' ? 'No payout · You cancelled' : `No payout · ${guest} cancelled`;
+  const noPayout = mergedText
+    ? `No separate payout · see Trip #${String(booking.mergedInto?.tripNumber || '').replace(/^RYR-/, '')}`
+    : declined ? 'No payout · You declined' : who === 'host' ? 'No payout · You cancelled' : `No payout · ${guest} cancelled`;
 
   const main = (
     <>
       <TripHero media={false} alt={displayTitle(booking)}>
         <div className="trip-hero__chips">
-          <StatusChip label={noShow ? 'No-show' : expired ? 'Expired' : declined ? 'Declined' : 'Cancelled'} tone="grey" />
+          <StatusChip label={mergedText ? 'Moved to extension' : noShow ? 'No-show' : expired ? 'Expired' : declined ? 'Declined' : 'Cancelled'} tone="grey" />
         </div>
         <h1 className="trip-hero__title">{`${guest}’s trip`}</h1>
         <p className="trip-hero__meta">{`${displayTitle(booking)} · ${tripRange(booking)} · Trip #${tripNumber(booking)}`}</p>

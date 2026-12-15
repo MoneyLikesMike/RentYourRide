@@ -14,14 +14,18 @@ export type NotificationData = { type?: string; bookingId?: string | null; role?
 export function tripLinkFor(data: NotificationData): string | null {
   const type = normalizeType(data?.type);
   if (type === 'credit_earned') return '/profile/invite';
+  if (type === 'terms_update') return '/terms-conditions';
   if (['payout_sent', 'payout_arrived', 'payout_failed', 'payout_requirement', 'payout_setup'].includes(type)) {
-    return '/profile/trips/payouts';
+    return '/hosting/payouts';
   }
   if (type === 'payment_fallback_used' || type === 'payment_method_removed') return '/profile/payments';
   if (type === 'listing_unsnoozed' && data.listingId) return `/profile/edit-ride/${encodeURIComponent(String(data.listingId))}`;
-  if (type === 'request_expired') return '/profile/trips?role=host&tab=upcoming';
-
   const id = data?.bookingId ? encodeURIComponent(String(data.bookingId)) : null;
+  // The guest's expiry notice opens their trip; the host's opens the upcoming list.
+  if (type === 'request_expired') {
+    return data.role === 'guest' && id ? `/profile/trips/${id}` : '/profile/trips?role=host&tab=upcoming';
+  }
+
   if (!id) return null;
   const trip = `/profile/trips/${id}`;
   const host = data.role === 'host';

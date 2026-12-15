@@ -1,3 +1,5 @@
+import { POLICY_COPY } from './rentalPolicy.generated';
+
 /**
  * Full text shown on the host verify & sign (rental agreement check-in) screen.
  */
@@ -13,4 +15,6 @@ export const HOST_RENTAL_ACKNOWLEDGMENT_TERMS = `I acknowledge that I am the hos
 
 5. I understand that traffic fines or violations during the guest’s possession are generally the guest’s responsibility as described in the guest acknowledgment.
 
-6. I confirm that insurance and deductible responsibilities are understood by both parties as outlined in the rental agreement.`;
+6. I confirm that insurance and deductible responsibilities are understood by both parties as outlined in the rental agreement.
+
+7. I understand that if the guest returns the vehicle late, the late-return charge is pre-filled and ticked when I close the trip, and it is only charged if I send it. The ${POLICY_COPY.inconvenienceLabel} inconvenience fee goes to me, and a late extension fee of ${POLICY_COPY.lateExtensionFeeLabel} goes to me when the guest extends after the return time.`;
