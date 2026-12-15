@@ -7,6 +7,8 @@ import { isApplePayConfigured } from '../constants/stripe';
 
 /** Visible on bedev / Apple Pay test builds so they are never mistaken for production. */
 export function shouldShowTestEnvBanner() {
+  // Screenshots only: EXPO_PUBLIC_HIDE_QA_CHROME=true hides the bedev banner.
+  if (/^(1|true|yes)$/i.test(String(process.env.EXPO_PUBLIC_HIDE_QA_CHROME || '').trim())) return false;
   const base = getApiBaseUrl().replace(/\/$/, '');
   if (base === 'https://bedev.rentyourride.ca') return true;
   const extra = Constants.expoConfig?.extra || {};

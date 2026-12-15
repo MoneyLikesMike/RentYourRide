@@ -5,6 +5,7 @@ export const QA_ACCOUNTS = [
   { email: 'qa-guest@rentyourride.ca', label: 'Guest', detail: 'Cards, credit, and trips' },
   { email: 'qa-host-new@rentyourride.ca', label: 'New host', detail: 'No rides yet' },
   { email: 'qa-host+s3@rentyourride.ca', label: 'Section Host', detail: 'Host of the QA trips' },
+  { email: 'qa-demo-jordan@rentyourride.ca', label: 'Demo Jordan', detail: 'Clean demo rides and trips for screenshots' },
 ];
 
 /**
@@ -12,6 +13,7 @@ export const QA_ACCOUNTS = [
  * (Apple Pay TestFlight internal builds). Never on production API builds.
  */
 export function qaToolsEnabled() {
+  if (/^(1|true|yes)$/i.test(String(process.env.EXPO_PUBLIC_HIDE_QA_CHROME || '').trim())) return false; // screenshots
   if (getApiBaseUrl().replace(/\/$/, '') !== 'https://bedev.rentyourride.ca') return false;
   if (typeof __DEV__ !== 'undefined' && __DEV__) return true;
   try {

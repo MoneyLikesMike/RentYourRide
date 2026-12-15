@@ -29,7 +29,7 @@ import {
 import {
   NEW_LISTING_HOSTING_DEFAULTS,
   blockedRangesForListing,
-  listingBlockedForSearch,
+  listingUnavailableForSearch,
   blockedYmdsFromAvailability,
   calendarMonth,
   listingZone,
@@ -189,8 +189,15 @@ export class ListingsService {
       trips.set(booking.listingId, list);
     }
     return rows.filter((row) => {
-      const blocks = blockedRangesForListing(row, trips.get(row.id) || []);
-      return !listingBlockedForSearch(startMs as number, endMs as number, blocks);
+      const occupied = trips.get(row.id) || [];
+      return !listingUnavailableForSearch(
+        row,
+        startMs as number,
+        endMs as number,
+        occupied,
+        blockedYmdsFromAvailability(row.availability, listingZone(row)),
+        blockedRangesForListing(row, occupied),
+      );
     });
   }
 

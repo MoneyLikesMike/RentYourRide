@@ -36,6 +36,8 @@ import {
 import { pickedDate } from '../utils/carTime';
 import { coversWholeDay, dayClosed, listingTimeNote, nearestAllowedTime, offeredTimes, usesNewAvailability } from '../utils/guestPickupTimes';
 import { parseTripConstraintDays } from '../utils/tripConstraints';
+import { listBookings } from '../services/bookingsApi';
+import { ownTripReturnTime } from '../utils/ownTripReturnTime';
 
 const { width: screenWidth } = Dimensions.get('window');
 const scale = uiScale;
@@ -217,6 +219,7 @@ const CalendarScreen = ({ navigation, route }) => {
   const [tripEndTime, setTripEndTime] = useState(() => defaultTripEndTime(defaultTripStartTime()));
   const [datesTaken, setDatesTaken] = useState(false);
   const availabilityDataRef = useRef(route.params?.availabilityData);
+  const [ownTrips, setOwnTrips] = useState([]);
   const startTimeScrollRef = useRef(null);
   const endTimeScrollRef = useRef(null);
   const minBookingDays = useMemo(
@@ -258,6 +261,24 @@ const CalendarScreen = ({ navigation, route }) => {
       setTripEndTime(defaultTripEndTime(nextStart));
     }
   }, [isBooking, route.params?.bookingSessionKey, route.params?.savedCalendarData, route.params?.bookingDates]);
+
+  // The guest's own trips on this ride: extending one should keep its return time.
+  const bookingListingId = route.params?.listing?.id;
+  useEffect(() => {
+    if (!isBooking || !bookingListingId) {
+      setOwnTrips([]);
+      return undefined;
+    }
+    let live = true;
+    listBookings('guest')
+      .then((rows) => {
+        if (live) setOwnTrips((Array.isArray(rows) ? rows : []).filter((b) => String(b?.listingSnapshot?.id) === String(bookingListingId)));
+      })
+      .catch(() => live && setOwnTrips([]));
+    return () => {
+      live = false;
+    };
+  }, [isBooking, bookingListingId]);
 
   useEffect(() => {
     if (!isBooking || !selectionStart || !isTodayDate(selectionStart)) return;
@@ -415,7 +436,10 @@ const CalendarScreen = ({ navigation, route }) => {
             const startMoved = s.getTime() !== selectionStart.getTime();
             setTripStartTime((prev) => (startMoved ? nearestAllowedTime(prev, startSlots) : (startSlots.includes(prev) ? prev : startSlots[0])));
           }
-          if (endSlots.length) setTripEndTime(endSlots[0]);
+          if (endSlots.length) {
+            const kept = ownTripReturnTime(ownTrips, s, listingForRules);
+            setTripEndTime(kept ? nearestAllowedTime(kept, endSlots) : endSlots[0]);
+          }
         }
         return;
       }

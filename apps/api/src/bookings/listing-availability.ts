@@ -606,3 +606,24 @@ export function listingBlockedForSearch(
     return !!range && dayRangesOverlap(wanted, range);
   });
 }
+
+/**
+ * True when a ride can't be booked for the searched window, using the same rules as booking:
+ * new-availability rides compare real times (with turnover) and blocked days, older rides whole days.
+ */
+export function listingUnavailableForSearch(
+  listing: AvailabilityListing,
+  startMs: number,
+  endMs: number,
+  trips: OccupiedTrip[],
+  blockedYmds: string[],
+  legacyBlocks: Array<{ start?: string; end?: string }>,
+): boolean {
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return false;
+  if (!usesNewAvailability(listing)) return listingBlockedForSearch(startMs, endMs, legacyBlocks);
+  const tz = listingZone(listing);
+  return (
+    blockedDayHit(startMs, endMs, blockedYmds, tz) != null ||
+    tripsConflict(startMs, endMs, trips, listing.turnoverMinutes, tz) != null
+  );
+}

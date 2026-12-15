@@ -4,6 +4,7 @@ import { zonedWallTimeToUtc } from './booking-time';
 import {
   blockedRangesForListing,
   listingBlockedForSearch,
+  listingUnavailableForSearch,
   clearsTurnover,
   withinWindow,
   earliestPickupMs,
@@ -254,5 +255,27 @@ describe('listing availability', () => {
       listingBlockedForSearch(at('2026-12-16', '10:00'), at('2026-12-18', '10:00'), [booked]),
       false,
     );
+  });
+
+  it('a search that starts after a trip ends the same day is not hidden (same as booking)', () => {
+    const trips: OccupiedTrip[] = [{ id: 'a', startMs: at('2026-06-08', '10:00'), endMs: at('2026-06-10', '11:00') }];
+    const legacyBlocks = [{ start: new Date(trips[0].startMs).toISOString(), end: new Date(trips[0].endMs).toISOString() }];
+    const after = [at('2026-06-10', '12:00'), at('2026-06-11', '12:00')] as const;
+    assert.equal(listingUnavailableForSearch(base, after[0], after[1], trips, [], legacyBlocks), false);
+    assert.equal(tripRejection(base, after[0], after[1], at('2026-06-01', '10:00'), trips, []), null);
+    // Still hidden when the times really overlap, or the turnover isn't cleared.
+    const during = [at('2026-06-10', '09:00'), at('2026-06-11', '12:00')] as const;
+    assert.equal(listingUnavailableForSearch(base, during[0], during[1], trips, [], legacyBlocks), true);
+    assert.equal(listingUnavailableForSearch({ ...base, turnoverMinutes: 180 }, after[0], after[1], trips, [], legacyBlocks), true);
+  });
+
+  it('older rides keep the whole-day rule in search', () => {
+    const trips: OccupiedTrip[] = [{ id: 'a', startMs: at('2026-06-08', '10:00'), endMs: at('2026-06-10', '11:00') }];
+    const legacyBlocks = [{ start: new Date(trips[0].startMs).toISOString(), end: new Date(trips[0].endMs).toISOString() }];
+    assert.equal(listingUnavailableForSearch(legacyListing, at('2026-06-10', '12:00'), at('2026-06-11', '12:00'), trips, [], legacyBlocks), true);
+  });
+
+  it('a blocked day hides a ride from search', () => {
+    assert.equal(listingUnavailableForSearch(base, at('2026-06-10', '12:00'), at('2026-06-11', '12:00'), [], ['2026-06-11'], []), true);
   });
 });

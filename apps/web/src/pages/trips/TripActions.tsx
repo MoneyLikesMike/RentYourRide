@@ -190,7 +190,7 @@ export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
   const atMax = noRoom || (Number.isFinite(maxDays) && days >= maxDays);
   const priced = !noRoom && Number(quote?.baseTripSubtotal) > 0;
   const total = Number(quote?.grandTotal);
-  const until = formatReturnClock({ ...booking.bookingDates, end: newEnd, endDate: undefined }, booking.listingSnapshot);
+  const until = formatReturnClock({ ...booking.bookingDates, end: newEnd, endDate: undefined, endTime: undefined }, booking.listingSnapshot);
   // After the return time and the grace period: the API prices from the original return time and adds the late extension fee.
   const lateExtensionTotal = Number(quote?.lateExtensionTotal);
   const lateExtension = quote?.lateExtensionApplies === true && Number.isFinite(lateExtensionTotal) && lateExtensionTotal > 0;
@@ -244,15 +244,15 @@ export function ExtendDialog({ booking, onClose, onChanged }: ActionProps) {
   };
 
   if (sent) {
-    const when = formatReturnClock({ ...booking.bookingDates, end: sent.newEnd, endDate: undefined }, booking.listingSnapshot);
+    const when = formatReturnClock({ ...booking.bookingDates, end: sent.newEnd, endDate: undefined, endTime: undefined }, booking.listingSnapshot);
     return (
       <Shell title="Request sent" onClose={onClose}>
         <Celebration
           scene="extensionRequested"
-          calendar={extensionCalendar(booking, Number(booking.bookingDates?.end), sent.newEnd)}
+          calendar={extensionCalendar(booking, sent.newEnd, sent.newEnd, sent.days)}
           title="Request sent"
           subtitle={`${host} has been asked to extend your trip to ${when}. Until they approve, your return time stays the same.`}
-          chips={[{ label: `+${sent.days} day${sent.days === 1 ? '' : 's'}` }, ...(sent.total > 0 ? [{ label: `${formatMoney(sent.total)} if approved` }] : [])]}
+          chips={sent.total > 0 ? [{ label: `${formatMoney(sent.total)} if approved` }] : []}
           actions={
             <>
               <Button onClick={onClose}>Back to my trip</Button>
@@ -384,7 +384,7 @@ export function ExtensionResultDialog({
   const prev = Number(shown?.prevEndMs) || Number(ext.previousEndMs);
   const next = Number(shown?.newEndMs) || Number(ext.newEndMs);
   const when = formatReturnClock(
-    outcome === 'declined' ? booking.bookingDates : { ...booking.bookingDates, end: next || booking.bookingDates?.end, endDate: undefined },
+    outcome === 'declined' ? booking.bookingDates : { ...booking.bookingDates, end: next || booking.bookingDates?.end, endDate: undefined, endTime: undefined },
     booking.listingSnapshot,
   );
   // The API folds a merge's rows into one outcome: first start, last end, every day added.
@@ -393,7 +393,9 @@ export function ExtensionResultDialog({
     : Number(ext.days) > 0
       ? Number(ext.days)
       : prev && next ? Math.max(1, Math.round((next - prev) / DAY)) : null;
-  const combined = outcome === 'approved' && !shown && typeof ext.merged?.tripNumber === 'string' ? String(ext.merged.tripNumber) : '';
+  // Numbers on the link mean checkout just made this extension; otherwise the server's outcome decides.
+  const fromCheckout = Boolean(shown?.newEndMs || shown?.days);
+  const combined = outcome === 'approved' && !fromCheckout && typeof ext.merged?.tripNumber === 'string' ? String(ext.merged.tripNumber) : '';
   const extraDays = outcome === 'approved' ? dayCount : null;
   const dropoff = formatAddressLine(booking.dropoffAddress || booking.pickupAddress || booking.listingSnapshot?.pickupAddress);
   if (outcome === 'requested') {
@@ -403,10 +405,10 @@ export function ExtensionResultDialog({
       <Shell title="Request sent" onClose={onClose}>
         <Celebration
           scene="extensionRequested"
-          calendar={extensionCalendar(booking, Number(ext.previousEndMs) || Number(shown?.prevEndMs) || Number(booking.bookingDates?.end), next)}
+          calendar={extensionCalendar(booking, next, next, days)}
           title="Request sent"
           subtitle={`${host} has been asked to extend your trip to ${when}. Until they approve, your return time stays the same.`}
-          chips={[{ label: `+${days} day${days === 1 ? '' : 's'}` }, ...(Number.isFinite(cost) && cost > 0 ? [{ label: `${formatMoney(cost)} if approved` }] : [])]}
+          chips={Number.isFinite(cost) && cost > 0 ? [{ label: `${formatMoney(cost)} if approved` }] : []}
           actions={
             <>
               <Button onClick={onClose}>Back to my trip</Button>
@@ -427,7 +429,7 @@ export function ExtensionResultDialog({
           calendar={extensionCalendar(booking, prev, next, extraDays)}
           title={combined ? 'Your trips are combined' : 'Trip extended!'}
           subtitle={combined ? `${combined} is now part of this trip. New return: ${when}.` : `New return: ${when}.`}
-          chips={extraDays ? [{ label: `+${extraDays} day${extraDays === 1 ? '' : 's'}` }] : []}
+          chips={[]}
           actions={<Button onClick={onClose}>View trip</Button>}
         />
       </Shell>

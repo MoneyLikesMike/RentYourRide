@@ -393,6 +393,9 @@ export class AuthService implements OnModuleInit {
       'qa-fresh@rentyourride.ca': ['Avery', 'Fresh'],
       'qa-guest@rentyourride.ca': ['Quinn', 'Guest'],
       'qa-host-new@rentyourride.ca': ['Casey', 'Host'],
+      'qa-demo-jordan@rentyourride.ca': ['Jordan', 'Rivers'],
+      'qa-demo-em@rentyourride.ca': ['Em', 'Morgan'],
+      'qa-demo-sam@rentyourride.ca': ['Sam', 'Lee'],
     };
     const [firstName, lastName] = names[email] || ['QA', 'Account'];
     let referralCode = randomReferralCode();

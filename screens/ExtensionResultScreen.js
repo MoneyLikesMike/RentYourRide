@@ -53,16 +53,16 @@ export default function ExtensionResultScreen({ navigation, route }) {
 
   if (outcome === 'approved') {
     // Admin merged another trip into this one: one outcome, the server adds up both rows.
-    const combined = !route.params?.newEndMs && typeof booking?.extension?.merged?.tripNumber === 'string'
+    const combined = !route.params?.newEndMs && !route.params?.days && typeof booking?.extension?.merged?.tripNumber === 'string'
       ? booking.extension.merged.tripNumber
       : '';
     return (
       <Celebration
         onClose={back}
-        scene={<ExtensionApprovedArt fromDay={scene.fromDay} toDay={scene.toDay} month={scene.month} />}
+        scene={<ExtensionApprovedArt fromDay={scene.fromDay} toDay={scene.toDay} month={scene.month} days={scene.extraDays || 1} />}
         title={combined ? 'Your trips are combined' : 'Trip extended!'}
         subtitle={combined ? `${combined} is now part of this trip. New return: ${when}.` : `New return: ${when}.`}
-        chips={scene.extraDays ? [{ label: `+${scene.extraDays} day${scene.extraDays === 1 ? '' : 's'}` }] : []}
+        chips={[]}
       >
         <Button label="Back to my trip" onPress={back} />
       </Celebration>
@@ -91,13 +91,10 @@ export default function ExtensionResultScreen({ navigation, route }) {
   return (
     <Celebration
       onClose={back}
-      scene={<ExtensionRequestedArt fromDay={scene.fromDay} toDay={scene.toDay} month={scene.month} />}
+      scene={<ExtensionRequestedArt fromDay={scene.toDay} toDay={scene.toDay} month={scene.month} days={days || 1} />}
       title="Request sent"
       subtitle={`${host} has been asked to extend your trip to ${when}. Until they approve, your return time stays the same.`}
-      chips={[
-        { label: `+${days || 1} day${(days || 1) === 1 ? '' : 's'}` },
-        ...(cost == null ? [] : [{ label: `${formatMoney(cost)} if approved` }]),
-      ]}
+      chips={cost == null ? [] : [{ label: `${formatMoney(cost)} if approved` }]}
     >
       <Button label="Back to my trip" onPress={back} />
       <Button label={`Message ${host}`} variant="secondary" onPress={() => openBookingChat(navigation, bookingId)} />
