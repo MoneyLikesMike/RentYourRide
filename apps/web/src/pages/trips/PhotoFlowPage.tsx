@@ -634,6 +634,7 @@ function CameraStage({
   children?: ReactNode;
 }) {
   useRegisterOwnChrome();
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
@@ -641,6 +642,24 @@ function CameraStage({
   const [torchable, setTorchable] = useState(false);
   const [torch, setTorch] = useState(false);
   const [shooting, setShooting] = useState(false);
+
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const root = rootRef.current;
+    if (!vv || !root) return undefined;
+    const sync = () => {
+      const covered = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      root.style.paddingBottom = covered ? `${covered}px` : '';
+    };
+    sync();
+    vv.addEventListener('resize', sync);
+    vv.addEventListener('scroll', sync);
+    return () => {
+      vv.removeEventListener('resize', sync);
+      vv.removeEventListener('scroll', sync);
+      root.style.paddingBottom = '';
+    };
+  }, []);
 
   useEffect(() => {
     if (failed) return undefined;
@@ -715,7 +734,7 @@ function CameraStage({
   };
 
   return (
-    <div className="trip-cam" role="dialog" aria-modal="true" aria-label={title}>
+    <div ref={rootRef} className="trip-cam" role="dialog" aria-modal="true" aria-label={title}>
       <header className="trip-cam__head">
         <button type="button" className="trip-cam__icon" onClick={onClose} aria-label="Close">
           <CloseIcon size={22} />
