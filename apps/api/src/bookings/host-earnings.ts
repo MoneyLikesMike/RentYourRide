@@ -11,8 +11,19 @@
 
 export type ServiceFeeBase = 'discounted' | 'undiscounted';
 
-/** Share of the daily-rate total RYR keeps. RYRA-116 may make this per host plan. */
+/** Share of the daily-rate total RYR keeps when a host has no override. */
 export const SERVICE_FEE_RATE = 0.25;
+
+/**
+ * Resolve the platform fee rate for a host account value.
+ * Null/undefined/invalid → default 25%. Valid range is (0, 1).
+ */
+export function resolveServiceFeeRate(hostRate?: number | string | null): number {
+  if (hostRate == null || hostRate === '') return SERVICE_FEE_RATE;
+  const n = Number(hostRate);
+  if (!Number.isFinite(n) || n <= 0 || n >= 1) return SERVICE_FEE_RATE;
+  return n;
+}
 
 /** Daily-rate total after weekly/monthly discounts (Michael, Oct 11 2026). */
 export const SERVICE_FEE_BASE: ServiceFeeBase = 'discounted';
@@ -106,8 +117,9 @@ export function hostNetCentsForPricing(pricing: PricingLike): number {
 
 /**
  * Late cancellation and a no-show keep the same amount: one day on a trip of
- * two days or more, or half the trip on a shorter one. The host's 25% fee
- * comes off that kept day. Half of a delivery fee is kept.
+ * two days or more, or half the trip on a shorter one. The fee saved on the
+ * booking comes off that kept day (25% when the booking has no saved rate).
+ * Half of a delivery fee is kept.
  */
 export function lateCancellationKeep(pricing: PricingLike, daySpan = 0) {
   const p = (pricing ?? {}) as Record<string, unknown>;
@@ -117,7 +129,8 @@ export function lateCancellationKeep(pricing: PricingLike, daySpan = 0) {
   const rateCents = Math.max(0, toCents(p.pricePerDay));
   const dailyCents = subtotalCents > 0 ? Math.round(subtotalCents / days) : rateCents;
   const keptBaseCents = days >= 2 ? dailyCents : Math.round((subtotalCents || rateCents) * 0.5);
-  const feeCents = Math.round(keptBaseCents * SERVICE_FEE_RATE);
+  const rate = hasNumber(p, 'serviceFeeRate') ? Number(p.serviceFeeRate) : SERVICE_FEE_RATE;
+  const feeCents = Math.round(keptBaseCents * rate);
   const deliveryCents = Math.round(Math.max(0, toCents(p.selectedDeliveryFee || p.deliveryFee)) / 2);
   return {
     days,

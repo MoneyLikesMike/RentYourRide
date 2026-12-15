@@ -3,10 +3,13 @@ import { describe, it } from 'node:test';
 import { BookingsService } from './bookings.service';
 import {
   computeHostEarnings,
+  hostEarningsPricingFields,
   hostNetCentsForPricing,
   countedHostCents,
   lateCancellationKeep,
   planExtensionHostPayout,
+  resolveServiceFeeRate,
+  SERVICE_FEE_RATE,
 } from './host-earnings';
 import { extensionPaymentDetails, hostBreakdownVars, serviceFee, hostReceiveTotal } from '../notifications/booking-context';
 import { toAdminBookingRegistration, toAdminBookingRow } from '../admin/admin.mapper';
@@ -438,6 +441,56 @@ describe('every surface shows the same host net for one booking', () => {
       }
     });
   }
+});
+
+describe('per-host service fee rate', () => {
+  it('defaults null/invalid host rates to 25%', () => {
+    assert.equal(resolveServiceFeeRate(null), SERVICE_FEE_RATE);
+    assert.equal(resolveServiceFeeRate(undefined), 0.25);
+    assert.equal(resolveServiceFeeRate(''), 0.25);
+    assert.equal(resolveServiceFeeRate(0), 0.25);
+    assert.equal(resolveServiceFeeRate(1), 0.25);
+    assert.equal(resolveServiceFeeRate(-0.1), 0.25);
+  });
+
+  it('quotes a 25% host at the platform default', () => {
+    const q = hostEarningsPricingFields(
+      { discountedTripSubtotal: 336, subtotal: 336 },
+      { rate: resolveServiceFeeRate(null) },
+    );
+    assert.equal(q.serviceFeeRate, 0.25);
+    assert.equal(q.serviceFee, 84);
+    assert.equal(q.hostReceiveTotal, 252);
+  });
+
+  it('quotes a 10% host and snapshots that rate', () => {
+    const q = hostEarningsPricingFields(
+      { discountedTripSubtotal: 336, subtotal: 336 },
+      { rate: resolveServiceFeeRate(0.1) },
+    );
+    assert.equal(q.serviceFeeRate, 0.1);
+    assert.equal(q.serviceFee, 33.6);
+    assert.equal(q.hostReceiveTotal, 302.4);
+  });
+
+  it('keeps the snapshotted 10% rate on later reads (never recomputes at 25%)', () => {
+    const saved = {
+      discountedTripSubtotal: 336,
+      subtotal: 336,
+      serviceFeeRate: 0.1,
+      serviceFee: 33.6,
+      hostReceiveTotal: 302.4,
+    };
+    assert.equal(hostNetCentsForPricing(saved), 30240);
+    const keep = lateCancellationKeep({
+      tripDays: 1,
+      pricePerDay: 56,
+      discountedTripSubtotal: 56,
+      serviceFeeRate: 0.1,
+    });
+    assert.equal(keep.feeCents, 280);
+    assert.equal(keep.hostCents, 2520);
+  });
 });
 
 describe('late cancellation keep', () => {

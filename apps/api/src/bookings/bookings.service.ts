@@ -133,6 +133,7 @@ import {
   hostNetCentsForPricing,
   lateCancellationKeep,
   planExtensionHostPayout,
+  resolveServiceFeeRate,
 } from './host-earnings';
 import {
   hostCannotCancelTrip,
@@ -280,6 +281,8 @@ export interface QuoteInput {
   extraPrepaidFuel?: boolean;
   extraPrepaidClean?: boolean;
   deliveryEnabled?: boolean;
+  /** Platform fee rate to snapshot. Resolved from the host account when omitted. */
+  serviceFeeRate?: number | null;
 }
 
 @Injectable()
@@ -371,15 +374,18 @@ export class BookingsService {
     const subtotal = discountedTripSubtotal + extrasSubtotal;
     const tripFee = discountedTripSubtotal * 0.1;
     const grandTotal = subtotal + tripFee;
-    const hostEarnings = hostEarningsPricingFields({
-      baseTripSubtotal,
-      discountedTripSubtotal,
-      unlimitedKmFee,
-      prepaidFuelFee,
-      prepaidCleanFee,
-      selectedDeliveryFee,
-      subtotal,
-    });
+    const hostEarnings = hostEarningsPricingFields(
+      {
+        baseTripSubtotal,
+        discountedTripSubtotal,
+        unlimitedKmFee,
+        prepaidFuelFee,
+        prepaidCleanFee,
+        selectedDeliveryFee,
+        subtotal,
+      },
+      { rate: resolveServiceFeeRate(input.serviceFeeRate) },
+    );
 
     const selectedExtras = [
       input.extraPrepaidClean
@@ -592,6 +598,11 @@ export class BookingsService {
       const pricingIn = (body.pricing as Record<string, unknown>) || {};
       const extrasRaw = body.extras as { key?: string }[] | Record<string, unknown> | undefined;
       const extras = Array.isArray(extrasRaw) ? extrasRaw : [];
+      const hostAccount = await manager.findOne(UserEntity, {
+        where: { id: listing.hostUserId },
+        select: ['id', 'hostServiceFeeRate'],
+      });
+      const serviceFeeRate = resolveServiceFeeRate(hostAccount?.hostServiceFeeRate);
       const serverQuote = this.quote(listing, {
         listingId: listing.id,
         bookingDates,
@@ -602,6 +613,7 @@ export class BookingsService {
         extraPrepaidClean:
           extras.some((e) => e?.key === 'clean') || Number(pricingIn.prepaidCleanFee) > 0,
         deliveryEnabled: Boolean(body.deliveryEnabled),
+        serviceFeeRate,
       });
       let pricing: Record<string, unknown> = {
         ...pricingIn,
@@ -2707,6 +2719,7 @@ export class BookingsService {
     const smart = listing.smartPricing?.enabled === true;
     const extraDayPrices = nextDates(ymdInZone(currentEnd, listingTimeZone(listing)), extraDays)
       .map((day) => listing.dailyPrices?.[day]);
+    const savedRate = Number((booking.pricing as { serviceFeeRate?: number } | null)?.serviceFeeRate);
     const quote = quoteExtensionStay({
       pricePerDay,
       extraDays,
@@ -2721,6 +2734,7 @@ export class BookingsService {
         returnMs: currentEnd,
         nowMs: Date.now(),
       }),
+      serviceFeeRate: Number.isFinite(savedRate) ? savedRate : undefined,
     });
     return { ...quote, ...bounds, currentEndMs: currentEnd, newEndMs };
   }
@@ -2984,7 +2998,11 @@ export class BookingsService {
       reason === 'unsafe' ? 'Unused days · unsafe car' : 'Unused days · breakdown',
       refundCents,
     );
-    const hostShareCents = hostShareOfRefundedDailyRate(refundCents);
+    const earnings = hostEarningsForPricing(booking.pricing as Record<string, unknown>);
+    const hostShareCents = hostShareOfRefundedDailyRate(
+      refundCents,
+      1 - earnings.serviceFeeRate,
+    );
     const finalAlreadySent = Boolean(life.hostTransferId)
       || (life.hostPayoutParts || []).some((part) => part.kind === 'final' && part.transferId);
     const hostShareRecovered = finalAlreadySent ? 0 : hostShareCents;
@@ -3447,6 +3465,9 @@ export class BookingsService {
       prepaidFuelBought: extras.some((extra) => String(extra?.key) === 'fuel'),
       prepaidCleanBought: extras.some((extra) => String(extra?.key) === 'clean'),
       dailyRateCents: discounted > 0 ? Math.round((discounted * 100) / days) : Math.round(Number(pricing.pricePerDay || listing?.pricePerDay || 0) * 100),
+      hostFeeRate: Number.isFinite(Number((booking.pricing as { serviceFeeRate?: number } | null)?.serviceFeeRate))
+        ? Number((booking.pricing as { serviceFeeRate?: number }).serviceFeeRate)
+        : undefined,
     };
   }
 
@@ -3719,9 +3740,13 @@ export class BookingsService {
         dates.end,
       );
       if (aligned) {
+        const savedRate = Number((booking.pricing as { serviceFeeRate?: number } | null)?.serviceFeeRate);
         booking.pricing = {
           ...aligned,
-          ...hostEarningsPricingFields(aligned),
+          ...hostEarningsPricingFields(
+            aligned,
+            Number.isFinite(savedRate) ? { rate: savedRate } : {},
+          ),
         };
       }
     }
