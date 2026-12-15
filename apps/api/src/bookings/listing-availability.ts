@@ -59,6 +59,8 @@ export type OccupiedTrip = {
   id?: string;
   startMs: number;
   endMs: number;
+  /** When set, Explore search can skip the turnover buffer for this guest's own trip. */
+  guestUserId?: string | null;
   guestFirstName?: string;
   startTime?: string;
   endTime?: string;
@@ -184,22 +186,38 @@ export function clearsTurnover(
   return startMs >= endMs + buffer;
 }
 
+/**
+ * Own-trip search matches booking: no turnover buffer against the searching guest's
+ * trip (they can start at their return time). Overlaps with that trip still conflict.
+ * Other guests' trips keep the listing turnover. Logged-out search passes no guestId.
+ */
+function turnoverForTrip(
+  trip: OccupiedTrip,
+  turnoverMinutes: number | null | undefined,
+  searchGuestId?: string | null,
+): number | null | undefined {
+  if (searchGuestId && trip.guestUserId && trip.guestUserId === searchGuestId) return 0;
+  return turnoverMinutes;
+}
+
 function tripsConflict(
   startMs: number,
   endMs: number,
   trips: OccupiedTrip[],
   turnoverMinutes: number | null | undefined,
   tz: string,
+  searchGuestId?: string | null,
 ): string | null {
   for (const trip of trips) {
+    const buffer = turnoverForTrip(trip, turnoverMinutes, searchGuestId);
     if (startMs >= trip.endMs) {
-      if (!clearsTurnover(trip.endMs, startMs, turnoverMinutes, tz)) {
+      if (!clearsTurnover(trip.endMs, startMs, buffer, tz)) {
         return 'Those times overlap another trip, including the time between trips';
       }
       continue;
     }
     if (trip.startMs >= endMs) {
-      if (!clearsTurnover(endMs, trip.startMs, turnoverMinutes, tz)) {
+      if (!clearsTurnover(endMs, trip.startMs, buffer, tz)) {
         return 'Those times overlap another trip, including the time between trips';
       }
       continue;
@@ -610,6 +628,7 @@ export function listingBlockedForSearch(
 /**
  * True when a ride can't be booked for the searched window, using the same rules as booking:
  * new-availability rides compare real times (with turnover) and blocked days, older rides whole days.
+ * When `searchGuestId` is set, that guest's own trip does not apply the turnover buffer.
  */
 export function listingUnavailableForSearch(
   listing: AvailabilityListing,
@@ -618,12 +637,13 @@ export function listingUnavailableForSearch(
   trips: OccupiedTrip[],
   blockedYmds: string[],
   legacyBlocks: Array<{ start?: string; end?: string }>,
+  searchGuestId?: string | null,
 ): boolean {
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return false;
   if (!usesNewAvailability(listing)) return listingBlockedForSearch(startMs, endMs, legacyBlocks);
   const tz = listingZone(listing);
   return (
     blockedDayHit(startMs, endMs, blockedYmds, tz) != null ||
-    tripsConflict(startMs, endMs, trips, listing.turnoverMinutes, tz) != null
+    tripsConflict(startMs, endMs, trips, listing.turnoverMinutes, tz, searchGuestId) != null
   );
 }

@@ -371,6 +371,8 @@ export function buildBookingTimeline(
     },
   ];
 
+  // A merge writes two extension rows (gap days, then the folded trip). Show one timeline row.
+  const seenMergeTripIds = new Set<string>();
   for (const ext of extensions) {
     const pricing = (ext.pricing ?? {}) as Record<string, unknown>;
     const notes = [
@@ -379,10 +381,13 @@ export function buildBookingTimeline(
         ? `includes late extension fee $${Number(pricing.lateExtensionTotal || 0).toFixed(2)}`
         : '',
     ].filter(Boolean);
-    // A merge writes two extension rows (the gap days, then the folded trip). Both read as the merge.
     const mergedTrip = String(pricing.mergedFromBookingId || pricing.gapBeforeBookingId || '');
+    if (mergedTrip) {
+      if (seenMergeTripIds.has(mergedTrip)) continue;
+      seenMergeTripIds.add(mergedTrip);
+    }
     events.push({
-      key: `extension_${ext.id}`,
+      key: mergedTrip ? `merge_${mergedTrip}` : `extension_${ext.id}`,
       at: ext.createdAt?.toISOString?.() ?? msToIso(ext.createdAt),
       label: mergedTrip
         ? `Trips combined (${bookingTripNumber(mergedTrip)})`

@@ -92,6 +92,7 @@ export class ListingsService {
     radiusKm = 50,
     startMs?: number,
     endMs?: number,
+    searchGuestId?: string | null,
   ): Promise<ListingEntity[]> {
     const qb = this.repo
       .createQueryBuilder('l')
@@ -166,7 +167,7 @@ export class ListingsService {
 
     qb.orderBy('l.createdAt', 'DESC');
     const rows = await qb.getMany();
-    return this.omitUnavailable(rows, startMs, endMs);
+    return this.omitUnavailable(rows, startMs, endMs, searchGuestId);
   }
 
   /** Drop rides booked or blocked on any day of the searched range. */
@@ -174,6 +175,7 @@ export class ListingsService {
     rows: ListingEntity[],
     startMs?: number,
     endMs?: number,
+    searchGuestId?: string | null,
   ): Promise<ListingEntity[]> {
     if (!rows.length || !Number.isFinite(startMs) || !Number.isFinite(endMs)) return rows;
     const bookings = await this.bookings.find({
@@ -185,7 +187,7 @@ export class ListingsService {
       const end = Number((booking.bookingDates as { end?: number } | null)?.end);
       if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
       const list = trips.get(booking.listingId) || [];
-      list.push({ startMs: start, endMs: end });
+      list.push({ startMs: start, endMs: end, guestUserId: booking.guestUserId });
       trips.set(booking.listingId, list);
     }
     return rows.filter((row) => {
@@ -197,6 +199,7 @@ export class ListingsService {
         occupied,
         blockedYmdsFromAvailability(row.availability, listingZone(row)),
         blockedRangesForListing(row, occupied),
+        searchGuestId,
       );
     });
   }
