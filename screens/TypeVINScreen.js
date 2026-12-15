@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Svg, Path } from 'react-native-svg';
 import { processVinForListing } from '../utils/vinListingFlow';
+import { NUMBER_PAD_ACCESSORY_ID } from '../components/ui/NumberPadAccessory';
 
 const { width: screenWidth } = Dimensions.get('window');
 const scale = uiScale;
@@ -77,6 +78,7 @@ const TypeVINScreen = ({ navigation, route }) => {
             autoCorrect={false}
             maxLength={17}
             editable={!loading}
+            inputAccessoryViewID={NUMBER_PAD_ACCESSORY_ID}
           />
         </View>
 

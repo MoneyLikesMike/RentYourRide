@@ -34,17 +34,20 @@
     "production": {
       "distribution": "store",
       "ios": {
-        "simulator": false
+        "simulator": false,
+        "image": "macos-sequoia-15.6-xcode-26.2"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://backend.rentyourride.ca"
+        "EXPO_PUBLIC_API_URL": "https://backend.rentyourride.ca",
+        "EXPO_PUBLIC_APPLE_PAY_ENABLED": "true"
       }
     }
   },
   "submit": {
     "production": {
       "ios": {
-        "appleTeamId": "Z6M4WNBW2P"
+        "appleTeamId": "Z6M4WNBW2P",
+        "ascAppId": "1495074000"
       }
     },
     "apple-pay-dev": {

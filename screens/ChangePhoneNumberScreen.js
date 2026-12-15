@@ -29,6 +29,7 @@ import {
 } from '../utils/phoneFormat';
 import { startPhoneVerification } from '../services/phoneVerificationApi';
 import { alertDevVerificationCode } from '../utils/phoneVerificationDev';
+import { NUMBER_PAD_ACCESSORY_ID } from '../components/ui/NumberPadAccessory';
 
 const DROPDOWN_ICON =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAi0lEQVRYR+3WuQ6AIBRE0eHL1T83FBqU5S1szdiY2NyTKcCAzU/Y3AcBXIALcIF0gRPAsehgugDEXnYQrUC88RIgfpuJ+MRrgFmILN4CjEYU4xJgFKIa1wB6Ec24FuBFiHELwIpQxa0ALUId9wAkhCnuBdQQ5ngP4I9wxXsBDyJ9m+8y/g9wAS7ABW4giBshQZji3AAAAABJRU5ErkJggg==';
@@ -135,6 +136,7 @@ export default function ChangePhoneNumberScreen({ navigation, onSave }) {
                     if (!isValid) setIsValid(true);
                   }}
                   keyboardType="phone-pad"
+                  inputAccessoryViewID={NUMBER_PAD_ACCESSORY_ID}
                   textContentType="telephoneNumber"
                   returnKeyType="done"
                   placeholder="(613) 555-0137"
@@ -146,6 +148,7 @@ export default function ChangePhoneNumberScreen({ navigation, onSave }) {
                   value={phoneNumber}
                   onChangeText={handlePhoneChange}
                   keyboardType="phone-pad"
+                  inputAccessoryViewID={NUMBER_PAD_ACCESSORY_ID}
                   textContentType="telephoneNumber"
                   returnKeyType="done"
                   placeholder={placeholderForCountry(countryCode)}

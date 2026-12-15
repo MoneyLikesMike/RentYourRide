@@ -26,6 +26,7 @@ import { navigateAfterPaymentMethodSaved } from '../utils/navigateAfterPaymentSa
 import { isStripeConfigured } from '../constants/stripe';
 import * as paymentsApi from '../services/paymentsApi';
 import { useSavePaymentCard } from '../hooks/useSavePaymentCard';
+import { NUMBER_PAD_ACCESSORY_ID } from '../components/ui/NumberPadAccessory';
 
 function AddCardStripeBridge(props) {
   const { saveCard } = useSavePaymentCard();
@@ -303,6 +304,7 @@ function AddCardForm({ navigation, route, saveCard }) {
                 placeholder="Card number"
                 placeholderTextColor={colors.textTertiary}
                 keyboardType="number-pad"
+                  inputAccessoryViewID={NUMBER_PAD_ACCESSORY_ID}
                 value={cardNumber}
                 onChangeText={setCardNumber}
                 editable={!saving}
@@ -319,6 +321,7 @@ function AddCardForm({ navigation, route, saveCard }) {
                     value={expDate}
                     onChangeText={setExpDate}
                     keyboardType="number-pad"
+                  inputAccessoryViewID={NUMBER_PAD_ACCESSORY_ID}
                     maxLength={5}
                     editable={!saving}
                   />
@@ -334,6 +337,7 @@ function AddCardForm({ navigation, route, saveCard }) {
                     value={cvc}
                     onChangeText={setCvc}
                     keyboardType="number-pad"
+                  inputAccessoryViewID={NUMBER_PAD_ACCESSORY_ID}
                     maxLength={4}
                     editable={!existing && !saving}
                   />

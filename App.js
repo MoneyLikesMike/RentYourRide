@@ -14,6 +14,7 @@ import {
   UpdateRequiredGate,
 } from './components/states/AppGates';
 import DismissKeyboard from './components/DismissKeyboard';
+import NumberPadAccessory from './components/ui/NumberPadAccessory';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { FavoritesProvider } from './context/FavoritesContext';
 import { ListingsProvider } from './context/ListingsContext';
@@ -96,6 +97,7 @@ function AppProviders() {
                 <CrispSession />
                 <PushRegistration />
                 <AppNavigator />
+                <NumberPadAccessory />
                 <OfflineBanner />
                 <NotificationPromptGate />
                 <SessionExpiredGate />

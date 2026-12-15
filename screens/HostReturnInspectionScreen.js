@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '../components/ui/Button';
 import ChargeSwitchRow from '../components/ui/ChargeSwitchRow';
 import ScreenHeader from '../components/ui/ScreenHeader';
+import { NUMBER_PAD_ACCESSORY_ID } from '../components/ui/NumberPadAccessory';
 import useTripBooking from '../components/trips/useTripBooking';
 import { POLICY_COPY } from '../constants/rentalPolicy.generated';
 import { fonts, palette, shadow, useThemeColors } from '../constants/theme';
@@ -186,7 +187,11 @@ export default function HostReturnInspectionScreen({ navigation, route }) {
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <ScreenHeader onBack={() => navigation.goBack()} title="Return inspection" />
-      <ScrollView contentContainerStyle={[styles.body, { paddingBottom: footerHeight + 24 }]}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        contentContainerStyle={[styles.body, { paddingBottom: footerHeight + 24 }]}
+      >
         <Text style={[styles.title, { color: colors.text }]}>Anything to charge?</Text>
         <Text style={[styles.lead, { color: colors.textSecondary }]}>
           {`${guest} returned your ${ride}. Check the readings, then choose what to charge. It’s up to you. ${preview ? 'Returned Sat, Dec 6 at 12:12 PM, 2 h 12 min after the 10:00 AM return time.' : returnedSentence(Math.round((Number(end.at || booking?.guestCheckedOutAt) - Number(booking?.bookingDates?.end)) / 60000))}`}
@@ -227,6 +232,7 @@ export default function HostReturnInspectionScreen({ navigation, route }) {
                   value={fuelDollars}
                   onChangeText={setFuelDollars}
                   keyboardType="decimal-pad"
+                  inputAccessoryViewID={NUMBER_PAD_ACCESSORY_ID}
                   placeholder="Receipt amount ($1–$200)"
                   placeholderTextColor={colors.textTertiary}
                   style={[styles.field, { backgroundColor: colors.fill, color: colors.text }]}

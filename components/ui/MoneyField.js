@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { fonts, radius, useThemeColors } from '../../constants/theme';
 import { useHostingFieldFocus } from './HostingScroll';
+import { NUMBER_PAD_ACCESSORY_ID } from './NumberPadAccessory';
 
 /**
  * Capsule money field: a small label, "$", the amount, and an optional suffix.
@@ -14,7 +15,7 @@ export default function MoneyField({
   help,
   editable = true,
   inputRef,
-  accessoryID,
+  accessoryID = NUMBER_PAD_ACCESSORY_ID,
 }) {
   const colors = useThemeColors();
   const scrollField = useHostingFieldFocus();

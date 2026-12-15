@@ -1,8 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -18,6 +20,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SvgXml } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '../components/ui/Button';
+import { NUMBER_PAD_ACCESSORY_ID } from '../components/ui/NumberPadAccessory';
 import { STENCIL_XML } from '../components/trips/stencilXml';
 import { fonts, palette, radius, useThemeColors } from '../constants/theme';
 import * as bookingsApi from '../services/bookingsApi';
@@ -88,6 +91,8 @@ export default function CheckInCamera({ navigation, route }) {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const cameraRef = useRef(null);
+  const odoInputRef = useRef(null);
+  const odoFocusedForStep = useRef(false);
   const [permission, requestPermission] = useCameraPermissions();
   const flow = route?.params?.flow;
   const bookingId = route?.params?.bookingId;
@@ -105,6 +110,29 @@ export default function CheckInCamera({ navigation, route }) {
   const shot = photos.find((item) => item.step === index);
   const reading = phase === 'fuel' || phase === 'odo';
   const readingReady = phase === 'fuel' ? Boolean(fuel) : Number(odo) > 0;
+
+  // Focus the odometer field once when this step first appears — never on resume/re-render.
+  useEffect(() => {
+    if (phase !== 'odo') {
+      odoFocusedForStep.current = false;
+      return undefined;
+    }
+    if (odoFocusedForStep.current) return undefined;
+    odoFocusedForStep.current = true;
+    const timer = setTimeout(() => odoInputRef.current?.focus(), 80);
+    return () => clearTimeout(timer);
+  }, [phase, index]);
+
+  // Leaving the app must not restore the number pad over Next.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'inactive' || next === 'background') {
+        odoInputRef.current?.blur();
+        Keyboard.dismiss();
+      }
+    });
+    return () => sub.remove();
+  }, []);
 
   const shoot = async () => {
     if (busy) return;
@@ -161,6 +189,8 @@ export default function CheckInCamera({ navigation, route }) {
 
   const finishReading = () => {
     if (!readingReady) return;
+    Keyboard.dismiss();
+    odoInputRef.current?.blur();
     if (index === steps.length - 1) setPhase('done');
     else {
       setIndex((n) => n + 1);
@@ -322,9 +352,17 @@ export default function CheckInCamera({ navigation, route }) {
   const header = flow === 'guestCheckIn' || flow === 'hostCheckIn' ? 'Check-in photos' : 'Return photos';
 
   return (
-    <KeyboardAvoidingView style={styles.camera} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView
+      style={styles.camera}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={0}
+    >
       {!reading ? <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="back" /> : null}
-      <View style={[styles.overlay, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }]}>
+      <Pressable
+        style={[styles.overlay, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }]}
+        onPress={Keyboard.dismiss}
+        accessible={false}
+      >
         <View style={styles.top}>
           <Pressable onPress={() => navigation.goBack()} hitSlop={12} style={styles.closeBtn}><Text style={styles.close}>✕</Text></Pressable>
           <Text style={styles.headerTitle}>{header}</Text>
@@ -344,7 +382,7 @@ export default function CheckInCamera({ navigation, route }) {
         <Text style={styles.kicker}>PHOTO {index + 1} OF {steps.length}</Text>
         <Text style={styles.stepTitle}>{step.title}</Text>
         <Text style={styles.hint}>{step.hint}</Text>
-        <View style={styles.frame}>
+        <View style={styles.frame} pointerEvents="box-none">
           {shot && reading ? (
             <Image source={{ uri: shot.uri }} style={styles.photo} resizeMode="cover" />
           ) : step.image ? (
@@ -366,19 +404,28 @@ export default function CheckInCamera({ navigation, route }) {
         {phase === 'odo' ? (
           <View style={styles.odoRow}>
             <TextInput
+              ref={odoInputRef}
               value={formatKm(odo)}
               onChangeText={(value) => setOdo(value.replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, ''))}
               keyboardType="number-pad"
+              inputAccessoryViewID={NUMBER_PAD_ACCESSORY_ID}
               placeholder="Reading … km"
               placeholderTextColor="rgba(254,255,255,0.55)"
               style={styles.odo}
+              autoFocus={false}
+              blurOnSubmit
             />
           </View>
         ) : null}
         <View style={styles.shutterRow}>
           <View style={{ width: 64 }} />
           {reading ? (
-            <Pressable onPress={finishReading} disabled={!readingReady} style={[styles.next, !readingReady && styles.nextOff]}>
+            <Pressable
+              onPress={finishReading}
+              disabled={!readingReady}
+              style={[styles.next, !readingReady && styles.nextOff]}
+              accessibilityState={{ disabled: !readingReady }}
+            >
               <Text style={styles.nextLabel}>Next</Text>
             </Pressable>
           ) : (
@@ -386,9 +433,16 @@ export default function CheckInCamera({ navigation, route }) {
               {busy ? <ActivityIndicator color={palette.nightRoad} /> : null}
             </Pressable>
           )}
-          <Pressable onPress={() => index > 0 && redo(index - 1)}><Text style={styles.redo}>Redo</Text></Pressable>
+          <Pressable
+            onPress={() => {
+              Keyboard.dismiss();
+              if (index > 0) redo(index - 1);
+            }}
+          >
+            <Text style={styles.redo}>Redo</Text>
+          </Pressable>
         </View>
-      </View>
+      </Pressable>
     </KeyboardAvoidingView>
   );
 }

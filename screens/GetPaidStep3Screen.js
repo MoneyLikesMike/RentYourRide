@@ -16,6 +16,7 @@ import Svg, { Path } from 'react-native-svg';
 import { useListings } from '../context/ListingsContext';
 import { useAuth } from '../context/AuthContext';
 import { connectOnboardingLink } from '../services/payoutsApi';
+import { NUMBER_PAD_ACCESSORY_ID } from '../components/ui/NumberPadAccessory';
 
 const CURRENCIES = [
   { code: 'CAD', label: 'CAD - Canadian Dollar' },
@@ -157,6 +158,7 @@ export default function GetPaidStep3Screen({ navigation }) {
               value={transitNumber}
               onChangeText={setTransitNumber}
               keyboardType="number-pad"
+                  inputAccessoryViewID={NUMBER_PAD_ACCESSORY_ID}
             />
             {touched && !transitNumber.trim() && <ErrorRow message="Please enter transit number" />}
             <Text style={styles.inputLabel}>Institution number</Text>
@@ -167,6 +169,7 @@ export default function GetPaidStep3Screen({ navigation }) {
               value={institutionNumber}
               onChangeText={setInstitutionNumber}
               keyboardType="number-pad"
+                  inputAccessoryViewID={NUMBER_PAD_ACCESSORY_ID}
             />
             {touched && !institutionNumber.trim() && <ErrorRow message="Please enter institution number" />}
             <Text style={styles.inputLabel}>Account number</Text>
@@ -177,6 +180,7 @@ export default function GetPaidStep3Screen({ navigation }) {
               value={accountNumber}
               onChangeText={setAccountNumber}
               keyboardType="number-pad"
+                  inputAccessoryViewID={NUMBER_PAD_ACCESSORY_ID}
             />
             {touched && !accountNumber.trim() && <ErrorRow message="Please enter account number" />}
             <Text style={styles.inputLabel}>Confirm account number</Text>
@@ -187,6 +191,7 @@ export default function GetPaidStep3Screen({ navigation }) {
               value={confirmAccountNumber}
               onChangeText={setConfirmAccountNumber}
               keyboardType="number-pad"
+                  inputAccessoryViewID={NUMBER_PAD_ACCESSORY_ID}
             />
             {touched && !confirmAccountNumber.trim() && <ErrorRow message="Please confirm account number" />}
             {touched && confirmAccountNumber.trim() && accountNumber !== confirmAccountNumber && <ErrorRow message="Account numbers do not match" />}
@@ -201,6 +206,7 @@ export default function GetPaidStep3Screen({ navigation }) {
               value={routingNumber}
               onChangeText={setRoutingNumber}
               keyboardType="number-pad"
+                  inputAccessoryViewID={NUMBER_PAD_ACCESSORY_ID}
             />
             {touched && !routingNumber.trim() && <ErrorRow message="Please enter routing number" />}
             <Text style={styles.inputLabel}>Account number</Text>
@@ -211,6 +217,7 @@ export default function GetPaidStep3Screen({ navigation }) {
               value={accountNumber}
               onChangeText={setAccountNumber}
               keyboardType="number-pad"
+                  inputAccessoryViewID={NUMBER_PAD_ACCESSORY_ID}
             />
             {touched && !accountNumber.trim() && <ErrorRow message="Please enter account number" />}
             <Text style={styles.inputLabel}>Confirm account number</Text>
@@ -221,6 +228,7 @@ export default function GetPaidStep3Screen({ navigation }) {
               value={confirmAccountNumber}
               onChangeText={setConfirmAccountNumber}
               keyboardType="number-pad"
+                  inputAccessoryViewID={NUMBER_PAD_ACCESSORY_ID}
             />
             {touched && !confirmAccountNumber.trim() && <ErrorRow message="Please confirm account number" />}
             {touched && confirmAccountNumber.trim() && accountNumber !== confirmAccountNumber && <ErrorRow message="Account numbers do not match" />}

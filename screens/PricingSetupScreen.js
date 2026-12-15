@@ -20,6 +20,7 @@ import { COLORS } from '../constants/colors';
 import { FONTS } from '../constants/fonts';
 import { useListings } from '../context/ListingsContext';
 import { useSaveListingStep } from '../hooks/useSaveListingStep';
+import { NUMBER_PAD_ACCESSORY_ID } from '../components/ui/NumberPadAccessory';
 
 const { width: screenWidth } = Dimensions.get('window');
 const scale = uiScale;
@@ -218,6 +219,7 @@ const PricingSetupScreen = ({ navigation }) => {
               value={dailyPrice}
               onChangeText={handleDailyPriceChange}
               keyboardType="number-pad"
+                  inputAccessoryViewID={NUMBER_PAD_ACCESSORY_ID}
             />
           </View>
           <Text style={styles.helperText}>Type in no decimals allowed</Text>
@@ -274,6 +276,7 @@ const PricingSetupScreen = ({ navigation }) => {
                   value={deliveryPrice}
                   onChangeText={handleDeliveryPriceChange}
                   keyboardType="number-pad"
+                  inputAccessoryViewID={NUMBER_PAD_ACCESSORY_ID}
                 />
               </View>
               <Text style={styles.helperText}>Type in no decimals allowed</Text>

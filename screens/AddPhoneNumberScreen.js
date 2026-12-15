@@ -32,6 +32,7 @@ import {
 } from '../utils/phoneFormat';
 import { startPhoneVerification } from '../services/phoneVerificationApi';
 import { alertDevVerificationCode } from '../utils/phoneVerificationDev';
+import { NUMBER_PAD_ACCESSORY_ID } from '../components/ui/NumberPadAccessory';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const scale = uiScale;
@@ -182,6 +183,7 @@ export default function AddPhoneNumberScreen({ navigation }) {
                       if (!isValid) setIsValid(true);
                     }}
                     keyboardType="phone-pad"
+                    inputAccessoryViewID={NUMBER_PAD_ACCESSORY_ID}
                     textContentType="telephoneNumber"
                     returnKeyType="done"
                     blurOnSubmit
@@ -195,6 +197,7 @@ export default function AddPhoneNumberScreen({ navigation }) {
                     value={phoneNumber}
                     onChangeText={handlePhoneChange}
                     keyboardType="phone-pad"
+                  inputAccessoryViewID={NUMBER_PAD_ACCESSORY_ID}
                     textContentType="telephoneNumber"
                     returnKeyType="done"
                     blurOnSubmit

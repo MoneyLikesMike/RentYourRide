@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, TextInput, TouchableOpacity, Platform, ScrollVi
 import { COLORS } from '../constants/colors';
 import Svg, { Path } from 'react-native-svg';
 import { emailTypoUserMessage } from '../utils/emailDomainTypos';
+import { NUMBER_PAD_ACCESSORY_ID } from '../components/ui/NumberPadAccessory';
 
 const COUNTRIES = [
   { code: 'CA', label: 'Canada' },
@@ -334,6 +335,7 @@ export default function GetPaidStep1Screen({ navigation }) {
             setMobile(formatted);
           }}
           keyboardType="phone-pad"
+          inputAccessoryViewID={NUMBER_PAD_ACCESSORY_ID}
         />
         {touched && !mobile.trim() && <ErrorRow message="Please enter mobile number" />}
         {/* Bottom Paragraph and Next Button */}
