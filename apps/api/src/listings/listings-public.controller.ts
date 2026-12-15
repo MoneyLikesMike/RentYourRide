@@ -31,7 +31,9 @@ export class ListingsPublicController {
   ) {}
 
   @Get('search')
+  @UseGuards(OptionalJwtAuthGuard)
   async search(
+    @Req() req: Request & { user?: UserEntity | null },
     @Query('q') q?: string,
     @Query('city') city?: string,
     @Query('latitude') latitude?: string,
@@ -60,6 +62,7 @@ export class ListingsPublicController {
 
     const startMs = start?.trim() ? Number(start) : undefined;
     const endMs = end?.trim() ? Number(end) : undefined;
+    const searchGuestId = req.user?.id ?? null;
     const rows = await this.listings.search(
       q,
       city,
@@ -68,6 +71,7 @@ export class ListingsPublicController {
       Number.isFinite(radius) ? radius : undefined,
       Number.isFinite(startMs) ? startMs : undefined,
       Number.isFinite(endMs) ? endMs : undefined,
+      searchGuestId,
     );
     const cards = await this.listings.toPublicCards(rows);
     // Search cards don't need blocked ranges; keep payload light + PII-free.

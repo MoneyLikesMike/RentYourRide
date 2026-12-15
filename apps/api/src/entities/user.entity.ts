@@ -84,6 +84,16 @@ export class UserEntity {
   @Column({ name: 'email_verified', type: 'boolean', default: false })
   emailVerified: boolean;
 
+  /** SES bounce/complaint — API skips email and logs "Not sent: address bounced". */
+  @Column({ name: 'email_undeliverable', type: 'boolean', default: false })
+  emailUndeliverable: boolean;
+
+  @Column({ name: 'email_undeliverable_at', type: 'timestamptz', nullable: true })
+  emailUndeliverableAt: Date | null;
+
+  @Column({ name: 'email_undeliverable_reason', type: 'varchar', length: 32, nullable: true })
+  emailUndeliverableReason: string | null;
+
   @Exclude()
   @Column({ name: 'phone_otp_hash', type: 'varchar', length: 128, nullable: true })
   phoneOtpHash: string | null;

@@ -269,6 +269,23 @@ describe('listing availability', () => {
     assert.equal(listingUnavailableForSearch({ ...base, turnoverMinutes: 180 }, after[0], after[1], trips, [], legacyBlocks), true);
   });
 
+  it('logged-in search skips turnover for the guest own trip, still hides overlaps', () => {
+    const guestId = 'guest-own';
+    const listing = { ...base, turnoverMinutes: 180 };
+    const own: OccupiedTrip[] = [
+      { id: 'own', guestUserId: guestId, startMs: at('2026-06-08', '10:00'), endMs: at('2026-06-10', '11:00') },
+    ];
+    const atReturn = [at('2026-06-10', '11:00'), at('2026-06-11', '11:00')] as const;
+    const during = [at('2026-06-10', '09:00'), at('2026-06-11', '11:00')] as const;
+    // Logged out / other guest: turnover still hides a start at return time.
+    assert.equal(listingUnavailableForSearch(listing, atReturn[0], atReturn[1], own, [], []), true);
+    assert.equal(listingUnavailableForSearch(listing, atReturn[0], atReturn[1], own, [], [], 'someone-else'), true);
+    // Own guest: show the car when starting at return time.
+    assert.equal(listingUnavailableForSearch(listing, atReturn[0], atReturn[1], own, [], [], guestId), false);
+    // Overlap with own trip stays hidden.
+    assert.equal(listingUnavailableForSearch(listing, during[0], during[1], own, [], [], guestId), true);
+  });
+
   it('older rides keep the whole-day rule in search', () => {
     const trips: OccupiedTrip[] = [{ id: 'a', startMs: at('2026-06-08', '10:00'), endMs: at('2026-06-10', '11:00') }];
     const legacyBlocks = [{ start: new Date(trips[0].startMs).toISOString(), end: new Date(trips[0].endMs).toISOString() }];

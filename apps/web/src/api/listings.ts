@@ -161,9 +161,10 @@ export async function searchListings(params: {
     qs.set('end', String(Math.round(params.end)));
   }
   const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  // auth true so a logged-in guest's own trip skips the turnover buffer in search
   return apiFetch<ListingSummary[]>(`v1/listings/search${suffix}`, {
     method: 'GET',
-    auth: false,
+    auth: true,
     signal: params.signal,
   });
 }

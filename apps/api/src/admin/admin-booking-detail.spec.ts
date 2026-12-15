@@ -345,7 +345,7 @@ describe('admin booking detail helpers', () => {
 });
 
 describe('timeline after a merge', () => {
-  it('both rows of a merge read "Trips combined (RYR-…)", ordinary extensions keep their label', () => {
+  it('one "Trips combined (RYR-…)" row per merge; ordinary extensions keep their label', () => {
     const daily = '565f0000-0000-4000-8000-000000000009';
     const rows = [
       { id: 'e1', status: 'approved', createdAt: new Date('2026-11-03T12:00:00.000Z'), pricing: { tripDays: 1 } },
@@ -353,7 +353,7 @@ describe('timeline after a merge', () => {
       { id: 'e3', status: 'approved', createdAt: new Date('2026-12-01T12:00:01.000Z'), pricing: { mergedFromBookingId: daily } },
     ] as unknown as BookingExtensionEntity[];
     const labels = buildBookingTimeline({}, bookingStub(), rows).map((e) => e.label).filter((l) => /xtension|combined/.test(l));
-    assert.deepEqual(labels, ['Extension (approved)', 'Trips combined (RYR-565F)', 'Trips combined (RYR-565F)']);
+    assert.deepEqual(labels, ['Extension (approved)', 'Trips combined (RYR-565F)']);
   });
 });
 

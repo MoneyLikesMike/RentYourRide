@@ -31,6 +31,7 @@ describe('guest notice copy', () => {
     assert.equal(dispatchEventLabel('something_new'), 'something new');
     assert.equal(dispatchResultLabel('sent', null), 'Sent');
     assert.equal(dispatchResultLabel('skipped', 'no_push_token'), 'Not sent: no push token (no app install registered)');
+    assert.equal(dispatchResultLabel('skipped', 'address_bounced'), 'Not sent: address bounced');
     assert.equal(dispatchResultLabel('failed', 'push_provider_error'), 'Failed: push provider error');
   });
 });

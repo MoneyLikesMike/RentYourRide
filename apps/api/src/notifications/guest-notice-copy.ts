@@ -98,6 +98,7 @@ export function dispatchResultLabel(status: string, reason: string | null | unde
       email_off: 'email turned off',
       email_failed: 'the email provider refused it',
       no_email: 'no email address on file',
+      address_bounced: 'address bounced',
     }[String(reason ?? '')] ?? String(reason ?? '').replace(/[_-]+/g, ' ');
   if (status === 'failed') return why ? `Failed: ${why}` : 'Failed';
   return why ? `Not sent: ${why}` : 'Not sent';

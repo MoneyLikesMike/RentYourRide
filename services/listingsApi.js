@@ -16,7 +16,8 @@ export async function searchListings(params = {}) {
   if (params.start != null && params.start !== '') qs.set('start', String(params.start));
   if (params.end != null && params.end !== '') qs.set('end', String(params.end));
   const suffix = qs.toString() ? `?${qs.toString()}` : '';
-  return apiFetch(`/v1/listings/search${suffix}`, { method: 'GET', auth: false });
+  // auth true so a logged-in guest's own trip skips the turnover buffer in search
+  return apiFetch(`/v1/listings/search${suffix}`, { method: 'GET', auth: true });
 }
 
 export async function suggestSmartPrice({ city, vehicleType, year, price } = {}) {

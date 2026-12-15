@@ -134,7 +134,13 @@ import {
 
 type Recipient = Pick<
   UserEntity,
-  'id' | 'email' | 'phone' | 'firstName' | 'lastName' | 'notificationSettings'
+  | 'id'
+  | 'email'
+  | 'phone'
+  | 'firstName'
+  | 'lastName'
+  | 'notificationSettings'
+  | 'emailUndeliverable'
 >;
 
 import {
@@ -180,7 +186,7 @@ export type NotifyOutcome = {
   push: 'none' | 'sent' | 'failed' | 'no_token' | 'off';
   inApp: 'none' | 'written' | 'duplicate' | 'failed';
   /** Email: what happened, and which template it was. */
-  email: 'none' | 'sent' | 'failed' | 'off' | 'no_address';
+  email: 'none' | 'sent' | 'failed' | 'off' | 'no_address' | 'bounced';
   emailTemplate: string | null;
 };
 
@@ -292,6 +298,8 @@ export class NotificationsService {
         outcome.email = 'off';
       } else if (!user.email?.trim()) {
         outcome.email = 'no_address';
+      } else if (user.emailUndeliverable) {
+        outcome.email = 'bounced';
       } else {
         jobs.push(
           this.pinpoint
@@ -305,7 +313,7 @@ export class NotificationsService {
         );
       }
     }
-    if (opts.plainEmail && user.email && this.wantsEmail(user, gate)) {
+    if (opts.plainEmail && user.email && this.wantsEmail(user, gate) && !user.emailUndeliverable) {
       jobs.push(
         this.pinpoint.sendSimpleEmail(
           user.email,
@@ -503,9 +511,11 @@ export class NotificationsService {
               ? 'email_off'
               : outcome.email === 'no_address'
                 ? 'no_email'
-                : outcome.email === 'failed'
-                  ? 'email_failed'
-                  : null,
+                : outcome.email === 'bounced'
+                  ? 'address_bounced'
+                  : outcome.email === 'failed'
+                    ? 'email_failed'
+                    : null,
           detail: { role, template: outcome.emailTemplate },
         });
       }
@@ -660,16 +670,19 @@ export class NotificationsService {
               expiredHostEmailVars(ctx, this.webOrigin()),
             );
           }
-          await this.notifyUser(ctx.host, { sms: hostSms, push: { body: hostSms, data } });
-          await this.inApp.insert({
-            userId: ctx.host.id,
-            type: 'request_expired',
-            title: 'Request expired',
-            body: hostSms,
-            bookingId,
-            listingId: ctx.booking.listingId,
-            dedupeKey: `request-expired-${bookingId}-host`,
-            readAt: null,
+          await this.notifyUser(ctx.host, {
+            log: { ctx, event: 'request_expired', role: 'host' },
+            sms: hostSms,
+            push: { body: hostSms, data },
+            inApp: {
+              type: 'request_expired',
+              title: 'Request expired',
+              body: hostSms,
+              bookingId,
+              listingId: ctx.booking.listingId,
+              routeData: data,
+              dedupeKey: `request-expired-${bookingId}-host`,
+            },
           });
         } catch (err) {
           this.log.warn(
@@ -1433,6 +1446,7 @@ export class NotificationsService {
         const inboxBody = inboxTripLine('Host cancelled', ctx.vehicleLabel(), range);
         await this.notifyUser(ctx.guest, {
           topic: 'trips',
+          log: { ctx, event: 'booking_cancelled_by_host', role: 'guest' },
           push: {
             body,
             data: { type: 'booking_cancelled_by_host', bookingId, title: 'Trip cancelled' },
@@ -1486,6 +1500,7 @@ export class NotificationsService {
         );
         await this.notifyUser(ctx.guest, {
           topic: 'trips',
+          log: { ctx, event: 'guest_trip_cancelled', role: 'guest' },
           push: {
             body: pushBody,
             data: { type: 'guest_trip_cancelled', bookingId, title },
@@ -1517,16 +1532,42 @@ export class NotificationsService {
   }
 
   /**
-   * Host email when a guest cancels a trip that was never confirmed.
-   * Confirmed trips already email the host from notifyHostConfirmedTripCancelled.
-   * There is no plain-text email on this path, so it sends only when branded v2 is on.
+   * Host notify when a guest cancels a trip that was never confirmed.
+   * Confirmed trips use notifyHostConfirmedTripCancelled (email + push + in-app + sms).
+   * Unconfirmed: in-app + push always; branded email only when v2 is on.
    */
   guestCancelledUnconfirmedHost(bookingId: string, money?: CancelEmailMoney): void {
     this.run(
       (async () => {
-        if (!this.brandedV2()) return;
         const ctx = await this.loadBooking(bookingId);
-        if (!ctx?.host.email) return;
+        if (!ctx) return;
+        const guestFirst = ctx.guest.firstName?.trim() || 'Your guest';
+        const vehicle = ctx.vehicleLabel();
+        const range = shortInboxTripRange(
+          Number((ctx.booking.bookingDates as { start?: number })?.start) || 0,
+          Number((ctx.booking.bookingDates as { end?: number })?.end) || 0,
+        );
+        const title = 'Trip cancelled';
+        const pushBody = `${guestFirst} cancelled a trip request on your ${vehicle}.`;
+        const inboxBody = inboxTripLine('Guest cancelled', vehicle, range);
+        await this.notifyUser(ctx.host, {
+          topic: 'trips',
+          log: { ctx, event: 'guest_trip_cancelled', role: 'host' },
+          push: {
+            body: pushBody,
+            data: { type: 'guest_trip_cancelled', bookingId, title },
+          },
+          inApp: {
+            type: 'guest_trip_cancelled',
+            title,
+            body: inboxBody,
+            bookingId,
+            listingId: ctx.booking.listingId,
+            routeData: { type: 'guest_trip_cancelled', bookingId },
+            dedupeKey: `guest_trip_cancelled:${bookingId}:host`,
+          },
+        });
+        if (!this.brandedV2()) return;
         await this.emailTemplateLogged(
           ctx,
           'guest_trip_cancelled',
@@ -1549,11 +1590,6 @@ export class NotificationsService {
         const body = declined
           ? `We couldn’t charge your card ${moneyLabel(guestCents)} for after-trip charges. Update your card and we’ll try again.`
           : afterTripChargesBody(host, guestCents);
-        await this.notifyUser(ctx.guest, {
-          transactional: true,
-          email: undefined,
-          push: { body, data: { type: 'after_trip_charges', bookingId } },
-        });
         const record = (ctx.booking.lifecycle as { afterTripCharges?: unknown } | null)?.afterTripCharges;
         const template = afterTripEmailTemplate(
           brandedEmailsV2Enabled(this.config.get<string>('BRANDED_EMAILS_V2')),
@@ -1583,20 +1619,21 @@ export class NotificationsService {
             body,
           );
         }
-        try {
-          await this.inApp.insert({
-            userId: ctx.guest.id,
+        await this.notifyUser(ctx.guest, {
+          transactional: true,
+          log: { ctx, event: 'after_trip_charges', role: 'guest' },
+          email: undefined,
+          push: { body, data: { type: 'after_trip_charges', bookingId } },
+          inApp: {
             type: 'after_trip_charges',
             title: declined ? 'Card declined' : 'After-trip charges',
             body,
             bookingId,
             listingId: ctx.booking.listingId,
-            dedupeKey: `after-trip-${bookingId}-${declined ? 'declined' : 'charged'}-${Date.now()}`,
-            readAt: null,
-          });
-        } catch (err) {
-          this.log.warn('After-trip in-app insert failed', err instanceof Error ? err.message : err);
-        }
+            routeData: { type: 'after_trip_charges', bookingId },
+            dedupeKey: `after-trip-${bookingId}-${declined ? 'declined' : 'charged'}`,
+          },
+        });
       })(),
     );
   }
@@ -2071,6 +2108,9 @@ export class NotificationsService {
     }
 
     if (channel === 'email') {
+      if (ctx.host.emailUndeliverable) {
+        return { status: 'skipped', reason: 'address_bounced' };
+      }
       // Transactional: HOST_CANCEL_EMAIL_IS_TRANSACTIONAL. Do not consult emailNotif.
       // A guest cancel uses the branded template when v2 is on; anything else stays plain text.
       if (cancel?.cancelledBy === 'guest' && this.brandedV2() && ctx.host.email) {
@@ -2355,6 +2395,11 @@ export class NotificationsService {
       await this.logEmailRow(ctx, event, role, template, 'skipped', 'no_email');
       return false;
     }
+    const recipient = role === 'host' ? ctx.host : ctx.guest;
+    if (recipient.emailUndeliverable) {
+      await this.logEmailRow(ctx, event, role, template, 'skipped', 'address_bounced');
+      return false;
+    }
     let ok = false;
     try {
       ok = (await this.pinpoint.sendTemplateEmail(to, template, vars)) === true;
@@ -2376,6 +2421,11 @@ export class NotificationsService {
   ): Promise<boolean> {
     if (!to?.trim()) {
       await this.logEmailRow(ctx, event, role, 'Plain text', 'skipped', 'no_email');
+      return false;
+    }
+    const recipient = role === 'host' ? ctx.host : ctx.guest;
+    if (recipient.emailUndeliverable) {
+      await this.logEmailRow(ctx, event, role, 'Plain text', 'skipped', 'address_bounced');
       return false;
     }
     let ok = false;

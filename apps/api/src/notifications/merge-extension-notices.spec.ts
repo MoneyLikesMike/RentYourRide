@@ -275,14 +275,41 @@ describe('emails that skip notifyUser are logged too', () => {
   const emailRows = (logs: Array<Record<string, unknown>>) =>
     logs.filter((l) => l.channel === 'email').map((l) => [l.event, (l.detail as { role: string; template: string }).role, (l.detail as { template: string }).template, l.status]);
 
-  it('the host email when a guest cancels an unconfirmed trip', async () => {
+  it('the host gets in-app, push, and email when a guest cancels an unconfirmed trip', async () => {
     const ctx = makeCtx();
-    const { svc, logs, emails } = service(ctx);
+    const { svc, logs, emails, inbox, pushes } = service(ctx);
     svc.guestCancelledUnconfirmedHost(ctx.booking.id);
     await settle();
     assert.deepEqual(emails.map((e) => e.template), ['GuestCancelledTripHost']);
-    assert.deepEqual(emailRows(logs), [['guest_trip_cancelled', 'host', 'GuestCancelledTripHost', 'sent']]);
+    assert.equal(inbox.length, 1);
+    assert.equal(inbox[0].userId, 'h1');
+    assert.equal(inbox[0].title, 'Trip cancelled');
+    assert.equal(pushes.length, 1);
+    assert.match(String(pushes[0].body), /Amara cancelled a trip request/);
+    assert.ok(emailRows(logs).some((r) => r[0] === 'guest_trip_cancelled' && r[1] === 'host' && r[2] === 'GuestCancelledTripHost' && r[3] === 'sent'));
+    assert.ok(logs.some((l) => l.channel === 'in_app' && l.status === 'sent'));
+    assert.ok(logs.some((l) => l.channel === 'push' && l.status === 'sent'));
     assert.equal(dispatchEventLabel('guest_trip_cancelled', 'host', 'GuestCancelledTripHost'), 'Guest cancelled the trip (host) · GuestCancelledTripHost');
+  });
+
+  it('skips email and logs address bounced when the host is undeliverable', async () => {
+    const ctx = makeCtx();
+    (ctx.host as { emailUndeliverable?: boolean }).emailUndeliverable = true;
+    const { svc, logs, emails } = service(ctx);
+    svc.guestCancelledUnconfirmedHost(ctx.booking.id);
+    await settle();
+    assert.equal(emails.length, 0);
+    assert.ok(
+      logs.some(
+        (l) =>
+          l.channel === 'email' &&
+          l.status === 'skipped' &&
+          l.reason === 'address_bounced' &&
+          (l.detail as { role: string }).role === 'host',
+      ),
+      JSON.stringify(logs),
+    );
+    assert.equal(dispatchResultLabel('skipped', 'address_bounced'), 'Not sent: address bounced');
   });
 
   it('the host expiry email, and a failed send shows as failed', async () => {
