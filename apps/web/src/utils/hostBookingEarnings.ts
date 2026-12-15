@@ -1,7 +1,11 @@
 /** Host earnings per booking (port of the app's utils/hostBookingEarnings.js). */
 import type { Trip } from './tripsList';
-
-const FALLBACK_SERVICE_FEE_RATE = 0.25;
+import {
+  bookingServiceFeeRate,
+  DEFAULT_SERVICE_FEE_RATE,
+  resolveServiceFeeRate,
+  serviceFeeOfDailyRateDetail,
+} from './serviceFeeRateLabel';
 const DAY = 24 * 60 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
 
@@ -35,7 +39,7 @@ export function getHostEarningsBreakdown(booking: Trip): { serviceFee: number; n
   const tripCents = Math.max(0, cents(p.discountedTripSubtotal));
   const extras: Array<{ amount?: unknown }> = Array.isArray(booking?.extras) ? booking.extras : [];
   const extrasCents = extras.reduce((acc, e) => acc + Math.max(0, cents(e?.amount)), 0);
-  const feeCents = Math.round(tripCents * FALLBACK_SERVICE_FEE_RATE);
+  const feeCents = Math.round(tripCents * resolveServiceFeeRate(p.serviceFeeRate));
   return { serviceFee: feeCents / 100, net: Math.max(0, tripCents - feeCents + extrasCents) / 100 };
 }
 
@@ -88,10 +92,18 @@ function deliveryDollars(booking: Trip): number {
   return Number(match?.amount) > 0 ? Number(match?.amount) : 0;
 }
 
-function keptLines(keptBase: number, fee: number, delivery: number, payout: number, days: number, daily: number) {
+function keptLines(
+  keptBase: number,
+  fee: number,
+  delivery: number,
+  payout: number,
+  days: number,
+  daily: number,
+  feeRate: number = DEFAULT_SERVICE_FEE_RATE,
+) {
   const lines: EarnLine[] = [
     { label: days >= 2 ? `${money(daily)} × 1 day` : '50% of the trip', amount: money(keptBase) },
-    { label: 'Service fee', detail: '25% of the daily rate', amount: `−${money(fee)}` },
+    { label: 'Service fee', detail: serviceFeeOfDailyRateDetail(feeRate), amount: `−${money(fee)}` },
   ];
   if (delivery > 0) lines.push({ label: 'Delivery', amount: money(delivery) });
   lines.push({ label: 'You earn', amount: money(payout), strong: true });
@@ -100,10 +112,19 @@ function keptLines(keptBase: number, fee: number, delivery: number, payout: numb
 
 /** Host share when the guest never started the trip. Same amounts as a late cancellation. */
 export function hostNoShowEarnings(booking: Trip): { payout: number; lines: EarnLine[] } {
+  const feeRate = bookingServiceFeeRate(booking);
   const saved = booking?.noShow;
   if (saved && Number(saved.hostCents) > 0) {
     const base = Number(saved.keptBaseCents) / 100;
-    return keptLines(base, Number(saved.feeCents) / 100, Number(saved.deliveryCents) / 100, Number(saved.hostCents) / 100, Number(saved.days) || 1, base);
+    return keptLines(
+      base,
+      Number(saved.feeCents) / 100,
+      Number(saved.deliveryCents) / 100,
+      Number(saved.hostCents) / 100,
+      Number(saved.days) || 1,
+      base,
+      feeRate,
+    );
   }
   const pricing: Record<string, any> = booking?.pricing || {};
   const days = Number(pricing.tripDays || pricing.days || 1);
@@ -111,11 +132,11 @@ export function hostNoShowEarnings(booking: Trip): { payout: number; lines: Earn
   const tripSubtotal = Number(pricing.discountedTripSubtotal ?? pricing.subtotal ?? pricing.baseTripSubtotal ?? rate * days);
   const daily = days > 0 && tripSubtotal > 0 ? tripSubtotal / days : rate;
   const keptBase = days >= 2 ? daily : tripSubtotal * 0.5;
-  const fee = keptBase * FALLBACK_SERVICE_FEE_RATE;
+  const fee = keptBase * feeRate;
   const keptDelivery = deliveryDollars(booking) * 0.5;
   const payout = Math.round((keptBase - fee + keptDelivery) * 100) / 100;
   if (!(payout > 0)) return { payout: 0, lines: [] };
-  return keptLines(keptBase, fee, keptDelivery, payout, days, keptBase);
+  return keptLines(keptBase, fee, keptDelivery, payout, days, keptBase, feeRate);
 }
 
 /** What a cancellation pays the host: nothing for a free cancel, a host cancel or a decline. */
@@ -138,10 +159,11 @@ export function hostCancellationEarnings(booking: Trip): { payout: number; lines
     cancelled <= start - DAY ||
     (created > 0 && start - created <= DAY && cancelled - created <= HOUR);
   if (free) return { payout: 0, lines: [] };
+  const feeRate = bookingServiceFeeRate(booking);
   const keptBase = days >= 2 ? daily : tripSubtotal * 0.5;
-  const fee = keptBase * FALLBACK_SERVICE_FEE_RATE;
+  const fee = keptBase * feeRate;
   const keptDelivery = deliveryDollars(booking) * 0.5;
   const payout = Math.round((keptBase - fee + keptDelivery) * 100) / 100;
   if (!(payout > 0)) return { payout: 0, lines: [] };
-  return keptLines(keptBase, fee, keptDelivery, payout, days, daily);
+  return keptLines(keptBase, fee, keptDelivery, payout, days, daily, feeRate);
 }

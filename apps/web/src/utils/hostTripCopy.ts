@@ -1,5 +1,6 @@
 /** Host request and booking copy (port of the app's utils/hostTripCopy.js and hostEarnLines.js). */
 import { getHostEarningsBreakdown } from './hostBookingEarnings';
+import { bookingServiceFeeRate, serviceFeeOfDailyRateDetail } from './serviceFeeRateLabel';
 import { tripWallMoment } from './tripLocalDate';
 import { moneyLabel, tripCharge } from './tripMoney';
 import type { Trip } from './tripsList';
@@ -37,7 +38,11 @@ export function hostEarnLines(booking: Trip): { lines: HostEarnLine[]; net: numb
     { label: `$${Math.round(charge.rate)} × ${charge.days} day${charge.days === 1 ? '' : 's'}`, amount: moneyLabel(charge.base) },
   ];
   if (charge.savings > 0) lines.push({ label: `${charge.discountKind} discount`, amount: `−${moneyLabel(charge.savings)}` });
-  lines.push({ label: 'Service fee', detail: '25% of the daily rate', amount: `−${moneyLabel(earned.serviceFee)}` });
+  lines.push({
+    label: 'Service fee',
+    detail: serviceFeeOfDailyRateDetail(bookingServiceFeeRate(booking)),
+    amount: `−${moneyLabel(earned.serviceFee)}`,
+  });
   let first = true;
   for (const extra of Array.isArray(booking?.extras) ? (booking.extras as Array<Record<string, any>>) : []) {
     const amount = Number(extra?.amount);

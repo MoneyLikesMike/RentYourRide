@@ -1,4 +1,5 @@
 import { getHostEarningsBreakdown } from './hostBookingEarnings';
+import { bookingServiceFeeRate, serviceFeeOfDailyRateDetail } from './serviceFeeRateLabel';
 import { moneyLabel, tripCharge } from './tripQuote';
 
 /** Receipt rows for the host request screen. The daily line is the rate times the days, before any weekly discount. */
@@ -14,7 +15,11 @@ export function hostEarnLines(booking) {
   if (charge.savings > 0) {
     lines.push({ label: `${charge.discountKind} discount`, amount: `−${moneyLabel(charge.savings)}` });
   }
-  lines.push({ label: 'Service fee', detail: '25% of the daily rate', amount: `−${moneyLabel(earned.serviceFee)}` });
+  lines.push({
+    label: 'Service fee',
+    detail: serviceFeeOfDailyRateDetail(bookingServiceFeeRate(booking)),
+    amount: `−${moneyLabel(earned.serviceFee)}`,
+  });
   (Array.isArray(booking?.extras) ? booking.extras : []).forEach((extra) => {
     const amount = Number(extra?.amount);
     if (!(amount > 0)) return;

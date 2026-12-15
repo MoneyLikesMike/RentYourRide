@@ -290,6 +290,8 @@ export class UserEntity {
         : null,
       googleConnected: !!this.googleSub,
       appleConnected: !!this.appleSub,
+      /** Null = platform default 25%. Own rate only — not on public profiles. */
+      hostServiceFeeRate: this.hostServiceFeeRate ?? null,
     };
   }
 }
