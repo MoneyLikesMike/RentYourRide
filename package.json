@@ -39,7 +39,8 @@
     "admin:deploy:legacy:prod": "bash scripts/deploy-admin-legacy-prod.sh",
     "lint:undef": "eslint screens components hooks utils --max-warnings 0",
     "policy:sync": "node scripts/sync-policy.mjs",
-    "test": "node scripts/sync-policy.mjs --check && npm run lint:undef"
+    "test": "node scripts/sync-policy.mjs --check && npm run lint:undef",
+    "eas-build-pre-install": "mkdir -p ios/RentYourRide && printf \"%s\\n\" \"{\\\"host\\\":\\\"localhost\\\"}\" > ios/RentYourRide/MetroHost.config.json"
   },
   "dependencies": {
     "@didit-protocol/sdk-react-native": "^4.0.8",

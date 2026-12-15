@@ -1,0 +1,12 @@
+design/
+.tmp-qa/
+.tools/
+.cursor/
+.agents/
+docs/
+e2e/
+infra/
+*.md
+apps/web/
+apps/admin/
+apps/api/dist/
