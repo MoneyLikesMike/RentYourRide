@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { radius, size, type, useThemeColors } from '../../constants/theme';
 import { useHostingFieldFocus } from './HostingScroll';
+import { NUMBER_PAD_ACCESSORY_ID, isNumberPadKeyboard } from './NumberPadAccessory';
 
 /**
  * Filled field with the label inside the box, above the value.
@@ -28,6 +29,7 @@ export default function TextField({
   onFocus,
   onBlur,
   testID,
+  inputAccessoryViewID,
   ...rest
 }) {
   const colors = useThemeColors();
@@ -38,6 +40,9 @@ export default function TextField({
   const invalid = error === true || message.length > 0;
   const borderColor = invalid ? colors.error : focused ? colors.focus : 'transparent';
   const line = message || (!invalid && helper ? helper : '');
+  const accessoryID =
+    inputAccessoryViewID ??
+    (isNumberPadKeyboard(keyboardType) ? NUMBER_PAD_ACCESSORY_ID : undefined);
 
   return (
     <View testID={testID ? `${testID}-wrap` : undefined}>
@@ -71,6 +76,7 @@ export default function TextField({
             returnKeyType={returnKeyType}
             onSubmitEditing={onSubmitEditing}
             editable={editable}
+            inputAccessoryViewID={accessoryID}
             accessibilityLabel={label}
             accessibilityHint={message || undefined}
             onFocus={(event) => {

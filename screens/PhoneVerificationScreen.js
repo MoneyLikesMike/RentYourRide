@@ -23,6 +23,7 @@ import {
 } from '../services/phoneVerificationApi';
 import { alertDevVerificationCode } from '../utils/phoneVerificationDev';
 import { formatPhoneForDisplay } from '../utils/phoneFormat';
+import { NUMBER_PAD_ACCESSORY_ID } from '../components/ui/NumberPadAccessory';
 
 const CELL_COUNT = 6;
 const RESEND_SECONDS = 60;
@@ -158,6 +159,7 @@ export default function PhoneVerificationScreen({
                 if (wrong) setWrong(false);
               }}
               keyboardType="number-pad"
+              inputAccessoryViewID={NUMBER_PAD_ACCESSORY_ID}
               textContentType="oneTimeCode"
               autoComplete={Platform.OS === 'android' ? 'sms-otp' : 'one-time-code'}
               caretHidden

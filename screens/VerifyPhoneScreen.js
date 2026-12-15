@@ -33,6 +33,7 @@ import {
   toE164,
 } from '../utils/phoneFormat';
 import { OTP_ALLOWED_COUNTRY_CODES } from '../utils/otpAllowedCountries';
+import { NUMBER_PAD_ACCESSORY_ID } from '../components/ui/NumberPadAccessory';
 
 const DEMO = ['4', '8', '2', '9', '1', '3'];
 const RESEND_SECONDS = 30;
@@ -181,6 +182,7 @@ export default function VerifyPhoneScreen({ navigation, route }) {
                   setInvalid(false);
                 }}
                 keyboardType="phone-pad"
+                inputAccessoryViewID={NUMBER_PAD_ACCESSORY_ID}
                 placeholder="(204) 555-0142"
                 placeholderTextColor={colors.textTertiary}
                 style={[styles.phoneInput, { color: colors.text }]}
@@ -242,6 +244,7 @@ export default function VerifyPhoneScreen({ navigation, route }) {
                   value={code}
                   onChangeText={onCodeChange}
                   keyboardType="number-pad"
+                  inputAccessoryViewID={NUMBER_PAD_ACCESSORY_ID}
                   textContentType="oneTimeCode"
                   autoComplete="sms-otp"
                   caretHidden
