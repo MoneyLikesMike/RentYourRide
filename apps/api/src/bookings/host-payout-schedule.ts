@@ -100,10 +100,11 @@ export type BreakdownRefundRecord = {
   hostShareRecovered?: number;
 };
 
-/** Host share of a daily-rate refund. The platform's 25% is not taken from the host again. */
-export function hostShareOfRefundedDailyRate(dailyRateCents: number): number {
+/** Host share of a daily-rate refund. The platform fee saved on the booking is not taken again. */
+export function hostShareOfRefundedDailyRate(dailyRateCents: number, keepRate = 0.75): number {
   const cents = Math.max(0, Math.round(Number(dailyRateCents) || 0));
-  return Math.round(cents * 0.75);
+  const keep = Number.isFinite(keepRate) ? keepRate : 0.75;
+  return Math.round(cents * keep);
 }
 
 type PlanInput = {

@@ -109,6 +109,8 @@ export function quoteExtensionStay(input: {
   baseAmount?: number | null;
   /** Extending after the return time and grace while the car is out: adds the late extension fee (to the host) and its processing fee. */
   lateExtension?: boolean;
+  /** Platform fee rate snapshotted from the booking (or host account). */
+  serviceFeeRate?: number | null;
 }) {
   const pricePerDay = Number(input.pricePerDay) || 0;
   const extraDays = Math.max(1, Math.round(input.extraDays));
@@ -158,7 +160,11 @@ export function quoteExtensionStay(input: {
     kmAddedLabel: unlimited || !perKm ? 'Unlimited' : `${perKm * extraDays} km`,
     kmPerDay: unlimited ? null : perKm || null,
   };
-  return { ...pricing, ...hostEarningsPricingFields(pricing) };
+  const rate = Number(input.serviceFeeRate);
+  return {
+    ...pricing,
+    ...hostEarningsPricingFields(pricing, Number.isFinite(rate) ? { rate } : {}),
+  };
 }
 
 function dollarsOf(value: unknown): number {
@@ -206,7 +212,11 @@ export function mergeExtensionIntoTrip(
     next.serviceFeeRate = added.serviceFeeRate ?? current.serviceFeeRate;
     next.serviceFeeBase = added.serviceFeeBase ?? current.serviceFeeBase;
   } else {
-    Object.assign(next, hostEarningsPricingFields(next));
+    const savedRate = Number(added.serviceFeeRate ?? current.serviceFeeRate);
+    Object.assign(
+      next,
+      hostEarningsPricingFields(next, Number.isFinite(savedRate) ? { rate: savedRate } : {}),
+    );
   }
   const perDay = Number(added.kmPerDay ?? current.kmPerDay);
   if (Number.isFinite(perDay) && perDay > 0) {

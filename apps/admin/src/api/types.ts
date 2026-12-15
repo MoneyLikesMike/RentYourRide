@@ -277,6 +277,8 @@ export interface AdminMemberProfile {
   } | null;
   referralLink: string;
   matiDashboardUrl: string;
+  /** Null = platform default 25%. Fraction of daily-rate total RYR keeps. */
+  hostServiceFeeRate?: number | null;
   receivedNotes: AdminNote[];
 }
 

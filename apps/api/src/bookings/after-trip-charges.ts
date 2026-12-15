@@ -43,6 +43,8 @@ export interface ChargeFacts {
   prepaidFuelBought?: boolean;
   prepaidCleanBought?: boolean;
   dailyRateCents: number;
+  /** Share of a late-return day RYR keeps. Defaults to 25%. */
+  hostFeeRate?: number;
 }
 
 export interface ChargeSelection {
@@ -206,7 +208,8 @@ export function applicableCharges(facts: ChargeFacts): PricedCharge[] {
     late.available = true;
     late.defaultOn = true;
     late.guestCents = amount + LATE_INCONVENIENCE_CENTS;
-    late.hostCents = Math.round(amount * (1 - HOST_FEE)) + LATE_INCONVENIENCE_CENTS;
+    const hostFee = Number.isFinite(facts.hostFeeRate) ? Number(facts.hostFeeRate) : HOST_FEE;
+    late.hostCents = Math.round(amount * (1 - hostFee)) + LATE_INCONVENIENCE_CENTS;
     late.tripFeeCents = Math.round(amount * LATE.tripFeeRate);
     const mins = lateMinutes(facts.guestEndedAt, facts.returnDueMs);
     late.detail = `${mins} min late · $${(amount / 100).toFixed(2)} + $${(LATE_INCONVENIENCE_CENTS / 100).toFixed(2)}`;

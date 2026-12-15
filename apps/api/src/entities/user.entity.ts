@@ -167,6 +167,27 @@ export class UserEntity {
   @Column({ name: 'stripe_connect_account_id', type: 'varchar', length: 128, nullable: true })
   stripeConnectAccountId: string | null;
 
+  /**
+   * Platform share of the daily-rate total for this host (e.g. 0.10 = 10%).
+   * Null means the default SERVICE_FEE_RATE (25%). Snapshotted onto each booking at create.
+   */
+  @Column({
+    name: 'host_service_fee_rate',
+    type: 'numeric',
+    precision: 5,
+    scale: 4,
+    nullable: true,
+    transformer: {
+      to: (value?: number | null) => (value == null ? null : value),
+      from: (value?: string | number | null) => {
+        if (value == null || value === '') return null;
+        const n = Number(value);
+        return Number.isFinite(n) ? n : null;
+      },
+    },
+  })
+  hostServiceFeeRate: number | null;
+
   @Column({ name: 'stripe_tos_accepted_at', type: 'timestamptz', nullable: true })
   stripeTosAcceptedAt: Date | null;
 

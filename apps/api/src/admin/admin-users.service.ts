@@ -280,13 +280,25 @@ export class AdminUsersService {
     return rows.map(toUserListingRow);
   }
 
-  async updateMember(id: string, patch: Partial<UserEntity>) {
+  async updateMember(id: string, patch: Partial<UserEntity> & { hostServiceFeeRate?: number | null }) {
     const user = await this.users.findOne({ where: { id } });
     if (!user) throw new NotFoundException('User not found');
     if (patch.firstName != null) user.firstName = String(patch.firstName).trim();
     if (patch.lastName != null) user.lastName = String(patch.lastName).trim();
     if (patch.phone != null) user.phone = String(patch.phone).trim() || null;
     if (patch.aboutBio != null) user.aboutBio = String(patch.aboutBio);
+    if (Object.prototype.hasOwnProperty.call(patch, 'hostServiceFeeRate')) {
+      const raw = patch.hostServiceFeeRate;
+      if (raw == null || raw === ('' as unknown)) {
+        user.hostServiceFeeRate = null;
+      } else {
+        const n = Number(raw);
+        if (!Number.isFinite(n) || n <= 0 || n >= 1) {
+          throw new BadRequestException('hostServiceFeeRate must be between 0 and 1, or null for the 25% default');
+        }
+        user.hostServiceFeeRate = n;
+      }
+    }
     await this.users.save(user);
     return toAdminProfile(user);
   }

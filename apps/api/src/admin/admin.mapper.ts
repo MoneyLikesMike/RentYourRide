@@ -179,6 +179,8 @@ export function toAdminProfile(user: UserEntity) {
     gender: formatAdminGender(user.gender),
     driverLicenseAddress: adminContactAddress(user),
     address: adminContactAddress(user),
+    /** Null = platform default 25%. Fraction of daily-rate total RYR keeps (e.g. 0.1 = 10%). */
+    hostServiceFeeRate: user.hostServiceFeeRate ?? null,
     receivedNotes: [],
   };
 }

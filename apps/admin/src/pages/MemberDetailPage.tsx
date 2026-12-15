@@ -33,6 +33,7 @@ import {
   fetchMemberAudit,
   fetchMemberBookings,
   fetchMemberListings,
+  patchMember,
   resendVerifyEmail,
   unblockMember,
 } from '../api/members';
@@ -57,6 +58,7 @@ export default function MemberDetailPage() {
   const qc = useQueryClient();
   const [tab, setTab] = useState(0);
   const [noteText, setNoteText] = useState('');
+  const [feePercentDraft, setFeePercentDraft] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{
     title: string;
     description: string;
@@ -150,6 +152,17 @@ export default function MemberDetailPage() {
       setNoteText('');
       invalidate();
     },
+  });
+  const feeMut = useMutation({
+    mutationFn: (hostServiceFeeRate: number | null) =>
+      patchMember(id!, { hostServiceFeeRate }),
+    onSuccess: () => {
+      setFeePercentDraft(null);
+      invalidate();
+      setToast({ message: 'Host service fee updated', severity: 'success' });
+    },
+    onError: (err: Error) =>
+      setToast({ message: err.message || 'Could not update service fee', severity: 'error' }),
   });
   const recheckMut = useMutation({
     mutationFn: () => recheckLicence(id!),
@@ -425,6 +438,66 @@ export default function MemberDetailPage() {
                 onClick={() => setCrispMessage({ template: 'licence' })}
               >
                 Message in Crisp
+              </Button>
+            </Stack>
+          </Card>
+          <Card title="Host service fee">
+            <Typography color="text.secondary" fontWeight={600} mb={1.5}>
+              Platform share of the daily-rate total. Leave blank for the default 25%. Saved onto new
+              bookings (and their extensions) when created — changing it here does not alter trips
+              already booked.
+            </Typography>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
+              <TextField
+                size="small"
+                label="Service fee %"
+                placeholder="25"
+                value={
+                  feePercentDraft ??
+                  (data.hostServiceFeeRate == null
+                    ? ''
+                    : String(Math.round(Number(data.hostServiceFeeRate) * 10000) / 100))
+                }
+                onChange={(e) => setFeePercentDraft(e.target.value)}
+                sx={{ width: { sm: 160 } }}
+                inputProps={{ inputMode: 'decimal' }}
+                helperText={
+                  data.hostServiceFeeRate == null
+                    ? 'Using default 25%'
+                    : `Saved as ${(Number(data.hostServiceFeeRate) * 100).toFixed(2).replace(/\.00$/, '')}%`
+                }
+              />
+              <Button
+                variant="contained"
+                disabled={feeMut.isPending}
+                onClick={() => {
+                  const raw = (feePercentDraft ?? '').trim();
+                  if (!raw) {
+                    setConfirm({
+                      title: 'Reset to default 25%?',
+                      description:
+                        'Clear the custom host service fee so new bookings use the platform default (25%). Existing bookings keep their snapshotted rate.',
+                      onConfirm: () => feeMut.mutate(null),
+                    });
+                    return;
+                  }
+                  const pct = Number(raw);
+                  if (!Number.isFinite(pct) || pct <= 0 || pct >= 100) {
+                    setToast({
+                      message: 'Enter a percent between 0 and 100, or leave blank for 25%',
+                      severity: 'error',
+                    });
+                    return;
+                  }
+                  const rate = Math.round(pct * 100) / 10000;
+                  setConfirm({
+                    title: `Set host service fee to ${pct}%?`,
+                    description: `New bookings for this host will keep ${100 - pct}% of the daily-rate total. Existing trips are unchanged.`,
+                    onConfirm: () => feeMut.mutate(rate),
+                  });
+                }}
+              >
+                Save fee
               </Button>
             </Stack>
           </Card>

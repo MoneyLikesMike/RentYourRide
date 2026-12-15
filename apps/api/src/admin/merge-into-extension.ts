@@ -323,6 +323,9 @@ export function planMergeIntoExtension(f: MergeFacts): MergeVerdict {
   if (extraDays > 0) {
     const pricePerDay = Number(daily.pricing?.pricePerDay) || 0;
     const kmPerDay = kmPerDayForMerge;
+    const savedRate = Number(
+      parent.pricing?.serviceFeeRate ?? daily.pricing?.serviceFeeRate,
+    );
     const quote = quoteExtensionStay({
       pricePerDay,
       extraDays,
@@ -331,6 +334,7 @@ export function planMergeIntoExtension(f: MergeFacts): MergeVerdict {
       monthlyDiscount: daily.pricing?.monthlyDiscountPct,
       dailyKm: kmPerDay ? `${kmPerDay} km` : null,
       unlimitedKm: !kmPerDay,
+      serviceFeeRate: Number.isFinite(savedRate) ? savedRate : undefined,
     }) as Record<string, unknown>;
     const earnings = hostEarningsForPricing(quote);
     const cents = Math.round((Number(quote.grandTotal) || 0) * 100);

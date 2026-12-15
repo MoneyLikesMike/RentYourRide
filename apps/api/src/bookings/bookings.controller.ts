@@ -82,7 +82,12 @@ export class BookingsController {
     if (!listing?.published || !listing.active) {
       throw new NotFoundException('Listing not found');
     }
-    return this.bookings.quote(listing, body);
+    const hostRate = (listing.host as { hostServiceFeeRate?: number | null } | undefined)
+      ?.hostServiceFeeRate;
+    return this.bookings.quote(listing, {
+      ...body,
+      serviceFeeRate: body.serviceFeeRate ?? hostRate,
+    });
   }
 
   @Post()
