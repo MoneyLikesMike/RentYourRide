@@ -3,7 +3,13 @@ import { describe, it } from 'node:test';
 import { ConfigService } from '@nestjs/config';
 import { PinpointService } from './pinpoint.service';
 import { renderEmail, renderTemplate } from './email-render';
-import { formatFromAddress, redirectQaRecipient, sesPlainTextInput, sesTransactionalInput } from './email-send';
+import {
+  formatFromAddress,
+  redirectQaRecipient,
+  SES_CONFIGURATION_SET,
+  sesPlainTextInput,
+  sesTransactionalInput,
+} from './email-send';
 import { TemplateName } from './template-names';
 import { loadV2 } from './email-v2-test-utils';
 
@@ -51,6 +57,7 @@ describe('SES send input', () => {
     assert.equal(input.FromEmailAddress, 'Rent Your Ride <donotreply@rentyourride.ca>');
     assert.deepEqual(input.Destination, { ToAddresses: ['a@b.ca'] });
     assert.deepEqual(input.ConfigurationOverrides?.Tracking, { ClickTrackingEnabled: 'DISABLED', OpenTrackingEnabled: 'ENABLED' });
+    assert.equal(input.ConfigurationSetName, SES_CONFIGURATION_SET);
     assert.equal(input.Content?.Simple?.Body?.Html?.Data, '<p>h</p>');
     assert.equal(input.Content?.Simple?.Body?.Text?.Data, 't');
   });
