@@ -1958,6 +1958,29 @@ export class NotificationsService {
     });
   }
 
+  /**
+   * SES bounce/complaint webhook: mark matching users so we stop emailing them.
+   * Does not delete or change accounts otherwise. Returns how many rows were updated.
+   */
+  async markEmailUndeliverable(
+    email: string,
+    reason: 'bounce' | 'complaint' | 'ses_suppression' = 'bounce',
+  ): Promise<number> {
+    const normalized = email.trim().toLowerCase();
+    if (!normalized.includes('@')) return 0;
+    const result = await this.users.query(
+      `UPDATE users
+       SET email_undeliverable = true,
+           email_undeliverable_at = COALESCE(email_undeliverable_at, NOW()),
+           email_undeliverable_reason = $1
+       WHERE LOWER(email) = $2 AND email_undeliverable = false`,
+      [reason, normalized],
+    );
+    // pg driver: result is [rows, rowCount] or Result; TypeORM returns affected differently by driver
+    const affected = Array.isArray(result) ? Number(result[1] ?? 0) : Number(result?.affected ?? 0);
+    return Number.isFinite(affected) ? affected : 0;
+  }
+
   async listInAppForUser(userId: string) {
     const rows = await this.inApp.find({
       where: { userId },

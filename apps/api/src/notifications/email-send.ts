@@ -4,7 +4,11 @@ import { isBedevApi, isLiveProduction } from '../common/runtime-env';
 
 export const EMAIL_FROM_NAME = 'Rent Your Ride';
 
-/** Links stay ours (no awstrack.me rewrite); opens are still tracked. Per message, so no configuration set is needed. */
+/** SES configuration set that publishes bounce/complaint events to SNS → API. */
+export const SES_CONFIGURATION_SET =
+  (process.env.SES_CONFIGURATION_SET ?? 'ryr-transactional').trim() || 'ryr-transactional';
+
+/** Links stay ours (no awstrack.me rewrite); opens are still tracked. Per message overrides. */
 const TRACKING: SendEmailCommandInput['ConfigurationOverrides'] = {
   Tracking: { ClickTrackingEnabled: 'DISABLED', OpenTrackingEnabled: 'ENABLED' },
 };
@@ -61,6 +65,7 @@ export function sesTransactionalInput(args: {
     FromEmailAddress: args.from,
     Destination: { ToAddresses: [routed.to] },
     ...(args.replyTo?.trim() ? { ReplyToAddresses: [args.replyTo.trim()] } : {}),
+    ConfigurationSetName: SES_CONFIGURATION_SET,
     Content: {
       Simple: {
         Subject: { Data: routed.subject, Charset: 'UTF-8' },
@@ -87,6 +92,7 @@ export function sesPlainTextInput(args: {
     FromEmailAddress: args.from,
     Destination: { ToAddresses: [routed.to] },
     ...(args.replyTo?.trim() ? { ReplyToAddresses: [args.replyTo.trim()] } : {}),
+    ConfigurationSetName: SES_CONFIGURATION_SET,
     Content: {
       Simple: {
         Subject: { Data: routed.subject, Charset: 'UTF-8' },

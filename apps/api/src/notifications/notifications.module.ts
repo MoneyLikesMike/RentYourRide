@@ -15,6 +15,7 @@ import { PinpointService } from './pinpoint.service';
 import { ExpoPushService } from './expo-push.service';
 import { PushTokenService } from './push-token.service';
 import { TripReminderScheduler } from './trip-reminder.scheduler';
+import { SesWebhookController } from './ses-webhook.controller';
 
 @Global()
 @Module({
@@ -32,6 +33,7 @@ import { TripReminderScheduler } from './trip-reminder.scheduler';
       SmsOutboxEntity,
     ]),
   ],
+  controllers: [SesWebhookController],
   providers: [
     PinpointService,
     ExpoPushService,
