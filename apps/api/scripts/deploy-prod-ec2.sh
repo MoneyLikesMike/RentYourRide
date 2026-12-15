@@ -103,8 +103,10 @@ UPLOADS_DIR=/home/ec2-user/rentyourride-uploads
 ADMIN_BASE_URL=https://admin.rentyourride.ca
 PUBLIC_WEB_ORIGIN=https://www.rentyourride.ca
 TRIP_COMPLETION_RULES=${TRIP_COMPLETION_RULES:-0}
-# Empty = the new late-extension fee, return reminders and extending after the return time stay off. Set to the Terms effective date at release (e.g. 2026-12-28).
+# Set to the Terms effective date at release (e.g. 2026-12-28). Empty keeps the new late-extension fee / return reminders off.
 RENTAL_POLICY_EFFECTIVE_AT=${RENTAL_POLICY_EFFECTIVE_AT:-}
+# Redesigned transactional emails. Off until the release; pass BRANDED_EMAILS_V2=1 when cutting over.
+BRANDED_EMAILS_V2=${BRANDED_EMAILS_V2:-0}
 ENV
 
 append_env() {
