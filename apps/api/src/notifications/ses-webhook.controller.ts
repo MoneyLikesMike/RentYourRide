@@ -1,4 +1,4 @@
-import { Controller, Logger, Post, Req } from '@nestjs/common';
+import { Controller, HttpCode, Logger, Post, Req } from '@nestjs/common';
 import { RawBodyRequest } from '@nestjs/common/interfaces';
 import { Request } from 'express';
 import { NotificationsService } from './notifications.service';
@@ -7,6 +7,7 @@ import { extractUndeliverableFromSnsMessage } from './ses-bounce';
 /**
  * SNS → HTTPS endpoint for SES bounce/complaint events (configuration set).
  * Confirms subscriptions automatically; marks matching users email_undeliverable.
+ * SNS requires HTTP 200 (not 201) or it keeps the subscription pending.
  */
 @Controller()
 export class SesWebhookController {
@@ -15,6 +16,7 @@ export class SesWebhookController {
   constructor(private readonly notifications: NotificationsService) {}
 
   @Post('webhooks/ses')
+  @HttpCode(200)
   async webhook(@Req() req: RawBodyRequest<Request>) {
     const raw = (req.rawBody ?? Buffer.from('')).toString('utf8');
     let body: unknown;
