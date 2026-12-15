@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { NestExpressApplication } from '@nestjs/platform-express';
+import { text as textBody } from 'express';
 import { AppModule } from './app.module';
 import { getUploadsDir } from './common/uploads-path';
 import { bundledTimeZoneHealth } from './bookings/booking-time';
@@ -32,6 +33,9 @@ async function bootstrap() {
     origin: (origin, cb) => cb(null, isAllowedCorsOrigin(origin)),
     credentials: true,
   });
+
+  // SNS delivers SES events as text/plain JSON; Nest's JSON parser would leave the body empty.
+  app.use('/v1/webhooks/ses', textBody({ type: '*/*', limit: '2mb' }));
 
   // Uploads: known file types only, never sniffed or run as a page.
   app.use('/v1/uploads', uploadsSecurityMiddleware);

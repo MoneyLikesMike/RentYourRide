@@ -18,10 +18,13 @@ export class SesWebhookController {
   @Post('webhooks/ses')
   @HttpCode(200)
   async webhook(@Req() req: RawBodyRequest<Request>) {
-    const raw = (req.rawBody ?? Buffer.from('')).toString('utf8');
+    const raw =
+      (req.rawBody && req.rawBody.length ? req.rawBody.toString('utf8') : '') ||
+      (typeof req.body === 'string' ? req.body : '') ||
+      (req.body && typeof req.body === 'object' ? JSON.stringify(req.body) : '');
     let body: unknown;
     try {
-      body = JSON.parse(raw || (typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {})));
+      body = JSON.parse(raw || '{}');
     } catch {
       this.log.warn('SES webhook body was not JSON');
       return { ok: false };
