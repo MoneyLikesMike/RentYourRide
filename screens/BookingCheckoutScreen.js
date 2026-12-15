@@ -769,7 +769,7 @@ export default function BookingCheckoutScreen({ navigation, route }) {
           } catch (_) {
             /* use listing snapshot */
           }
-          if (bookingOverlapsListingBlocks(bookingDates, resolveListingCalendarData(blockSource) || blockSource)) {
+          if (bookingOverlapsListingBlocks(bookingDates, resolveListingCalendarData(blockSource) || blockSource, blockSource)) {
             navigation.navigate('DatesJustBookedScreen', {
               range: bookedRangeLabel(bookingDates),
               listing,

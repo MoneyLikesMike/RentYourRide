@@ -1,3 +1,5 @@
+import { coversWholeDay, usesNewAvailability } from './guestPickupTimes';
+
 /** Map calendar blocked ranges (ms timestamps) to API availability windows (ISO strings). */
 export function calendarDataToApiRanges(calendarData) {
   const ranges = calendarData?.blockedRanges;
@@ -78,12 +80,36 @@ export function dayRangesOverlapMs(aStart, aEnd, bStart, bEnd) {
   return aLo <= bHi && bLo <= aHi;
 }
 
-/** True when guest bookingDates overlap any host blocked range on the listing. */
-export function bookingOverlapsListingBlocks(bookingDates, listingOrCalendarData) {
+/**
+ * True when guest bookingDates overlap any host blocked range on the listing.
+ *
+ * With the newer availability rules (`rulesListing` uses hours, notice or turnover) a blocked stretch
+ * only takes a day away when it covers that whole day, so a guest can start on the day another trip
+ * (their own included) ends. This is the same rule the calendar uses when picking, and the server
+ * uses when pricing the booking, so the three never disagree.
+ */
+export function bookingOverlapsListingBlocks(bookingDates, listingOrCalendarData, rulesListing = null) {
   if (bookingDates?.start == null || bookingDates?.end == null) return false;
   const calendarData = resolveListingCalendarData(listingOrCalendarData);
   const ranges = calendarData?.blockedRanges;
   if (!Array.isArray(ranges) || ranges.length === 0) return false;
+  const rules = rulesListing || (listingOrCalendarData?.id != null ? listingOrCalendarData : null);
+  if (usesNewAvailability(rules)) {
+    const first = Math.min(bookingDates.start, bookingDates.end);
+    const last = Math.max(bookingDates.start, bookingDates.end);
+    return ranges.some((r) => {
+      const range = { start: r.start, end: r.end };
+      const day = new Date(first);
+      day.setHours(0, 0, 0, 0);
+      let guard = 0;
+      while (day.getTime() <= last && guard < 4000) {
+        if (coversWholeDay(new Date(day), range, rules.timeZone || undefined)) return true;
+        day.setDate(day.getDate() + 1);
+        guard += 1;
+      }
+      return false;
+    });
+  }
   return ranges.some((r) => dayRangesOverlapMs(bookingDates.start, bookingDates.end, r.start, r.end));
 }
 

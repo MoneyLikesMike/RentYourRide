@@ -23,7 +23,7 @@ export default function ExtensionResultScreen({ navigation, route }) {
     ? formatReturnMoment(
       outcome === 'declined'
         ? booking.bookingDates
-        : { ...booking.bookingDates, end: endMs, endDate: undefined },
+        : { ...booking.bookingDates, end: endMs, endDate: undefined, endTime: undefined },
       booking.listingSnapshot,
     )
     : 'the return time';
@@ -110,7 +110,7 @@ const MONTHS_UP = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP'
 const DAY = 24 * 60 * 60 * 1000;
 
 function wallDay(booking, ms) {
-  const dates = { ...(booking?.bookingDates || {}), end: ms, endDate: undefined };
+  const dates = { ...(booking?.bookingDates || {}), end: ms, endDate: undefined, endTime: undefined };
   const end = tripWallDate(dates, 'end', booking?.listingSnapshot);
   if (!end) return { day: '', month: '', label: '' };
   return { day: String(end.d), month: MONTHS_UP[end.m - 1], label: `${MONTHS[end.m - 1]} ${end.d}` };

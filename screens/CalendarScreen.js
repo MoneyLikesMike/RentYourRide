@@ -124,6 +124,30 @@ const hasBlockedOverlap = (blockedRanges, start, end) => {
   return blockedRanges.some((r) => rangesOverlap(r, range));
 };
 
+/**
+ * True when the picked days run into a blocked stretch. With the newer availability rules only a
+ * range that covers a whole picked day blocks it, so a guest can start on the day another trip
+ * (their own included) ends. Picking and saving must use this same check, or Save does nothing.
+ */
+const selectionHitsBlocked = (newRules, blockedRanges, start, end, timeZone) => {
+  const s = start.getTime() <= end.getTime() ? start : end;
+  const e = start.getTime() <= end.getTime() ? end : start;
+  if (!newRules) return hasBlockedOverlap(blockedRanges, s, e);
+  const blocking = blockedRanges.filter((r) => {
+    const cursor = new Date(s);
+    let guard = 0;
+    while (cursor <= e && guard < 4000) {
+      if (coversWholeDay(cursor, r, timeZone)) return true;
+      const before = cursor.getTime();
+      cursor.setDate(cursor.getDate() + 1);
+      if (cursor.getTime() === before) break;
+      guard += 1;
+    }
+    return false;
+  });
+  return hasBlockedOverlap(blocking, s, e);
+};
+
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
 const getTripLengthDays = (start, end, startTime, endTime) =>
@@ -377,24 +401,7 @@ const CalendarScreen = ({ navigation, route }) => {
           alertTripLengthInvalid(requestedDays, minBookingDays, maxBookingDays);
           return;
         }
-        if (hasBlockedOverlap(
-          newRules
-            ? blockedRanges.filter((r) => {
-              const cursor = new Date(s);
-              let guard = 0;
-              while (cursor <= e && guard < 4000) {
-                if (coversWholeDay(cursor, r, listingForRules?.timeZone)) return true;
-                const before = cursor.getTime();
-                cursor.setDate(cursor.getDate() + 1);
-                if (cursor.getTime() === before) break;
-                guard += 1;
-              }
-              return false;
-            })
-            : blockedRanges,
-          s,
-          e,
-        )) {
+        if (selectionHitsBlocked(newRules, blockedRanges, s, e, listingForRules?.timeZone)) {
           setDatesTaken(true);
           return;
         }
@@ -471,7 +478,15 @@ const CalendarScreen = ({ navigation, route }) => {
         alertTripLengthInvalid(requestedDays, minBookingDays, maxBookingDays);
         return;
       }
-      if (hasBlockedOverlap(blockedRanges, selectionStart, selectionEnd)) {
+      if (
+        selectionHitsBlocked(
+          usesNewAvailability(route.params?.listing),
+          blockedRanges,
+          selectionStart,
+          selectionEnd,
+          route.params?.listing?.timeZone,
+        )
+      ) {
         return;
       }
       const bookingDates = {

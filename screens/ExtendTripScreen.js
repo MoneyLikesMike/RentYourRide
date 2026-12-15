@@ -43,7 +43,7 @@ export default function ExtendTripScreen({ navigation, route }) {
   const currentEnd = Number(booking?.bookingDates?.end || 0);
   const newEnd = currentEnd + days * DAY;
   const previewDates = booking
-    ? { ...booking.bookingDates, end: newEnd, endDate: undefined }
+    ? { ...booking.bookingDates, end: newEnd, endDate: undefined, endTime: undefined }
     : null;
 
   useEffect(() => {
