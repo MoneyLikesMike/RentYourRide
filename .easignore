@@ -1,4 +1,7 @@
-design/
+# Keep design/redesign — WelcomeScreen + HostPhotos require assets from it.
+design/appstore/
+design/redesign/**/build/
+design/redesign/06-website/
 .tmp-qa/
 .tools/
 .cursor/
